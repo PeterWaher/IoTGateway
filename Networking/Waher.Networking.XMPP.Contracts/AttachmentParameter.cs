@@ -156,14 +156,14 @@ namespace Waher.Networking.XMPP.Contracts
 
 			if (!UsingTemplate)
 			{
-				if (!string.IsNullOrEmpty(this.Expression))
+				if (!string.IsNullOrEmpty(this.contentType))
 				{
 					Xml.Append(" contentType=\"");
 					Xml.Append(XML.Encode(this.contentType.Normalize(NormalizationForm.FormC)));
 					Xml.Append('"');
 				}
 
-				if (!string.IsNullOrEmpty(this.contentType))
+				if (!string.IsNullOrEmpty(this.Expression))
 				{
 					Xml.Append(" exp=\"");
 					Xml.Append(XML.Encode(this.Expression.Normalize(NormalizationForm.FormC)));

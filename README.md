@@ -99,6 +99,9 @@ software:
 * Angelique Dawnbringer, for providing security reviews, suggestions for improvements,
 documentation, communication and risk assessment and damage evaluations.
 
+* Dickson Wu (SEAL & CertiK) for reporting problems and suggestion improvements to the 
+DTLS implementation.
+
 * Frank van der Loos, with invaluable insights and suggestions for improvements for the
 Post-Quantum Cryptography implementation (ML-KEM).
 
@@ -108,6 +111,9 @@ during configuration in container environments.
 * Maximiliam Berggren, who proposed a better way to manage and migrate keys over time in the
 Contracts Client, to ensure digital identities and smart contracts can be properly validated
 after new keys have been generated.
+
+* Ratio Labs, for detecting and improving faults with the ML-KEM key encapsulation
+implementation.
 
 * Riccardo Brama, who has spent innumerable hours reviewing, questioning, contributing and
 and perfecting every aspect of the harmonized communiaction interfaces for IoT.

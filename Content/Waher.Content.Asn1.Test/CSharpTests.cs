@@ -326,5 +326,47 @@ namespace Waher.Content.Asn1.Test
 			await GenerateCSharp("PKCS\\PKCS#12\\RFC7292.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_28_Class_Inline_Objects()
+		{
+			await GenerateCSharp("ClassIdentifiedBy2.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_29_Class_Default_Syntax_Type_Field()
+		{
+			await GenerateCSharp("ClassDefaultSyntaxTypeField.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_30_Class_Optional_Type_Field()
+		{
+			await GenerateCSharp("ClassTypeFieldOptional.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_31_Class_Value_Field_Reference()
+		{
+			await GenerateCSharp("ClassValueReference.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_32_Tagging_Explicit()
+		{
+			await GenerateCSharp("TaggingExplicit.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_33_Tagging_Implicit()
+		{
+			await GenerateCSharp("TaggingImplicit.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_34_Tagging_Automatic()
+		{
+			await GenerateCSharp("TaggingAutomatic.asn1");
+		}
+
 	}
 }

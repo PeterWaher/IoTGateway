@@ -1,0 +1,22 @@
+﻿ClassIdentifiedBy2 DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    PAYLOAD ::= CLASS {
+        &id OBJECT IDENTIFIER UNIQUE,
+        &Type
+    }
+    WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+    recordPayload PAYLOAD ::= {
+        SEQUENCE { count INTEGER, active BOOLEAN }
+        IDENTIFIED BY { 1 2 3 2 }
+    }
+
+    otherRecordPayload PAYLOAD ::= {
+        SEQUENCE { name UTF8String }
+        IDENTIFIED BY { 1 2 3 4 }
+    }
+
+    Payloads PAYLOAD ::= {
+        recordPayload | otherRecordPayload | { BOOLEAN IDENTIFIED BY { 1 2 3 3 } }
+    }
+END

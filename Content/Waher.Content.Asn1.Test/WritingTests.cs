@@ -109,6 +109,111 @@ namespace Waher.Content.Asn1.Test
 			Assert.IsNotNull(Encoded);
 		}
 
+		[TestMethod]
+		[DataRow("Record", "304B020105A0030201068103616263A2030101FFA30404020102A003020107A40481027879A506020101020102A60831060C01610C0162A708020101A003020102A8053003020103A903020109")]
+		[DataRow("Record", "3039020105A0030201068103616263A2030101FF010100A40B30090201FFA0040202012CA500A6023100A708020101A003020102A9050C0368656A")]
+		[DataRow("Record", "304C020105A0030201068103616263A2030101FFA304040201023003020109A405A003020100A506020101020102A60831060C01610C0162A708020101A003020102A8053003020103A903020109")]
+		[DataRow("Tagged", "304141010162030C014C630302012E640A300841010262030C0145800103A103410104A2030C0152A30562030C0157A40A300841010562030C0158C5010666030101FF")]
+		[DataRow("Region", "63080C064575726F7065")]
+		[DataRow("Envelope", "640E300C41010762070C05536576656E")]
+		public async Task Test_02_TaggingExplicit(string TypeName, string Encoded)
+		{
+			await Write("TaggingExplicit.asn1", "Test_02_TaggingExplicit", "TaggingExplicit", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "304A0201FE800203E8A103020103A207A30506032A0304A306020101020102A41030060201030201043006020105020106A50902010102010202010386095072696E7461626C65A7030101FF")]
+		[DataRow("Record", "30250201FE800203E8A103020103A208A206020107020108A306020101020102A400A7030101FF")]
+		[DataRow("Record", "304A0201FE800203E8A103020103A207810548656C6C6FA306020101020102A41030060201030201043006020105020106A50902010102010202010386095072696E7461626C65A7030101FF")]
+		[DataRow("Message", "302E630B4101016203020102800103A0084101046203020105A10D630B4101066203020107800108300641010941010A")]
+		[DataRow("Envelope", "630841010B620302010C")]
+		public async Task Test_03_TaggingImplicit(string TypeName, string Encoded)
+		{
+			await Write("TaggingImplicit.asn1", "Test_03_TaggingImplicit", "TaggingImplicit", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "3024800101810154A206A2048102496EA309020101020102020103A406800104810105850100")]
+		[DataRow("Record", "301780019CA208A106800101810102A300A406800103810104")]
+		[DataRow("Record", "3019800100A204800200FFA303020100A4068001008101008501FF")]
+		[DataRow("PartiallyTagged", "3013020101850102A603020103A7038001FF010100")]
+		public async Task Test_04_TaggingAutomatic(string TypeName, string Encoded)
+		{
+			await Write("TaggingAutomatic.asn1", "Test_04_TaggingAutomatic", "TaggingAutomatic", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("PKIX1Explicit88", "AlgorithmIdentifier", "300A06082A8648CE3D040302")]
+		[DataRow("PKIX1Explicit88", "Validity", "301E170D3236313133303138343131335A170D3237313133303138343131335A")]
+		[DataRow("PKIX1Explicit88", "SubjectPublicKeyInfo", "3059301306072A8648CE3D020106082A8648CE3D03010703420004F377BE861F5ACAC3701FCBBFF812AA27B3651DD7C4052C847429C5572670ECA66F78F7A51090D81CA34FC513BBA1326AD7154BAAE0A2C3785217B8F8287DFEEA")]
+		[DataRow("PKIX1Explicit88", "Extension", "30120603551D130101FF040830060101FF020102")]
+		[DataRow("PKIX1Explicit88", "Name", "30283114301206035504030C0B416C7465726E61746976653110300E060355040A0C074578616D706C65")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "820B6578616D706C652E6F7267")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "8704C0000201")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "811074657374406578616D706C652E6F7267")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "861468747470733A2F2F6578616D706C652E6F72672F")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "A42A30283114301206035504030C0B416C7465726E61746976653110300E060355040A0C074578616D706C65")]
+		[DataRow("PKIX1Implicit88", "GeneralName", "A00E06032A0304A0070C054F74686572")]
+		[DataRow("PKIX1Implicit88", "AuthorityKeyIdentifier", "30168014B6D867E359CF1539327ED5AC4029CF3389DB3D23")]
+		[DataRow("PKIX1Implicit88", "BasicConstraints", "30060101FF020102")]
+		[DataRow("PKIX1Implicit88", "DistributionPoint", "3020A01EA01C861A687474703A2F2F6578616D706C652E6F72672F63726C2E646572")]
+		[DataRow("PKIX1Implicit88", "PolicyInformation", "300606042A030405")]
+		public async Task Test_05_X509(string ModuleName, string TypeName, string Encoded)
+		{
+			await Write("X509\\PKIXCRMF.asn1", "Test_05_X509", ModuleName, TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("ClassIdentifiedBy", "integerPayload", "PAYLOAD", "300A80032A0301A103020100")]
+		[DataRow("ClassIdentifiedBy", "recordPayload", null, "300F80032A0302A1083006800100810100")]
+		[DataRow("ClassIdentifiedBy2", "unnamed1", "PAYLOAD", "300A80032A0303A103010100")]
+		[DataRow("ClassDefaultSyntaxTypeField", "integerPayload", "PAYLOAD", "300A80032A0301A103020100")]
+		[DataRow("ClassTypeFieldOptional", "sha1", "ALGORITHM_IDENTIFIER", "300780052B0E03021A")]
+		[DataRow("ClassTypeFieldOptional", "ed25519", "ALGORITHM_IDENTIFIER", "300580032B6570")]
+		[DataRow("ClassValueReference", "aliasPayload", "PAYLOAD", "300A80032A0301A103010100")]
+		[DataRow("ClassFieldReferences", "numberSetting", "SETTING", "300AA003020100A10302012A")]
+		[DataRow("ClassFieldReferences", "flagSetting", "SETTING", "300AA003010100A1030101FF")]
+		public async Task Test_06_ClassObjects(string ModuleName, string ObjectName,
+			string ClassName, string Encoded)
+		{
+			string Namespace = "Test_06_" + ModuleName;
+			Type T = await ReadingTests.GetCompiledType(ModuleName + ".asn1", Namespace,
+				ModuleName, ObjectName);
+
+			Construct Instance = (Construct)Activator.CreateInstance(T);
+			AsnWriter Writer = new(AsnEncodingRules.DER);
+			Instance.Write(Writer);
+
+			byte[] Bin = Writer.Encode();
+			Assert.AreEqual(Encoded, Convert.ToHexString(Bin));
+
+			if (!string.IsNullOrEmpty(ClassName))
+			{
+				Construct Parsed = await ReadingTests.Read(ModuleName + ".asn1", Namespace,
+					ModuleName, ClassName, Bin, AsnEncodingRules.DER);
+
+				Bin = Write(Parsed, AsnEncodingRules.DER);
+				Assert.AreEqual(Encoded, Convert.ToHexString(Bin));
+			}
+		}
+
+		internal static async Task Write(string Definition, string Namespace,
+			string ModuleName, string TypeName, string Encoded)
+		{
+			Construct Parsed = await ReadingTests.Read(Definition, Namespace, ModuleName,
+				TypeName, Convert.FromHexString(Encoded), AsnEncodingRules.DER);
+
+			byte[] Bin = Write(Parsed, AsnEncodingRules.DER);
+			Assert.AreEqual(Encoded, Convert.ToHexString(Bin));
+
+			Write(Parsed, AsnEncodingRules.BER);
+			Write(Parsed, AsnEncodingRules.CER);
+		}
+
 		internal static byte[] Write(Construct Parsed, AsnEncodingRules Rules)
 		{
 			AsnWriter Writer = new(Rules);

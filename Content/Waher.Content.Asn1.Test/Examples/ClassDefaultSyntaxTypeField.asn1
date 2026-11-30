@@ -1,0 +1,12 @@
+﻿ClassDefaultSyntaxTypeField DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    PAYLOAD ::= CLASS {
+        &id OBJECT IDENTIFIER UNIQUE,
+        &Type
+    }
+
+    integerPayload PAYLOAD ::= {
+        &id { 1 2 3 1 },
+        &Type INTEGER
+    }
+END

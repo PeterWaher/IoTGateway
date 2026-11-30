@@ -1,0 +1,62 @@
+﻿TaggingExplicit DEFINITIONS EXPLICIT TAGS ::= 
+BEGIN
+    -- Tags are explicit, unless IMPLICIT is specified. Untagged components
+    -- are encoded using the tags of their types.
+
+    Record ::= SEQUENCE {
+        untagged         INTEGER,
+        defaultTagged    [0] INTEGER,
+        implicitTagged   [1] IMPLICIT UTF8String,
+        explicitTagged   [2] EXPLICIT BOOLEAN,
+        optionalTagged   [3] OCTET STRING OPTIONAL,
+        choice           Selection,
+        taggedChoice     [4] Selection,
+        implicitList     [5] IMPLICIT SEQUENCE OF INTEGER,
+        explicitSet      [6] SET OF UTF8String,
+        implicitPair     [7] IMPLICIT Pair,
+        explicitPair     [8] Pair OPTIONAL,
+        anyValue         [9] ANY
+    }
+
+    Selection ::= CHOICE {
+        number           [0] INTEGER,
+        text             [1] IMPLICIT IA5String,
+        flag             BOOLEAN,
+        pair             Pair
+    }
+
+    Pair ::= SEQUENCE {
+        first            INTEGER,
+        second           [0] INTEGER OPTIONAL
+    }
+
+    -- Tags of type definitions, and tag classes.
+
+    Counter ::= [APPLICATION 1] IMPLICIT INTEGER
+
+    Label ::= [APPLICATION 2] UTF8String
+
+    Region ::= [APPLICATION 3] CHOICE {
+        code             INTEGER,
+        name             UTF8String
+    }
+
+    Envelope ::= [APPLICATION 4] SEQUENCE {
+        counter          Counter,
+        label            Label
+    }
+
+    Tagged ::= SEQUENCE {
+        counter          Counter,
+        label            Label,
+        region           Region,
+        envelope         Envelope,
+        replacedCounter  [0] IMPLICIT Counter,
+        wrappedCounter   [1] Counter,
+        replacedLabel    [2] IMPLICIT Label,
+        wrappedLabel     [3] Label,
+        replacedEnvelope [4] IMPLICIT Envelope,
+        privateTag       [PRIVATE 5] IMPLICIT INTEGER,
+        applicationTag   [APPLICATION 6] BOOLEAN
+    }
+END

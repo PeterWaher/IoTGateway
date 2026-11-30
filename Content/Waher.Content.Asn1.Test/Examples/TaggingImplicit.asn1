@@ -1,0 +1,53 @@
+﻿TaggingImplicit DEFINITIONS IMPLICIT TAGS ::= 
+BEGIN
+    -- Tags are implicit, unless EXPLICIT is specified. Tags of untagged CHOICE
+    -- types and open types are always explicit.
+
+    Record ::= SEQUENCE {
+        untagged         INTEGER,
+        defaultTagged    [0] INTEGER,
+        explicitTagged   [1] EXPLICIT INTEGER,
+        taggedChoice     [2] Selection,
+        taggedPair       [3] Pair,
+        taggedList       [4] SEQUENCE OF Pair,
+        taggedSet        [5] SET OF INTEGER OPTIONAL,
+        taggedString     [6] PrintableString OPTIONAL,
+        anyValue         [7] ANY
+    }
+
+    Selection ::= CHOICE {
+        number           [0] INTEGER,
+        text             [1] UTF8String,
+        pair             [2] Pair,
+        inner            [3] InnerChoice
+    }
+
+    InnerChoice ::= CHOICE {
+        flag             BOOLEAN,
+        oid              OBJECT IDENTIFIER
+    }
+
+    Pair ::= SEQUENCE {
+        first            INTEGER,
+        second           INTEGER
+    }
+
+    -- Tags of type definitions.
+
+    Counter ::= [APPLICATION 1] INTEGER
+
+    Wrapped ::= [APPLICATION 2] EXPLICIT INTEGER
+
+    Envelope ::= [APPLICATION 3] SEQUENCE {
+        counter          Counter,
+        wrapped          Wrapped,
+        tagged           [0] Counter OPTIONAL
+    }
+
+    Message ::= SEQUENCE {
+        envelope         Envelope,
+        taggedEnvelope   [0] Envelope,
+        explicitEnvelope [1] EXPLICIT Envelope,
+        counters         SEQUENCE OF Counter
+    }
+END

@@ -1,0 +1,11 @@
+﻿ClassValueReference DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    PAYLOAD ::= CLASS {
+        &id OBJECT IDENTIFIER UNIQUE,
+        &Type
+    }
+    WITH SYNTAX { &Type IDENTIFIED BY &id }
+
+    integerPayload PAYLOAD ::= { INTEGER IDENTIFIED BY { 1 2 3 1 } }
+    aliasPayload PAYLOAD ::= { BOOLEAN IDENTIFIED BY integerPayload.&id }
+END

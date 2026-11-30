@@ -1,0 +1,42 @@
+﻿TaggingAutomatic DEFINITIONS AUTOMATIC TAGS ::= 
+BEGIN
+    -- Components are tagged [0], [1], [2], ..., if none of the components are
+    -- tagged. Automatic tags are implicit, except for CHOICE types and open
+    -- types, which are explicitly tagged.
+
+    Record ::= SEQUENCE {
+        number           INTEGER,
+        text             UTF8String OPTIONAL,
+        choice           Selection,
+        list             SEQUENCE OF INTEGER,
+        pair             Pair,
+        flag             BOOLEAN OPTIONAL
+    }
+
+    Selection ::= CHOICE {
+        number           INTEGER,
+        pair             Pair,
+        inner            InnerChoice
+    }
+
+    InnerChoice ::= CHOICE {
+        flag             BOOLEAN,
+        text             UTF8String
+    }
+
+    Pair ::= SEQUENCE {
+        first            INTEGER,
+        second           INTEGER
+    }
+
+    -- If any component is tagged, automatic tagging is not applied. Tags are
+    -- then implicit, unless EXPLICIT is specified.
+
+    PartiallyTagged ::= SEQUENCE {
+        untagged         INTEGER,
+        tagged           [5] INTEGER,
+        explicitTagged   [6] EXPLICIT INTEGER,
+        taggedChoice     [7] InnerChoice,
+        flag             BOOLEAN
+    }
+END

@@ -115,6 +115,43 @@ namespace Waher.Content.Asn1
 		public override string ToString() => this.oid;
 
 		/// <summary>
+		/// Checks if the object is equal to another object.
+		/// </summary>
+		/// <param name="obj">Object to compare with.</param>
+		/// <returns>If the objects are equal.</returns>
+		public override bool Equals(object obj)
+		{
+			if (!(obj is ObjectId Id))
+				return false;
+
+			int i, c = this.segments.Length;
+			if (Id.segments.Length != c)
+				return false;
+
+			for (i = 0; i < c; i++)
+			{
+				if (this.segments[i] != Id.segments[i])
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Calculates a hash code for the object.
+		/// </summary>
+		/// <returns>Hash code.</returns>
+		public override int GetHashCode()
+		{
+			int Result = 0;
+
+			foreach (uint Segment in this.segments)
+				Result ^= Result << 5 ^ Segment.GetHashCode();
+
+			return Result;
+		}
+
+		/// <summary>
 		/// Segments of Object Identifier
 		/// </summary>
 		public uint[] Segments => this.segments;
@@ -128,7 +165,7 @@ namespace Waher.Content.Asn1
 		/// Implicit converter to an integer array
 		/// </summary>
 		/// <param name="Id">Identity</param>
-		public static implicit operator uint[](ObjectId Id) => Id.segments;
+		public static implicit operator uint[](ObjectId Id) => Id?.segments;
 
 		/// <summary>
 		/// Implicit converter from an integer array

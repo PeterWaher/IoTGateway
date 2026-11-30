@@ -65,8 +65,8 @@ SIGNED{ToBeSigned} ::= SEQUENCE {
 HASH{ToBeHashed} ::= SEQUENCE {
   algorithmIdentifier  AlgorithmIdentifier{{SupportedAlgorithms}},
   hashValue            BIT STRING (CONSTRAINED BY {
-   -- shall be the result of applying a hashing procedure to the DER-encoded
-   -- octets of a value of -- ToBeHashed } ),
+   /* shall be the result of applying a hashing procedure to the DER-encoded
+      octets of a value of */ ToBeHashed } ),
   ... }
 
 ENCRYPTED{ToBeEnciphered} ::= BIT STRING (CONSTRAINED BY {
@@ -74,9 +74,9 @@ ENCRYPTED{ToBeEnciphered} ::= BIT STRING (CONSTRAINED BY {
    -- to the BER-encoded octets of a value of -- ToBeEnciphered } )
 
 ENCRYPTED-HASH{ToBeSigned} ::= BIT STRING (CONSTRAINED BY {
-  -- shall be the result of applying a hashing procedure to the DER-encoded (see 6.2)
-  -- octets of a value of -- ToBeSigned -- and then applying an encipherment procedure
-  -- to those octets -- } )
+  /* shall be the result of applying a hashing procedure to the DER-encoded (see 6.2)
+  octets of a value of ToBeSigned and then applying an encipherment procedure
+  to those octets */ } )
 
 -- Start of X.509 Cor. 1
 -- X.509 (2019) Cor.3 (2026) DR 449

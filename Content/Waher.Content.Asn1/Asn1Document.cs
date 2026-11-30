@@ -10,6 +10,7 @@ using Waher.Content.Asn1.Exceptions;
 using Waher.Content.Asn1.Model;
 using Waher.Content.Asn1.Model.Classes;
 using Waher.Content.Asn1.Model.Macro;
+using Waher.Content.Asn1.Model.Predefined;
 using Waher.Content.Asn1.Model.Restrictions;
 using Waher.Content.Asn1.Model.Sets;
 using Waher.Content.Asn1.Model.Types;
@@ -41,7 +42,7 @@ namespace Waher.Content.Asn1
 		private readonly int len;
 		private readonly int lenm1;
 		private Asn1Definitions root;
-		private int unnamedIndex = 1;
+		private int unnamedIndex = 0;
 
 		private Asn1Document(string Text, string Location, string[] ImportFolders)
 			: base(null)
@@ -53,59 +54,8 @@ namespace Waher.Content.Asn1
 			this.lenm1 = this.len - 1;
 			this.Document = this;
 
-			// Predefined TYPE-IDENTIFIER class definition, defined in X.681, Annex A
-
-			Asn1ClassDefinition TypeIdentifier =
-				new Asn1ClassDefinition("TYPE-IDENTIFIER",
-					Array.Empty<Asn1TypeDeclaration>(), null,
-					new Asn1PropertyDefinition[]
-					{
-						new Asn1PropertyDefinition("id", new Asn1ObjectIdentifier(false, this), this),
-						new Asn1PropertyDefinition("Type", new Asn1Any(this), this)
-					}, this)
-				{
-					Syntax = new Asn1SyntaxNode[]
-					{
-						new Asn1ExpectedToken("{", this),
-						new Asn1PropertyReference("Type", this),
-						new Asn1ExpectedToken("IDENTIFIED", this),
-						new Asn1ExpectedToken("BY", this),
-						new Asn1PropertyReference("id", this),
-						new Asn1ExpectedToken("}", this)
-					}
-				};
-
-			// Predefined ABSTRACT-SYNTAX class definition, defined in X.681, Annex B
-
-			Asn1ClassDefinition AbstractSyntax =
-				new Asn1ClassDefinition("ABSTRACT-SYNTAX",
-					Array.Empty<Asn1TypeDeclaration>(), null,
-					new Asn1PropertyDefinition[]
-					{
-						new Asn1PropertyDefinition("id", new Asn1ObjectIdentifier(false, this), this),
-						new Asn1PropertyDefinition("Type", new Asn1Any(this), this),
-						new Asn1PropertyDefinition("property", new Asn1BitString(this), this)
-					}, this)
-				{
-					Syntax = new Asn1SyntaxNode[]
-					{
-						new Asn1ExpectedToken("{", this),
-						new Asn1PropertyReference("Type", this),
-						new Asn1ExpectedToken("IDENTIFIED", this),
-						new Asn1ExpectedToken("BY", this),
-						new Asn1PropertyReference("id", this),
-						new Asn1OptionalSyntaxGroup(new Asn1SyntaxNode[]
-						{
-							new Asn1ExpectedToken("HAS", this),
-							new Asn1ExpectedToken("PROPERTY", this),
-							new Asn1PropertyReference("property", this)
-						}, this),
-						new Asn1ExpectedToken("}", this)
-					}
-				};
-
-			this.namedNodes[TypeIdentifier.Name] = TypeIdentifier;
-			this.namedNodes[AbstractSyntax.Name] = AbstractSyntax;
+			this.namedNodes[TypeIdentifier.Identifier] = new TypeIdentifier(this);
+			this.namedNodes[AbstractSyntax.Identifier] = new AbstractSyntax(this);
 		}
 
 		/// <summary>
@@ -193,7 +143,7 @@ namespace Waher.Content.Asn1
 						if (ch == '\r' || ch == '\n')
 							break;
 
-						if (ch == '-' && this.pos < this.len - 1 && this.text[this.pos + 1] == '-')
+						if (ch == '-' && this.pos < this.lenm1 && this.text[this.pos + 1] == '-')
 						{
 							this.pos += 2;
 							break;
@@ -208,10 +158,11 @@ namespace Waher.Content.Asn1
 
 					while (this.pos < this.len)
 					{
-						ch = this.text[this.pos];
-						if (ch == '*' && this.pos < this.len - 1 && this.text[this.pos + 1] == '/')
+						ch = this.text[this.pos++];
+
+						if (ch == '*' && this.pos < this.len && this.text[this.pos] == '/')
 						{
-							this.pos += 2;
+							this.pos++;
 							break;
 						}
 						else if (ch == '\n')
@@ -230,8 +181,6 @@ namespace Waher.Content.Asn1
 							this.row++;
 							this.rowPos = this.pos;
 						}
-
-						this.pos++;
 					}
 				}
 				else
@@ -282,7 +231,7 @@ namespace Waher.Content.Asn1
 						if (ch == '\r' || ch == '\n')
 							break;
 
-						if (ch == '-' && this.pos < this.len - 1 && this.text[this.pos + 1] == '-')
+						if (ch == '-' && this.pos < this.lenm1 && this.text[this.pos + 1] == '-')
 						{
 							this.pos += 2;
 							break;
@@ -301,10 +250,11 @@ namespace Waher.Content.Asn1
 
 					while (this.pos < this.len)
 					{
-						ch = this.text[this.pos];
-						if (ch == '*' && this.pos < this.len - 1 && this.text[this.pos + 1] == '/')
+						ch = this.text[this.pos++];
+
+						if (ch == '*' && this.pos < this.len && this.text[this.pos] == '/')
 						{
-							this.pos += 2;
+							this.pos++;
 							break;
 						}
 						else if (ch == '\n')
@@ -325,7 +275,6 @@ namespace Waher.Content.Asn1
 						}
 
 						sb.Append(ch);
-						this.pos++;
 					}
 				}
 				else
@@ -914,6 +863,12 @@ namespace Waher.Content.Asn1
 						ClassDefinition = ClassRef;
 					}
 				}
+				else if (s == "COMPONENTS" && s2 == "OF")
+				{
+					this.pos += 2;
+					s = this.ParseIdentifier();
+					return new Asn1ComponentsOf(s, this);
+				}
 				else if (s2 == "MACRO")
 				{
 					this.pos += 5;
@@ -976,25 +931,24 @@ namespace Waher.Content.Asn1
 					int Bak = this.pos;
 					this.pos += s2.Length;
 
-					if (this.PeekNextToken() == "::=")
+					switch (this.PeekNextToken())
 					{
-						this.pos += 3;
+						case "::=":
+							this.pos += 3;
 
-						this.AssertNextToken("{");
-						this.AssertNextToken("...");
-						this.AssertNextToken("}");
+							this.AssertNextToken("{");
+							this.AssertNextToken("...");
+							this.AssertNextToken("}");
 
-						return new Asn1ClassSet(s, s2,
-							Array.Empty<Asn1ClassInstanceElement>(), true, this);
-					}
-					else
-					{
-						this.pos = Bak;
+							return new Asn1ClassSet(s, s2,
+								Array.Empty<Asn1ClassInstanceElement>(), true, this);
 
-						s2 = s;
-						s = "unnamed" + (this.unnamedIndex++).ToString();
-						ch = 'u';
-						this.pos = PosBak;
+						default:
+							this.pos = PosBak;
+							s2 = s;
+							s = "unnamed" + (++this.unnamedIndex).ToString();
+							ch = 'u';
+							break;
 					}
 				}
 
@@ -1064,6 +1018,12 @@ namespace Waher.Content.Asn1
 
 					if (!(ClassDefinition is null) && ClassDefinition.Serialization is null)
 						ClassDefinition.Serialization = TypeDef;
+
+					if (this.PeekNextToken() == "::=")
+					{
+						this.pos += 3;
+						TypeDef.ValueSet = this.ParseValue();
+					}
 
 					return TypeDef;
 				}
@@ -1421,9 +1381,14 @@ namespace Waher.Content.Asn1
 
 					this.SkipWhiteSpace(out string Comment);
 
+					if (this.PeekNextToken() == "}")
+						s = null;
+					else
+						s = this.ParseIdentifier();
+
 					this.AssertNextToken("}");
 
-					return new Asn1ConstrainedBy(Comment, this);
+					return new Asn1ConstrainedBy(Comment, s, this);
 
 				default:
 					return new Asn1InSet(this.ParseUnions(), this);

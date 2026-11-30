@@ -19,6 +19,7 @@ namespace Waher.Content.Asn1.Model
 		private readonly Asn1Tag? tag;
 		private readonly string typeName;
 		private readonly bool hasClassReferences;
+		private Asn1Value valueSet;
 
 		/// <summary>
 		/// Represents an ASN.1 Type definition.
@@ -111,6 +112,15 @@ namespace Waher.Content.Asn1.Model
 		/// If the node is optional
 		/// </summary>
 		public override bool? Optional => base.Optional ?? this.definition.Optional;
+
+		/// <summary>
+		/// Optional defined value set.
+		/// </summary>
+		public Asn1Value ValueSet
+		{
+			get => this.valueSet;
+			internal set => this.valueSet = value;
+		}
 
 		/// <inheritdoc/>
 		public override string ToString()
@@ -285,7 +295,7 @@ namespace Waher.Content.Asn1.Model
 		/// <returns>If a typed node of the specific type could be retrieved.</returns>
 		public override bool TryGetType<T>(out T Result)
 		{
-			if (this.definition.TryGetType(out Result))
+			if (!this.tag.HasValue && this.definition.TryGetType(out Result))
 				return true;
 			else
 				return base.TryGetType(out Result);

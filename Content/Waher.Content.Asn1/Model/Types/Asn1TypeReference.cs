@@ -156,6 +156,8 @@ namespace Waher.Content.Asn1.Model.Types
 			{
 				if (Node is Asn1TypeDefinition TypeDef2)
 					return await this.GetCSharpIdentifier(State, TypeDef2);
+				else if (Node is INamedNode NamedNode && !string.IsNullOrEmpty(NamedNode.Name))
+					return ToCSharp(State, Node, NamedNode.Name);
 				else
 					return ToCSharp(State, Node, this.identifier);
 			}

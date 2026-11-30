@@ -379,11 +379,8 @@ namespace Waher.Security.DTLS.Ciphers
 
 				XOR(Tag, 0, this.t, S0, 0, this.t);
 
-				for (i = 0; i < this.t; i++)
-				{
-					if (Tag[i] != Ciphertext[Clen - this.t + i])
-						return null;	// Invalid tag.
-				}
+				if (!Cipher.FixedTimeEquals(Tag, Ciphertext, Clen - this.t))
+					return null;	// Invalid tag.
 
 				return Result;
 			}

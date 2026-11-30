@@ -17,10 +17,21 @@ namespace Waher.Security.DTLS.Test
 			internal set => this.remoteBridge = value;
 		}
 
+		internal bool DropNextPacket { get; set; }
+
+		internal byte[] DroppedPacket { get; private set; }
+
 		public event DataReceivedEventHandler PacketReceived;
 
 		public async Task SendPacket(bool ConstantBuffer, byte[] Packet, object RemoteEndpoint)
 		{
+			if (this.DropNextPacket)
+			{
+				this.DropNextPacket = false;
+				this.DroppedPacket = (byte[])Packet.Clone();
+				return;
+			}
+
 			if (this.remoteBridge is not null)
 			{
 				DataReceivedEventHandler h = this.remoteBridge.PacketReceived;

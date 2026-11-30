@@ -144,8 +144,65 @@ namespace Waher.Security.DTLS.Test
 		[TestMethod]
 		public void Test_04_Retransmissions()
 		{
-			this.client.ProbabilityPacketLoss = 0.3;
+			this.toServer.DropNextPacket = true;
 			this.Test_01_Handshake();
+		}
+
+		[TestMethod]
+		public void Test_05_FinalFlightRetransmission()
+		{
+			this.client.Dispose();
+			DropFinalFlight Transport = new(this.toServer);
+			this.client = new DtlsEndpoint(DtlsMode.Client, Transport, this.sniffer);
+
+			this.Test_02_ApplicationData();
+			Assert.IsTrue(Transport.Dropped);
+		}
+
+		[TestMethod]
+		public async Task Test_06_DuplicateApplicationData()
+		{
+			int Received = 0;
+			this.server.OnApplicationDataReceived += (Sender, e) =>
+			{
+				Received++;
+				return Task.CompletedTask;
+			};
+
+			this.Test_01_Handshake();
+			this.toServer.DropNextPacket = true;
+			await this.client.SendApplicationData([1], string.Empty);
+			byte[] Packet = this.toServer.DroppedPacket;
+			await this.toServer.SendPacket(true, Packet, string.Empty);
+			await this.toServer.SendPacket(true, Packet, string.Empty);
+			Assert.AreEqual(1, Received);
+
+			await this.client.SendApplicationData([2], string.Empty);
+			Assert.AreEqual(2, Received);
+		}
+
+		[TestMethod]
+		public async Task Test_07_InvalidAuthenticationTag()
+		{
+			int Received = 0;
+			this.server.OnApplicationDataReceived += (Sender, e) =>
+			{
+				Received++;
+				return Task.CompletedTask;
+			};
+
+			this.Test_01_Handshake();
+			this.toServer.DropNextPacket = true;
+			await this.client.SendApplicationData([1, 2, 3], string.Empty);
+
+			byte[] Packet = this.toServer.DroppedPacket;
+			byte[] Damaged = (byte[])Packet.Clone();
+			Damaged[Damaged.Length - 1] ^= 1;
+			await this.toServer.SendPacket(true, Damaged, string.Empty);
+			Assert.AreEqual(0, Received);
+
+			await this.toServer.SendPacket(true, Packet, string.Empty);
+			Assert.AreEqual(1, Received);
 		}
 
 		// TODO: Fragmentation. Max datagram size.

@@ -30,13 +30,9 @@ namespace Waher.Security.DTLS.Test
 		{
 			this.sniffer = new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine);
 
-			//this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("vs0.inf.ethz.ch")[0], 5684);
-			//this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("californium.eclipse.org")[0], 5684);
-			this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("leshan.eclipse.org")[0], 5684);
-			//this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("lsys-home.dyndns.org")[0], 5684);
+			this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("leshan.eclipseprojects.io", AddressFamily.InterNetwork)[0], 5684);
 
 			this.udpClient = new UdpClient(5684, AddressFamily.InterNetwork);
-			this.dtlsOverUdp = new DtlsOverUdp(this.udpClient, DtlsMode.Client, null, null, this.sniffer);
 		}
 
 		[TestCleanup]
@@ -54,24 +50,30 @@ namespace Waher.Security.DTLS.Test
 		[TestMethod]
 		public void Test_01_Handshake()
 		{
+			this.dtlsOverUdp = new DtlsOverUdp(this.udpClient, DtlsMode.Client, null, null, this.sniffer);
+			this.Handshake(this.dtlsOverUdp.DTLS);
+		}
+
+		private void Handshake(DtlsEndpoint Client)
+		{
 			ManualResetEvent Done = new(false);
 			ManualResetEvent Error = new(false);
 
-			this.dtlsOverUdp.DTLS.OnHandshakeSuccessful += (Sender, e) =>
+			Client.OnHandshakeSuccessful += (Sender, e) =>
 			{
 				Done.Set();
 				return Task.CompletedTask;
 			};
-			this.dtlsOverUdp.DTLS.OnHandshakeFailed += (Sender, e) =>
+			Client.OnHandshakeFailed += (Sender, e) =>
 			{
 				Error.Set();
 				return Task.CompletedTask;
 			};
 
-			this.dtlsOverUdp.DTLS.StartHandshake(this.remoteEndpoint,
+			Client.StartHandshake(this.remoteEndpoint,
 				new PresharedKey("testid", new byte[] { 1, 2, 3, 4 }));
 
-			// Set Pre-shared keys at: http://leshan.eclipse.org/#/security
+			// Set Pre-shared keys at: https://leshan.eclipseprojects.io/#/security
 
 			Assert.AreEqual(0, WaitHandle.WaitAny(new WaitHandle[] { Done, Error }, 60000));
 		}
@@ -79,8 +81,12 @@ namespace Waher.Security.DTLS.Test
 		[TestMethod]
 		public void Test_02_Retransmissions()
 		{
-			this.dtlsOverUdp.DTLS.ProbabilityPacketLoss = 0.3;
-			this.Test_01_Handshake();
+			using UdpCommunicationLayer Udp = new(this.udpClient);
+			DropFinalFlight Transport = new(Udp);
+			using DtlsEndpoint Client = new(DtlsMode.Client, Transport, this.sniffer);
+
+			this.Handshake(Client);
+			Assert.IsTrue(Transport.Dropped);
 		}
 
 	}

@@ -1,0 +1,43 @@
+﻿SequenceValues DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- SEQUENCE and SET values use the notation { identifier value, ... }. A
+    -- value with one component, { identifier value }, has the same syntax as
+    -- an OBJECT IDENTIFIER value, and is interpreted using its type.
+
+    Point ::= SEQUENCE {
+        x            INTEGER,
+        y            INTEGER OPTIONAL
+    }
+
+    Line ::= SEQUENCE {
+        from         Point,
+        to           Point,
+        label        UTF8String OPTIONAL,
+        visible      BOOLEAN
+    }
+
+    Polygon ::= SEQUENCE {
+        points       SEQUENCE OF Point,
+        attributes   Attributes
+    }
+
+    Attributes ::= SET {
+        size         INTEGER,
+        flag         BOOLEAN
+    }
+
+    Tagged ::= [APPLICATION 4] SEQUENCE {
+        a            INTEGER,
+        b            BOOLEAN
+    }
+
+    origin Point ::= { x 0, y 0 }
+    onlyX Point ::= { x 5 }
+    line Line ::= { from { x 1, y 2 }, to origin, label "Diagonal", visible TRUE }
+    polygon Polygon ::= { points { origin, { x 3, y 0 }, { x 0, y 4 } },
+        attributes { flag FALSE, size 3 } }
+    tagged Tagged ::= { a 7, b TRUE }
+
+    id-test OBJECT IDENTIFIER ::= { 1 2 3 }
+    id-sub OBJECT IDENTIFIER ::= { id-test 4 }
+END

@@ -223,5 +223,17 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("TaggingAutomatic.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_35_Class_Value_Field_Inline_Type()
+		{
+			await ParseAsn1Document("ClassValueFieldInlineType.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_36_Sequence_Values()
+		{
+			await ParseAsn1Document("SequenceValues.asn1");
+		}
+
 	}
 }

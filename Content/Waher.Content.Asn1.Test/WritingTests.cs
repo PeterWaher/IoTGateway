@@ -177,6 +177,8 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("ClassValueReference", "aliasPayload", "PAYLOAD", "300A80032A0301A103010100")]
 		[DataRow("ClassFieldReferences", "numberSetting", "SETTING", "300AA003020100A10302012A")]
 		[DataRow("ClassFieldReferences", "flagSetting", "SETTING", "300AA003010100A1030101FF")]
+		[DataRow("ClassValueFieldInlineType", "origin", "POINT_CLASS", "300B800101A106800100810100")]
+		[DataRow("ClassValueFieldInlineType", "unit", "POINT_CLASS", "300B800102A106800101810101")]
 		public async Task Test_06_ClassObjects(string ModuleName, string ObjectName,
 			string ClassName, string Encoded)
 		{
@@ -199,6 +201,23 @@ namespace Waher.Content.Asn1.Test
 				Bin = Write(Parsed, AsnEncodingRules.DER);
 				Assert.AreEqual(Encoded, Convert.ToHexString(Bin));
 			}
+		}
+
+		[TestMethod]
+		[DataRow("origin", "3006800100810100")]
+		[DataRow("onlyX", "3003800105")]
+		[DataRow("line", "301DA006800101810102A1068001008101008208446961676F6E616C8301FF")]
+		[DataRow("polygon", "3022A018300680010081010030068001038101003006800100810104A106800103810100")]
+		[DataRow("tagged", "64068001078101FF")]
+		public async Task Test_07_SequenceValues(string ValueName, string Encoded)
+		{
+			Type T = await ReadingTests.GetCompiledType("SequenceValues.asn1",
+				"Test_07_SequenceValues", "SequenceValues", "_DefinedValues");
+
+			Construct Value = (Construct)T.GetField(ValueName).GetValue(null);
+			byte[] Bin = Write(Value, AsnEncodingRules.DER);
+
+			Assert.AreEqual(Encoded, Convert.ToHexString(Bin));
 		}
 
 		internal static async Task Write(string Definition, string Namespace,

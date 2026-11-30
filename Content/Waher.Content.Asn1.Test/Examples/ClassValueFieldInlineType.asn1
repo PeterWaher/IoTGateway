@@ -1,0 +1,11 @@
+﻿ClassValueFieldInlineType DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    POINT-CLASS ::= CLASS {
+        &code  INTEGER UNIQUE,
+        &point SEQUENCE { x INTEGER, y INTEGER }
+    }
+    WITH SYNTAX { CODE &code POINT &point }
+
+    origin POINT-CLASS ::= { CODE 1 POINT { x 0, y 0 } }
+    unit POINT-CLASS ::= { CODE 2 POINT { x 1, y 1 } }
+END

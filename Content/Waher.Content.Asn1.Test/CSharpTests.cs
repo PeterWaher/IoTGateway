@@ -368,5 +368,17 @@ namespace Waher.Content.Asn1.Test
 			await GenerateCSharp("TaggingAutomatic.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_35_Class_Value_Field_Inline_Type()
+		{
+			await GenerateCSharp("ClassValueFieldInlineType.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_36_Sequence_Values()
+		{
+			await GenerateCSharp("SequenceValues.asn1");
+		}
+
 	}
 }

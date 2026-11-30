@@ -281,6 +281,9 @@ namespace Waher.Security.DTLS
 				return false; // Not DTLS 1.x
 			}
 
+			if (Record.type == ContentType.application_data && Record.epoch == 0)
+				return false;
+
 			// Anti-replay §4.1.2.6
 
 			bool ValidEpoch = Record.epoch == State.currentEpoch;

@@ -125,6 +125,7 @@
     <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="AssemblyInfo.cs" />
     <Compile Include="Ciphers\AesCcm.cs" />
     <Compile Include="Ciphers\AesCcmCipher.cs" />
     <Compile Include="Ciphers\Cipher.cs" />
@@ -147,6 +148,7 @@
     <Compile Include="Events\UdpDatagramEventArgs.cs" />
     <Compile Include="Events\UdpEventArgs.cs" />
     <Compile Include="Events\UdpTransmissionEventArgs.cs" />
+    <Compile Include="HandshakeReassembly.cs" />
     <Compile Include="ICipher.cs" />
     <Compile Include="ICommunicationLayer.cs" />
     <Compile Include="IDtlsCredentials.cs" />

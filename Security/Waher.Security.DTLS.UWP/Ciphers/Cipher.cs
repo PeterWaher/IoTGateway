@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -249,6 +250,17 @@ namespace Waher.Security.DTLS.Ciphers
 			VerifyData0 = this.PRF(State.masterSecret, Label, HandshakeHash, 12);
 
 			return DtlsEndpoint.AreEqual(VerifyData0, VerifyData);
+		}
+
+		// Compare every byte, regardless of where the first difference occurs.
+		[MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+		internal static bool FixedTimeEquals(byte[] Expected, byte[] Data, int Offset)
+		{
+			int Difference = 0;
+			for (int i = 0; i < Expected.Length; i++)
+				Difference |= Expected[i] ^ Data[Offset + i];
+
+			return Difference == 0;
 		}
 
 		/// <summary>

@@ -20,6 +20,8 @@ namespace Waher.Security.DTLS
     /// </summary>
     public class DtlsEndpoint : CommunicationLayer, IDisposable
 	{
+		private const int MaxPlaintextLength = 1 << 14;
+
 		private static ICipher[] ciphers = null;
 		private static Dictionary<ushort, ICipher> ciphersPerCode = null;
 
@@ -256,14 +258,22 @@ namespace Waher.Security.DTLS
 					if (Pos + Rec.length > Len)
 						break;
 
+					// TLSCiphertext can exceed TLSPlaintext by at most 2048 bytes.
+					if (Rec.length > MaxPlaintextLength + 2048)
+					{
+						Pos += Rec.length;
+						continue;
+					}
+
 					Rec.fragment = new byte[Rec.length];
 					Buffer.BlockCopy(Data, Pos, Rec.fragment, 0, Rec.length);
 					Pos += Rec.length;
 
-					if (!await this.RecordReceived(Rec, Data, Start, State, First))
-						break;
+					if (await this.RecordReceived(Rec, Data, Start, State, First))
+						First = false;
 
-					First = false;
+					if (State.state == DtlsState.Failed || State.state == DtlsState.Closed)
+						break;
 				}
 			}
 			catch (Exception ex)
@@ -272,7 +282,7 @@ namespace Waher.Security.DTLS
 			}
 		}
 
-		private async Task<bool> RecordReceived(DTLSPlaintext Record, byte[] RecordData, int Start,
+		internal async Task<bool> RecordReceived(DTLSPlaintext Record, byte[] RecordData, int Start,
 			EndpointState State, bool StartOfFlight)
 		{
 			if (Record.version.major != 254)
@@ -286,37 +296,17 @@ namespace Waher.Security.DTLS
 
 			// Anti-replay §4.1.2.6
 
-			bool ValidEpoch = Record.epoch == State.currentEpoch;
-
-			if (State.acceptRollbackPrevEpoch)
-			{
-				if (Record.epoch == State.currentEpoch - 1)
-				{
-					if (Record.type != ContentType.change_cipher_spec)
-					{
-						State.currentEpoch--;
-						State.currentCipher = State.previousCipher;
-						State.leftEdgeSeqNr = State.previousLeftEdgeSeqNr;
-						State.receivedPacketsWindow = State.previousReceivedPacketsWindow;
-						State.currentSeqNr = State.previousSeqNr;
-						State.next_receive_seq = State.flightRxSeq = State.previousFlightRxSeq;
-						State.message_seq = State.flightTxSeq = State.previousFlightTxSeq;
-					}
-
-					ValidEpoch = true;
-				}
-
-				State.acceptRollbackPrevEpoch = false;
-			}
-
-			if (!ValidEpoch)
+			if (Record.epoch != State.readEpoch)
 			{
 				this.Error(DateTime.Now.ToString("T") + " Packet dropped. Unexpected epoch (" +
-					Record.epoch + ", expected " + State.currentEpoch.ToString() + ").");
+					Record.epoch + ", expected " + State.readEpoch.ToString() + ").");
 				return false;
 			}
 
-			long Offset = (long)(Record.sequence_number - State.leftEdgeSeqNr);
+			bool PreviousEpoch = Record.epoch != State.currentEpoch;
+			ulong LeftEdge = PreviousEpoch ? State.previousLeftEdgeSeqNr : State.leftEdgeSeqNr;
+			ulong Window = PreviousEpoch ? State.previousReceivedPacketsWindow : State.receivedPacketsWindow;
+			long Offset = (long)(Record.sequence_number - LeftEdge);
 
 			if (Offset < 0)
 			{
@@ -324,17 +314,18 @@ namespace Waher.Security.DTLS
 				return false;
 			}
 
-			if (Offset < 64 && (State.receivedPacketsWindow & (1UL << (int)Offset)) != 0)
+			if (Offset < 64 && (Window & (1UL << (int)Offset)) != 0)
 			{
 				this.Error(DateTime.Now.ToString("T") + " Packet dropped. Sequence number already processed.");
 				return false;
 			}
 
-			if (Record.epoch > 0 && !(State.currentCipher is null))
+			if (Record.epoch > 0)
 			{
 				try
 				{
-					Record.fragment = State.currentCipher.Decrypt(Record.fragment, RecordData, Start, State);
+					ICipher Cipher = PreviousEpoch ? State.previousCipher : State.currentCipher;
+					Record.fragment = Cipher.Decrypt(Record.fragment, RecordData, Start, State);
 				}
 				catch (Exception ex)
 				{
@@ -345,9 +336,11 @@ namespace Waher.Security.DTLS
 				if (Record.fragment is null)
 				{
 					this.Error(DateTime.Now.ToString("T") + " Packet dropped. Decryption failed.");
-					State.acceptRollbackPrevEpoch = true;
 					return false;
 				}
+
+				if (Record.fragment.Length > MaxPlaintextLength)
+					return false;
 
 				Record.length = (ushort)Record.fragment.Length;
 
@@ -362,29 +355,53 @@ namespace Waher.Security.DTLS
 				}
 			}
 
-			// TODO: Queue future sequence numbers, is handshake. These must be processed in order.
-
-			if (!await this.ProcessRecord(Record, State, StartOfFlight))
+			else if (Record.fragment.Length > MaxPlaintextLength)
 				return false;
 
-			// Update receive window
+			if ((Record.type == ContentType.handshake && Record.fragment.Length < 12) ||
+				(Record.type == ContentType.alert && Record.fragment.Length < 2))
+				return false;
 
+			if (this.HasSniffers)
+				this.SniffMsg(Record.datagram, Record.recordOffset, true);
+
+			if (Record.type == ContentType.handshake)
+			{
+				if (!await this.ReceiveHandshakeFragments(Record, State, StartOfFlight))
+					return false;
+			}
+			else if (!await this.ProcessRecord(Record, State, StartOfFlight))
+				return false;
+
+			// Dispatch can advance the epoch or receive more records before returning.
+			if (Record.epoch == State.currentEpoch)
+				MarkReceived(Record.sequence_number, ref State.leftEdgeSeqNr, ref State.receivedPacketsWindow);
+			else if (Record.epoch == State.currentEpoch - 1)
+				MarkReceived(Record.sequence_number, ref State.previousLeftEdgeSeqNr, ref State.previousReceivedPacketsWindow);
+
+			return true;
+		}
+
+		private static void MarkReceived(ulong SequenceNumber, ref ulong LeftEdge, ref ulong Window)
+		{
+			if (SequenceNumber < LeftEdge)
+				return;
+
+			long Offset = (long)(SequenceNumber - LeftEdge);
 			if (Offset >= 64)
 			{
 				ulong Diff = (ulong)(Offset - 63);
 
 				if (Diff >= 64)
-					State.receivedPacketsWindow = 0;
+					Window = 0;
 				else
-					State.receivedPacketsWindow >>= (int)Diff;
+					Window >>= (int)Diff;
 
-				State.leftEdgeSeqNr += Diff;
+				LeftEdge += Diff;
 				Offset -= (long)Diff;
 			}
 
-			State.receivedPacketsWindow |= 1UL << (int)Offset;
-
-			return true;
+			Window |= 1UL << (int)Offset;
 		}
 
 		private string TlsVersion(byte[] Data, int Offset)
@@ -479,27 +496,99 @@ namespace Waher.Security.DTLS
 			this.Information(Msg.ToString());
 		}
 
+		private async Task<bool> ReceiveHandshakeFragments(DTLSPlaintext Record, EndpointState State, bool StartOfFlight)
+		{
+			byte[] Data = Record.fragment;
+			int Pos = 0;
+
+			while (Pos < Data.Length)
+			{
+				if (Data.Length - Pos < 12)
+					return false;
+
+				int Length = GetUInt24(Data, Pos + 1);
+				int Offset = GetUInt24(Data, Pos + 6);
+				int Count = GetUInt24(Data, Pos + 9);
+				if (Count > Data.Length - Pos - 12 || Offset > Length - Count || (Count == 0 && Length != 0))
+					return false;
+
+				int Size = 12 + Count;
+				ushort Sequence = GetUInt16(Data, Pos + 4);
+				HandshakeType Type = (HandshakeType)Data[Pos];
+				bool First = StartOfFlight;
+				HandshakeReassembly Pending = State.pendingHandshake;
+
+				if (Count != Length || (!(Pending is null) && Sequence == State.next_receive_seq))
+				{
+					// Buffer only the expected message. A future message can be retransmitted.
+					if (Sequence != State.next_receive_seq)
+						return false;
+
+					if (Pending is null)
+					{
+						Pending = new HandshakeReassembly(Record.epoch, Sequence, Type, Length, First);
+						State.pendingHandshake = Pending;
+					}
+
+					if (!Pending.Matches(Record.epoch, Sequence, Type, Length) ||
+						!Pending.Add(Data, Pos + 12, Offset, Count))
+						return false;
+
+					if (Pending.Complete)
+					{
+						Record.fragment = Pending.GetMessage(Data, Pos);
+						First = Pending.StartOfFlight;
+						State.pendingHandshake = null;
+					}
+					else
+					{
+						Pos += Size;
+						StartOfFlight = false;
+						continue;
+					}
+				}
+				else if (Size == Data.Length)
+					Record.fragment = Data;
+				else
+				{
+					Record.fragment = new byte[Size];
+					Buffer.BlockCopy(Data, Pos, Record.fragment, 0, Size);
+				}
+
+				if (!await this.ProcessRecord(Record, State, First))
+					return false;
+
+				Pos += Size;
+				StartOfFlight = false;
+			}
+
+			return true;
+		}
+
 		private async Task<bool> ProcessRecord(DTLSPlaintext Record, EndpointState State, bool StartOfFlight)
 		{
 			try
 			{
-				if (this.HasSniffers)
-					this.SniffMsg(Record.datagram, Record.recordOffset, true);
-
 				switch (Record.type)
 				{
 					case ContentType.handshake:
 						HandshakeType HandshakeType = (HandshakeType)Record.fragment[0];
 
-						int PayloadLen = Record.fragment[1];
-						PayloadLen <<= 8;
-						PayloadLen |= Record.fragment[2];
-						PayloadLen <<= 8;
-						PayloadLen |= Record.fragment[3];
-
 						int MessageSeqNr = Record.fragment[4];
 						MessageSeqNr <<= 8;
 						MessageSeqNr |= Record.fragment[5];
+
+						if (!State.isClient && State.state == DtlsState.SessionEstablished &&
+							Record.epoch > 0 && HandshakeType == HandshakeType.finished &&
+							AreEqual(Record.fragment, State.handshake_client_finished) &&
+							!(State.serverFinishedMessage is null))
+						{
+							await this.SendRecord(ContentType.change_cipher_spec, new byte[] { 1 }, true,
+								false, State, (ushort)(Record.epoch - 1));
+							await this.SendRecord(ContentType.handshake, State.serverFinishedMessage, false,
+								false, State, Record.epoch);
+							break;
+						}
 
 						if (MessageSeqNr != State.next_receive_seq)
 						{
@@ -536,23 +625,11 @@ namespace Waher.Security.DTLS
 								State.flightNr++;
 								State.lastFlight.Clear();
 								State.timeoutSeconds = 1;
-								State.flightTxSeq = State.message_seq;
-								State.flightRxSeq = State.next_receive_seq;
 							}
 						}
 
+						State.pendingHandshake = null;
 						State.next_receive_seq++;
-
-						int FragmentOffset = GetUInt24(Record.fragment, 6);
-						int FragmentLength = GetUInt24(Record.fragment, 9);
-
-						if (FragmentOffset > 0 || FragmentLength != PayloadLen)
-						{
-							this.Error(DateTime.Now.ToString("T") +
-								" Packet dropped. Fragmented messages not supported.");
-
-							return false;   // TODO: Reassembly of fragmented messages.
-						}
 
 						int Pos = 12;
 
@@ -782,8 +859,8 @@ namespace Waher.Security.DTLS
 								break;
 
 							case HandshakeType.finished:
-								if (State.currentCipher is null)
-									break;
+								if (Record.epoch == 0 || Record.epoch != State.currentEpoch || State.currentCipher is null)
+									return false;
 
 								byte[] VerifyData = new byte[12];
 								Buffer.BlockCopy(Record.fragment, Pos, VerifyData, 0, 12);
@@ -804,20 +881,8 @@ namespace Waher.Security.DTLS
 									await this.HandshakeSuccess(State);
 								else
 								{
-									ulong Temp = State.currentSeqNr;
-									try
-									{
-										State.currentSeqNr = State.previousSeqNr;
-										State.currentEpoch--;
-
-										await this.SendRecord(ContentType.change_cipher_spec,
-											new byte[] { 1 }, true, false, State);
-									}
-									finally
-									{
-										State.currentSeqNr = Temp;
-										State.currentEpoch++;
-									}
+									await this.SendRecord(ContentType.change_cipher_spec,
+										new byte[] { 1 }, true, false, State, (ushort)(State.currentEpoch - 1));
 
 									await State.currentCipher.SendFinished(this, State, false);
 								}
@@ -846,24 +911,21 @@ namespace Waher.Security.DTLS
 						// Make sure the hash of the other side is calculated before 
 						// the finished message is received.
 
-						if (StartOfFlight)
-						{
-							lock (State.lastFlight)
-							{
-								State.flightNr++;
-								State.lastFlight.Clear();
-								State.timeoutSeconds = 1;
-								State.flightTxSeq = State.message_seq;
-								State.flightRxSeq = State.next_receive_seq;
-							}
-						}
+						if (Record.fragment.Length != 1 || Record.fragment[0] != 1 ||
+							State.pendingCipher is null || State.masterSecret is null ||
+							State.state == DtlsState.SessionEstablished)
+							return false;
 
 						if (State.isClient)
 							State.CalcServerHandshakeHash();
 						else
 							State.CalcClientHandshakeHash();
 
-						this.ChangeCipherSpec(State, State.isClient);
+						if (State.readEpoch == State.currentEpoch)
+							this.ChangeCipherSpec(State, State.isClient);
+
+						State.pendingHandshake = null;
+						State.readEpoch++;
 						break;
 
 					case ContentType.alert:
@@ -944,21 +1006,17 @@ namespace Waher.Security.DTLS
 			if (A1 is null)
 				return true;
 
-			int i, c = A1.Length;
-			if (c != A2.Length)
-				return false;
-
-			for (i = 0; i < c; i++)
-			{
-				if (A1[i] != A2[i])
-					return false;
-			}
-
-			return true;
+			return A1.Length == A2.Length && Ciphers.Cipher.FixedTimeEquals(A1, A2, 0);
 		}
 
 		internal async Task HandshakeSuccess(EndpointState State)
 		{
+			lock (State.lastFlight)
+			{
+				State.flightNr++;
+				State.lastFlight.Clear();
+			}
+
 			await State.SetState(DtlsState.SessionEstablished);
 
 			await this.OnHandshakeSuccessful.Raise(this, new RemoteEndpointEventArgs(State));
@@ -1054,10 +1112,19 @@ namespace Waher.Security.DTLS
 		/// <param name="More">If more records is to be included in the same datagram.</param>
 		/// <param name="Resendable">If flight is resendable.</param>
 		/// <param name="State">Endpoint state.</param>
-		internal async Task SendRecord(ContentType Type, byte[] Fragment, bool More, bool Resendable,
+		internal Task SendRecord(ContentType Type, byte[] Fragment, bool More, bool Resendable,
 			EndpointState State)
 		{
+			return this.SendRecord(Type, Fragment, More, Resendable, State, State.currentEpoch);
+		}
+
+		private async Task SendRecord(ContentType Type, byte[] Fragment, bool More, bool Resendable,
+			EndpointState State, ushort Epoch)
+		{
 			// §3, RFC 6655, defines seq_num: In DTLS, the 64-bit seq_num is the 16-bit epoch concatenated with the 48 - bit seq_num.
+
+			if (Fragment.Length > MaxPlaintextLength)
+				throw new ArgumentOutOfRangeException(nameof(Fragment), "DTLS plaintext records are limited to 16384 bytes.");
 
 			ResendableRecord Rec;
 
@@ -1067,6 +1134,7 @@ namespace Waher.Security.DTLS
 				{
 					Rec = new ResendableRecord()
 					{
+						Epoch = Epoch,
 						Type = Type,
 						Fragment = Fragment,
 						More = More
@@ -1078,10 +1146,29 @@ namespace Waher.Security.DTLS
 			else
 				Rec = null;
 
-			ushort Epoch = State.currentEpoch;
-			ulong SequenceNr = State.currentSeqNr;
+			ulong SequenceNr;
+			ICipher Cipher;
 
-			State.currentSeqNr = (State.currentSeqNr + 1) & 0xffffffffffff;
+			if (Epoch == State.currentEpoch)
+			{
+				SequenceNr = State.currentSeqNr;
+				Cipher = State.currentCipher;
+			}
+			else if (Epoch == State.currentEpoch - 1)
+			{
+				SequenceNr = State.previousSeqNr;
+				Cipher = State.previousCipher;
+			}
+			else
+				throw new DtlsException("No write state for record epoch.");
+
+			if (SequenceNr > 0xffffffffffff)
+				throw new DtlsException("Record sequence number exhausted.");
+
+			if (Epoch == State.currentEpoch)
+				State.currentSeqNr++;
+			else
+				State.previousSeqNr++;
 
 			ulong SeqNum = Epoch;
 			SeqNum <<= 48;
@@ -1105,9 +1192,9 @@ namespace Waher.Security.DTLS
 			Header[11] = (byte)(Length >> 8);
 			Header[12] = (byte)Length;
 
-			if (State.currentEpoch > 0 && !(State.currentCipher is null))
+			if (Epoch > 0)
 			{
-				Payload = State.currentCipher.Encrypt(Fragment, Header, 0, State);
+				Payload = Cipher.Encrypt(Fragment, Header, 0, State);
 				Length = (ushort)Payload.Length;
 
 				Header[11] = (byte)(Length >> 8);
@@ -1147,6 +1234,7 @@ namespace Waher.Security.DTLS
 					State.buffer = null;
 				}
 
+				long FlightNr = State.flightNr;
 				this.TransmitBinary(true, Record);
 
 				if (this.probabilityPacketLoss == 0 || !this.PacketLost())
@@ -1157,7 +1245,7 @@ namespace Waher.Security.DTLS
 				if (!(Rec is null))
 				{
 					this.timeouts.Add(DateTime.Now.AddSeconds(State.timeoutSeconds + this.NextDouble()),
-						this.CheckResend, new object[] { State, State.flightNr });
+						this.CheckResend, new object[] { State, FlightNr });
 				}
 			}
 		}
@@ -1192,28 +1280,11 @@ namespace Waher.Security.DTLS
 
 			State.timeoutSeconds <<= 1;
 
-			if (State.acceptRollbackPrevEpoch)
-			{
-				State.currentEpoch--;
-				State.currentCipher = State.previousCipher;
-				State.leftEdgeSeqNr = State.previousLeftEdgeSeqNr;
-				State.receivedPacketsWindow = State.previousReceivedPacketsWindow;
-				State.currentSeqNr = State.previousSeqNr;
-				State.next_receive_seq = State.flightRxSeq;
-				State.message_seq = State.flightTxSeq;
-				State.acceptRollbackPrevEpoch = false;
-			}
-
 			if (this.HasSniffers)
 				this.Warning(DateTime.Now.ToString("T") + " Resending last flight.");
 
 			foreach (ResendableRecord Rec in Resend)
-			{
-				await this.SendRecord(Rec.Type, Rec.Fragment, Rec.More, true, State);
-
-				if (Rec.Type == ContentType.change_cipher_spec)
-					this.ChangeCipherSpec(State, State.isClient);
-			}
+				await this.SendRecord(Rec.Type, Rec.Fragment, Rec.More, true, State, Rec.Epoch);
 		}
 
 		/// <summary>
@@ -1297,7 +1368,13 @@ namespace Waher.Security.DTLS
 				throw new DtlsException("DTLS server endpoints cannot start handshakes.");
 
 			EndpointState State = this.GetState(RemoteEndpoint, true);
+			State.pendingHandshake = null;
 			State.credentials = Credentials;
+			lock (this.rnd)
+			{
+				this.rnd.GetBytes(State.clientRandom);
+			}
+			this.SetUnixTime(State.clientRandom, 0);
 
 			return this.SendClientHello(State);
 		}
@@ -1313,9 +1390,7 @@ namespace Waher.Security.DTLS
 
 				lock (this.rnd)
 				{
-					if (IsClient)
-						this.rnd.GetBytes(Result.clientRandom);
-					else
+					if (!IsClient)
 						this.rnd.GetBytes(Result.serverRandom);
 
 					this.rnd.GetBytes(Result.cookieRandom);
@@ -1352,7 +1427,6 @@ namespace Waher.Security.DTLS
 			ClientHello[0] = 254;   // Protocol version.
 			ClientHello[1] = 253;
 
-			this.SetUnixTime(State.clientRandom, 0);
 			Buffer.BlockCopy(State.clientRandom, 0, ClientHello, 2, 32);
 
 			Pos = 34;
@@ -1484,6 +1558,8 @@ namespace Waher.Security.DTLS
 					{
 						if (State.isClient)
 							State.handshake_client_finished = HashMsg;
+						else
+							State.serverFinishedMessage = HashMsg;
 					}
 					else
 					{
@@ -1505,8 +1581,6 @@ namespace Waher.Security.DTLS
 			State.previousLeftEdgeSeqNr = State.leftEdgeSeqNr;
 			State.previousReceivedPacketsWindow = State.receivedPacketsWindow;
 			State.previousSeqNr = State.currentSeqNr;
-			State.previousFlightRxSeq = State.flightRxSeq;
-			State.previousFlightTxSeq = State.flightTxSeq;
 
 			State.currentEpoch++;
 			State.currentSeqNr = 0;
@@ -1515,7 +1589,6 @@ namespace Waher.Security.DTLS
 
 			State.currentCipher = State.pendingCipher;
 			State.isClient = IsClient;
-			State.acceptRollbackPrevEpoch = true;
 		}
 
 		/// <summary>

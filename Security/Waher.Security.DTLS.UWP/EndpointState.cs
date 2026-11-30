@@ -51,14 +51,12 @@ namespace Waher.Security.DTLS
 		internal ulong previousReceivedPacketsWindow = 0;
 		internal ulong previousLeftEdgeSeqNr = 0;
 		internal ulong previousSeqNr = 0;
-		internal ushort previousFlightTxSeq = 0;
-		internal ushort previousFlightRxSeq = 0;
 		internal ushort currentEpoch = 0;
+		internal ushort readEpoch = 0;
+		internal byte[] serverFinishedMessage = null;
 		internal ushort message_seq = 0;
 		internal ushort next_receive_seq = 0;
-		internal ushort flightTxSeq = 0;
-		internal ushort flightRxSeq = 0;
-		internal bool acceptRollbackPrevEpoch = false;
+		internal HandshakeReassembly pendingHandshake;
 		internal bool isClient = true;
 		internal bool clientFinished = false;
 		internal bool serverFinished = false;

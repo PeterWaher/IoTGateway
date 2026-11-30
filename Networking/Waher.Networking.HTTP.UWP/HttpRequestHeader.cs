@@ -32,6 +32,7 @@ namespace Waher.Networking.HTTP
 		private HttpFieldReferer referer = null;
 		private HttpFieldRange range = null;
 		private HttpFieldUserAgent userAgent = null;
+		private HttpFieldIdempotencyField idempotencyField = null;
 		private HttpFieldUpgradeInsecureRequests upgradeInsequreRequests = null;
 		private HttpField connection = null;
 		private HttpField upgrade = null;
@@ -308,6 +309,7 @@ namespace Waher.Networking.HTTP
 				case "expect": return this.expect = new HttpFieldExpect(Key, Value);
 				case "from": return this.from = new HttpFieldFrom(Key, Value);
 				case "host": return this.host = new HttpFieldHost(Key, Value);
+				case "idempotency-key": return this.idempotencyField = new HttpFieldIdempotencyField(Key, Value);
 				case "if-match": return this.ifMatch = new HttpFieldIfMatch(Key, Value);
 				case "if-modified-since": return this.ifModifiedSince = new HttpFieldIfModifiedSince(Key, Value);
 				case "if-none-match": return this.ifNoneMatch = new HttpFieldIfNoneMatch(Key, Value);
@@ -380,6 +382,12 @@ namespace Waher.Networking.HTTP
 			get => this.host;
 			internal set => this.host = value;
 		}
+
+		/// <summary>
+		/// Idempotency-Key HTTP Field header.
+		/// https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
+		/// </summary>
+		public HttpFieldIdempotencyField IdempotencyField => this.idempotencyField;
 
 		/// <summary>
 		/// If-Match HTTP Field header. (RFC 2616, §14.24)

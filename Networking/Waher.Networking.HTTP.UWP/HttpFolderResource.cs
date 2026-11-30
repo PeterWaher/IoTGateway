@@ -42,7 +42,7 @@ namespace Waher.Networking.HTTP
 		IHttpGetRangesMethod, IHttpPutMethod, IHttpPutRangesMethod, IHttpPatchMethod, 
 		IHttpPatchRangesMethod, IHttpDeleteMethod, IHttpPostMethod, IFolderResource
 	{
-		private const int BufferSize = 32768;
+		internal const int BufferSize = 32768;
 
 		private readonly static Dictionary<string, bool> protectedContentTypes = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 		private readonly Dictionary<string, CacheRec> cacheInfo = new Dictionary<string, CacheRec>();

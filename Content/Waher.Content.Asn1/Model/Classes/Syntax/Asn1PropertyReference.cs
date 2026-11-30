@@ -1,9 +1,8 @@
 ﻿using System.Collections.Generic;
 using Waher.Content.Asn1.Exceptions;
 using Waher.Content.Asn1.Model.Values;
-using Waher.Script.Units.DerivedQuantities;
 
-namespace Waher.Content.Asn1.Model.Classes
+namespace Waher.Content.Asn1.Model.Classes.Syntax
 {
 	/// <summary>
 	/// Defines an reference to a class property.
@@ -48,7 +47,8 @@ namespace Waher.Content.Asn1.Model.Classes
 			if (this.isTypeReference)
 			{
 				Asn1Type Type = this.Document.ParseType(this.property, false, null, false);
-				Properties[this.property] = Type;
+				Properties[this.property] = new Asn1PropertyTypeReference(this.property, 
+					Type, this.Document);
 			}
 			else
 			{
@@ -66,7 +66,10 @@ namespace Waher.Content.Asn1.Model.Classes
 						ValueRef.Identifier, PropertyName, this.Document);
 				}
 				else
-					Properties[this.property] = new Asn1PropertyValue(this.property, Value, this.Document);
+				{
+					Properties[this.property] = new Asn1PropertyValue(this.property,
+						Value, this.Document);
+				}
 			}
 
 			return true;

@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Classes.Syntax;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model.Classes

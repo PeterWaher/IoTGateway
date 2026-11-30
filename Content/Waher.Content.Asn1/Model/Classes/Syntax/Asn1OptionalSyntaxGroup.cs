@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using Waher.Content.Asn1.Exceptions;
 
-namespace Waher.Content.Asn1.Model.Classes
+namespace Waher.Content.Asn1.Model.Classes.Syntax
 {
 	/// <summary>
 	/// Optional syntax group

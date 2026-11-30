@@ -1,5 +1,6 @@
 ﻿using System;
 using Waher.Content.Asn1.Model.Classes;
+using Waher.Content.Asn1.Model.Classes.Syntax;
 using Waher.Content.Asn1.Model.Types;
 
 namespace Waher.Content.Asn1.Model.Predefined

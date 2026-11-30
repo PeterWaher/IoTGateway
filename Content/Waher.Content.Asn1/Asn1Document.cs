@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Waher.Content.Asn1.Exceptions;
 using Waher.Content.Asn1.Model;
 using Waher.Content.Asn1.Model.Classes;
+using Waher.Content.Asn1.Model.Classes.Syntax;
 using Waher.Content.Asn1.Model.Macro;
 using Waher.Content.Asn1.Model.Predefined;
 using Waher.Content.Asn1.Model.Restrictions;
@@ -928,7 +929,6 @@ namespace Waher.Content.Asn1
 				}
 				else if (char.IsUpper(ch))   // Type or macro
 				{
-					int Bak = this.pos;
 					this.pos += s2.Length;
 
 					switch (this.PeekNextToken())

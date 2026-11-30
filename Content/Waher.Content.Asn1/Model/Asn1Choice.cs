@@ -38,6 +38,12 @@ namespace Waher.Content.Asn1.Model
 		public bool IsType => true;
 
 		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public override bool UntaggedChoiceOrOpenType => true;
+
+		/// <summary>
 		/// Gets the fully qualified name, in reverse order.
 		/// </summary>
 		public void GetFullyQualifiedName(ChunkedList<string> Fqn)
@@ -104,11 +110,23 @@ namespace Waher.Content.Asn1.Model
 			get
 			{
 				SortedDictionary<int, Asn1Tag> Tags = new SortedDictionary<int, Asn1Tag>();
+				bool Automatic = this.AutomaticTags;
+				int Index = 0;
 
 				foreach (Asn1Node Node in this.Nodes)
 				{
-					foreach (Asn1Tag Tag in Node.AcceptedTags)
-						Tags[Construct.ToInt32(Tag)] = Tag;
+					if (Node is Asn1FieldDefinition FieldDef)
+					{
+						foreach (Asn1Tag Tag in FieldDef.GetAcceptedTags(Automatic ? Index : (int?)null))
+							Tags[Construct.ToInt32(Tag)] = Tag;
+
+						Index++;
+					}
+					else
+					{
+						foreach (Asn1Tag Tag in Node.AcceptedTags)
+							Tags[Construct.ToInt32(Tag)] = Tag;
+					}
 				}
 
 				Asn1Tag[] Result = new Asn1Tag[Tags.Count];
@@ -241,13 +259,44 @@ namespace Waher.Content.Asn1.Model
 
 					// public void Read(Reader)
 
+					bool Tagged = this.TryGetTypeDefinitionTag(out Asn1Tag ChoiceTag, out _);
+
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("public override void Read(Asn1F.AsnReader Reader)");
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("{");
 
-					Indent++;
+					if (Tagged)
+					{
+						Output.AppendLine("public override void Read(Asn1F.AsnReader Reader0)");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("this.Read(Reader0, null);");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("}");
+
+						// public void Read(Reader, Tag)
+
+						Output.AppendLine();
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? ExplicitTag)");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+
+						Indent++;
+
+						JSON.Indent(Output, Indent);
+						Output.Append("Asn1F.AsnReader Reader = Reader0.ReadSequence(ExplicitTag ?? ");
+						Output.Append(TagToCSharp(new Asn1Tag(ChoiceTag.TagClass, ChoiceTag.TagValue, true)));
+						Output.AppendLine(");");
+					}
+					else
+					{
+						Output.AppendLine("public override void Read(Asn1F.AsnReader Reader)");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+
+						Indent++;
+					}
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("Asn1F.Asn1Tag Tag = Reader.PeekTag();");
@@ -260,45 +309,36 @@ namespace Waher.Content.Asn1.Model
 					Indent++;
 
 					Asn1Tag[] AcceptedTags;
+					bool Automatic = this.AutomaticTags;
+					bool Default = false;
 					int Index = 0;
-
-					Asn1Tags? Tags = this.Tags;
-					if (Tags.HasValue && Tags.Value == Asn1Tags.Automatic)
-						Tags = Asn1Tags.Explicit;   // For CHOICE, AUTOMATIC equals EXPLICIT
 
 					foreach (Asn1Node Node in this.Nodes)
 					{
 						if (!(Node is Asn1FieldDefinition FieldDef))
 							throw new AsnContentException("Expected ASN.1 field definitions inside CHOICE.");
 
-						switch (Tags)
+						AcceptedTags = FieldDef.GetAcceptedTags(Automatic ? Index : (int?)null);
+
+						if (AcceptedTags.Length == 0)
 						{
-							case Asn1Tags.Implicit:
-								AcceptedTags = new Asn1Tag[]
-								{
-									new Asn1Tag(TagClass.ContextSpecific, Index)
-								};
-								break;
+							if (Default)    // Alternative cannot be selected.
+							{
+								Index++;
+								continue;
+							}
 
-							case Asn1Tags.Explicit:
-							case Asn1Tags.Automatic:    // For CHOICE, AUTOMATIC equals EXPLICIT
-								Tags = Asn1Tags.Explicit;
-								AcceptedTags = new Asn1Tag[]
-								{
-									new Asn1Tag(TagClass.ContextSpecific, Index, true)
-								};
-								break;
+							Default = true;
 
-							default:
-								AcceptedTags = FieldDef.AcceptedTags;
-								break;
+							JSON.Indent(Output, Indent);
+							Output.AppendLine("default:");
 						}
 
 						foreach (Asn1Tag Tag in AcceptedTags)
 						{
 							JSON.Indent(Output, Indent);
 							Output.Append("case ");
-							Output.Append(Tag.TagValue + (int)Tag.TagClass);
+							Output.Append(Construct.ToInt32(Tag));
 							Output.Append(": // ");
 
 							switch (Tag.TagClass)
@@ -325,12 +365,17 @@ namespace Waher.Content.Asn1.Model
 									Output.Append(']');
 									break;
 							}
+
+							if (Tag.IsConstructed)
+								Output.Append(", constructed");
+
 							Output.AppendLine();
 						}
 
 						Indent++;
 
-						await Node.ExportReadCSharp(Output, State, Indent, "this", Index++);
+						await Node.ExportReadCSharp(Output, State, Indent, "this", Index++,
+							Automatic ? Asn1Tags.Automatic : (Asn1Tags?)null);
 						await Node.ExportRestrictionCheck(Output, State, Indent, "this");
 
 						JSON.Indent(Output, Indent);
@@ -345,16 +390,26 @@ namespace Waher.Content.Asn1.Model
 						Indent--;
 					}
 
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("default:");
-					JSON.Indent(Output, Indent + 1);
-					Output.Append("throw new Asn1F.AsnContentException(\"Unexpected tag: \" + ");
-					Output.Append("Tag.TagClass.ToString() + \", \" + ");
-					Output.AppendLine("Tag.TagValue.ToString() + \".\");");
+					if (!Default)
+					{
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("default:");
+						JSON.Indent(Output, Indent + 1);
+						Output.Append("throw new Asn1F.AsnContentException(\"Unexpected tag: \" + ");
+						Output.Append("Tag.TagClass.ToString() + \", \" + ");
+						Output.AppendLine("Tag.TagValue.ToString() + \".\");");
+					}
 
 					Indent--;
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
+
+					if (Tagged)
+					{
+						Output.AppendLine();
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("Reader.ThrowIfNotEmpty();");
+					}
 
 					Indent--;
 
@@ -435,6 +490,31 @@ namespace Waher.Content.Asn1.Model
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
 
+					if (Tagged)
+					{
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("this.Write(Writer, null);");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("}");
+
+						// public void Write(Writer, Tag)
+
+						Output.AppendLine();
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? ExplicitTag)");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+
+						Indent++;
+
+						JSON.Indent(Output, Indent);
+						Output.Append("using (Writer.PushSequence(ExplicitTag ?? ");
+						Output.Append(TagToCSharp(new Asn1Tag(ChoiceTag.TagClass, ChoiceTag.TagValue, true)));
+						Output.AppendLine("))");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+					}
+
 					Indent++;
 
 					JSON.Indent(Output, Indent);
@@ -458,7 +538,8 @@ namespace Waher.Content.Asn1.Model
 						Indent++;
 
 						await Node.ExportRestrictionCheck(Output, State, Indent, "this");
-						await Node.ExportWriteCSharp(Output, State, Indent, "this", Index++, Tags);
+						await Node.ExportWriteCSharp(Output, State, Indent, "this", Index++,
+							Automatic ? Asn1Tags.Automatic : (Asn1Tags?)null);
 
 						JSON.Indent(Output, Indent);
 						Output.AppendLine("break;");
@@ -481,6 +562,14 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
+
+					if (Tagged)
+					{
+						Indent--;
+
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("}");
+					}
 
 					// public bool Equals(object)
 
@@ -569,14 +658,31 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append(ToCSharp(State, this, this.Name));
+			string TypeName = ToCSharp(State, this, this.Name);
 			if (!this.TypeDefinition)
-				Output.Append("Choice");
-			Output.Append(".Create(Reader)");
+				TypeName += "Choice";
+
+			ExportConstructReadCSharp(Output, TypeName, Index, this.GetTags(Tags));
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Untagged CHOICE types are always explicitly tagged. If the type definition
+		/// defining the CHOICE type is tagged, an implicit tag replaces the explicit tag
+		/// of the type definition.
+		/// </summary>
+		/// <param name="Tags">How tags are requested to be encoded.</param>
+		/// <returns>How tags are encoded.</returns>
+		private Asn1Tags? GetTags(Asn1Tags? Tags)
+		{
+			if (Tags == Asn1Tags.Implicit && !this.TryGetTypeDefinitionTag(out _, out _))
+				return Asn1Tags.Explicit;
+			else
+				return Tags;
 		}
 
 		/// <summary>
@@ -589,22 +695,17 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			Output.Append(ToCSharp(State, this, this.Name));
+			string TypeName = ToCSharp(State, this, this.Name);
 			if (!this.TypeDefinition)
-				Output.Append("Choice");
+				TypeName += "Choice";
 
-			if (string.IsNullOrEmpty(ItemName))
-				Output.Append(".TryCreate(Reader, out var _Item) ? _Item : default");
-			else
-			{
-				Output.Append(".TryCreate(Reader, out ");
-				Output.Append(ItemName);
-				Output.Append(')');
-			}
+			ExportConstructTryReadCSharp(Output, TypeName, DefaultName, ItemName, Index,
+				this.GetTags(Tags));
 
 			return Task.CompletedTask;
 		}
@@ -635,8 +736,7 @@ namespace Waher.Content.Asn1.Model
 			CSharpExportState State, int Indent, string MemberOf, int Index,
 			Asn1Tags? Tags)
 		{
-			Output.Append(MemberOf);
-			Output.Append(".Write(Writer)");
+			ExportConstructWriteCSharp(Output, MemberOf, Index, this.GetTags(Tags));
 			return Task.CompletedTask;
 		}
 

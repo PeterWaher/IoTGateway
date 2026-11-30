@@ -107,12 +107,20 @@ namespace Waher.Content.Asn1.Model
 		/// <summary>
 		/// Accepted ASN.1 tags
 		/// </summary>
-		public override Asn1Tag[] AcceptedTags => acceptedTags;
+		public override Asn1Tag[] AcceptedTags
+		{
+			get
+			{
+				if (this.baseType is null)
+					return acceptedTags;
+				else
+					return this.baseType.AcceptedTags;
+			}
+		}
 
 		private static readonly Asn1Tag[] acceptedTags = new Asn1Tag[]
 		{
-			new Asn1Tag(UniversalTagNumber.Enumerated),
-			new Asn1Tag(UniversalTagNumber.Integer)
+			new Asn1Tag(UniversalTagNumber.Enumerated)
 		};
 
 		/// <summary>
@@ -232,13 +240,14 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("ReadEnumeration");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append('<');
 			Output.Append(ToCSharp(State, this, this.Name));
@@ -246,10 +255,10 @@ namespace Waher.Content.Asn1.Model
 				Output.Append("Enum");
 			Output.Append(">(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(')');
@@ -267,14 +276,15 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("TryReadEnumeration");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append('<');
 			Output.Append(ToCSharp(State, this, this.Name));
@@ -282,10 +292,10 @@ namespace Waher.Content.Asn1.Model
 				Output.Append("Enum");
 			Output.Append(">(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			if (string.IsNullOrEmpty(ItemName))
@@ -324,9 +334,6 @@ namespace Waher.Content.Asn1.Model
 			else
 				Output.Append("WriteEnumeration");
 
-			if (!Tags.HasValue)
-				Tags = this.Tags;
-
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
@@ -335,7 +342,7 @@ namespace Waher.Content.Asn1.Model
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");

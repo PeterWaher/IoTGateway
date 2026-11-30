@@ -90,6 +90,21 @@ namespace Waher.Content.Asn1.Model.Types
 		}
 
 		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public override bool UntaggedChoiceOrOpenType
+		{
+			get
+			{
+				if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+					return Node.UntaggedChoiceOrOpenType;
+				else
+					return false;
+			}
+		}
+
+		/// <summary>
 		/// Accepted ASN.1 tags
 		/// </summary>
 		public override Asn1Tag[] AcceptedTags
@@ -225,15 +240,16 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
-				return Node.ExportReadCSharp(Output, State, Indent, MemberOf, Index);
+				return Node.ExportReadCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
 			{
-				Output.Append(ToCSharp(State, this, this.identifier));
-				Output.Append(".Create(Reader)");
+				ExportConstructReadCSharp(Output, ToCSharp(State, this, this.identifier),
+					Index, Tags);
 
 				return Task.CompletedTask;
 			}
@@ -249,29 +265,20 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 			{
 				return Node.ExportTryReadCSharp(Output, State, Indent, MemberOf,
-					DefaultName, ItemName, Index);
+					DefaultName, ItemName, Index, Tags);
 			}
 			else
 			{
-				if (string.IsNullOrEmpty(ItemName))
-				{
-					Output.Append(ToCSharp(State, this, this.identifier));
-					Output.Append(".TryCreate(Reader, out var _Item) ? _Item : default");
-				}
-				else
-				{
-					Output.Append(ToCSharp(State, this, this.identifier));
-					Output.Append(".TryCreate(Reader, out ");
-					Output.Append(ItemName);
-					Output.Append(')');
-				}
+				ExportConstructTryReadCSharp(Output, ToCSharp(State, this, this.identifier),
+					DefaultName, ItemName, Index, Tags);
 
 				return Task.CompletedTask;
 			}
@@ -327,7 +334,10 @@ namespace Waher.Content.Asn1.Model.Types
 			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 				return Node.ExportWriteCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
-				throw new AsnContentException("Type " + this.identifier + " not found.");
+			{
+				ExportConstructWriteCSharp(Output, MemberOf, Index, Tags);
+				return Task.CompletedTask;
+			}
 		}
 
 		/// <summary>

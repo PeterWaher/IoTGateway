@@ -28,6 +28,14 @@ namespace Waher.Content.Asn1
 		where T : struct;
 
 	/// <summary>
+	/// Delegate for writing items in arrays.
+	/// </summary>
+	/// <typeparam name="T">Type of item to write.</typeparam>
+	/// <param name="Writer">ASN.1 writer object.</param>
+	/// <param name="Item">Item to write.</param>
+	public delegate void WriteItem<T>(AsnWriter Writer, T Item);
+
+	/// <summary>
 	/// Abstract base class for ASN.1 constructs
 	/// </summary>
 	public abstract class Construct
@@ -46,6 +54,40 @@ namespace Waher.Content.Asn1
 		/// <param name="Writer">ASN.1 writer.</param>
 		public abstract void Write(AsnWriter Writer);
 
+		/// <summary>
+		/// Decodes the object from an ASN.1 encoding.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader.</param>
+		/// <param name="Tag">Tag replacing the outermost tag of the encoding (implicit
+		/// tagging), or null, if the encoding uses the default tag of the object.</param>
+		public virtual void Read(AsnReader Reader, Asn1Tag? Tag)
+		{
+			if (Tag.HasValue)
+			{
+				throw new NotSupportedException("Implicit tagging not supported for " +
+					this.GetType().FullName + ".");
+			}
+
+			this.Read(Reader);
+		}
+
+		/// <summary>
+		/// Encodes the object to an ASN.1 encoding.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer.</param>
+		/// <param name="Tag">Tag replacing the outermost tag of the encoding (implicit
+		/// tagging), or null, if the encoding uses the default tag of the object.</param>
+		public virtual void Write(AsnWriter Writer, Asn1Tag? Tag)
+		{
+			if (Tag.HasValue)
+			{
+				throw new NotSupportedException("Implicit tagging not supported for " +
+					this.GetType().FullName + ".");
+			}
+
+			this.Write(Writer);
+		}
+
 		#endregion
 
 		#region Tags
@@ -62,6 +104,118 @@ namespace Waher.Content.Asn1
 			if (Tag.IsConstructed)
 				Result |= 0x20;
 			return Result;
+		}
+
+		private const int TagClassMask = unchecked((int)0xc0000000);
+		private const int ApplicationTagIndex = 0x40000000;
+		private const int PrivateTagIndex = unchecked((int)0x80000000);
+		private const int UniversalTagIndex = unchecked((int)0xc0000000);
+
+		/// <summary>
+		/// Gets the tag index of a tag of the APPLICATION class. Tag indices are used
+		/// by the methods reading and writing implicitly or explicitly tagged values.
+		/// A tag number by itself is the tag index of a CONTEXT SPECIFIC tag.
+		/// </summary>
+		/// <param name="TagNumber">Tag number.</param>
+		/// <returns>Tag index.</returns>
+		public static int ApplicationTag(int TagNumber)
+		{
+			return TagNumber | ApplicationTagIndex;
+		}
+
+		/// <summary>
+		/// Gets the tag index of a tag of the PRIVATE class. Tag indices are used
+		/// by the methods reading and writing implicitly or explicitly tagged values.
+		/// A tag number by itself is the tag index of a CONTEXT SPECIFIC tag.
+		/// </summary>
+		/// <param name="TagNumber">Tag number.</param>
+		/// <returns>Tag index.</returns>
+		public static int PrivateTag(int TagNumber)
+		{
+			return TagNumber | PrivateTagIndex;
+		}
+
+		/// <summary>
+		/// Gets the tag index of a tag of the UNIVERSAL class. Tag indices are used
+		/// by the methods reading and writing implicitly or explicitly tagged values.
+		/// A tag number by itself is the tag index of a CONTEXT SPECIFIC tag.
+		/// </summary>
+		/// <param name="TagNumber">Tag number.</param>
+		/// <returns>Tag index.</returns>
+		public static int UniversalTag(int TagNumber)
+		{
+			return TagNumber | UniversalTagIndex;
+		}
+
+		/// <summary>
+		/// Converts a tag index to an ASN.1 tag.
+		/// </summary>
+		/// <param name="Index">Tag index. A tag number by itself is the tag index of a
+		/// CONTEXT SPECIFIC tag. Tag indices of other tag classes are created using
+		/// <see cref="ApplicationTag(int)"/>, <see cref="PrivateTag(int)"/> and
+		/// <see cref="UniversalTag(int)"/>.</param>
+		/// <returns>ASN.1 tag.</returns>
+		public static Asn1Tag ToTag(int Index)
+		{
+			return ToTag(Index, false);
+		}
+
+		/// <summary>
+		/// Converts a tag index to an ASN.1 tag.
+		/// </summary>
+		/// <param name="Index">Tag index. A tag number by itself is the tag index of a
+		/// CONTEXT SPECIFIC tag. Tag indices of other tag classes are created using
+		/// <see cref="ApplicationTag(int)"/>, <see cref="PrivateTag(int)"/> and
+		/// <see cref="UniversalTag(int)"/>.</param>
+		/// <param name="IsConstructed">If the tag is for a constructed encoding.</param>
+		/// <returns>ASN.1 tag.</returns>
+		public static Asn1Tag ToTag(int Index, bool IsConstructed)
+		{
+			TagClass Class;
+
+			switch (Index & TagClassMask)
+			{
+				case ApplicationTagIndex:
+					Class = TagClass.Application;
+					break;
+
+				case PrivateTagIndex:
+					Class = TagClass.Private;
+					break;
+
+				case UniversalTagIndex:
+					Class = TagClass.Universal;
+					break;
+
+				default:
+					Class = TagClass.ContextSpecific;
+					break;
+			}
+
+			return new Asn1Tag(Class, Index & ~TagClassMask, IsConstructed);
+		}
+
+		/// <summary>
+		/// Converts an ASN.1 tag to a tag index.
+		/// </summary>
+		/// <param name="Tag">ASN.1 tag.</param>
+		/// <returns>Tag index.</returns>
+		public static int ToIndex(Asn1Tag Tag)
+		{
+			switch (Tag.TagClass)
+			{
+				case TagClass.Application:
+					return ApplicationTag(Tag.TagValue);
+
+				case TagClass.Private:
+					return PrivateTag(Tag.TagValue);
+
+				case TagClass.Universal:
+					return UniversalTag(Tag.TagValue);
+
+				default:
+					return Tag.TagValue;
+			}
 		}
 
 		#endregion
@@ -199,13 +353,13 @@ namespace Waher.Content.Asn1
 						return false;
 				}
 			}
-			else if (ExpectedTag.TagClass == TagClass.ContextSpecific)
+			else
 			{
 				ReadOnlyMemory<byte> Section = Reader.ReadEncodedValue();
 
-				if (ExpectedTag.TagClass == TagClass.ContextSpecific && ExpectedTag.IsConstructed)  // EXPLICIT
+				if (ExpectedTag.IsConstructed)  // EXPLICIT
 				{
-					AsnReader Inner = new AsnReader(Section, Reader.RuleSet);
+					AsnReader Inner = new AsnReader(Section, Reader.RuleSet).ReadSequence(ExpectedTag);
 					return TryReadAny(Inner, Default, out Result);
 				}
 				else
@@ -213,11 +367,6 @@ namespace Waher.Content.Asn1
 					Result = Section.ToArray();
 					return true;
 				}
-			}
-			else
-			{
-				Result = Default;
-				return false;
 			}
 		}
 
@@ -268,14 +417,13 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
 			}
 
-			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index), Default, out Result))
+			if (TryReadAny(Reader, ToTag(Index), Default, out Result))
 				return true;
 			else
 			{
@@ -302,8 +450,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -311,7 +458,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadAny(Inner, Default, out Result), Inner);
 		}
@@ -373,7 +520,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static object ReadAnyImplicit(AsnReader Reader, int Index)
 		{
-			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index), null,
+			if (TryReadAny(Reader, ToTag(Index), null,
 				out object Item))
 			{
 				return Item;
@@ -391,7 +538,7 @@ namespace Waher.Content.Asn1
 		public static object ReadAnyExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadAny(Inner), Inner);
 		}
@@ -414,7 +561,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteAnyImplicit(AsnWriter Writer, int Index, object Value)
 		{
-			WriteAny(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteAny(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -425,7 +572,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteAnyExplicit(AsnWriter Writer, int Index, object Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteAny(Writer, Value);
 			}
@@ -654,8 +801,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -664,7 +810,7 @@ namespace Waher.Content.Asn1
 			try
 			{
 				Result = Reader.ReadBitString(out _,
-					new Asn1Tag(TagClass.ContextSpecific, Index));
+					ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -692,8 +838,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -701,7 +846,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadBitString(Inner, Default, out Result), Inner);
 
@@ -745,7 +890,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static byte[] ReadBitStringImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadBitString(out _, new Asn1Tag(TagClass.ContextSpecific, Index));
+			return Reader.ReadBitString(out _, ToTag(Index));
 		}
 
 		/// <summary>
@@ -757,7 +902,7 @@ namespace Waher.Content.Asn1
 		public static byte[] ReadBitStringExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadBitString(Inner), Inner);
 		}
@@ -780,7 +925,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBitStringImplicit(AsnWriter Writer, int Index, byte[] Value)
 		{
-			WriteBitString(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteBitString(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -791,7 +936,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBitStringExplicit(AsnWriter Writer, int Index, byte[] Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteBitString(Writer, Value);
 			}
@@ -829,7 +974,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBitStringImplicit(AsnWriter Writer, int Index, Enum Value)
 		{
-			WriteBitString(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteBitString(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -840,7 +985,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBitStringExplicit(AsnWriter Writer, int Index, Enum Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteBitString(Writer, Value);
 			}
@@ -1039,8 +1184,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -1049,7 +1193,7 @@ namespace Waher.Content.Asn1
 			try
 			{
 				Result = Reader.ReadCharacterString(TagNumber,
-					new Asn1Tag(TagClass.ContextSpecific, Index));
+					ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -1078,8 +1222,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -1087,7 +1230,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			if (!TryReadString(Inner, TagNumber, Default, out Result))
 				return false;
@@ -1225,7 +1368,7 @@ namespace Waher.Content.Asn1
 			UniversalTagNumber TagNumber)
 		{
 			return Reader.ReadCharacterString(TagNumber,
-				new Asn1Tag(TagClass.ContextSpecific, Index));
+				ToTag(Index));
 		}
 
 		/// <summary>
@@ -1239,7 +1382,7 @@ namespace Waher.Content.Asn1
 			UniversalTagNumber TagNumber)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			string s = ReadString(Inner, TagNumber);
 
@@ -1281,7 +1424,7 @@ namespace Waher.Content.Asn1
 		public static void WriteStringImplicit(AsnWriter Writer, int Index, string Value,
 			UniversalTagNumber TagNumber)
 		{
-			WriteString(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value,
+			WriteString(Writer, ToTag(Index), Value,
 				TagNumber);
 		}
 
@@ -1295,7 +1438,7 @@ namespace Waher.Content.Asn1
 		public static void WriteStringExplicit(AsnWriter Writer, int Index, string Value,
 			UniversalTagNumber TagNumber)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteString(Writer, Value, TagNumber);
 			}
@@ -1399,8 +1542,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -1408,7 +1550,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadOctetString(new Asn1Tag(TagClass.ContextSpecific, Index));
+				Result = Reader.ReadOctetString(ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -1436,8 +1578,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -1445,7 +1586,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadOctetString(Inner, Default, out Result), Inner);
 
@@ -1489,7 +1630,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static byte[] ReadOctetStringImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadOctetString(new Asn1Tag(TagClass.ContextSpecific, Index));
+			return Reader.ReadOctetString(ToTag(Index));
 		}
 
 		/// <summary>
@@ -1501,7 +1642,7 @@ namespace Waher.Content.Asn1
 		public static byte[] ReadOctetStringExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadOctetString(Inner), Inner);
 		}
@@ -1524,7 +1665,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteOctetStringImplicit(AsnWriter Writer, int Index, byte[] Value)
 		{
-			WriteOctetString(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteOctetString(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -1535,7 +1676,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteOctetStringExplicit(AsnWriter Writer, int Index, byte[] Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteOctetString(Writer, Value);
 			}
@@ -1636,8 +1777,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -1645,7 +1785,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadBoolean(new Asn1Tag(TagClass.ContextSpecific, Index));
+				Result = Reader.ReadBoolean(ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -1673,8 +1813,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -1682,7 +1821,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadBoolean(Inner, Default, out Result), Inner);
 
@@ -1726,7 +1865,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static bool ReadBooleanImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadBoolean(new Asn1Tag(TagClass.ContextSpecific, Index));
+			return Reader.ReadBoolean(ToTag(Index));
 		}
 
 		/// <summary>
@@ -1738,7 +1877,7 @@ namespace Waher.Content.Asn1
 		public static bool ReadBooleanExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadBoolean(Inner), Inner);
 		}
@@ -1761,7 +1900,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBooleanImplicit(AsnWriter Writer, int Index, bool Value)
 		{
-			WriteBoolean(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteBoolean(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -1772,7 +1911,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteBooleanExplicit(AsnWriter Writer, int Index, bool Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteBoolean(Writer, Value);
 			}
@@ -1869,8 +2008,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -1905,8 +2043,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -1914,7 +2051,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadDate(Inner, Default, out Result), Inner);
 
@@ -1970,7 +2107,7 @@ namespace Waher.Content.Asn1
 		public static DateTime ReadDateExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadDate(Inner), Inner);
 		}
@@ -1993,7 +2130,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDateImplicit(AsnWriter Writer, int Index, DateTime Value)
 		{
-			WriteDate(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteDate(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -2004,7 +2141,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDateExplicit(AsnWriter Writer, int Index, DateTime Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteDate(Writer, Value);
 			}
@@ -2101,8 +2238,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -2137,8 +2273,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -2146,7 +2281,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadDateTime(Inner, Default, out Result), Inner);
 
@@ -2202,7 +2337,7 @@ namespace Waher.Content.Asn1
 		public static DateTime ReadDateTimeExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadDateTime(Inner), Inner);
 		}
@@ -2225,7 +2360,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDateTimeImplicit(AsnWriter Writer, int Index, DateTime Value)
 		{
-			WriteDateTime(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteDateTime(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -2236,7 +2371,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDateTimeExplicit(AsnWriter Writer, int Index, DateTime Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteDateTime(Writer, Value);
 			}
@@ -2334,8 +2469,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -2370,8 +2504,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -2379,7 +2512,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadDuration(Inner, Default, out Result), Inner);
 
@@ -2435,7 +2568,7 @@ namespace Waher.Content.Asn1
 		public static Duration ReadDurationExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadDuration(Inner), Inner);
 		}
@@ -2458,7 +2591,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDurationImplicit(AsnWriter Writer, int Index, Duration Value)
 		{
-			WriteDuration(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteDuration(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -2469,7 +2602,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteDurationExplicit(AsnWriter Writer, int Index, Duration Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteDuration(Writer, Value);
 			}
@@ -2567,8 +2700,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -2603,8 +2735,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -2612,7 +2743,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadGeneralizedTime(Inner, Default, out Result), Inner);
 
@@ -2668,7 +2799,7 @@ namespace Waher.Content.Asn1
 		public static TimeSpan ReadGeneralizedTimeExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadGeneralizedTime(Inner), Inner);
 		}
@@ -2691,7 +2822,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteGeneralizedTimeImplicit(AsnWriter Writer, int Index, TimeSpan Value)
 		{
-			WriteGeneralizedTime(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteGeneralizedTime(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -2702,7 +2833,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteGeneralizedTimeExplicit(AsnWriter Writer, int Index, TimeSpan Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteGeneralizedTime(Writer, Value);
 			}
@@ -2801,8 +2932,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -2810,7 +2940,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadInteger(new Asn1Tag(TagClass.ContextSpecific, Index));
+				Result = Reader.ReadInteger(ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -2838,8 +2968,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -2847,7 +2976,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadInteger(Inner, Default, out Result), Inner);
 
@@ -2891,7 +3020,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static BigInteger ReadIntegerImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadInteger(new Asn1Tag(TagClass.ContextSpecific, Index));
+			return Reader.ReadInteger(ToTag(Index));
 		}
 
 		/// <summary>
@@ -2903,7 +3032,7 @@ namespace Waher.Content.Asn1
 		public static BigInteger ReadIntegerExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadInteger(Inner), Inner);
 		}
@@ -2926,7 +3055,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteIntegerImplicit(AsnWriter Writer, int Index, BigInteger Value)
 		{
-			WriteInteger(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteInteger(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -2937,7 +3066,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteIntegerExplicit(AsnWriter Writer, int Index, BigInteger Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteInteger(Writer, Value);
 			}
@@ -3027,15 +3156,14 @@ namespace Waher.Content.Asn1
 				return false;
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				return false;
 			}
 
 			try
 			{
-				Reader.ReadNull(new Asn1Tag(TagClass.ContextSpecific, Index));
+				Reader.ReadNull(ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -3060,15 +3188,14 @@ namespace Waher.Content.Asn1
 				return false;
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				return false;
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadNull(Inner, out Result), Inner);
 
@@ -3113,7 +3240,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static object ReadNullImplicit(AsnReader Reader, int Index)
 		{
-			Reader.ReadNull(new Asn1Tag(TagClass.ContextSpecific, Index));
+			Reader.ReadNull(ToTag(Index));
 			return null;
 		}
 
@@ -3126,7 +3253,7 @@ namespace Waher.Content.Asn1
 		public static object ReadNullExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadNull(Inner), Inner);
 		}
@@ -3147,7 +3274,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Index">Item index.</param>
 		public static void WriteNullImplicit(AsnWriter Writer, int Index)
 		{
-			WriteNull(Writer, new Asn1Tag(TagClass.ContextSpecific, Index));
+			WriteNull(Writer, ToTag(Index));
 		}
 
 		/// <summary>
@@ -3157,7 +3284,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Index">Item index.</param>
 		public static void WriteNullExplicit(AsnWriter Writer, int Index)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteNull(Writer);
 			}
@@ -3255,8 +3382,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -3265,7 +3391,7 @@ namespace Waher.Content.Asn1
 			try
 			{
 				Result = new ObjectId(Reader.ReadObjectIdentifier(
-					new Asn1Tag(TagClass.ContextSpecific, Index)));
+					ToTag(Index)));
 				return true;
 			}
 			catch (Exception)
@@ -3293,8 +3419,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -3302,7 +3427,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadObjectId(Inner, Default, out Result), Inner);
 
@@ -3347,7 +3472,7 @@ namespace Waher.Content.Asn1
 		public static ObjectId ReadObjectIdImplicit(AsnReader Reader, int Index)
 		{
 			return new ObjectId(Reader.ReadObjectIdentifier(
-				new Asn1Tag(TagClass.ContextSpecific, Index)));
+				ToTag(Index)));
 		}
 
 		/// <summary>
@@ -3359,7 +3484,7 @@ namespace Waher.Content.Asn1
 		public static ObjectId ReadObjectIdExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadObjectId(Inner), Inner);
 		}
@@ -3382,7 +3507,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteObjectIdImplicit(AsnWriter Writer, int Index, ObjectId Value)
 		{
-			WriteObjectId(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteObjectId(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -3393,7 +3518,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteObjectIdExplicit(AsnWriter Writer, int Index, ObjectId Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteObjectId(Writer, Value);
 			}
@@ -3491,8 +3616,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -3527,8 +3651,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -3536,7 +3659,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadReal(Inner, Default, out Result), Inner);
 		}
@@ -3591,7 +3714,7 @@ namespace Waher.Content.Asn1
 		public static double ReadRealExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadReal(Inner), Inner);
 		}
@@ -3614,7 +3737,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteRealImplicit(AsnWriter Writer, int Index, double Value)
 		{
-			WriteReal(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteReal(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -3625,7 +3748,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteRealExplicit(AsnWriter Writer, int Index, double Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteReal(Writer, Value);
 			}
@@ -3723,8 +3846,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -3759,8 +3881,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -3768,7 +3889,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadTimeOfDay(Inner, Default, out Result), Inner);
 
@@ -3824,7 +3945,7 @@ namespace Waher.Content.Asn1
 		public static TimeSpan ReadTimeOfDayExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadTimeOfDay(Inner), Inner);
 		}
@@ -3847,7 +3968,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteTimeOfDayImplicit(AsnWriter Writer, int Index, TimeSpan Value)
 		{
-			WriteTimeOfDay(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteTimeOfDay(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -3858,7 +3979,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteTimeOfDayExplicit(AsnWriter Writer, int Index, TimeSpan Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteTimeOfDay(Writer, Value);
 			}
@@ -3957,8 +4078,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -3966,7 +4086,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadUtcTime(new Asn1Tag(TagClass.ContextSpecific, Index));
+				Result = Reader.ReadUtcTime(ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -3994,8 +4114,7 @@ namespace Waher.Content.Asn1
 			}
 
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -4003,7 +4122,7 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(TryReadUtcTime(Inner, Default, out Result), Inner);
 
@@ -4047,7 +4166,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static DateTimeOffset ReadUtcTimeImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadUtcTime(new Asn1Tag(TagClass.ContextSpecific, Index));
+			return Reader.ReadUtcTime(ToTag(Index));
 		}
 
 		/// <summary>
@@ -4059,7 +4178,7 @@ namespace Waher.Content.Asn1
 		public static DateTimeOffset ReadUtcTimeExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
 			return CheckComplete(ReadUtcTime(Inner), Inner);
 		}
@@ -4082,7 +4201,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteUtcTimeImplicit(AsnWriter Writer, int Index, DateTimeOffset Value)
 		{
-			WriteUtcTime(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteUtcTime(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -4093,7 +4212,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteUtcTimeExplicit(AsnWriter Writer, int Index, DateTimeOffset Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteUtcTime(Writer, Value);
 			}
@@ -4125,6 +4244,12 @@ namespace Waher.Content.Asn1
 			out T? Result)
 			where T : struct, Enum
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.Universal)
 			{
@@ -4157,6 +4282,12 @@ namespace Waher.Content.Asn1
 			T? Default, out T? Result)
 			where T : struct, Enum
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -4181,9 +4312,14 @@ namespace Waher.Content.Asn1
 			T? Default, out T? Result)
 			where T : struct, Enum
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index)
+			if (!Tag.HasSameClassAndValue(ToTag(Index)))
 			{
 				Result = Default;
 				return false;
@@ -4191,7 +4327,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = ReadEnumeration<T>(Reader);
+				Result = ReadEnumeration<T>(Reader, ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -4213,9 +4349,14 @@ namespace Waher.Content.Asn1
 			T? Default, out T? Result)
 			where T : struct, Enum
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
-			if (Tag.TagClass != TagClass.ContextSpecific ||
-				Tag.TagValue != Index ||
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
 				!Tag.IsConstructed)
 			{
 				Result = Default;
@@ -4223,9 +4364,9 @@ namespace Waher.Content.Asn1
 			}
 
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
-			return TryReadEnumeration(Inner, Default, out Result);
+			return CheckComplete(TryReadEnumeration(Inner, Default, out Result), Inner);
 
 		}
 
@@ -4253,6 +4394,15 @@ namespace Waher.Content.Asn1
 
 			if (EnumType.GetCustomAttribute<FlagsAttribute>() is null)
 			{
+				Asn1Tag Tag = ExpectedTag ?? Reader.PeekTag();
+
+				if (Tag.TagClass == TagClass.Universal &&
+					Tag.TagValue == (int)UniversalTagNumber.Integer)
+				{
+					return AssertValidEnum((T)Enum.ToObject(EnumType,
+						(long)Reader.ReadInteger(Tag)));
+				}
+
 				return AssertValidEnum((T)Reader.ReadEnumeratedValue(EnumType,
 					ExpectedTag));
 			}
@@ -4321,7 +4471,7 @@ namespace Waher.Content.Asn1
 		public static T ReadEnumerationImplicit<T>(AsnReader Reader, int Index)
 			where T : struct, Enum
 		{
-			return ReadEnumeration<T>(Reader, new Asn1Tag(TagClass.ContextSpecific, Index));
+			return ReadEnumeration<T>(Reader, ToTag(Index));
 		}
 
 		/// <summary>
@@ -4334,9 +4484,9 @@ namespace Waher.Content.Asn1
 			where T : struct, Enum
 		{
 			AsnReader Inner = Reader.ReadSequence(
-				new Asn1Tag(TagClass.ContextSpecific, Index, true));
+				ToTag(Index, true));
 
-			return ReadEnumeration<T>(Inner);
+			return CheckComplete(ReadEnumeration<T>(Inner), Inner);
 		}
 
 		/// <summary>
@@ -4357,7 +4507,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteEnumerationImplicit(AsnWriter Writer, int Index, Enum Value)
 		{
-			WriteEnumeration(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteEnumeration(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -4368,7 +4518,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteEnumerationExplicit(AsnWriter Writer, int Index, Enum Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteEnumeration(Writer, Value);
 			}
@@ -4392,6 +4542,174 @@ namespace Waher.Content.Asn1
 
 		#endregion
 
+		#region Constructs
+
+		/// <summary>
+		/// Reads an implicitly tagged construct.
+		/// </summary>
+		/// <typeparam name="T">Type of construct.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <returns>Construct.</returns>
+		public static T ReadConstructImplicit<T>(AsnReader Reader, int Index)
+			where T : Construct, new()
+		{
+			T Result = new T();
+			Result.Read(Reader, ToTag(Index, true));
+			return Result;
+		}
+
+		/// <summary>
+		/// Reads an explicitly tagged construct.
+		/// </summary>
+		/// <typeparam name="T">Type of construct.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <returns>Construct.</returns>
+		public static T ReadConstructExplicit<T>(AsnReader Reader, int Index)
+			where T : Construct, new()
+		{
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+
+			T Result = new T();
+			Result.Read(Inner);
+
+			return CheckComplete(Result, Inner);
+		}
+
+		/// <summary>
+		/// Tries to read an implicitly tagged construct.
+		/// </summary>
+		/// <typeparam name="T">Type of construct.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the construct
+		/// could be read.</returns>
+		public static bool TryReadConstructImplicit<T>(AsnReader Reader, int Index,
+			T Default, out T Result)
+			where T : Construct, new()
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadConstructImplicit<T>(Reader, Index);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an explicitly tagged construct.
+		/// </summary>
+		/// <typeparam name="T">Type of construct.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the construct
+		/// could be read.</returns>
+		public static bool TryReadConstructExplicit<T>(AsnReader Reader, int Index,
+			T Default, out T Result)
+			where T : Construct, new()
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadConstructExplicit<T>(Reader, Index);
+			return true;
+		}
+
+		/// <summary>
+		/// Writes an implicitly tagged construct.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Construct to write.</param>
+		public static void WriteConstructImplicit(AsnWriter Writer, int Index, Construct Value)
+		{
+			Value.Write(Writer, ToTag(Index, true));
+		}
+
+		/// <summary>
+		/// Writes an explicitly tagged construct.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Construct to write.</param>
+		public static void WriteConstructExplicit(AsnWriter Writer, int Index, Construct Value)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				Value.Write(Writer);
+			}
+		}
+
+		#endregion
+
+		#region Explicitly tagged values
+
+		/// <summary>
+		/// Reads an explicitly tagged value.
+		/// </summary>
+		/// <typeparam name="T">Type of value.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadValue">Method reading the value inside the explicit tag.</param>
+		/// <returns>Value</returns>
+		public static T ReadExplicit<T>(AsnReader Reader, int Index,
+			Func<AsnReader, T> ReadValue)
+		{
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+			return CheckComplete(ReadValue(Inner), Inner);
+		}
+
+		/// <summary>
+		/// Tries to read an explicitly tagged value.
+		/// </summary>
+		/// <typeparam name="T">Type of value.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadValue">Method reading the value inside the explicit tag.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the value
+		/// could be read.</returns>
+		public static bool TryReadExplicit<T>(AsnReader Reader, int Index,
+			Func<AsnReader, T> ReadValue, T Default, out T Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadExplicit(Reader, Index, ReadValue);
+			return true;
+		}
+
+		/// <summary>
+		/// Writes an explicitly tagged value.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="WriteValue">Method writing the value inside the explicit tag.</param>
+		public static void WriteExplicit(AsnWriter Writer, int Index,
+			Action<AsnWriter> WriteValue)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				WriteValue(Writer);
+			}
+		}
+
+		#endregion
+
 		#region Arrays
 
 		/// <summary>
@@ -4401,6 +4719,9 @@ namespace Waher.Content.Asn1
 		/// <returns>Inner reader, if successful, null otherwise.</returns>
 		public static AsnReader TryReadInnerVector(AsnReader Reader)
 		{
+			if (!Reader.HasData)
+				return null;
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.Universal)
 				return null;
@@ -4569,7 +4890,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteArrayImplicit(AsnWriter Writer, int Index, Array Value)
 		{
-			WriteArray(Writer, new Asn1Tag(TagClass.ContextSpecific, Index), Value);
+			WriteArray(Writer, ToTag(Index), Value);
 		}
 
 		/// <summary>
@@ -4580,7 +4901,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		public static void WriteArrayExplicit(AsnWriter Writer, int Index, Array Value)
 		{
-			using (Writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, Index, true)))
+			using (Writer.PushSequence(ToTag(Index, true)))
 			{
 				WriteArray(Writer, Value);
 			}
@@ -4598,6 +4919,300 @@ namespace Waher.Content.Asn1
 			{
 				foreach (object Item in Value)
 					WriteAny(Writer, Item);
+			}
+		}
+
+		/// <summary>
+		/// Reads an implicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadArrayImplicit<T>(AsnReader Reader, int Index,
+			TryReadItem<T> ReadItem)
+		{
+			return ReadArrayItems(Reader.ReadSequence(ToTag(Index, true)), ReadItem);
+		}
+
+		/// <summary>
+		/// Reads an implicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadArrayImplicit<T>(AsnReader Reader, int Index,
+			TryReadNullableItem<T> ReadItem)
+			where T : struct
+		{
+			return ReadArrayItems(Reader.ReadSequence(ToTag(Index, true)), ReadItem);
+		}
+
+		/// <summary>
+		/// Reads an explicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadArrayExplicit<T>(AsnReader Reader, int Index,
+			TryReadItem<T> ReadItem)
+		{
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+			T[] Result = ReadArrayItems(ReadInnerVector(Inner), ReadItem);
+			return CheckComplete(Result, Inner);
+		}
+
+		/// <summary>
+		/// Reads an explicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadArrayExplicit<T>(AsnReader Reader, int Index,
+			TryReadNullableItem<T> ReadItem)
+			where T : struct
+		{
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+			T[] Result = ReadArrayItems(ReadInnerVector(Inner), ReadItem);
+			return CheckComplete(Result, Inner);
+		}
+
+		/// <summary>
+		/// Tries to read an implicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the array
+		/// could be read.</returns>
+		public static bool TryReadArrayImplicit<T>(AsnReader Reader, int Index,
+			TryReadItem<T> ReadItem, T[] Default, out T[] Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadArrayImplicit(Reader, Index, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an implicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the array
+		/// could be read.</returns>
+		public static bool TryReadArrayImplicit<T>(AsnReader Reader, int Index,
+			TryReadNullableItem<T> ReadItem, T[] Default, out T[] Result)
+			where T : struct
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadArrayImplicit(Reader, Index, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an explicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the array
+		/// could be read.</returns>
+		public static bool TryReadArrayExplicit<T>(AsnReader Reader, int Index,
+			TryReadItem<T> ReadItem, T[] Default, out T[] Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadArrayExplicit(Reader, Index, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an explicitly tagged array.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader has the given tag, and the array
+		/// could be read.</returns>
+		public static bool TryReadArrayExplicit<T>(AsnReader Reader, int Index,
+			TryReadNullableItem<T> ReadItem, T[] Default, out T[] Result)
+			where T : struct
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(ToTag(Index)))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadArrayExplicit(Reader, Index, ReadItem);
+			return true;
+		}
+
+		private static AsnReader ReadInnerVector(AsnReader Reader)
+		{
+			return TryReadInnerVector(Reader) ??
+				throw new AsnContentException("SEQUENCE OF or SET OF expected.");
+		}
+
+		private static T[] ReadArrayItems<T>(AsnReader Reader, TryReadItem<T> ReadItem)
+		{
+			ChunkedList<T> Items = new ChunkedList<T>();
+
+			while (Reader.HasData && ReadItem(Reader, out T Item))
+				Items.Add(Item);
+
+			return CheckComplete(Items.ToArray(), Reader);
+		}
+
+		private static T[] ReadArrayItems<T>(AsnReader Reader, TryReadNullableItem<T> ReadItem)
+			where T : struct
+		{
+			ChunkedList<T> Items = new ChunkedList<T>();
+
+			while (Reader.HasData && ReadItem(Reader, out T? Item))
+				Items.Add(Item.Value);
+
+			return CheckComplete(Items.ToArray(), Reader);
+		}
+
+		/// <summary>
+		/// Writes an array as a SEQUENCE OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteArray<T>(AsnWriter Writer, T[] Value, WriteItem<T> WriteItem)
+		{
+			WriteArray(Writer, null, false, Value, WriteItem);
+		}
+
+		/// <summary>
+		/// Writes an implicitly tagged array as a SEQUENCE OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteArrayImplicit<T>(AsnWriter Writer, int Index, T[] Value,
+			WriteItem<T> WriteItem)
+		{
+			WriteArray(Writer, ToTag(Index, true), false, Value, WriteItem);
+		}
+
+		/// <summary>
+		/// Writes an explicitly tagged array as a SEQUENCE OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteArrayExplicit<T>(AsnWriter Writer, int Index, T[] Value,
+			WriteItem<T> WriteItem)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				WriteArray(Writer, null, false, Value, WriteItem);
+			}
+		}
+
+		/// <summary>
+		/// Writes an array as a SET OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteSetOf<T>(AsnWriter Writer, T[] Value, WriteItem<T> WriteItem)
+		{
+			WriteArray(Writer, null, true, Value, WriteItem);
+		}
+
+		/// <summary>
+		/// Writes an implicitly tagged array as a SET OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteSetOfImplicit<T>(AsnWriter Writer, int Index, T[] Value,
+			WriteItem<T> WriteItem)
+		{
+			WriteArray(Writer, ToTag(Index, true), true, Value, WriteItem);
+		}
+
+		/// <summary>
+		/// Writes an explicitly tagged array as a SET OF.
+		/// </summary>
+		/// <typeparam name="T">Type of item to write.</typeparam>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Value">Value to write.</param>
+		/// <param name="WriteItem">Method writing items.</param>
+		public static void WriteSetOfExplicit<T>(AsnWriter Writer, int Index, T[] Value,
+			WriteItem<T> WriteItem)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				WriteArray(Writer, null, true, Value, WriteItem);
+			}
+		}
+
+		private static void WriteArray<T>(AsnWriter Writer, Asn1Tag? Tag, bool SetOf,
+			T[] Value, WriteItem<T> WriteItem)
+		{
+			if (SetOf)
+			{
+				using (Writer.PushSetOf(Tag))
+				{
+					foreach (T Item in Value)
+						WriteItem(Writer, Item);
+				}
+			}
+			else
+			{
+				using (Writer.PushSequence(Tag))
+				{
+					foreach (T Item in Value)
+						WriteItem(Writer, Item);
+				}
 			}
 		}
 

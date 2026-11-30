@@ -44,7 +44,8 @@ namespace Waher.Content.Asn1.Model.Types
 
 		private static readonly Asn1Tag[] acceptedTags = new Asn1Tag[]
 		{
-			new Asn1Tag(UniversalTagNumber.UtcTime)
+			new Asn1Tag(UniversalTagNumber.UtcTime),
+			new Asn1Tag(UniversalTagNumber.UtcTime, true)
 		};
 
 		/// <summary>
@@ -74,20 +75,21 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("ReadUtcTime");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(')');
@@ -105,21 +107,22 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("TryReadUtcTime");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			if (string.IsNullOrEmpty(ItemName))
@@ -150,9 +153,6 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			Output.Append("WriteUtcTime");
 
-			if (!Tags.HasValue)
-				Tags = this.Tags;
-
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
@@ -161,7 +161,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");

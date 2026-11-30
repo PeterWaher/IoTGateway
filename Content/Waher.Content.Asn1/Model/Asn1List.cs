@@ -1,4 +1,5 @@
-﻿using Waher.Content.Asn1.Model.Types;
+﻿using System.Formats.Asn1;
+using Waher.Content.Asn1.Model.Types;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model
@@ -58,6 +59,68 @@ namespace Waher.Content.Asn1.Model
 		public override Asn1Node[] GetComponents()
 		{
 			return this.nodes;
+		}
+
+		/// <summary>
+		/// If the type is extensible, i.e. has an extension marker.
+		/// </summary>
+		public bool Extensible
+		{
+			get
+			{
+				foreach (Asn1Node Node in this.nodes)
+				{
+					if (Node is Asn1Extension)
+						return true;
+				}
+
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// If automatic tagging is applied to the components. This is the case if the
+		/// module uses AUTOMATIC TAGS, and none of the components are tagged.
+		/// </summary>
+		public bool AutomaticTags
+		{
+			get
+			{
+				if (this.Document.Root?.Tags != Asn1Tags.Automatic)
+					return false;
+
+				foreach (Asn1Node Node in this.nodes)
+				{
+					if (Node is Asn1FieldDefinition FieldDef && FieldDef.Tag.HasValue)
+						return false;
+				}
+
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Tries to get the tag of the type definition defining the construct.
+		/// </summary>
+		/// <param name="Tag">Tag of type definition, if found.</param>
+		/// <param name="Tags">How the tag is encoded.</param>
+		/// <returns>If the construct is defined by a tagged type definition.</returns>
+		internal bool TryGetTypeDefinitionTag(out Asn1Tag Tag, out Asn1Tags Tags)
+		{
+			if (this.TypeDefinition &&
+				this.Parent is Asn1TypeDefinition TypeDef &&
+				TypeDef.Tag.HasValue)
+			{
+				Tag = TypeDef.Tag.Value;
+				Tags = TypeDef.TagMode;
+				return true;
+			}
+			else
+			{
+				Tag = default;
+				Tags = default;
+				return false;
+			}
 		}
 	}
 }

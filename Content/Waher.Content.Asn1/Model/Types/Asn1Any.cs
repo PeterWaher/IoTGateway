@@ -54,6 +54,12 @@ namespace Waher.Content.Asn1.Model.Types
 		public override string CSharpType => "object";
 
 		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public override bool UntaggedChoiceOrOpenType => true;
+
+		/// <summary>
 		/// Exports to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
@@ -76,10 +82,10 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Asn1Tags? Tags = this.Tags;
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
@@ -93,7 +99,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(')');
@@ -111,11 +117,11 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			Asn1Tags? Tags = this.Tags;
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
@@ -129,7 +135,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			if (string.IsNullOrEmpty(ItemName))
@@ -160,9 +166,6 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			Output.Append("WriteAny");
 
-			if (!Tags.HasValue)
-				Tags = this.Tags;
-
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
@@ -174,7 +177,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");

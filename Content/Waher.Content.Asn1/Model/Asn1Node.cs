@@ -75,6 +75,12 @@ namespace Waher.Content.Asn1.Model
 		/// Accepted ASN.1 tags
 		/// </summary>
 		public virtual Asn1Tag[] AcceptedTags => Array.Empty<Asn1Tag>();
+
+		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public virtual bool UntaggedChoiceOrOpenType => false;
 		
 		/// <summary>
 		/// Sets the <see cref="Optional"/> flag of the type.
@@ -208,8 +214,9 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public virtual Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			throw new NotImplementedException("Read operation for objects of type " +
 				this.GetType().FullName + " not implemented.");
@@ -239,9 +246,10 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public virtual Task ExportTryReadCSharp(StringBuilder Output, 
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			throw new NotImplementedException("Optional read operation for objects of type " +
 				this.GetType().FullName + " not implemented.");
@@ -261,6 +269,193 @@ namespace Waher.Content.Asn1.Model
 		{
 			throw new NotImplementedException("Write operation for objects of type " +
 				this.GetType().FullName + " not implemented.");
+		}
+
+		/// <summary>
+		/// Converts a tag index to C#.
+		/// </summary>
+		/// <param name="Index">Tag index, as defined by <see cref="Construct.ToTag(int)"/>.</param>
+		/// <returns>C# representation of tag index.</returns>
+		internal static string TagIndexToCSharp(int Index)
+		{
+			Asn1Tag Tag = Construct.ToTag(Index);
+
+			switch (Tag.TagClass)
+			{
+				case TagClass.Application:
+					return "ApplicationTag(" + Tag.TagValue.ToString() + ")";
+
+				case TagClass.Private:
+					return "PrivateTag(" + Tag.TagValue.ToString() + ")";
+
+				case TagClass.Universal:
+					return "UniversalTag(" + Tag.TagValue.ToString() + ")";
+
+				default:
+					return Tag.TagValue.ToString();
+			}
+		}
+
+		/// <summary>
+		/// Converts an ASN.1 tag to C#.
+		/// </summary>
+		/// <param name="Tag">ASN.1 tag.</param>
+		/// <returns>C# representation of ASN.1 tag.</returns>
+		internal static string TagToCSharp(Asn1Tag Tag)
+		{
+			StringBuilder sb = new StringBuilder();
+
+			sb.Append("new Asn1F.Asn1Tag(Asn1F.TagClass.");
+			sb.Append(Tag.TagClass.ToString());
+			sb.Append(", ");
+			sb.Append(Tag.TagValue.ToString());
+
+			if (Tag.IsConstructed)
+				sb.Append(", true");
+
+			sb.Append(')');
+
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Gets the accepted tags of a tagged encoding.
+		/// </summary>
+		/// <param name="AcceptedTags">Accepted tags of the encoding before tagging.</param>
+		/// <param name="Index">Tag index.</param>
+		/// <param name="Tags">How the tag is encoded.</param>
+		/// <returns>Accepted tags of the tagged encoding.</returns>
+		internal static Asn1Tag[] ApplyTag(Asn1Tag[] AcceptedTags, int Index,
+			Asn1Tags Tags)
+		{
+			bool Primitive = false;
+			bool Constructed = false;
+
+			if (Tags == Asn1Tags.Explicit)
+				Constructed = true;
+			else if (AcceptedTags.Length == 0)
+				Primitive = Constructed = true;
+			else
+			{
+				foreach (Asn1Tag Tag in AcceptedTags)
+				{
+					if (Tag.IsConstructed)
+						Constructed = true;
+					else
+						Primitive = true;
+				}
+			}
+
+			ChunkedList<Asn1Tag> Result = new ChunkedList<Asn1Tag>();
+
+			if (Primitive)
+				Result.Add(Construct.ToTag(Index, false));
+
+			if (Constructed)
+				Result.Add(Construct.ToTag(Index, true));
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Exports read logic of a construct to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="TypeName">C# type name of construct.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		internal static void ExportConstructReadCSharp(StringBuilder Output, string TypeName,
+			int Index, Asn1Tags? Tags)
+		{
+			if (Tags.HasValue)
+			{
+				Output.Append("ReadConstruct");
+				Output.Append(Tags.Value.ToString());
+				Output.Append('<');
+				Output.Append(TypeName);
+				Output.Append(">(Reader, ");
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(')');
+			}
+			else
+			{
+				Output.Append(TypeName);
+				Output.Append(".Create(Reader)");
+			}
+		}
+
+		/// <summary>
+		/// Exports optional read logic of a construct to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="TypeName">C# type name of construct.</param>
+		/// <param name="DefaultName">Name of default value.</param>
+		/// <param name="ItemName">Name of item variable.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		internal static void ExportConstructTryReadCSharp(StringBuilder Output,
+			string TypeName, string DefaultName, string ItemName, int Index, Asn1Tags? Tags)
+		{
+			if (Tags.HasValue)
+			{
+				Output.Append("TryReadConstruct");
+				Output.Append(Tags.Value.ToString());
+				Output.Append('<');
+				Output.Append(TypeName);
+				Output.Append(">(Reader, ");
+				Output.Append(TagIndexToCSharp(Index));
+
+				if (string.IsNullOrEmpty(ItemName))
+					Output.Append(", default, out var _Item) ? _Item : default");
+				else
+				{
+					Output.Append(", ");
+					Output.Append(DefaultName ?? "default");
+					Output.Append(", out ");
+					Output.Append(ItemName);
+					Output.Append(')');
+				}
+			}
+			else
+			{
+				Output.Append(TypeName);
+
+				if (string.IsNullOrEmpty(ItemName))
+					Output.Append(".TryCreate(Reader, out var _Item) ? _Item : default");
+				else
+				{
+					Output.Append(".TryCreate(Reader, out ");
+					Output.Append(ItemName);
+					Output.Append(')');
+				}
+			}
+		}
+
+		/// <summary>
+		/// Exports write logic of a construct to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="MemberOf">Member of statement.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		internal static void ExportConstructWriteCSharp(StringBuilder Output, string MemberOf,
+			int Index, Asn1Tags? Tags)
+		{
+			if (Tags.HasValue)
+			{
+				Output.Append("WriteConstruct");
+				Output.Append(Tags.Value.ToString());
+				Output.Append("(Writer, ");
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", ");
+				Output.Append(MemberOf);
+				Output.Append(')');
+			}
+			else
+			{
+				Output.Append(MemberOf);
+				Output.Append(".Write(Writer)");
+			}
 		}
 
 		internal static string ToCSharp(CSharpExportState State, Asn1Node Node,

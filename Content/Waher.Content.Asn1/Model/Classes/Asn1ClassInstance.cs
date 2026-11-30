@@ -173,7 +173,7 @@ namespace Waher.Content.Asn1.Model.Classes
 
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
-					Output.Append("public static bool TryCreate(Asn1F.AsnReader Reader0, out ");
+					Output.Append("public static bool TryCreate(Asn1F.AsnReader Reader, out ");
 					Output.Append(ToCSharp(State, this, this.Name));
 					Output.AppendLine(" _Result)");
 					JSON.Indent(Output, Indent);
@@ -182,9 +182,7 @@ namespace Waher.Content.Asn1.Model.Classes
 					Indent++;
 
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);");
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("if (Reader is null)");
+					Output.AppendLine("if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
 					JSON.Indent(Output, Indent + 1);

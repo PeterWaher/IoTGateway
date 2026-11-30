@@ -74,14 +74,68 @@ namespace Waher.Content.Asn1.Model
 		/// <summary>
 		/// Accepted ASN.1 tags
 		/// </summary>
-		public override Asn1Tag[] AcceptedTags
+		public override Asn1Tag[] AcceptedTags => this.GetAcceptedTags(null);
+
+		/// <summary>
+		/// Gets the accepted ASN.1 tags.
+		/// </summary>
+		/// <param name="AutomaticIndex">Tag number assigned by automatic tagging, or null
+		/// if automatic tagging is not applied.</param>
+		/// <returns>Accepted ASN.1 tags.</returns>
+		public Asn1Tag[] GetAcceptedTags(int? AutomaticIndex)
 		{
-			get
+			Asn1Tags? Tags = this.GetTags(AutomaticIndex, out int Index);
+
+			if (Tags.HasValue)
+				return ApplyTag(this.type.AcceptedTags, Index, Tags.Value);
+			else
+				return this.type.AcceptedTags;
+		}
+
+		/// <summary>
+		/// Tag of the field, if tagged.
+		/// </summary>
+		public Asn1Tag? Tag => this.tag;
+
+		/// <summary>
+		/// Gets how the field is tagged.
+		/// </summary>
+		/// <param name="AutomaticIndex">Tag number assigned by automatic tagging, or null
+		/// if automatic tagging is not applied.</param>
+		/// <param name="Index">Tag index, if tagged.</param>
+		/// <returns>How the field is tagged, or null if not tagged.</returns>
+		public Asn1Tags? GetTags(int? AutomaticIndex, out int Index)
+		{
+			if (this.tag.HasValue)
 			{
-				if (this.tag.HasValue)
-					return new Asn1Tag[] { this.tag.Value };
+				Index = Construct.ToIndex(this.tag.Value);
+
+				if (this.type.UntaggedChoiceOrOpenType)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
+
+				switch (this.type.Tags)
+				{
+					case Asn1Tags.Implicit:
+					case Asn1Tags.Automatic:
+						return Asn1Tags.Implicit;
+
+					default:
+						return Asn1Tags.Explicit;
+				}
+			}
+			else if (AutomaticIndex.HasValue)
+			{
+				Index = AutomaticIndex.Value;
+
+				if (this.type.UntaggedChoiceOrOpenType)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
 				else
-					return this.type.AcceptedTags;
+					return Asn1Tags.Implicit;
+			}
+			else
+			{
+				Index = 0;
+				return null;
 			}
 		}
 
@@ -185,24 +239,28 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags. Only <see cref="Asn1Tags.Automatic"/>
+		/// is used, to tell the field automatic tagging is applied.</param>
 		public override async Task ExportReadCSharp(StringBuilder Output,
-			CSharpExportState State, int Indent, string MemberOf, int Index)
+			CSharpExportState State, int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			string Name = MemberOf + "." + this.fieldNameCSharp;
 
 			if (this.type.Optional ?? false)
 			{
 				await this.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					Name, Name, Index);
+					Name, Name, Index, Tags);
 			}
 			else
 			{
+				Tags = this.GetTags(Tags == Asn1Tags.Automatic ? Index : (int?)null, out Index);
+
 				JSON.Indent(Output, Indent);
 				Output.Append(Name);
 				Output.Append(" = ");
 
 				await this.type.ExportReadCSharp(Output, State, Indent + 1, string.Empty,
-					Index);
+					Index, Tags);
 
 				Output.AppendLine(";");
 			}
@@ -265,21 +323,25 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags. Only <see cref="Asn1Tags.Automatic"/>
+		/// is used, to tell the field automatic tagging is applied.</param>
 		public override async Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
+			Tags = this.GetTags(Tags == Asn1Tags.Automatic ? Index : (int?)null, out Index);
+
 			JSON.Indent(Output, Indent);
 
 			if (string.IsNullOrEmpty(ItemName))
 			{
 				await this.type.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					null, MemberOf + "." + this.fieldNameCSharp, Index);
+					null, MemberOf + "." + this.fieldNameCSharp, Index, Tags);
 			}
 			else
 			{
 				await this.type.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					DefaultName, ItemName, Index);
+					DefaultName, ItemName, Index, Tags);
 
 				if (!string.IsNullOrEmpty(MemberOf))
 				{
@@ -305,12 +367,15 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
-		/// <param name="Tags">How to encode tags.</param>
+		/// <param name="Tags">How to encode tags. Only <see cref="Asn1Tags.Automatic"/>
+		/// is used, to tell the field automatic tagging is applied.</param>
 		public override async Task ExportWriteCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, int Index, 
 			Asn1Tags? Tags)
 		{
 			string Name = MemberOf + "." + this.fieldNameCSharp;
+
+			Tags = this.GetTags(Tags == Asn1Tags.Automatic ? Index : (int?)null, out Index);
 
 			JSON.Indent(Output, Indent);
 
@@ -332,12 +397,7 @@ namespace Waher.Content.Asn1.Model
 
 				JSON.Indent(Output, Indent + 1);
 
-				if (this.type.ConstructedType)
-				{
-					Output.Append(Name);
-					Output.Append(".Write(Writer)");
-				}
-				else if (this.type.ByReference)
+				if (this.type.ByReference)
 				{
 					await this.type.ExportWriteCSharp(Output, State, Indent + 1,
 						Name, Index, Tags);
@@ -347,11 +407,6 @@ namespace Waher.Content.Asn1.Model
 					await this.type.ExportWriteCSharp(Output, State, Indent + 1,
 						Name + ".Value", Index, Tags);
 				}
-			}
-			else if (this.type.ConstructedType)
-			{
-				Output.Append(Name);
-				Output.Append(".Write(Writer)");
 			}
 			else
 				await this.type.ExportWriteCSharp(Output, State, Indent, Name, Index, Tags);

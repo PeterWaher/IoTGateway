@@ -87,11 +87,55 @@ namespace Waher.Content.Asn1.Model
 			get
 			{
 				if (this.tag.HasValue)
-					return new Asn1Tag[] { this.tag.Value };
+				{
+					return ApplyTag(this.definition.AcceptedTags,
+						Construct.ToIndex(this.tag.Value), this.TagMode);
+				}
 				else
 					return this.definition.AcceptedTags;
 			}
 		}
+
+		/// <summary>
+		/// Tag of the type definition, if tagged.
+		/// </summary>
+		public Asn1Tag? Tag => this.tag;
+
+		/// <summary>
+		/// How the tag of the type definition is encoded.
+		/// </summary>
+		public Asn1Tags TagMode
+		{
+			get
+			{
+				if (this.definition.UntaggedChoiceOrOpenType)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
+
+				switch (this.definition.Tags)
+				{
+					case Asn1Tags.Implicit:
+					case Asn1Tags.Automatic:
+						return Asn1Tags.Implicit;
+
+					default:
+						return Asn1Tags.Explicit;
+				}
+			}
+		}
+
+		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public override bool UntaggedChoiceOrOpenType =>
+			!this.tag.HasValue && this.definition.UntaggedChoiceOrOpenType;
+
+		/// <summary>
+		/// If a class encoding the tag of the type definition is generated for the type.
+		/// This is the case for SEQUENCE, SET and CHOICE types.
+		/// </summary>
+		private bool EncodesTag =>
+			this.definition.ConstructedType && !(this.definition is Asn1TypeReference);
 
 		/// <summary>
 		/// If the type is passed by reference.
@@ -218,10 +262,31 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override async Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf, Index);
+			if (!this.tag.HasValue || this.EncodesTag)
+			{
+				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
+					Index, Tags);
+			}
+			else if (Tags == Asn1Tags.Explicit)
+			{
+				Output.Append("ReadExplicit(Reader, ");
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", (Asn1F.AsnReader Reader) => ");
+
+				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
+					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				Output.Append(')');
+			}
+			else
+			{
+				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
+					Tags.HasValue ? Index : Construct.ToIndex(this.tag.Value), this.TagMode);
+			}
 		}
 
 		/// <summary>
@@ -234,12 +299,42 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
-		public override Task ExportTryReadCSharp(StringBuilder Output,
+		/// <param name="Tags">How to encode tags.</param>
+		public override async Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			return this.definition.ExportTryReadCSharp(Output, State, Indent, MemberOf, 
-				DefaultName, ItemName, Index);
+			if (!this.tag.HasValue || this.EncodesTag)
+			{
+				await this.definition.ExportTryReadCSharp(Output, State, Indent, MemberOf,
+					DefaultName, ItemName, Index, Tags);
+			}
+			else if (Tags == Asn1Tags.Explicit)
+			{
+				Output.Append("TryReadExplicit(Reader, ");
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", (Asn1F.AsnReader Reader) => ");
+
+				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
+					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				if (string.IsNullOrEmpty(ItemName))
+					Output.Append(", default, out var _Item) ? _Item : default");
+				else
+				{
+					Output.Append(", ");
+					Output.Append(DefaultName ?? "default");
+					Output.Append(", out ");
+					Output.Append(ItemName);
+					Output.Append(')');
+				}
+			}
+			else
+			{
+				await this.definition.ExportTryReadCSharp(Output, State, Indent, MemberOf,
+					DefaultName, ItemName, Tags.HasValue ? Index : Construct.ToIndex(this.tag.Value),
+					this.TagMode);
+			}
 		}
 
 		/// <summary>
@@ -280,11 +375,30 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Tags">How to encode tags.</param>
-		public override Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
+		public override async Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			return this.definition.ExportWriteCSharp(Output, State, Indent, MemberOf,
-				Index, Tags);
+			if (!this.tag.HasValue || this.EncodesTag)
+			{
+				await this.definition.ExportWriteCSharp(Output, State, Indent, MemberOf,
+					Index, Tags);
+			}
+			else if (Tags == Asn1Tags.Explicit)
+			{
+				Output.Append("WriteExplicit(Writer, ");
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", (Asn1F.AsnWriter Writer) => ");
+
+				await this.definition.ExportWriteCSharp(Output, State, Indent, MemberOf,
+					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				Output.Append(')');
+			}
+			else
+			{
+				await this.definition.ExportWriteCSharp(Output, State, Indent, MemberOf,
+					Tags.HasValue ? Index : Construct.ToIndex(this.tag.Value), this.TagMode);
+			}
 		}
 
 		/// <summary>

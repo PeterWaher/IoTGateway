@@ -55,6 +55,12 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// </summary>
 		public override Asn1Tag[] AcceptedTags => this.declaration.AcceptedTags;
 
+		/// <summary>
+		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
+		/// applied to such types are always explicit.
+		/// </summary>
+		public override bool UntaggedChoiceOrOpenType => this.declaration.UntaggedChoiceOrOpenType;
+
 		/// <inheritdoc/>
 		public override string ToString() => this.name;
 
@@ -159,10 +165,11 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			return this.declaration.ExportReadCSharp(Output, State, Indent, MemberOf, Index);
+			return this.declaration.ExportReadCSharp(Output, State, Indent, MemberOf, Index, Tags);
 		}
 
 		/// <summary>
@@ -188,12 +195,13 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			return this.declaration.ExportTryReadCSharp(Output, State, Indent, MemberOf,
-				DefaultName, ItemName, Index);
+				DefaultName, ItemName, Index, Tags);
 		}
 
 		/// <summary>

@@ -97,15 +97,16 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override async Task ExportReadCSharp(StringBuilder Output,
-			CSharpExportState State, int Indent, string MemberOf, int Index)
+			CSharpExportState State, int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			string Name = MemberOf + "." + ToCSharp(this.name);
 
 			if (this.type.Optional ?? false)
 			{
 				await this.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					Name, Name, Index);
+					Name, Name, Index, Tags);
 			}
 			else
 			{
@@ -114,7 +115,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				Output.Append(" = ");
 
 				await this.type.ExportReadCSharp(Output, State, Indent + 1, string.Empty,
-					Index);
+					Index, Tags);
 
 				Output.AppendLine(";");
 			}
@@ -177,21 +178,22 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override async Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			JSON.Indent(Output, Indent);
 
 			if (string.IsNullOrEmpty(ItemName))
 			{
 				await this.type.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					null, MemberOf + "." + ToCSharp(this.name), Index);
+					null, MemberOf + "." + ToCSharp(this.name), Index, Tags);
 			}
 			else
 			{
 				await this.type.ExportTryReadCSharp(Output, State, Indent, string.Empty,
-					DefaultName, ItemName, Index);
+					DefaultName, ItemName, Index, Tags);
 
 				if (!string.IsNullOrEmpty(MemberOf))
 				{
@@ -244,12 +246,7 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				JSON.Indent(Output, Indent + 1);
 
-				if (this.type.ConstructedType)
-				{
-					Output.Append(Name);
-					Output.Append(".Write(Writer)");
-				}
-				else if (this.type.ByReference)
+				if (this.type.ByReference)
 				{
 					await this.type.ExportWriteCSharp(Output, State, Indent + 1,
 						Name, Index, Tags);
@@ -259,11 +256,6 @@ namespace Waher.Content.Asn1.Model.Classes
 					await this.type.ExportWriteCSharp(Output, State, Indent + 1,
 						Name + ".Value", Index, Tags);
 				}
-			}
-			else if (this.type.ConstructedType)
-			{
-				Output.Append(Name);
-				Output.Append(".Write(Writer)");
 			}
 			else
 				await this.type.ExportWriteCSharp(Output, State, Indent, Name, Index, Tags);

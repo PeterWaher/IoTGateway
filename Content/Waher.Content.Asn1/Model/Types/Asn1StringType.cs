@@ -41,24 +41,17 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <summary>
 		/// Accepted ASN.1 tags
 		/// </summary>
-		public override Asn1Tag[] AcceptedTags => acceptedTags;
-
-		private static readonly Asn1Tag[] acceptedTags = new Asn1Tag[]
+		public override Asn1Tag[] AcceptedTags
 		{
-			new Asn1Tag(UniversalTagNumber.ObjectDescriptor),
-			new Asn1Tag(UniversalTagNumber.UTF8String),
-			new Asn1Tag(UniversalTagNumber.NumericString),
-			new Asn1Tag(UniversalTagNumber.PrintableString),
-			new Asn1Tag(UniversalTagNumber.TeletexString),
-			new Asn1Tag(UniversalTagNumber.VideotexString),
-			new Asn1Tag(UniversalTagNumber.IA5String),
-			new Asn1Tag(UniversalTagNumber.GraphicString),
-			new Asn1Tag(UniversalTagNumber.VisibleString),
-			new Asn1Tag(UniversalTagNumber.GeneralString),
-			new Asn1Tag(UniversalTagNumber.UniversalString),
-			new Asn1Tag(UniversalTagNumber.UnrestrictedCharacterString),
-			new Asn1Tag(UniversalTagNumber.BMPString)
-		};
+			get
+			{
+				return new Asn1Tag[]
+				{
+					new Asn1Tag(this.StringTag),
+					new Asn1Tag(this.StringTag, true)
+				};
+			}
+		}
 
 		/// <summary>
 		/// Exports to C#
@@ -88,20 +81,21 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("ReadString");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");
@@ -123,21 +117,22 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
 			Output.Append("TryReadString");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");
@@ -172,9 +167,6 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			Output.Append("WriteString");
 
-			if (!Tags.HasValue)
-				Tags = this.Tags;
-
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
@@ -183,7 +175,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");

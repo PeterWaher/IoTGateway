@@ -56,7 +56,7 @@ namespace Waher.Content.Asn1.Model
 
 		private static readonly Asn1Tag[] acceptedTags = new Asn1Tag[]
 		{
-			new Asn1Tag(UniversalTagNumber.SetOf)
+			new Asn1Tag(UniversalTagNumber.SetOf, true)
 		};
 
 		/// <summary>
@@ -86,18 +86,32 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override async Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
-			int Indent, string MemberOf, int Index)
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("ReadArray<");
+			Output.Append("ReadArray");
+
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
+
+			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);
-			Output.Append(">(Reader, (Asn1F.AsnReader Reader, out ");
+			Output.Append(">(Reader, ");
+
+			if (Tags.HasValue)
+			{
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", ");
+			}
+
+			Output.Append("(Asn1F.AsnReader Reader, out ");
 			Output.Append(this.elementType.CSharpType);
 			if (!this.elementType.ByReference)
 				Output.Append('?');
 			Output.Append(" _Item) => ");
 			await this.elementType.ExportTryReadCSharp(Output, State, Indent + 1,
-				string.Empty, null, "_Item", Index);
+				string.Empty, null, "_Item", 0, null);
 			Output.Append(")");
 		}
 
@@ -111,20 +125,34 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
 		public override async Task ExportTryReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
-			string ItemName, int Index)
+			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("TryReadArray<");
+			Output.Append("TryReadArray");
+
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
+
+			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);
-			Output.Append(">(Reader, (Asn1F.AsnReader Reader, out ");
+			Output.Append(">(Reader, ");
+
+			if (Tags.HasValue)
+			{
+				Output.Append(TagIndexToCSharp(Index));
+				Output.Append(", ");
+			}
+
+			Output.Append("(Asn1F.AsnReader Reader, out ");
 			Output.Append(this.elementType.CSharpType);
 			if (!this.elementType.ByReference)
 				Output.Append('?');
 			Output.Append(" _Item) => ");
 
 			await this.elementType.ExportTryReadCSharp(Output, State, Indent + 1,
-				string.Empty, null, "_Item", Index);
+				string.Empty, null, "_Item", 0, null);
 
 			if (string.IsNullOrEmpty(ItemName))
 				Output.Append(", default, out var _Item2) ? _Item2 : default");
@@ -147,13 +175,10 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Tags">How to encode tags.</param>
-		public override Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
+		public override async Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("WriteArray");
-
-			if (!Tags.HasValue)
-				Tags = this.Tags;
+			Output.Append("WriteSetOf");
 
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
@@ -163,15 +188,18 @@ namespace Waher.Content.Asn1.Model
 			if (Tags.HasValue)
 			{
 				Output.Append(", ");
-				Output.Append(Index.ToString());
+				Output.Append(TagIndexToCSharp(Index));
 			}
 
 			Output.Append(", ");
 			Output.Append(MemberOf);
 
+			Output.Append(", (Asn1F.AsnWriter Writer, ");
+			Output.Append(this.elementType.CSharpType);
+			Output.Append(" _Item) => ");
+			await this.elementType.ExportWriteCSharp(Output, State, Indent + 1,
+				"_Item", 0, null);
 			Output.Append(')');
-
-			return Task.CompletedTask;
 		}
 
 	}

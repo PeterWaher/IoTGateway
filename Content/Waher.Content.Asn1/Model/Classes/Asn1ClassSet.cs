@@ -119,6 +119,12 @@ namespace Waher.Content.Asn1.Model.Classes
 			}
 			else if (Pass == CSharpExportPass.Variables)
 			{
+				foreach (Asn1ClassInstanceElement Element in this.classes)
+				{
+					if (Element is Asn1ClassInstance)
+						await Element.ExportCSharp(Output, State, Indent, Pass);
+				}
+
 				if (!State.ExportingValues)
 				{
 					State.ExportingValues = true;
@@ -159,7 +165,15 @@ namespace Waher.Content.Asn1.Model.Classes
 						Output.AppendLine(",");
 
 					JSON.Indent(Output, Indent);
-					await Element.ExportCSharp(Output, State, Indent, Pass);
+
+					if (Element is Asn1ClassInstance Instance)
+					{
+						Output.Append("new ");
+						Output.Append(ToCSharp(State, Instance, Instance.Name));
+						Output.Append("()");
+					}
+					else
+						await Element.ExportCSharp(Output, State, Indent, Pass);
 				}
 
 				if (!First)
@@ -169,6 +183,14 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				JSON.Indent(Output, Indent);
 				Output.AppendLine("};");
+			}
+			else if (Pass == CSharpExportPass.Explicit)
+			{
+				foreach (Asn1ClassInstanceElement Element in this.classes)
+				{
+					if (Element is Asn1ClassInstance)
+						await Element.ExportCSharp(Output, State, Indent, Pass);
+				}
 			}
 		}
 	}

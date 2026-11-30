@@ -62,7 +62,11 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <summary>
 		/// How tags are encoded
 		/// </summary>
-		public override Asn1Tags? Tags => this.declaration.Tags;
+		public override Asn1Tags? Tags
+		{
+			get => this.declaration.Tags;
+			internal set => this.declaration.Tags = value;
+		}
 
 		/// <summary>
 		/// Any restrictions placed on the type.

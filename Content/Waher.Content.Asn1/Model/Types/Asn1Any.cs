@@ -79,14 +79,18 @@ namespace Waher.Content.Asn1.Model.Types
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index)
 		{
+			Asn1Tags? Tags = this.Tags;
+			if (Tags.HasValue)
+				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
+
 			Output.Append("ReadAny");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
 				Output.Append(Index.ToString());
@@ -111,14 +115,18 @@ namespace Waher.Content.Asn1.Model.Types
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
 			string ItemName, int Index)
 		{
+			Asn1Tags? Tags = this.Tags;
+			if (Tags.HasValue)
+				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
+
 			Output.Append("TryReadAny");
 
-			if (this.Tags.HasValue)
-				Output.Append(this.Tags.Value.ToString());
+			if (Tags.HasValue)
+				Output.Append(Tags.Value.ToString());
 
 			Output.Append("(Reader");
 
-			if (this.Tags.HasValue)
+			if (Tags.HasValue)
 			{
 				Output.Append(", ");
 				Output.Append(Index.ToString());
@@ -154,6 +162,9 @@ namespace Waher.Content.Asn1.Model.Types
 
 			if (!Tags.HasValue)
 				Tags = this.Tags;
+
+			if (Tags.HasValue)
+				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());

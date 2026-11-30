@@ -295,10 +295,12 @@ namespace Waher.Content.Asn1.Model
 		/// <returns>If a typed node of the specific type could be retrieved.</returns>
 		public override bool TryGetType<T>(out T Result)
 		{
-			if (!this.tag.HasValue && this.definition.TryGetType(out Result))
+			if (base.TryGetType(out Result))
+				return true;
+			else if (!this.tag.HasValue && this.definition.TryGetType(out Result))
 				return true;
 			else
-				return base.TryGetType(out Result);
+				return false;
 		}
 	}
 }

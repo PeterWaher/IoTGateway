@@ -646,8 +646,11 @@ namespace Waher.Content.Asn1
 
 					foreach (Asn1Import Import in Imports)
 					{
-						if (this.Document.namedNodes.ContainsKey(Import.Module))
+						if (this.Document.namedNodes.TryGetValue(Import.Module, out Asn1Node ModuleNode) &&
+							ModuleNode != Import)
+						{
 							continue;   // Already imported
+						}
 
 						Asn1Document Doc = await Import.LoadDocument();
 
@@ -1068,9 +1071,24 @@ namespace Waher.Content.Asn1
 				{
 					Asn1Type Type;
 
+					if (ClassInstance)   // Type field setting
+					{
+						Type = this.ParseType(Name, false, DefaultTags, false);
+						return new Model.Classes.Asn1PropertyTypeReference(Name, Type, this);
+					}
+
 					s = this.PeekNextToken();
-					if (s == "," || s == ")" || s == "}")
+					if (s == "," || s == ")" || s == "}" || s == "OPTIONAL")
+					{
 						Type = new Asn1Any(this);
+						Type.Tags = DefaultTags;
+
+						if (s == "OPTIONAL")
+						{
+							this.pos += 8;
+							Type.SetOptional(true);
+						}
+					}
 					else
 						Type = this.ParseType(s, false, DefaultTags, false);
 
@@ -2010,10 +2028,12 @@ namespace Waher.Content.Asn1
 
 			for (i = 0; i < c; i++)
 			{
-				if (!(Fields[i] is Asn1PropertyValue PropertyValue))
+				if (Fields[i] is Asn1PropertyValue PropertyValue)
+					Properties[PropertyValue.Name] = PropertyValue;
+				else if (Fields[i] is Model.Classes.Asn1PropertyTypeReference PropertyTypeReference)
+					Properties[PropertyTypeReference.Name] = PropertyTypeReference;
+				else
 					throw this.SyntaxError("Invalid class instance property value.");
-
-				Properties[PropertyValue.Name] = PropertyValue;
 			}
 
 			return Properties;
@@ -2030,7 +2050,7 @@ namespace Waher.Content.Asn1
 
 				foreach (Asn1SyntaxNode SyntaxNode in ClassDef.Syntax)
 				{
-					if (!SyntaxNode.MatchesNext(Properties))
+					if (!SyntaxNode.MatchesNext(Properties, DefaultTags))
 						throw SyntaxNode.GetException();
 				}
 			}
@@ -2049,10 +2069,12 @@ namespace Waher.Content.Asn1
 
 			foreach (Asn1PropertyDefinition PropertyDefinition in ClassDef.Properties)
 			{
-				if (Properties.TryGetValue(PropertyDefinition.Name, out Asn1Node Value) &&
-					Value is Asn1PropertyValue Asn1PropertyValue)
+				if (Properties.TryGetValue(PropertyDefinition.Name, out Asn1Node Value))
 				{
-					Asn1PropertyValue.Type = PropertyDefinition.Type;   // TODO: Clone & set Parent
+					if (Value is Asn1PropertyValue Asn1PropertyValue)
+						Asn1PropertyValue.Type = PropertyDefinition.Type;   // TODO: Clone & set Parent
+					else if (Value is Asn1PropertyValueReference Asn1PropertyValueReference)
+						Asn1PropertyValueReference.Type = PropertyDefinition.Type;   // TODO: Clone & set Parent
 				}
 			}
 
@@ -2062,6 +2084,11 @@ namespace Waher.Content.Asn1
 				{
 					if (PropertyValue.Type is null)
 						throw this.SyntaxError("Property not defined: " + PropertyValue.Name);
+				}
+				else if (Value is Asn1PropertyValueReference PropertyValueReference)
+				{
+					if (PropertyValueReference.Type is null)
+						throw this.SyntaxError("Property not defined: " + PropertyValueReference.Name);
 				}
 			}
 
@@ -2081,7 +2108,10 @@ namespace Waher.Content.Asn1
 			while (s != "}")
 			{
 				if (s == "{")
-					Items.Add(this.ParseClassInstance(string.Empty, ClassDef, DefaultTags));
+				{
+					string Name = "unnamed" + (++this.unnamedIndex).ToString();
+					Items.Add(this.ParseClassInstance(Name, ClassDef, DefaultTags));
+				}
 				else if (s == "...")
 				{
 					this.pos += 3;

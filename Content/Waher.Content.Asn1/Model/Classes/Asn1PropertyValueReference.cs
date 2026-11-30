@@ -82,9 +82,9 @@ namespace Waher.Content.Asn1.Model.Classes
 				JSON.Indent(Output, Indent);
 				Output.Append("this.");
 				Output.Append(ToCSharp(this.name));
-				Output.Append(" = ");
+				Output.Append(" = new ");
 				Output.Append(ToCSharp(State, this, this.objectRef));
-				Output.Append('.');
+				Output.Append("().");
 				Output.Append(ToCSharp(this.propertyRef));
 				Output.AppendLine(";");
 			}

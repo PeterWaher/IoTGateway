@@ -33,8 +33,10 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// If the syntax node matches the current position.
 		/// </summary>
 		/// <param name="Properties">Properties parsed.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
 		/// <returns>If the node matches the current position.</returns>
-		public override bool MatchesNext(Dictionary<string, Asn1Node> Properties)
+		public override bool MatchesNext(Dictionary<string, Asn1Node> Properties,
+			Asn1Tags? DefaultTags)
 		{
 			if (this.Document.PeekNextToken() == this.token)
 			{

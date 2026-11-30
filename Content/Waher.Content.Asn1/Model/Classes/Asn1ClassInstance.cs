@@ -101,9 +101,6 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				if (Pass == CSharpExportPass.Implicit || Pass == CSharpExportPass.Explicit)
 				{
-					foreach (Asn1Node PropertyValue in this.properties.Values)
-						await PropertyValue.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
-
 					// Class definition
 
 					JSON.Indent(Output, Indent);
@@ -116,6 +113,14 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine("{");
 
 					Indent++;
+
+					// Types defined by the instance (type field settings)
+
+					foreach (Asn1Node PropertyValue in this.properties.Values)
+					{
+						if (PropertyValue is Asn1PropertyTypeReference)
+							await PropertyValue.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+					}
 
 					// Constructor
 

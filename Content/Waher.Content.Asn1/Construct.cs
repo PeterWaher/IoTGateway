@@ -85,7 +85,7 @@ namespace Waher.Content.Asn1
 				return false;
 			}
 
-			return TryReadAny(Reader, Reader.PeekTag(), out Result);
+			return TryReadAny(Reader, Reader.PeekTag(), Default, out Result);
 		}
 
 		/// <summary>
@@ -232,6 +232,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadAnyAutomatic(AsnReader Reader, int Index,
 			object Default, out object Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -255,6 +261,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadAnyImplicit(AsnReader Reader, int Index,
 			object Default, out object Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -263,7 +275,7 @@ namespace Waher.Content.Asn1
 				return false;
 			}
 
-			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index), out Result))
+			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index), Default, out Result))
 				return true;
 			else
 			{
@@ -283,6 +295,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadAnyExplicit(AsnReader Reader, int Index,
 			object Default, out object Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -355,7 +373,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static object ReadAnyImplicit(AsnReader Reader, int Index)
 		{
-			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index),
+			if (TryReadAny(Reader, new Asn1Tag(TagClass.ContextSpecific, Index), null,
 				out object Item))
 			{
 				return Item;
@@ -517,6 +535,16 @@ namespace Waher.Content.Asn1
 				WriteObjectId(Writer, Tag, ObjectId);
 				return;
 			}
+			else if (Value is BigInteger BigInteger)
+			{
+				WriteInteger(Writer, Tag, BigInteger);
+				return;
+			}
+			else if (Value is Construct Construct && !Tag.HasValue)
+			{
+				Construct.Write(Writer);
+				return;
+			}
 			else if (Value is TimeSpan TimeSpan)
 			{
 				WriteGeneralizedTime(Writer, Tag, TimeSpan);
@@ -558,6 +586,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBitString(AsnReader Reader, byte[] Default,
 			out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -584,6 +618,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBitStringAutomatic(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -607,6 +647,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBitStringImplicit(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -639,6 +685,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBitStringExplicit(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -898,6 +950,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadString(AsnReader Reader, UniversalTagNumber TagNumber,
 			string Default, out string Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (IsString(Tag))
@@ -938,6 +996,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadStringAutomatic(AsnReader Reader, int Index,
 			UniversalTagNumber TagNumber, string Default, out string Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -968,6 +1032,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadStringImplicit(AsnReader Reader, int Index,
 			UniversalTagNumber TagNumber, string Default, out string Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -1001,6 +1071,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadStringExplicit(AsnReader Reader, int Index,
 			UniversalTagNumber TagNumber, string Default, out string Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -1255,6 +1331,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadOctetString(AsnReader Reader, byte[] Default,
 			out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -1281,6 +1363,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadOctetStringAutomatic(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -1304,6 +1392,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadOctetStringImplicit(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -1335,6 +1429,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadOctetStringExplicit(AsnReader Reader, int Index,
 			byte[] Default, out byte[] Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -1468,6 +1568,12 @@ namespace Waher.Content.Asn1
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadBoolean(AsnReader Reader, bool? Default, out bool? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -1494,6 +1600,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBooleanAutomatic(AsnReader Reader, int Index,
 			bool? Default, out bool? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -1517,6 +1629,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBooleanImplicit(AsnReader Reader, int Index,
 			bool? Default, out bool? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -1548,6 +1666,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadBooleanExplicit(AsnReader Reader, int Index,
 			bool? Default, out bool? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -1678,6 +1802,12 @@ namespace Waher.Content.Asn1
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadDate(AsnReader Reader, DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -1703,6 +1833,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateAutomatic(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -1726,6 +1862,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateImplicit(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -1756,6 +1898,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateExplicit(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -1886,6 +2034,12 @@ namespace Waher.Content.Asn1
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadDateTime(AsnReader Reader, DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -1911,6 +2065,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateTimeAutomatic(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -1934,6 +2094,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateTimeImplicit(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -1964,6 +2130,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDateTimeExplicit(AsnReader Reader, int Index,
 			DateTime? Default, out DateTime? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -2095,6 +2267,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDuration(AsnReader Reader, Duration? Default,
 			out Duration? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -2120,6 +2298,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDurationAutomatic(AsnReader Reader, int Index,
 			Duration? Default, out Duration? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -2143,6 +2327,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDurationImplicit(AsnReader Reader, int Index,
 			Duration? Default, out Duration? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -2173,6 +2363,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadDurationExplicit(AsnReader Reader, int Index,
 			Duration? Default, out Duration? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -2304,6 +2500,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadGeneralizedTime(AsnReader Reader, TimeSpan? Default,
 			out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -2329,6 +2531,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadGeneralizedTimeAutomatic(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -2352,6 +2560,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadGeneralizedTimeImplicit(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -2382,6 +2596,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadGeneralizedTimeExplicit(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -2513,6 +2733,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadInteger(AsnReader Reader, BigInteger? Default,
 			out BigInteger? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -2539,6 +2765,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadIntegerAutomatic(AsnReader Reader, int Index,
 			BigInteger? Default, out BigInteger? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -2562,6 +2794,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadIntegerImplicit(AsnReader Reader, int Index,
 			BigInteger? Default, out BigInteger? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -2593,6 +2831,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadIntegerExplicit(AsnReader Reader, int Index,
 			BigInteger? Default, out BigInteger? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -2723,6 +2967,10 @@ namespace Waher.Content.Asn1
 		public static bool TryReadNull(AsnReader Reader, out object Result)
 		{
 			Result = null;
+
+			if (!Reader.HasData)
+				return false;
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -2745,6 +2993,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadNullAutomatic(AsnReader Reader, int Index,
 			out object Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = null;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -2768,6 +3022,10 @@ namespace Waher.Content.Asn1
 			out object Result)
 		{
 			Result = null;
+
+			if (!Reader.HasData)
+				return false;
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -2797,6 +3055,10 @@ namespace Waher.Content.Asn1
 			out object Result)
 		{
 			Result = null;
+
+			if (!Reader.HasData)
+				return false;
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -2925,6 +3187,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadObjectId(AsnReader Reader, ObjectId Default,
 			out ObjectId Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -2951,6 +3219,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadObjectIdAutomatic(AsnReader Reader, int Index,
 			ObjectId Default, out ObjectId Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -2974,6 +3248,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadObjectIdImplicit(AsnReader Reader, int Index,
 			ObjectId Default, out ObjectId Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -3006,6 +3286,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadObjectIdExplicit(AsnReader Reader, int Index,
 			ObjectId Default, out ObjectId Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -3138,6 +3424,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadReal(AsnReader Reader, double? Default,
 			out double? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -3163,6 +3455,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadRealAutomatic(AsnReader Reader, int Index,
 			double Default, out double? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -3186,6 +3484,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadRealImplicit(AsnReader Reader, int Index, double Default,
 			out double? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -3216,6 +3520,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadRealExplicit(AsnReader Reader, int Index,
 			double Default, out double? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -3346,6 +3656,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadTimeOfDay(AsnReader Reader, TimeSpan? Default,
 			out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -3371,6 +3687,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadTimeOfDayAutomatic(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -3394,6 +3716,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadTimeOfDayImplicit(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -3424,6 +3752,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadTimeOfDayExplicit(AsnReader Reader, int Index,
 			TimeSpan? Default, out TimeSpan? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||
@@ -3555,6 +3889,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadUtcTime(AsnReader Reader, DateTimeOffset? Default,
 			out DateTimeOffset? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
@@ -3581,6 +3921,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadUtcTimeAutomatic(AsnReader Reader, int Index,
 			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
 			{
@@ -3604,6 +3950,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadUtcTimeImplicit(AsnReader Reader, int Index,
 			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index)
@@ -3635,6 +3987,12 @@ namespace Waher.Content.Asn1
 		public static bool TryReadUtcTimeExplicit(AsnReader Reader, int Index,
 			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass != TagClass.ContextSpecific ||
 				Tag.TagValue != Index ||

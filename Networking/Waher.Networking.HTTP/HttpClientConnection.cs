@@ -2472,7 +2472,11 @@ namespace Waher.Networking.HTTP
 						Progress = Request.Http2Stream
 					};
 
-					await Resource.Execute(this.server, Request, Response);
+					if (Request.Header.IdempotencyField is null ||
+						!await this.server.CheckIdempotentResponse(Request, Response))
+					{
+						await Resource.Execute(this.server, Request, Response);
+					}
 				}
 			}
 			catch (HttpException ex)

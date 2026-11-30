@@ -28,7 +28,11 @@ using Waher.Security;
 using Waher.Networking.HTTP.HTTP2;
 using Waher.Runtime.IO;
 using Waher.Networking.HTTP.Interfaces;
-using Waher.Networking.HTTP.ScriptExtensions;
+using Waher.Runtime.Temporary;
+using System.Threading;
+using Waher.Security.SHA3;
+using System.Security.Cryptography;
+using Waher.Networking.HTTP.Authentication;
 
 namespace Waher.Networking.HTTP
 {
@@ -72,10 +76,12 @@ namespace Waher.Networking.HTTP
 #endif
 		private readonly Dictionary<string, HttpResource> resources = new Dictionary<string, HttpResource>(StringComparer.CurrentCultureIgnoreCase);
 		private readonly Dictionary<string, HttpReverseProxyResource> domainProxies = new Dictionary<string, HttpReverseProxyResource>(StringComparer.CurrentCultureIgnoreCase);
+		private readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
 		private TimeSpan sessionTimeout = TimeSpan.FromMinutes(20);
 		private TimeSpan requestTimeout = TimeSpan.FromMinutes(2);
 		private Cache<HttpRequest, RequestInfo> currentRequests;
 		private Cache<string, SessionVariables> sessions;
+		private Cache<string, IdempotencyRecord> idempotentRequests;
 		private string resourceOverride = null;
 		private Regex resourceOverrideFilter = null;
 		private readonly object statSynch = new object();
@@ -242,8 +248,13 @@ namespace Waher.Networking.HTTP
 #endif
 			this.sessions = new Cache<string, SessionVariables>(int.MaxValue, TimeSpan.MaxValue, this.sessionTimeout, true);
 			this.sessions.Removed += this.Sessions_Removed;
+
 			this.currentRequests = new Cache<HttpRequest, RequestInfo>(int.MaxValue, TimeSpan.MaxValue, this.requestTimeout, true);
 			this.currentRequests.Removed += this.CurrentRequests_Removed;
+
+			this.idempotentRequests = new Cache<string, IdempotencyRecord>(int.MaxValue, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
+			this.idempotentRequests.Removed += this.IdempotentRequests_Removed;
+
 			this.lastStat = DateTime.UtcNow;
 			this.adaptToNetworkChanges = AdaptToNetworkChanges;
 
@@ -757,6 +768,16 @@ namespace Waher.Networking.HTTP
 				Log.Exception(ex);
 			}
 
+			try
+			{
+				this.idempotentRequests?.Dispose();
+				this.idempotentRequests = null;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
 			foreach (HttpResource Resource in this.resources.Values)
 			{
 				try
@@ -773,6 +794,7 @@ namespace Waher.Networking.HTTP
 			}
 
 			this.resources.Clear();
+			this.rnd.Dispose();
 		}
 
 		/// <summary>
@@ -936,6 +958,18 @@ namespace Waher.Networking.HTTP
 
 				return Result;
 			}
+		}
+
+		private byte[] NextBytes(int Nr)
+		{
+			byte[] Bin = new byte[Nr];
+
+			lock (this.rnd)
+			{
+				this.rnd.GetBytes(Bin);
+			}
+
+			return Bin;
 		}
 
 		/// <summary>
@@ -2427,7 +2461,7 @@ namespace Waher.Networking.HTTP
 				using (MemoryStream ms = new MemoryStream())
 				{
 					HttpRequest Request = new HttpRequest(this,
-						new HttpRequestHeader("GET " + LocalUrl + " HTTP/1.1", 
+						new HttpRequestHeader("GET " + LocalUrl + " HTTP/1.1",
 						this.vanityResources, "http"), null, "internal", "internal")
 					{
 						Session = Session,
@@ -2564,6 +2598,248 @@ namespace Waher.Networking.HTTP
 		{
 			return this.vanityResources.CheckVanityResource(ref ResourceName);
 		}
+
+		#endregion
+
+		#region Idempotent requests
+
+		private Task IdempotentRequests_Removed(object Sender, CacheItemEventArgs<string, IdempotencyRecord> e)
+		{
+			e.Value.Dispose();
+			return Task.CompletedTask;
+		}
+
+		internal class IdempotencyRecord : IDisposable
+		{
+			public string Key;
+			public HttpRequest Request;
+			public HttpResponse Response;
+			public string ResponseFileName;
+			public SemaphoreSlim FileSynchObj;
+			public string Fingerprint;
+			public byte[] EncryptionKey;
+			public byte[] EncryptionIV;
+			public long Length;
+			public bool Completed;
+
+			public void Dispose()
+			{
+				this.Request?.Dispose();
+				this.FileSynchObj?.Dispose();
+
+				if (!(this.EncryptionKey is null))
+					Array.Clear(this.EncryptionKey, 0, this.EncryptionKey.Length);
+
+				if (!(this.EncryptionIV is null))
+					Array.Clear(this.EncryptionIV, 0, this.EncryptionIV.Length);
+
+				if (File.Exists(this.ResponseFileName))
+				{
+					try
+					{
+						File.Delete(this.ResponseFileName);
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
+				}
+			}
+
+			public static async Task<string> CalcRequestFingerprint(HttpRequest Request)
+			{
+				using (MemoryStream ms = new MemoryStream())
+				{
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.UriScheme));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Method));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.ResourcePart ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.QueryString ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Accept?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptCharset?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptEncoding?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptLanguage?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.From?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Host?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Referer?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Range?.Value ?? string.Empty));
+					ms.Write(Encoding.UTF8.GetBytes(Request.Header.UserAgent?.Value ?? string.Empty));
+
+					if (Request.HasData)
+					{
+						long Bak = Request.DataStream.Position;
+
+						Request.DataStream.Position = 0;
+						await Request.DataStream.CopyToAsync(ms);
+
+						Request.DataStream.Position = Bak;
+					}
+
+					byte[] Bin = ms.ToArray();
+					SHA3_256 H = new SHA3_256();
+
+					return Convert.ToBase64String(H.ComputeVariable(Bin));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Handles the Idempotency-Key
+		/// </summary>
+		/// <param name="Request">HTTP Request being processed.</param>
+		/// <param name="Response">HTTP Response object.</param>
+		/// <returns>If a response was returned.</returns>
+		internal async Task<bool> CheckIdempotentResponse(HttpRequest Request,
+			HttpResponse Response)
+		{
+			string Key = Request.Header.IdempotencyField?.Value;
+			if (string.IsNullOrEmpty(Key))
+				return false;
+
+			FileStream f = null;
+			Aes Aes = null;
+			ICryptoTransform Cipher = null;
+			CryptoStream cf = null;
+
+			if (this.idempotentRequests.TryGetValue(Key, out IdempotencyRecord Record))
+			{
+				if (!Record.Completed)
+				{
+					await Response.SendResponse(new ConflictException(
+						Encoding.UTF8.GetBytes(
+							JSON.Encode(
+								new Dictionary<string, object>()
+								{
+									{ "type", "https://developer.example.com/idempotency" },
+									{ "title", "A request is outstanding for this Idempotency-Key" },
+									{ "detail", "A request with the same Idempotency-Key for the same operation is being processed or is outstanding." }
+								}, false)),
+						"application/problem+json"));
+					return true;
+				}
+
+				if (Record.Fingerprint != await IdempotencyRecord.CalcRequestFingerprint(Request))
+				{
+					await Response.SendResponse(new UnprocessableEntityException(
+						Encoding.UTF8.GetBytes(
+							JSON.Encode(
+								new Dictionary<string, object>()
+								{
+									{ "type", "https://developer.example.com/idempotency" },
+									{ "title", "Idempotency-Key is already used" },
+									{ "detail", "This operation is idempotent and it requires correct usage of Idempotency Key. Idempotency Key must not be reused across different payloads of this operation." }
+								}, false)),
+						"application/problem+json"));
+					return true;
+				}
+
+				await Record.FileSynchObj.WaitAsync();
+				try
+				{
+					if (!File.Exists(Record.ResponseFileName))
+						return false;
+
+					try
+					{
+						f = File.OpenRead(Record.ResponseFileName);
+
+						Aes = Aes.Create();
+						Aes.BlockSize = 128;
+						Aes.KeySize = 256;
+						Aes.Mode = CipherMode.CBC;
+						Aes.Padding = PaddingMode.Zeros;
+
+						Cipher = Aes.CreateDecryptor(
+							Record.EncryptionKey, Record.EncryptionIV);
+
+						cf = new CryptoStream(f, Cipher, CryptoStreamMode.Read);
+
+						byte[] Buffer = new byte[HttpFolderResource.BufferSize];
+						long BytesLeft = Record.Length;
+						int NrRead;
+
+						while (BytesLeft > 0)
+						{
+							NrRead = await cf.ReadAsync(Buffer, 0,
+								(int)Math.Min(HttpFolderResource.BufferSize, BytesLeft));
+
+							if (NrRead <= 0)
+							{
+								await Response.DisposeAsync();
+								return true;
+							}
+							else
+							{
+								await Response.Write(false, Buffer, 0, NrRead);
+								BytesLeft -= NrRead;
+							}
+						}
+
+						await Response.SendResponse();
+						return true;
+					}
+					finally
+					{
+						cf?.Dispose();
+						Cipher?.Dispose();
+						Aes?.Dispose();
+						f?.Dispose();
+					}
+				}
+				finally
+				{
+					Record.FileSynchObj.Release();
+				}
+			}
+			else
+			{
+				Record = new IdempotencyRecord()
+				{
+					Key = Key,
+					Request = Request,
+					Response = Response,
+					FileSynchObj = new SemaphoreSlim(1),
+					Fingerprint = await IdempotencyRecord.CalcRequestFingerprint(Request),
+					EncryptionKey = this.NextBytes(32),
+					EncryptionIV = this.NextBytes(16),
+					Length = 0,
+					Completed = false,
+					ResponseFileName = Path.GetTempFileName()
+				};
+
+				try
+				{
+					f = File.Create(Record.ResponseFileName);
+					Aes = Aes.Create();
+					Aes.BlockSize = 128;
+					Aes.KeySize = 256;
+					Aes.Mode = CipherMode.CBC;
+					Aes.Padding = PaddingMode.Zeros;
+
+					Cipher = Aes.CreateEncryptor(
+						Record.EncryptionKey, Record.EncryptionIV);
+
+					cf = new CryptoStream(f, Cipher, CryptoStreamMode.Read);
+
+					Response.TransferEncoding = new IdempotentBackupEncoding(
+						Record, Response.TransferEncoding, Request.clientConnection,
+						f, Aes, Cipher, cf);
+
+					this.idempotentRequests[Key] = Record;
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+
+					cf?.Dispose();
+					Cipher?.Dispose();
+					Aes?.Dispose();
+					f?.Dispose();
+				}
+			
+				return false;
+			}
+		}
+
 
 		#endregion
 

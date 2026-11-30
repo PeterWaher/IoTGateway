@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Networking.Sniffers;
@@ -195,17 +196,141 @@ namespace Waher.Security.DTLS.Test
 			this.toServer.DropNextPacket = true;
 			await this.client.SendApplicationData([1, 2, 3], string.Empty);
 
+			EndpointState State = this.server.GetState(string.Empty, false);
+			Assert.AreEqual((ushort)1, State.readEpoch);
 			byte[] Packet = this.toServer.DroppedPacket;
 			byte[] Damaged = (byte[])Packet.Clone();
 			Damaged[Damaged.Length - 1] ^= 1;
 			await this.toServer.SendPacket(true, Damaged, string.Empty);
 			Assert.AreEqual(0, Received);
+			Assert.AreEqual((ushort)1, State.readEpoch);
+			Assert.AreEqual((ushort)1, State.currentEpoch);
+			Assert.AreEqual(DtlsState.SessionEstablished, State.State);
 
 			await this.toServer.SendPacket(true, Packet, string.Empty);
 			Assert.AreEqual(1, Received);
 		}
 
-		// TODO: Fragmentation. Max datagram size.
+		[TestMethod]
+		public async Task Test_08_EpochZeroApplicationData()
+		{
+			// Model the state reported after rollback. Epoch matching alone would accept this record.
+			using EndpointState State = new(this.server, string.Empty)
+			{
+				state = DtlsState.SessionEstablished,
+				readEpoch = 0,
+				currentEpoch = 0
+			};
+			DTLSPlaintext Record = new()
+			{
+				type = ContentType.application_data,
+				version = new ProtocolVersion { major = 254, minor = 253 },
+				epoch = 0,
+				length = 1,
+				fragment = [42]
+			};
+			int Received = 0;
+			this.server.OnApplicationDataReceived += (Sender, e) =>
+			{
+				Received++;
+				return Task.CompletedTask;
+			};
+
+			Assert.IsFalse(await this.server.RecordReceived(Record, [], 0, State, true));
+			Assert.AreEqual(0, Received);
+			Assert.AreEqual(0UL, State.receivedPacketsWindow);
+		}
+
+		[TestMethod]
+		public async Task Test_09_ReorderedApplicationData()
+		{
+			List<byte> Received = [];
+			this.server.OnApplicationDataReceived += (Sender, e) =>
+			{
+				Received.Add(e.ApplicationData[0]);
+				return Task.CompletedTask;
+			};
+
+			this.Test_01_Handshake();
+			this.toServer.DropNextPacket = true;
+			await this.client.SendApplicationData([1], string.Empty);
+			byte[] First = this.toServer.DroppedPacket;
+			await this.client.SendApplicationData([2], string.Empty);
+			await this.toServer.SendPacket(true, First, string.Empty);
+			await this.toServer.SendPacket(true, First, string.Empty);
+
+			CollectionAssert.AreEqual(new byte[] { 2, 1 }, Received.ToArray());
+		}
+
+		[TestMethod]
+		public async Task Test_10_PlaintextRecordLimit()
+		{
+			List<int> Lengths = [];
+			this.server.OnApplicationDataReceived += (Sender, e) =>
+			{
+				Lengths.Add(e.ApplicationData.Length);
+				return Task.CompletedTask;
+			};
+
+			this.Test_01_Handshake();
+			await this.client.SendApplicationData(new byte[16384], string.Empty);
+			await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() =>
+				this.client.SendApplicationData(new byte[16385], string.Empty));
+			await this.client.SendApplicationData([1], string.Empty);
+
+			CollectionAssert.AreEqual(new int[] { 16384, 1 }, Lengths.ToArray());
+		}
+
+		[TestMethod]
+		public async Task Test_11_FragmentedClientHello()
+		{
+			// Intercept the cookie-bearing ClientHello. Its original bytes are already in the client's transcript.
+			this.toClient.DropNextPacket = true;
+			await this.client.StartHandshake(string.Empty, new PresharedKey("testid", [1, 2, 3, 4]));
+			byte[] Challenge = this.toClient.DroppedPacket;
+			this.toServer.DropNextPacket = true;
+			await this.toClient.SendPacket(true, Challenge, string.Empty);
+			byte[] Packet = this.toServer.DroppedPacket;
+			byte[] Hello = Packet[13..];
+
+			EndpointState Client = this.client.GetState(string.Empty, true);
+			EndpointState Server = this.server.GetState(string.Empty, false);
+			ushort Expected = Server.next_receive_seq;
+			Assert.AreEqual((ushort)1, Expected);
+			int Middle = (Hello.Length - 12) / 2;
+			byte[] Tail = Fragment(Hello, Middle, Hello.Length - 12 - Middle);
+			byte[] Head = Fragment(Hello, 0, Middle + 1);
+
+			await this.client.SendRecord(ContentType.handshake, Tail, false, false, Client);
+			Assert.AreEqual(Expected, Server.next_receive_seq);
+
+			// An inconsistent overlap cannot replace bytes already accepted.
+			byte[] Conflict = (byte[])Head.Clone();
+			Conflict[Conflict.Length - 1] ^= 1;
+			await this.client.SendRecord(ContentType.handshake, Conflict, false, false, Client);
+			Assert.AreEqual(Expected, Server.next_receive_seq);
+
+			// A duplicate tail and a matching overlap complete one message in one record.
+			await this.client.SendRecord(ContentType.handshake, [.. Tail, .. Head], false, false, Client);
+			Assert.AreEqual(DtlsState.SessionEstablished, Server.State);
+			Assert.AreEqual(DtlsState.SessionEstablished, Client.State);
+			CollectionAssert.AreEqual(Hello, Server.handshake_client_hello);
+		}
+
+		private static byte[] Fragment(byte[] Message, int Offset, int Count)
+		{
+			byte[] Result = new byte[12 + Count];
+			Buffer.BlockCopy(Message, 0, Result, 0, 6);
+			Result[6] = (byte)(Offset >> 16);
+			Result[7] = (byte)(Offset >> 8);
+			Result[8] = (byte)Offset;
+			Result[9] = (byte)(Count >> 16);
+			Result[10] = (byte)(Count >> 8);
+			Result[11] = (byte)Count;
+			Buffer.BlockCopy(Message, 12 + Offset, Result, 12, Count);
+			return Result;
+		}
+
 		// TODO: Session resumption
 		// TODO: Re-handshake
 

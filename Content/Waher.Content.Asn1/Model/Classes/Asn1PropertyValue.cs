@@ -63,7 +63,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				Output.Append("this.");
 				Output.Append(ToCSharp(this.name));
 				Output.Append(" = ");
-				await this.value.ExportCSharp(Output, State, Indent + 1, Pass);
+				await this.value.ExportValueCSharp(Output, State, Indent + 1, this.type);
 				Output.AppendLine(";");
 			}
 			else

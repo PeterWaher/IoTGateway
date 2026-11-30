@@ -2338,6 +2338,7 @@ namespace Waher.Content.Asn1
 					this.pos++;
 
 					ChunkedList<Asn1Value> Items = new ChunkedList<Asn1Value>();
+					ChunkedList<Asn1NamedValue> Components = null;
 					bool Oid = false;
 
 					while (true)
@@ -2349,18 +2350,36 @@ namespace Waher.Content.Asn1
 						switch (s)
 						{
 							case ",":
-								this.pos++;
-								Items.Add(Value);
-								break;
-
 							case "}":
 								this.pos++;
 								Items.Add(Value);
 
-								if (Oid)
-									return new Asn1Oid(Items.ToArray(), this);
-								else
-									return new Asn1Array(Items.ToArray(), this);
+								if (Oid && (s == "," || !(Components is null)))
+								{
+									// SEQUENCE or SET value: { identifier value, ... }
+									// (OBJECT IDENTIFIER values do not contain commas.)
+
+									if (Components is null)
+										Components = new ChunkedList<Asn1NamedValue>();
+
+									Components.Add(this.ToNamedValue(Items));
+
+									Items.Clear();
+									Oid = false;
+								}
+								else if (!(Components is null))
+									throw this.SyntaxError("Named value expected.");
+
+								if (s == "}")
+								{
+									if (!(Components is null))
+										return new Asn1SequenceValue(Components.ToArray(), this);
+									else if (Oid)
+										return new Asn1Oid(Items.ToArray(), this);
+									else
+										return new Asn1Array(Items.ToArray(), this);
+								}
+								break;
 
 							default:
 								if (Items.Count == 0)
@@ -2472,6 +2491,19 @@ namespace Waher.Content.Asn1
 			}
 
 			throw this.SyntaxError("Value expected.");
+		}
+
+		private Asn1NamedValue ToNamedValue(ChunkedList<Asn1Value> Items)
+		{
+			if (Items.Count != 2 ||
+				!(Items[0] is Asn1ValueReference Ref) ||
+				Ref is Asn1NamedValue ||
+				Ref is Asn1RestrictedValueReference)
+			{
+				throw this.SyntaxError("Named value expected.");
+			}
+
+			return new Asn1NamedValue(Ref.Identifier, Items[1], null, this);
 		}
 
 		private static bool TryParseBinary(string s, out BigInteger l)

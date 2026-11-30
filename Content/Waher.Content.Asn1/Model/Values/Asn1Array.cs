@@ -92,6 +92,48 @@ namespace Waher.Content.Asn1.Model.Values
 			}
 		}
 
+		/// <summary>
+		/// Exports the value to C#, as a value of a given type.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Type">Type of value.</param>
+		public override async Task ExportValueCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, Asn1Type Type)
+		{
+			Asn1Node Definition = GetDefinition(Type);
+			Asn1Type ElementType;
+
+			if (Definition is Asn1SequenceOf SequenceOf)
+				ElementType = SequenceOf.ElementType;
+			else if (Definition is Asn1SetOf SetOf)
+				ElementType = SetOf.Type;
+			else
+			{
+				await base.ExportValueCSharp(Output, State, Indent, Type);
+				return;
+			}
+
+			bool First = true;
+
+			Output.Append("new ");
+			await Type.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+			Output.Append(" { ");
+
+			foreach (Asn1Value Value in this.values)
+			{
+				if (First)
+					First = false;
+				else
+					Output.Append(", ");
+
+				await Value.ExportValueCSharp(Output, State, Indent, ElementType);
+			}
+
+			Output.Append(" }");
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{

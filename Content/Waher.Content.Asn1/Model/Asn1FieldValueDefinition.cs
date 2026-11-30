@@ -125,7 +125,7 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(' ');
 				Output.Append(this.fieldNameCSharp);
 				Output.Append(" = ");
-				await this.value.ExportCSharp(Output, State, State.ExportingValuesIndent, CSharpExportPass.Explicit);
+				await this.value.ExportValueCSharp(Output, State, State.ExportingValuesIndent, this.type);
 				Output.AppendLine(";");
 			}
 		}

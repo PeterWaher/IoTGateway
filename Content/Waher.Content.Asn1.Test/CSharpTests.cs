@@ -64,7 +64,8 @@ namespace Waher.Content.Asn1.Test
 				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Task))), "System.Threading.Tasks.dll"),
 				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(AsnReader))), "System.Formats.Asn1.dll"),
 				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(BigInteger))), "System.Runtime.Numerics.dll"),
-				GetLocation(typeof(Asn1Document))
+				GetLocation(typeof(Asn1Document)),
+				GetLocation(typeof(Duration))
 			];
 
 			string s = Path.Combine(Path.GetDirectoryName(GetLocation(typeof(object))), "netstandard.dll");
@@ -462,6 +463,36 @@ namespace Waher.Content.Asn1.Test
 		public async Task Test_50_Circular_Classes()
 		{
 			await GenerateCSharp("CircularClassesA.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_51_Time_Types()
+		{
+			await GenerateCSharp("TimeTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_52_String_Types()
+		{
+			await GenerateCSharp("StringTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_53_Set_Components()
+		{
+			await GenerateCSharp("SetComponents.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_54_Choice_Values()
+		{
+			await GenerateCSharp("ChoiceValues.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_55_Initialization_Order()
+		{
+			await GenerateCSharp("InitializationOrder.asn1");
 		}
 
 	}

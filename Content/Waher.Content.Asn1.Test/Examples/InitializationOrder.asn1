@@ -1,0 +1,38 @@
+﻿InitializationOrder DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Values are initialized before the constraints and information objects
+    -- referencing them, also when defined later in the module, and when referenced
+    -- from fields of classes and information objects.
+
+    ATTRIBUTE ::= CLASS {
+        &id    INTEGER (0..ub-id) UNIQUE,
+        &Type
+    } WITH SYNTAX { TYPE &Type ID &id }
+
+    Attribute ::= SEQUENCE {
+        id     ATTRIBUTE.&id ({Attributes}),
+        value  ATTRIBUTE.&Type ({Attributes}{@id})
+    }
+
+    Attributes ATTRIBUTE ::= { name | age }
+
+    name ATTRIBUTE ::= { TYPE Name ID 1 }
+    age ATTRIBUTE ::= { TYPE INTEGER (0..ub-age) ID 2 }
+
+    Name ::= UTF8String (SIZE (1..ub-name))
+
+    -- Constraints on constructed types, excluding values of the type.
+
+    Labels ::= SET {
+        primary    [0] UTF8String OPTIONAL,
+        secondary  [1] UTF8String OPTIONAL
+    } (ALL EXCEPT ({ -- at least one label is required -- }))
+
+    Labeled ::= SEQUENCE {
+        labels  Labels
+    }
+
+    ub-id INTEGER ::= 100
+    ub-name INTEGER ::= 64
+    ub-age INTEGER ::= 150
+END

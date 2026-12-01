@@ -1,0 +1,25 @@
+﻿StringTypes DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- UniversalString values are encoded using UTF-32BE. GraphicString,
+    -- GeneralString, VideotexString and ObjectDescriptor values are mapped to
+    -- characters octet by octet (ISO/IEC 8859-1), preserving their encodings.
+    -- (ISO 2022 escape sequences are not interpreted.)
+
+    Strings ::= SEQUENCE {
+        universal  UniversalString,
+        graphic    GraphicString OPTIONAL,
+        general    GeneralString OPTIONAL,
+        videotex   VideotexString OPTIONAL,
+        tagged     [0] UniversalString OPTIONAL
+    }
+
+    -- Optional components only accept values of their own type. Values of other
+    -- string types, or of OCTET STRING, belong to the components that follow.
+
+    Alternatives ::= SEQUENCE {
+        printable  PrintableString OPTIONAL,
+        teletex    TeletexString OPTIONAL,
+        utf8       UTF8String OPTIONAL,
+        octets     OCTET STRING OPTIONAL
+    }
+END

@@ -461,6 +461,371 @@ namespace Waher.Content.Asn1.Test
 				PRF.GetType().GetField("id").GetValue(PRF).ToString());
 		}
 
+		[TestMethod]
+		[DataRow("Times", "3044180F32303236313230313132333435365A170D3236313230313132333435365A800F32303235303130313030303030305A811132303335313233313233353935392E355A", null)]
+		[DataRow("Times", "3011180F32303236313230313132333435365A", null)]
+		[DataRow("Times", "3010180E3230323631323031313233343536", "GeneralizedTime values are encoded in UTC (Z) in DER.")]
+		[DataRow("Times", "3014181232303236313230313132333435362E35305A", "Fractions of seconds have no trailing zeros in DER.")]
+		[DataRow("UsefulTimes", "30411F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E355380083230323631323032", null)]
+		[DataRow("UsefulTimes", "30371F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E3553", null)]
+		[DataRow("UsefulTimes", "30371F1F0832303236313330311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E3553", "DATE has month 13.")]
+		[DataRow("UsefulTimes", "30371F1F0832303236313230311F20063132363030301F210E32303236313230313132333435361F220F3159324D3344543448354D362E3553", "TIME-OF-DAY has minute 60.")]
+		[DataRow("UsefulTimes", "30381F1F0832303236313230311F20063132333435361F210F3230323631323031543132333435361F220F3159324D3344543448354D362E3553", "DATE-TIME values are encoded without T.")]
+		[DataRow("UsefulTimes", "30381F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F2210503159324D3344543448354D362E3553", "DURATION values are encoded without P.")]
+		[DataRow("UsefulTimes", "30361A0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E3553", "DATE uses the tag [UNIVERSAL 31], not the tag of VisibleString.")]
+		[DataRow("UsefulTimes", "302B1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F2203543053", null)]
+		[DataRow("UsefulTimes", "302A1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F22023144", null)]
+		[DataRow("UsefulTimes", "302A1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F22023157", null)]
+		[DataRow("UsefulTimes", "302B1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F2203314454", "DURATION has an empty time part.")]
+		[DataRow("UsefulTimes", "302C1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F22043344324D", "DURATION components are out of order.")]
+		[DataRow("UsefulTimes", "302C1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220431593159", "DURATION has two Y components.")]
+		[DataRow("Measurement", "300D090380FF038003C0FD03810140", null)]
+		[DataRow("Measurement", "30020900", null)]
+		[DataRow("Measurement", "300609048103FF01", null)]
+		[DataRow("Measurement", "300D0903B0FF038003C0FD03810140", "Binary REAL encodings with base indicator 3 are reserved.")]
+		[DataRow("Measurement", "300D090380FF038003C0FD03810144", "Special REAL value 44 is reserved.")]
+		public async Task Test_15_TimeTypes(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Strings", "301E1C0C00000041000000E5000020AC190247781B01651501568004000000F6", null)]
+		[DataRow("Strings", "301E1C0C00000041000000E5000020AC190247781B01E91501568004000000F6", null)]
+		[DataRow("Strings", "30061C040001F600", null)]
+		[DataRow("Strings", "30051C03000041", "UniversalString contents consist of 4-octet characters.")]
+		[DataRow("Strings", "30061C040000D800", "UniversalString characters are Unicode scalar values.")]
+		[DataRow("Strings", "300419024778", "universal is missing.")]
+		[DataRow("Alternatives", "3003140154", null)]
+		[DataRow("Alternatives", "30030C0155", null)]
+		[DataRow("Alternatives", "300404020102", null)]
+		[DataRow("Alternatives", "300C1301501401540C0155040101", null)]
+		[DataRow("Alternatives", "3000", null)]
+		[DataRow("Alternatives", "30031A0154", "No component accepts a VisibleString.")]
+		[DataRow("Alternatives", "30060C0155140154", "teletex follows utf8.")]
+		public async Task Test_16_StringTypes(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("StringTypes.asn1", "Test_16_StringTypes", "StringTypes", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("LanguageString", "310E1302656E1C080000006100000062", null)]
+		[DataRow("LanguageString", "310A1302656E1E0400610062", null)]
+		[DataRow("LanguageString", "31111305656E2D47421C080000006100000062", null)]
+		[DataRow("LanguageString", "310F1303656E671C080000006100000062", "language has 3 characters.")]
+		[DataRow("LanguageString", "31041302656E", "string is missing.")]
+		[DataRow("LanguageString", "31121302656E130273761C080000006100000062", "language appears twice.")]
+		[DataRow("Mixed", "31103006020101020102140154A0030101FF", null)]
+		[DataRow("Mixed", "31053003020101", null)]
+		[DataRow("Mixed", "3108140154A0030101FF", "numbers is missing.")]
+		[DataRow("Lists", "30053103020105", null)]
+		[DataRow("Lists", "30053003020105", null)]
+		[DataRow("Lists", "300A30030201053103020106", null)]
+		[DataRow("Lists", "300A31030201063003020105", "setOf precedes sequenceOf.")]
+		[DataRow("Calendar", "30143108020207CF020207EAA008300602010102010C", null)]
+		[DataRow("Calendar", "300E310C020207CF020207D0020207D1", null)]
+		[DataRow("Calendar", "3028A026302402010102010202010302010402010502010602010702010802010902010A02010B02010C", null)]
+		[DataRow("Calendar", "30123110020207CF020207D0020207D1020207D2", "years has 4 elements.")]
+		[DataRow("Calendar", "30023100", "years has no elements.")]
+		[DataRow("Calendar", "302BA029302702010102010202010302010402010502010602010702010802010902010A02010B02010C020101", "months has 13 elements.")]
+		[DataRow("Calendar", "3004A0023000", "months has no elements.")]
+		[DataRow("Permissions", "300A310830060C0161020101", null)]
+		[DataRow("Permissions", "3012311030060C016102010130060C0162020102", null)]
+		public async Task Test_17_SetComponents(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("SetComponents.asn1", "Test_17_SetComponents", "SetComponents", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Holder", "300781000500820101", null)]
+		[DataRow("Holder", "3006020105820101", null)]
+		[DataRow("Holder", "30060C0178820102", null)]
+		[DataRow("Holder", "3003820103", null)]
+		[DataRow("Holder", "30088101000500820101", "NULL values have no contents.")]
+		[DataRow("Holder", "30028100", "number is missing.")]
+		[DataRow("Container", "300413024142", null)]
+		[DataRow("Container", "300302010A", null)]
+		[DataRow("Container", "3003020114", "small must be in 0..10.")]
+		[DataRow("Container", "3006020105800100", null)]
+		[DataRow("Container", "3000", null)]
+		[DataRow("Setting", "3003020107", null)]
+		[DataRow("Setting", "30060A0102020107", null)]
+		[DataRow("Setting", "30060A0103020107", "Level has no value 3.")]
+		[DataRow("Setting", "3006020101020107", "level is ENUMERATED, not INTEGER.")]
+		[DataRow("Tags", "A003020101", null)]
+		[DataRow("Tags", "9F200105", null)]
+		[DataRow("Tags", "9F400106", null)]
+		[DataRow("Tags", "C00107", null)]
+		[DataRow("Tags", "5F640108", null)]
+		[DataRow("Tags", "800105", "a is a constructed SEQUENCE.")]
+		[DataRow("Tags", "9F1F0105", "No alternative has the tag [31].")]
+		[DataRow("Tags", "400105", "No alternative has the tag [APPLICATION 0].")]
+		[DataRow("Tags", "BF2003020105", "b is a primitive INTEGER.")]
+		public async Task Test_18_ChoiceValues(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("ChoiceValues.asn1", "Test_18_ChoiceValues", "ChoiceValues", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Attribute", "300A800101A1050C03426F62", null)]
+		[DataRow("Attribute", "3008800102A10302012A", null)]
+		[DataRow("Attribute", "3009800102A10402020096", null)]
+		[DataRow("Attribute", "3047800101A1420C4078787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878", null)]
+		[DataRow("Attribute", "3008800165A10302012A", "id must be in 0..ub-id.")]
+		[DataRow("Labels", "3103800141", null)]
+		[DataRow("Labels", "3106800141810142", null)]
+		[DataRow("Labeled", "3005A003800141", null)]
+		[DataRow("Labeled", "3005A003810142", null)]
+		[DataRow("Labeled", "3002A000", "labels requires at least one label.")]
+		public async Task Test_19_InitializationOrder(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("InitializationOrder.asn1", "Test_19_InitializationOrder",
+				"InitializationOrder", TypeName, Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("PKCS_1", "RSAES_OAEP_params", "3014A212301006092A864886F70D0101090403616263", null)]
+		[DataRow("PKCS_1", "RSAES_OAEP_params", "3000", null)]
+		[DataRow("UsefulDefinitions", "Period", "300CA2020500A4063104020207EA", null)]
+		[DataRow("PkiPmiExternalDataTypes", "UniversalCommonName", "310E1302656E1C080000004100000042", null)]
+		[DataRow("PkiPmiExternalDataTypes", "UniversalCommonName", "310A1302656E1E0400410042", null)]
+		[DataRow("PkiPmiExternalDataTypes", "PDSParameter", "310414024142", null)]
+		[DataRow("PkiPmiExternalDataTypes", "ORAddress", "30123000310E300CA003020101A1051303426F62", null)]
+		[DataRow("PkiPmiExternalDataTypes", "ORAddress", "300430003100", "ExtensionAttributes has no elements.")]
+		[DataRow("CertificateExtensions", "PrivateKeyUsagePeriod", "3022800F31393934303431383038333733385A810F32303230303931373135303131345A", null)]
+		public async Task Test_20_PKCS_1(string ModuleName, string TypeName,
+			string Encoded, string ExpectedError)
+		{
+			await Read("PKCS\\PKCS#1\\RFC8017.asn1", "Test_23_PKCS_1", ModuleName, TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("SelectedAttributeTypes", "UiiFormat", "300402020100", null)]
+		[DataRow("SelectedAttributeTypes", "UiiFormat", "30060A0102020102", null)]
+		[DataRow("SelectedAttributeTypes", "UiiFormat", "30030A0102", "next is missing.")]
+		[DataRow("EnhancedSecurity", "SecurityLabel", "310402020100", null)]
+		[DataRow("EnhancedSecurity", "SecurityLabel", "310B0201031306536563726574", null)]
+		[DataRow("EnhancedSecurity", "SecurityLabel", "310402020101", null)]
+		[DataRow("Lightweight_Directory_Access_Protocol_V3", "Control", "30080403312E320101FF", null)]
+		[DataRow("Lightweight_Directory_Access_Protocol_V3", "Control", "300B0403312E320101FF020105", null)]
+		[DataRow("SchemaAdministration", "DITContentRuleDescription", "301B060355060631050603550607A40A31080C06706572736F6E0101FF", null)]
+		[DataRow("DirectoryAbstractService", "EntryInformationSelection", "31050101FF0500", null)]
+		public async Task Test_21_PKCS_10(string ModuleName, string TypeName,
+			string Encoded, string ExpectedError)
+		{
+			await Read("PKCS\\PKCS#10\\RFC2986.asn1", "Test_21_PKCS_10", ModuleName, TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		public async Task Test_22_Null_Values()
+		{
+			// NULL values are represented by DBNull.Value, and absent values by null.
+
+			Construct Parsed = await Read("ChoiceValues.asn1", "Test_18_ChoiceValues",
+				"ChoiceValues", "Holder", Convert.FromHexString("300781000500820101"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual(DBNull.Value, GetField(Parsed, "marker"));
+
+			object Option = GetField(Parsed, "option");
+			Assert.IsNotNull(Option);
+			Assert.AreEqual("none", GetField(Option, "_choice").ToString());
+			Assert.AreEqual(DBNull.Value, GetField(Option, "none"));
+			Assert.IsNull(GetField(Option, "value"));
+
+			Parsed = await Read("ChoiceValues.asn1", "Test_18_ChoiceValues",
+				"ChoiceValues", "Holder", Convert.FromHexString("3003820103"),
+				AsnEncodingRules.DER);
+
+			Assert.IsNull(GetField(Parsed, "marker"));
+			Assert.IsNull(GetField(Parsed, "option"));
+		}
+
+		[TestMethod]
+		public async Task Test_23_Real_Values()
+		{
+			Construct Parsed = await Read("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes",
+				"Measurement", Convert.FromHexString("300D090380FF038003C0FD03810140"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual(1.5, GetField(Parsed, "value"));
+			Assert.AreEqual(-0.375, GetField(Parsed, "min"));
+			Assert.AreEqual(double.PositiveInfinity, GetField(Parsed, "max"));
+
+			// Decimal encodings: NR3, NR2 (with a decimal comma) and NR1 (X.690, §8.5.8).
+
+			Parsed = await Read("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes",
+				"Measurement", Convert.FromHexString("301709070331352E452D318007022D302C3337358103013132"),
+				AsnEncodingRules.BER);
+
+			Assert.AreEqual(1.5, GetField(Parsed, "value"));
+			Assert.AreEqual(-0.375, GetField(Parsed, "min"));
+			Assert.AreEqual(12.0, GetField(Parsed, "max"));
+		}
+
+		[TestMethod]
+		public async Task Test_24_Time_Values()
+		{
+			Construct Parsed = await Read("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes",
+				"Times", Convert.FromHexString("3044180F32303236313230313132333435365A170D3236313230313132333435365A800F32303235303130313030303030305A811132303335313233313233353935392E355A"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual(new DateTimeOffset(2026, 12, 1, 12, 34, 56, TimeSpan.Zero), GetField(Parsed, "generalized"));
+			Assert.AreEqual(new DateTimeOffset(2026, 12, 1, 12, 34, 56, TimeSpan.Zero), GetField(Parsed, "utc"));
+			Assert.AreEqual(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), GetField(Parsed, "notBefore"));
+			Assert.AreEqual(new DateTimeOffset(2035, 12, 31, 23, 59, 59, 500, TimeSpan.Zero), GetField(Parsed, "notAfter"));
+
+			Parsed = await Read("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes",
+				"UsefulTimes", Convert.FromHexString("30411F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E355380083230323631323032"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual(new DateTime(2026, 12, 1), GetField(Parsed, "date"));
+			Assert.AreEqual(new TimeSpan(12, 34, 56), GetField(Parsed, "timeOfDay"));
+			Assert.AreEqual(new DateTime(2026, 12, 1, 12, 34, 56), GetField(Parsed, "dateTime"));
+			Assert.AreEqual(new DateTime(2026, 12, 2), GetField(Parsed, "tagged"));
+
+			Duration Duration = (Duration)GetField(Parsed, "duration");
+			Assert.IsFalse(Duration.Negation);
+			Assert.AreEqual(1, Duration.Years);
+			Assert.AreEqual(2, Duration.Months);
+			Assert.AreEqual(3, Duration.Days);
+			Assert.AreEqual(4, Duration.Hours);
+			Assert.AreEqual(5, Duration.Minutes);
+			Assert.AreEqual(6.5, Duration.Seconds);
+		}
+
+		[TestMethod]
+		public async Task Test_25_String_Values()
+		{
+			Construct Parsed = await Read("StringTypes.asn1", "Test_16_StringTypes",
+				"StringTypes", "Strings", Convert.FromHexString("301E1C0C00000041000000E5000020AC190247781B01651501568004000000F6"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual("Aå€", GetField(Parsed, "universal"));
+			Assert.AreEqual("Gx", GetField(Parsed, "graphic"));
+			Assert.AreEqual("e", GetField(Parsed, "general"));
+			Assert.AreEqual("V", GetField(Parsed, "videotex"));
+			Assert.AreEqual("ö", GetField(Parsed, "tagged"));
+
+			// Octets are mapped to characters one by one (ISO/IEC 8859-1).
+
+			Parsed = await Read("StringTypes.asn1", "Test_16_StringTypes",
+				"StringTypes", "Strings", Convert.FromHexString("301E1C0C00000041000000E5000020AC190247781B01E91501568004000000F6"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual("é", GetField(Parsed, "general"));
+
+			// Characters outside of the Basic Multilingual Plane.
+
+			Parsed = await Read("StringTypes.asn1", "Test_16_StringTypes",
+				"StringTypes", "Strings", Convert.FromHexString("30061C040001F600"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual("\U0001F600", GetField(Parsed, "universal"));
+		}
+
+		[TestMethod]
+		public async Task Test_26_Set_Order()
+		{
+			// Components of SET values can appear in any order in BER.
+
+			Construct Parsed = await Read("SetComponents.asn1", "Test_17_SetComponents",
+				"SetComponents", "LanguageString",
+				Convert.FromHexString("310E1C0800000061000000621302656E"), AsnEncodingRules.BER);
+
+			Assert.AreEqual("en", GetField(Parsed, "language"));
+
+			object StringChoice = GetField(Parsed, "string");
+			Assert.AreEqual("ab", GetField(StringChoice, "universal"));
+			Assert.IsNull(GetField(StringChoice, "bmp"));
+
+			Parsed = await Read("SetComponents.asn1", "Test_17_SetComponents",
+				"SetComponents", "Mixed",
+				Convert.FromHexString("3110A0030101FF1401543006020101020102"), AsnEncodingRules.BER);
+
+			Assert.AreEqual(2, ((Array)GetField(Parsed, "numbers")).Length);
+			Assert.AreEqual("T", GetField(Parsed, "text"));
+			Assert.AreEqual(true, GetField(Parsed, "flag"));
+		}
+
+		[TestMethod]
+		public async Task Test_27_Element_Types()
+		{
+			// Element types defined inside SET OF and SEQUENCE OF types are named after
+			// the defined types, using a suffix.
+
+			Type ElementType = await GetCompiledType("SetComponents.asn1", "Test_17_SetComponents",
+				"SetComponents", "RightsSeq");
+
+			Construct Parsed = await Read("SetComponents.asn1", "Test_17_SetComponents",
+				"SetComponents", "Permissions",
+				Convert.FromHexString("300A310830060C0161020101"), AsnEncodingRules.DER);
+
+			Array Rights = (Array)GetField(Parsed, "rights");
+			Assert.AreEqual(ElementType.MakeArrayType(), Rights.GetType());
+			Assert.AreEqual(1, Rights.Length);
+
+			object Right = Rights.GetValue(0);
+			Assert.AreEqual("a", GetField(Right, "name"));
+			Assert.AreEqual("1", GetField(Right, "level").ToString());
+		}
+
+		[TestMethod]
+		[DataRow("A003020101", "a")]
+		[DataRow("9F200105", "b")]
+		[DataRow("9F400106", "c")]
+		[DataRow("C00107", "d")]
+		[DataRow("5F640108", "e")]
+		public async Task Test_28_Tag_Numbers(string Encoded, string Alternative)
+		{
+			// Tag numbers above 30 do not collide with lower tag numbers, or with tags of
+			// other classes.
+
+			Construct Parsed = await Read("ChoiceValues.asn1", "Test_18_ChoiceValues",
+				"ChoiceValues", "Tags", Convert.FromHexString(Encoded), AsnEncodingRules.DER);
+
+			Assert.AreEqual(Alternative, GetField(Parsed, "_choice").ToString());
+
+			foreach (string Name in new string[] { "a", "b", "c", "d", "e" })
+			{
+				if (Name == Alternative)
+					Assert.IsNotNull(GetField(Parsed, Name));
+				else
+					Assert.IsNull(GetField(Parsed, Name));
+			}
+		}
+
+		[TestMethod]
+		public async Task Test_29_Initialization_Order()
+		{
+			// Values are initialized before the constraints and information objects
+			// referencing them, even if defined later in the module.
+
+			Type T = await GetCompiledType("InitializationOrder.asn1", "Test_19_InitializationOrder",
+				"InitializationOrder", "_DefinedValues");
+
+			Assert.AreEqual("100", T.GetField("ub_id").GetValue(null).ToString());
+			Assert.AreEqual("64", T.GetField("ub_name").GetValue(null).ToString());
+			Assert.AreEqual("150", T.GetField("ub_age").GetValue(null).ToString());
+
+			Array Attributes = (Array)T.GetField("Attributes").GetValue(null);
+			Assert.AreEqual(2, Attributes.Length);
+
+			object Attribute = Attributes.GetValue(1);
+			Assert.AreEqual("2", GetField(Attribute, "id").ToString());
+		}
+
 		internal static async Task Read(string Definition, string Namespace,
 			string ModuleName, string TypeName, string Encoded, string ExpectedError)
 		{
@@ -534,6 +899,14 @@ namespace Waher.Content.Asn1.Test
 			Reader.ThrowIfNotEmpty();
 
 			return Parsed;
+		}
+
+		internal static object GetField(object Object, string Name)
+		{
+			FieldInfo Field = Object.GetType().GetField(Name);
+			Assert.IsNotNull(Field, "Field not found: " + Name);
+
+			return Field.GetValue(Object);
 		}
 
 	}

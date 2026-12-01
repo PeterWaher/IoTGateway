@@ -23,7 +23,7 @@ BEGIN
 
     -- Constraints on elements of SEQUENCE OF types are not checked.
 
-    Names ::= SEQUENCE OF UTF8String (WITH COMPONENT (SIZE (1..10)))
+    Names ::= SEQUENCE OF UTF8String (SIZE (1..10))
 
     -- Contents constraints are not checked.
 

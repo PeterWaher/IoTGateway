@@ -335,5 +335,35 @@ namespace Waher.Content.Asn1.Test
 			}
 		}
 
+		[TestMethod]
+		public async Task Test_52_Time_Types()
+		{
+			await ParseAsn1Document("TimeTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_53_String_Types()
+		{
+			await ParseAsn1Document("StringTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_54_Set_Components()
+		{
+			await ParseAsn1Document("SetComponents.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_55_Choice_Values()
+		{
+			await ParseAsn1Document("ChoiceValues.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_56_Initialization_Order()
+		{
+			await ParseAsn1Document("InitializationOrder.asn1");
+		}
+
 	}
 }

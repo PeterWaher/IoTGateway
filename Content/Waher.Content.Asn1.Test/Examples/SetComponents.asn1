@@ -1,0 +1,45 @@
+﻿SetComponents DEFINITIONS ::=
+BEGIN
+    -- Components of SET values can be encoded in any order (X.690, §8.11.3). DER
+    -- orders them by tag (X.690, §10.3): Universal class tags first, followed by
+    -- Application, Context-specific and Private class tags, and within each class,
+    -- in ascending order of tag numbers. Untagged CHOICE components are ordered
+    -- using the tag of the chosen alternative.
+
+    LanguageString ::= SET {
+        string    CHOICE {
+            bmp        BMPString,
+            universal  UniversalString },
+        language  PrintableString (SIZE (2 | 5)) OPTIONAL }
+
+    Mixed ::= SET {
+        numbers  SEQUENCE OF INTEGER,       -- [UNIVERSAL 16], constructed
+        text     TeletexString OPTIONAL,    -- [UNIVERSAL 20]
+        flag     [0] BOOLEAN OPTIONAL }
+
+    -- Untagged SEQUENCE OF and SET OF components are distinguished by their tags.
+
+    Lists ::= SEQUENCE {
+        sequenceOf  SEQUENCE OF INTEGER OPTIONAL,
+        setOf       SET OF INTEGER OPTIONAL }
+
+    -- Constraints following the element type of SEQUENCE OF and SET OF types apply
+    -- to the element type, and are not checked. SIZE constraints between SEQUENCE or
+    -- SET and OF apply to the number of elements, and are checked.
+
+    Years ::= SET SIZE (1..3) OF INTEGER (1000..MAX)
+
+    Calendar ::= SEQUENCE {
+        years   Years OPTIONAL,
+        months  [0] SEQUENCE SIZE (1..12) OF INTEGER (1..12) OPTIONAL }
+
+    -- Element types defined inside SET OF and SEQUENCE OF types are not the defined
+    -- types themselves, and are named after them, using a suffix.
+
+    Rights ::= SET OF SEQUENCE {
+        name   UTF8String,
+        level  INTEGER }
+
+    Permissions ::= SEQUENCE {
+        rights  Rights }
+END

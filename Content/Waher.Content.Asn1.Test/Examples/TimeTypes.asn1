@@ -1,0 +1,35 @@
+﻿TimeTypes DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- GeneralizedTime values (X.680, §46) are represented by DateTimeOffset values,
+    -- as UTCTime values. DER encodes them in UTC, with fractions of seconds without
+    -- trailing zeros (X.690, §11.7).
+
+    Times ::= SEQUENCE {
+        generalized  GeneralizedTime,
+        utc          UTCTime OPTIONAL,
+        notBefore    [0] GeneralizedTime OPTIONAL,
+        notAfter     [1] GeneralizedTime OPTIONAL
+    }
+
+    -- The useful time types (X.680, §38.4) are encoded as UTF-8 strings of their
+    -- value notation, without hyphens, colons, T (DATE-TIME) and P (DURATION)
+    -- (X.690, §8.26). Their universal tag numbers (31-34) are encoded using two
+    -- identifier octets.
+
+    UsefulTimes ::= SEQUENCE {
+        date       DATE,
+        timeOfDay  TIME-OF-DAY,
+        dateTime   DATE-TIME,
+        duration   DURATION,
+        tagged     [0] DATE OPTIONAL
+    }
+
+    -- Real values (X.680, §21) are represented by double values. CER and DER use
+    -- binary encoding, with base 2 and an odd mantissa (X.690, §8.5 and §11.3).
+
+    Measurement ::= SEQUENCE {
+        value  REAL,
+        min    [0] REAL OPTIONAL,
+        max    [1] REAL OPTIONAL
+    }
+END

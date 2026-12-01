@@ -342,7 +342,7 @@ namespace Waher.Content.Asn1.Test
 
 		[TestMethod]
 		[DataRow("Record", "301980020081810707000000010080820A00800000000000000001")]
-		[DataRow("Record", "301380020081810900800000000000000183020084")]
+		[DataRow("Record", "301380020081810900800000000000000183020284")]
 		public async Task Test_18_NamedBits(string TypeName, string Encoded)
 		{
 			await Write("NamedBits.asn1", "Test_18_NamedBits", "NamedBits", TypeName,
@@ -368,9 +368,9 @@ namespace Waher.Content.Asn1.Test
 		}
 
 		[TestMethod]
-		[DataRow("SignedContent", "300FA0078005416C696365810400AABBCC")]
-		[DataRow("DoublySignedContent", "3017A011A00B8005416C69636581024472810200AA810200BB")]
-		[DataRow("Record", "3017A00BA0058003426F6281020001A10880022A0381020002")]
+		[DataRow("SignedContent", "3011A00930078005416C696365810400AABBCC")]
+		[DataRow("DoublySignedContent", "301BA0153013A00D300B8005416C69636581024472810200AA810200BB")]
+		[DataRow("Record", "3019A00DA00730058003426F6281020001A10880022A0381020002")]
 		public async Task Test_21_ParameterizedTypes(string TypeName, string Encoded)
 		{
 			await Write("ParameterizedTypes.asn1", "Test_21_ParameterizedTypes",
@@ -393,6 +393,154 @@ namespace Waher.Content.Asn1.Test
 		{
 			await Write("PKCS\\PKCS#1\\RFC8017.asn1", "Test_23_PKCS_1", "PKCS_1",
 				TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Times", "3044180F32303236313230313132333435365A170D3236313230313132333435365A800F32303235303130313030303030305A811132303335313233313233353935392E355A")]
+		[DataRow("Times", "3011180F32303236313230313132333435365A")]
+		[DataRow("UsefulTimes", "30411F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E355380083230323631323032")]
+		[DataRow("UsefulTimes", "30371F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F220F3159324D3344543448354D362E3553")]
+		[DataRow("UsefulTimes", "302B1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F2203543053")]
+		[DataRow("UsefulTimes", "302A1F1F0832303236313230311F20063132333435361F210E32303236313230313132333435361F22023144")]
+		[DataRow("Measurement", "300D090380FF038003C0FD03810140")]
+		[DataRow("Measurement", "30020900")]
+		[DataRow("Measurement", "3003090141")]
+		[DataRow("Measurement", "300609048103FF01")]
+		public async Task Test_24_TimeTypes(string TypeName, string Encoded)
+		{
+			await Write("TimeTypes.asn1", "Test_15_TimeTypes", "TimeTypes", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Strings", "301E1C0C00000041000000E5000020AC190247781B01651501568004000000F6")]
+		[DataRow("Strings", "301E1C0C00000041000000E5000020AC190247781B01E91501568004000000F6")]
+		[DataRow("Strings", "30061C040001F600")]
+		[DataRow("Alternatives", "3003140154")]
+		[DataRow("Alternatives", "30030C0155")]
+		[DataRow("Alternatives", "300404020102")]
+		[DataRow("Alternatives", "300C1301501401540C0155040101")]
+		public async Task Test_25_StringTypes(string TypeName, string Encoded)
+		{
+			await Write("StringTypes.asn1", "Test_16_StringTypes", "StringTypes", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("LanguageString", "310E1302656E1C080000006100000062")]
+		[DataRow("LanguageString", "310A1302656E1E0400610062")]
+		[DataRow("Mixed", "31103006020101020102140154A0030101FF")]
+		[DataRow("Lists", "30053103020105")]
+		[DataRow("Lists", "30053003020105")]
+		[DataRow("Lists", "300A30030201053103020106")]
+		[DataRow("Calendar", "30143108020207CF020207EAA008300602010102010C")]
+		[DataRow("Permissions", "300A310830060C0161020101")]
+		public async Task Test_26_SetComponents(string TypeName, string Encoded)
+		{
+			await Write("SetComponents.asn1", "Test_17_SetComponents", "SetComponents",
+				TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Holder", "300781000500820101")]
+		[DataRow("Holder", "3006020105820101")]
+		[DataRow("Holder", "30060C0178820102")]
+		[DataRow("Holder", "3003820103")]
+		[DataRow("Container", "300413024142")]
+		[DataRow("Setting", "3003020107")]
+		[DataRow("Setting", "30060A0102020107")]
+		[DataRow("Tags", "A003020101")]
+		[DataRow("Tags", "9F200105")]
+		[DataRow("Tags", "9F400106")]
+		[DataRow("Tags", "C00107")]
+		[DataRow("Tags", "5F640108")]
+		public async Task Test_27_ChoiceValues(string TypeName, string Encoded)
+		{
+			await Write("ChoiceValues.asn1", "Test_18_ChoiceValues", "ChoiceValues", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Attribute", "300A800101A1050C03426F62")]
+		[DataRow("Attribute", "3008800102A10302012A")]
+		[DataRow("Labels", "3103800141")]
+		[DataRow("Labels", "3106800141810142")]
+		[DataRow("Labeled", "3005A003800141")]
+		public async Task Test_28_InitializationOrder(string TypeName, string Encoded)
+		{
+			await Write("InitializationOrder.asn1", "Test_19_InitializationOrder",
+				"InitializationOrder", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("PKCS_1", "RSAES_OAEP_params", "3014A212301006092A864886F70D0101090403616263")]
+		[DataRow("UsefulDefinitions", "Period", "300CA2020500A4063104020207EA")]
+		[DataRow("PkiPmiExternalDataTypes", "UniversalCommonName", "310E1302656E1C080000004100000042")]
+		[DataRow("PkiPmiExternalDataTypes", "PDSParameter", "310414024142")]
+		[DataRow("PkiPmiExternalDataTypes", "ORAddress", "30123000310E300CA003020101A1051303426F62")]
+		[DataRow("CertificateExtensions", "PrivateKeyUsagePeriod", "3022800F31393934303431383038333733385A810F32303230303931373135303131345A")]
+		public async Task Test_29_PKCS_1_Imports(string ModuleName, string TypeName,
+			string Encoded)
+		{
+			await Write("PKCS\\PKCS#1\\RFC8017.asn1", "Test_23_PKCS_1", ModuleName,
+				TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("SelectedAttributeTypes", "UiiFormat", "300402020100")]
+		[DataRow("SelectedAttributeTypes", "UiiFormat", "30060A0102020102")]
+		[DataRow("EnhancedSecurity", "SecurityLabel", "310402020100")]
+		[DataRow("EnhancedSecurity", "SecurityLabel", "310B0201031306536563726574")]
+		[DataRow("Lightweight_Directory_Access_Protocol_V3", "Control", "30080403312E320101FF")]
+		[DataRow("SchemaAdministration", "DITContentRuleDescription", "301B060355060631050603550607A40A31080C06706572736F6E0101FF")]
+		[DataRow("DirectoryAbstractService", "EntryInformationSelection", "31050101FF0500")]
+		public async Task Test_30_PKCS_10(string ModuleName, string TypeName,
+			string Encoded)
+		{
+			await Write("PKCS\\PKCS#10\\RFC2986.asn1", "Test_21_PKCS_10", ModuleName,
+				TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("LanguageString", "310E1C0800000061000000621302656E", "310E1302656E1C080000006100000062")]
+		[DataRow("Mixed", "3110A0030101FF1401543006020101020102", "31103006020101020102140154A0030101FF")]
+		public async Task Test_31_Set_Order(string TypeName, string Ber, string Der)
+		{
+			// Components of SET values are written in the order of their tags in DER
+			// (X.690, §10.3), regardless of the order in which they were read.
+
+			Construct Parsed = await ReadingTests.Read("SetComponents.asn1",
+				"Test_17_SetComponents", "SetComponents", TypeName,
+				Convert.FromHexString(Ber), AsnEncodingRules.BER);
+
+			byte[] Bin = Write(Parsed, AsnEncodingRules.DER);
+			Assert.AreEqual(Der, Convert.ToHexString(Bin));
+		}
+
+		[TestMethod]
+		public async Task Test_32_EncodedValues()
+		{
+			// Values of open types that cannot be decoded are written using the encoding
+			// rules of the writer.
+
+			Construct Parsed = await ReadingTests.Read("InformationObjects.asn1",
+				"Test_15_InformationObjects", "InformationObjects", "AlgorithmIdentifier",
+				Convert.FromHexString("301006042A864802300804020102020203E8"),
+				AsnEncodingRules.DER);
+
+			AsnWriter Writer = new(AsnEncodingRules.CER);
+			Parsed.Write(Writer);
+			byte[] Cer = Writer.Encode();
+
+			Assert.AreEqual("308006042A864802308004020102020203E800000000",
+				Convert.ToHexString(Cer));
+
+			Parsed = (Construct)ReadingTests.Create(Parsed.GetType(), Cer, AsnEncodingRules.CER);
+
+			Writer = new(AsnEncodingRules.DER);
+			Parsed.Write(Writer);
+
+			Assert.AreEqual("301006042A864802300804020102020203E8",
+				Convert.ToHexString(Writer.Encode()));
 		}
 
 		internal static async Task WriteValue(string Definition, string Namespace,

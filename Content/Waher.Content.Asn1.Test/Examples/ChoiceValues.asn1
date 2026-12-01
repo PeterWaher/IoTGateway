@@ -1,0 +1,44 @@
+﻿ChoiceValues DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- NULL values are represented by DBNull.Value, and absent values by null.
+    -- Selected NULL alternatives are encoded, regardless of value.
+
+    Option ::= CHOICE {
+        none   NULL,
+        value  INTEGER,
+        text   UTF8String }
+
+    Holder ::= SEQUENCE {
+        marker  [1] NULL OPTIONAL,
+        option  Option OPTIONAL,
+        number  [2] INTEGER }
+
+    -- Values of optional CHOICE components having recognized tags are decoded. Any
+    -- errors are reported, instead of the component being considered absent.
+
+    Bounded ::= CHOICE {
+        small  INTEGER (0..10),
+        name   PrintableString }
+
+    Container ::= SEQUENCE {
+        bounded  Bounded OPTIONAL,
+        ... }
+
+    -- Optional enumerated components only accept values of their own type.
+
+    Level ::= ENUMERATED { low, medium, high }
+
+    Setting ::= SEQUENCE {
+        level  Level DEFAULT medium,
+        value  INTEGER }
+
+    -- Tag numbers above 30 are encoded using multiple identifier octets, and do not
+    -- collide with lower tag numbers, or tags of other classes.
+
+    Tags ::= CHOICE {
+        a  [0] SEQUENCE { x INTEGER },
+        b  [32] INTEGER,
+        c  [64] INTEGER,
+        d  [PRIVATE 0] INTEGER,
+        e  [APPLICATION 100] INTEGER }
+END

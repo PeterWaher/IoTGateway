@@ -380,5 +380,53 @@ namespace Waher.Content.Asn1.Test
 			await GenerateCSharp("SequenceValues.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_37_Value_Notation()
+		{
+			await GenerateCSharp("ValueNotation.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_38_Class_Object_Sets()
+		{
+			await GenerateCSharp("ClassObjectSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_39_Circular_Imports()
+		{
+			await GenerateCSharp("CircularImportA.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_40_Extensibility()
+		{
+			await GenerateCSharp("Extensibility.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_41_Class_Value_Sets()
+		{
+			await GenerateCSharp("ClassValueSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_42_Inline_Types()
+		{
+			await GenerateCSharp("InlineTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_43_Constraint_References()
+		{
+			await GenerateCSharp("ConstraintReferences.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_44_Module_Identifiers()
+		{
+			await GenerateCSharp("ModuleIdentifiers.asn1");
+		}
+
 	}
 }

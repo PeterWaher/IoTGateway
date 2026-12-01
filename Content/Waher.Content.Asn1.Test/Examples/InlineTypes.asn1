@@ -1,0 +1,24 @@
+﻿InlineTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Types defined inside other types are nested in the classes generated for the
+    -- enclosing types, so they can have the same names in different types.
+
+    First ::= SEQUENCE {
+        mode         ENUMERATED { fast, slow },
+        point        SEQUENCE { x INTEGER, y INTEGER }
+    }
+
+    Second ::= SEQUENCE {
+        mode         ENUMERATED { on, off },
+        point        SEQUENCE { lat INTEGER, long INTEGER, alt INTEGER OPTIONAL }
+    }
+
+    Third ::= CHOICE {
+        mode         ENUMERATED { fast, slow },
+        point        CHOICE { x INTEGER, y INTEGER }
+    }
+
+    first First ::= { mode slow, point { x 1, y 2 } }
+    second Second ::= { mode off, point { lat 3, long 4 } }
+    third Third ::= point : y : 5
+END

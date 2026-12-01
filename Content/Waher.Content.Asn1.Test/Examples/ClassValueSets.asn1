@@ -1,0 +1,36 @@
+﻿ClassValueSets DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Value set fields (&Name Type) hold sets of values. Object set fields
+    -- (&Name CLASS) hold sets of objects, which can also be defined inline.
+
+    UNIT ::= CLASS {
+        &id                   INTEGER UNIQUE,
+        &Symbols              UTF8String OPTIONAL
+    }
+    WITH SYNTAX { ID &id [SYMBOLS &Symbols] }
+
+    QUANTITY ::= CLASS {
+        &Units                UNIT,
+        &Values               INTEGER OPTIONAL,
+        &name                 UTF8String
+    }
+    WITH SYNTAX { NAME &name UNITS &Units [VALUES &Values] }
+
+    RANGE ::= CLASS {
+        &Bounds               INTEGER,
+        &Units                UNIT OPTIONAL
+    }
+
+    meter UNIT ::= { ID 1 SYMBOLS { "m" | "meter" } }
+
+    length QUANTITY ::= {
+        NAME "Length"
+        UNITS { meter | { ID 2 SYMBOLS { "km" } }, ... }
+        VALUES { 1 | 10 | 100, ... }
+    }
+
+    span RANGE ::= {
+        &Bounds { 0 | 10 },
+        &Units { { ID 3 } }
+    }
+END

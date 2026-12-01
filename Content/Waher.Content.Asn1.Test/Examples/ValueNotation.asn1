@@ -1,0 +1,69 @@
+﻿ValueNotation DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Values of ENUMERATED types, INTEGER types with named numbers, BIT STRING
+    -- types with named bits and CHOICE types, also as components, and as DEFAULT
+    -- values in SEQUENCE types. { } is an empty value.
+
+    Color ::= ENUMERATED { red, green, blue }
+
+    Version ::= INTEGER { v1(0), v2(1) }
+
+    Rights ::= BIT STRING { read(0), write(1), execute(2) }
+
+    Shape ::= CHOICE {
+        circle       INTEGER,
+        square       INTEGER
+    }
+
+    Point ::= SEQUENCE {
+        x            INTEGER,
+        y            INTEGER
+    }
+
+    Item ::= SEQUENCE {
+        color        Color,
+        version      Version,
+        rights       Rights,
+        shape        Shape,
+        mode         ENUMERATED { fast, slow },
+        location     CHOICE { point Point, name UTF8String },
+        tags         SEQUENCE OF UTF8String
+    }
+
+    Permissions ::= SEQUENCE {
+        owner        [0] UTF8String,
+        rights       Rights OPTIONAL
+    }
+
+    Settings ::= SEQUENCE {
+        color        Color DEFAULT green,
+        version      Version DEFAULT v2,
+        rights       Rights DEFAULT { read, write },
+        shape        Shape DEFAULT square : 2,
+        origin       Point DEFAULT { x 0, y 0 },
+        speed        ENUMERATED { fast, slow } DEFAULT slow,
+        tags         SEQUENCE OF UTF8String DEFAULT { }
+    }
+
+    favoriteColor Color ::= blue
+    version1 Version ::= 1
+    version2 Version ::= v2
+    noRights Rights ::= { }
+    allRights Rights ::= { read, write, execute }
+    smallCircle Shape ::= circle : 5
+
+    item Item ::= { color blue, version v1, rights { read }, shape square : 3,
+        mode slow, location point : { x 1, y 2 }, tags { } }
+    otherItem Item ::= { color red, version 1, rights { }, shape smallCircle,
+        mode fast, location name : "Home", tags { "a", "b" } }
+
+    permissions Permissions ::= { owner "Alice", rights { read, write } }
+
+    defaults Settings ::= { color green, version v2, rights { read, write },
+        shape square : 2, origin { x 0, y 0 }, speed slow, tags { } }
+
+    -- Values equal to DEFAULT values are not encoded.
+
+    custom Settings ::= { color green, version v1, rights { read },
+        shape square : 2, origin { x 1, y 0 }, speed slow, tags { "a" } }
+END

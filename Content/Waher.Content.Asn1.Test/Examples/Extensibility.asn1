@@ -1,0 +1,49 @@
+﻿Extensibility DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Extension markers (...) in SEQUENCE, SET, CHOICE and ENUMERATED types,
+    -- extension addition groups ([[ ]]) and extensible constraints. Extension
+    -- additions are optional when decoding, since they are absent in values encoded
+    -- using earlier versions of a type. Unknown extensions are ignored.
+
+    Color ::= ENUMERATED { red, green, ..., blue }
+
+    Level ::= ENUMERATED { low(1), high(3), ..., medium }
+
+    Record ::= SEQUENCE {
+        id           INTEGER,
+        ...
+    }
+
+    RecordV2 ::= SEQUENCE {
+        id           INTEGER,
+        ...,
+        name         UTF8String,
+        [[ flag BOOLEAN, level Level OPTIONAL ]],
+        [[ 3: color Color OPTIONAL ]]
+    }
+
+    Shape ::= CHOICE {
+        circle       INTEGER,
+        ...,
+        square       INTEGER
+    }
+
+    Properties ::= SET {
+        size         INTEGER (0..10, ...),
+        code         UTF8String (SIZE (1..4, ...)),
+        ...
+    }
+
+    Ranges ::= SEQUENCE {
+        both         INTEGER (1..10 ^ 5..20),
+        nonZero      INTEGER (ALL EXCEPT 0),
+        limited      INTEGER (0..10, ..., 20)
+    }
+
+    record Record ::= { id 1 }
+    recordV2 RecordV2 ::= { id 2, name "A", flag TRUE, level medium, color blue }
+    recordV2Partial RecordV2 ::= { id 3, name "B", flag FALSE }
+    square Shape ::= square : 4
+    properties Properties ::= { size 12, code "ABCDE" }
+    ranges Ranges ::= { both 7, nonZero -1, limited 15 }
+END

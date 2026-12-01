@@ -1,0 +1,19 @@
+﻿ModuleIdentifiers DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Modules are located by name, so identifiers of imported modules are not used.
+    -- They can be missing in the versions of the modules found, such as typesModule
+    -- in ModuleIdentifiersBase.
+
+    IMPORTS
+        typesModule
+            FROM ModuleIdentifiersBase
+        Measurement
+            FROM ModuleIdentifiersTypes typesModule;
+
+    Sample ::= SEQUENCE {
+        measurement  Measurement,
+        ...
+    }
+
+    sample Sample ::= { measurement { value 5, unit "kg" } }
+END

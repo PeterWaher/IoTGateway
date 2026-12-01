@@ -1,0 +1,57 @@
+﻿ClassObjectSets DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Object set fields (&Name CLASS) hold sets of class instances. Object
+    -- fields (&name CLASS) hold single class instances.
+
+    MATCHING-RULE ::= CLASS {
+        &id                   OBJECT IDENTIFIER UNIQUE
+    }
+    WITH SYNTAX { ID &id }
+
+    ATTRIBUTE ::= CLASS {
+        &equality-match       MATCHING-RULE OPTIONAL,
+        &id                   OBJECT IDENTIFIER UNIQUE
+    }
+    WITH SYNTAX { [EQUALITY MATCHING RULE &equality-match] ID &id }
+
+    OBJECT-CLASS ::= CLASS {
+        &Superclasses         OBJECT-CLASS OPTIONAL,
+        &kind                 ObjectClassKind DEFAULT structural,
+        &MandatoryAttributes  ATTRIBUTE OPTIONAL,
+        &OptionalAttributes   ATTRIBUTE OPTIONAL,
+        &ldapName             SEQUENCE OF UTF8String OPTIONAL,
+        &id                   OBJECT IDENTIFIER UNIQUE
+    }
+    WITH SYNTAX {
+        [SUBCLASS OF          &Superclasses]
+        [KIND                 &kind]
+        [MUST CONTAIN         &MandatoryAttributes]
+        [MAY CONTAIN          &OptionalAttributes]
+        [LDAP-NAME            &ldapName]
+        ID                    &id
+    }
+
+    ObjectClassKind ::= ENUMERATED { abstract, structural, auxiliary }
+
+    caseIgnoreMatch MATCHING-RULE ::= { ID { 2 5 13 2 } }
+
+    objectClass ATTRIBUTE ::= { ID { 2 5 4 0 } }
+    commonName ATTRIBUTE ::= { EQUALITY MATCHING RULE caseIgnoreMatch ID { 2 5 4 3 } }
+    description ATTRIBUTE ::= { EQUALITY MATCHING RULE caseIgnoreMatch ID { 2 5 4 13 } }
+
+    NamingAttributes ATTRIBUTE ::= { commonName | description }
+
+    top OBJECT-CLASS ::= {
+        KIND                  abstract
+        MUST CONTAIN          { objectClass }
+        LDAP-NAME             { "top" }
+        ID                    { 2 5 6 0 }
+    }
+
+    person OBJECT-CLASS ::= {
+        SUBCLASS OF           { top }
+        MUST CONTAIN          { commonName }
+        MAY CONTAIN           NamingAttributes
+        ID                    { 2 5 6 6 }
+    }
+END

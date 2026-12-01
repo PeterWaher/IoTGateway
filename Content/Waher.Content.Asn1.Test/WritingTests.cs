@@ -179,6 +179,14 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("ClassFieldReferences", "flagSetting", "SETTING", "300AA003010100A1030101FF")]
 		[DataRow("ClassValueFieldInlineType", "origin", "POINT_CLASS", "300B800101A106800100810100")]
 		[DataRow("ClassValueFieldInlineType", "unit", "POINT_CLASS", "300B800102A106800101810101")]
+		[DataRow("ClassObjectSets", "caseIgnoreMatch", "MATCHING_RULE", "30058003550D02")]
+		[DataRow("ClassObjectSets", "commonName", "ATTRIBUTE", "300CA0058003550D028103550403")]
+		[DataRow("ClassObjectSets", "top", "OBJECT_CLASS", "3018810100A20730058103550400A4050C03746F708503550600")]
+		[DataRow("ClassObjectSets", "person", "OBJECT_CLASS", "304FA01A3018810100A20730058103550400A4050C03746F708503550600A20E300CA0058003550D028103550403A31C300CA0058003550D028103550403300CA0058003550D02810355040D8503550606")]
+		[DataRow("ClassValueSets", "meter", "UNIT", "300F800101A10A0C016D0C056D65746572")]
+		[DataRow("ClassValueSets", "unnamed1", "UNIT", "3009800102A1040C026B6D")]
+		[DataRow("ClassValueSets", "length", "QUANTITY", "3031A01C300F800101A10A0C016D0C056D657465723009800102A1040C026B6DA10902010102010A02016482064C656E677468")]
+		[DataRow("ClassValueSets", "span", "RANGE", "300FA00602010002010AA1053003800103")]
 		public async Task Test_06_ClassObjects(string ModuleName, string ObjectName,
 			string ClassName, string Encoded)
 		{
@@ -211,8 +219,94 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("tagged", "64068001078101FF")]
 		public async Task Test_07_SequenceValues(string ValueName, string Encoded)
 		{
-			Type T = await ReadingTests.GetCompiledType("SequenceValues.asn1",
-				"Test_07_SequenceValues", "SequenceValues", "_DefinedValues");
+			await WriteValue("SequenceValues.asn1", "Test_07_SequenceValues",
+				"SequenceValues", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("item", "301E80010281010082020780A303810103840101A508A006800101810102A600")]
+		[DataRow("otherItem", "3021800100810101820100A303800105840100A5068104486F6D65A6060C01610C0162")]
+		[DataRow("smallCircle", "800105")]
+		[DataRow("permissions", "300B8005416C696365030206C0")]
+		[DataRow("custom", "301481010082020780A406800101810100A6030C0161")]
+		public async Task Test_08_ValueNotation(string ValueName, string Encoded)
+		{
+			await WriteValue("ValueNotation.asn1", "Test_08_ValueNotation",
+				"ValueNotation", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		public async Task Test_09_DefaultValues()
+		{
+			Type T = await ReadingTests.GetCompiledType("ValueNotation.asn1",
+				"Test_08_ValueNotation", "ValueNotation", "Settings");
+			Type Values = await ReadingTests.GetCompiledType("ValueNotation.asn1",
+				"Test_08_ValueNotation", "ValueNotation", "_DefinedValues");
+
+			Construct Expected = (Construct)Values.GetField("defaults").GetValue(null);
+			Construct Defaults = (Construct)Activator.CreateInstance(T);
+			Construct Decoded = (Construct)ReadingTests.Create(T, Convert.FromHexString("3000"),
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual(Expected, Defaults);
+			Assert.AreEqual(Expected, Decoded);
+			Assert.AreEqual(Convert.ToHexString(Write(Expected, AsnEncodingRules.DER)),
+				Convert.ToHexString(Write(Defaults, AsnEncodingRules.DER)));
+			Assert.AreEqual("3000", Convert.ToHexString(Write(Defaults, AsnEncodingRules.DER)));
+		}
+
+		[TestMethod]
+		[DataRow("record", "3003800101")]
+		[DataRow("recordV2", "300F8001028101418201FF830100840102")]
+		[DataRow("recordV2Partial", "3009800103810142820100")]
+		[DataRow("square", "810104")]
+		[DataRow("properties", "310A80010C81054142434445")]
+		[DataRow("ranges", "30098001078101FF82010F")]
+		public async Task Test_10_Extensibility(string ValueName, string Encoded)
+		{
+			await WriteValue("Extensibility.asn1", "Test_07_Extensibility",
+				"Extensibility", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("first", "300B800101A106800101810102")]
+		[DataRow("second", "300B800101A106800103810104")]
+		[DataRow("third", "A103810105")]
+		public async Task Test_11_InlineTypes(string ValueName, string Encoded)
+		{
+			await WriteValue("InlineTypes.asn1", "Test_11_InlineTypes",
+				"InlineTypes", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("parameters", "300F80011081010282010283010C840102")]
+		public async Task Test_12_ConstraintReferences(string ValueName, string Encoded)
+		{
+			await WriteValue("ConstraintReferences.asn1", "Test_08_ConstraintReferences",
+				"ConstraintReferences", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("nested", "3006A004A002A000")]
+		public async Task Test_13_CircularImports(string ValueName, string Encoded)
+		{
+			await WriteValue("CircularImportA.asn1", "Test_13_CircularImports",
+				"CircularImportA", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("sample", "3009A00780010581026B67")]
+		public async Task Test_14_ModuleIdentifiers(string ValueName, string Encoded)
+		{
+			await WriteValue("ModuleIdentifiers.asn1", "Test_14_ModuleIdentifiers",
+				"ModuleIdentifiers", ValueName, Encoded);
+		}
+
+		internal static async Task WriteValue(string Definition, string Namespace,
+			string ModuleName, string ValueName, string Encoded)
+		{
+			Type T = await ReadingTests.GetCompiledType(Definition, Namespace, ModuleName,
+				"_DefinedValues");
 
 			Construct Value = (Construct)T.GetField(ValueName).GetValue(null);
 			byte[] Bin = Write(Value, AsnEncodingRules.DER);

@@ -1,0 +1,14 @@
+﻿CircularImportA DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Modules importing each other. Definitions imported from a module that is being
+    -- parsed become available when it has been parsed.
+
+    IMPORTS
+        TypeB FROM CircularImportB;
+
+    TypeA ::= SEQUENCE {
+        b            TypeB OPTIONAL
+    }
+
+    nested TypeA ::= { b { a { b { } } } }
+END

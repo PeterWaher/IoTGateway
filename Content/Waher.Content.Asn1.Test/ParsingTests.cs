@@ -235,5 +235,54 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("SequenceValues.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_37_Value_Notation()
+		{
+			await ParseAsn1Document("ValueNotation.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_38_Class_Object_Sets()
+		{
+			await ParseAsn1Document("ClassObjectSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_39_Circular_Imports()
+		{
+			await ParseAsn1Document("CircularImportA.asn1");
+			await ParseAsn1Document("CircularImportB.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_40_Extensibility()
+		{
+			await ParseAsn1Document("Extensibility.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_41_Class_Value_Sets()
+		{
+			await ParseAsn1Document("ClassValueSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_42_Inline_Types()
+		{
+			await ParseAsn1Document("InlineTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_43_Constraint_References()
+		{
+			await ParseAsn1Document("ConstraintReferences.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_44_Module_Identifiers()
+		{
+			await ParseAsn1Document("ModuleIdentifiers.asn1");
+		}
+
 	}
 }

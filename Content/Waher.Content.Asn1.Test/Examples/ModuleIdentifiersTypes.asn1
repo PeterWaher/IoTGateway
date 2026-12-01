@@ -1,0 +1,7 @@
+﻿ModuleIdentifiersTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    Measurement ::= SEQUENCE {
+        value        INTEGER,
+        unit         UTF8String
+    }
+END

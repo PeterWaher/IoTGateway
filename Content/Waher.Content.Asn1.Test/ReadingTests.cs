@@ -338,6 +338,38 @@ namespace Waher.Content.Asn1.Test
 				"Certificate", "Binaries\\X509\\Certificate.der", AsnEncodingRules.DER);
 		}
 
+		[TestMethod]
+		[DataRow("Record", "300F8001028101418201FF830100840102", null)]
+		[DataRow("RecordV2", "300F8001028101418201FF830100840102", null)]
+		[DataRow("RecordV2", "3003800101", null)]
+		[DataRow("RecordV2", "3006800101840107", null)]
+		[DataRow("Properties", "310A80010C81054142434445", null)]
+		[DataRow("Ranges", "30098001078101FF820119", null)]
+		[DataRow("Ranges", "300980010C8101FF82010F", "both is not in the intersection of 1..10 and 5..20.")]
+		[DataRow("Ranges", "30098001048101FF82010F", "both is not in the intersection of 1..10 and 5..20.")]
+		[DataRow("Ranges", "300980010781010082010F", "nonZero is 0.")]
+		public async Task Test_07_Extensibility(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("Extensibility.asn1", "Test_07_Extensibility", "Extensibility", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Parameters", "300F80011081010282010283010C840102", null)]
+		[DataRow("Parameters", "300F80011081010182010183017F840101", null)]
+		[DataRow("Parameters", "300F80010F81010282010283010C840102", "version must be v1-0.")]
+		[DataRow("Parameters", "300F80011081010382010283010C840102", "level must be low or medium.")]
+		[DataRow("Parameters", "300F80011081010282010083010C840102", "mode must be low or high.")]
+		[DataRow("Parameters", "300F800110810102820102830107840102", "rounds must be in 8..127.")]
+		[DataRow("Parameters", "300F80011081010282010283010C840103", "format must be v1 or v2.")]
+		public async Task Test_08_ConstraintReferences(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("ConstraintReferences.asn1", "Test_08_ConstraintReferences",
+				"ConstraintReferences", TypeName, Encoded, ExpectedError);
+		}
+
 		internal static async Task Read(string Definition, string Namespace,
 			string ModuleName, string TypeName, string Encoded, string ExpectedError)
 		{

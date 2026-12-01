@@ -1,0 +1,18 @@
+﻿ConstraintReferences DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Constraints referring to named numbers and enumeration items of the
+    -- constrained types.
+
+    Version ::= INTEGER { v1(1), v2(2), v3(3) } (v1 | v2)
+
+    Parameters ::= SEQUENCE {
+        version      INTEGER { v1-0(16) } (v1-0),
+        level        INTEGER { low(1), medium(2), high(3) } (low..medium),
+        mode         ENUMERATED { off, low, high } (low | high),
+        rounds       INTEGER (8..127),
+        format       Version
+    }
+
+    parameters Parameters ::= { version v1-0, level medium, mode high, rounds 12,
+        format v2 }
+END

@@ -1,0 +1,9 @@
+﻿CircularImportB DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    IMPORTS
+        TypeA FROM CircularImportA;
+
+    TypeB ::= SEQUENCE {
+        a            TypeA OPTIONAL
+    }
+END

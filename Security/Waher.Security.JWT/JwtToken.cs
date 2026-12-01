@@ -9,7 +9,7 @@ using Waher.Security.JWS;
 namespace Waher.Security.JWT
 {
 	/// <summary>
-	/// Contains information about a Java Web Token (JWT). JWT is defined in RFC 7519:
+	/// Contains information about a JSON Web Token (JWT). JWT is defined in RFC 7519:
 	/// https://tools.ietf.org/html/rfc7519
 	/// 
 	/// JWT are based on JSON Web Signature (JWS), defined in RFC 7515:
@@ -36,7 +36,7 @@ namespace Waher.Security.JWT
 		private DateTime? issuedAt = null;
 
 		/// <summary>
-		/// Contains information about a Java Web Token (JWT). JWT is defined in RFC 7519:
+		/// Contains information about a JSON Web Token (JWT). JWT is defined in RFC 7519:
 		/// https://tools.ietf.org/html/rfc7519
 		/// 
 		/// JWT are based on JSON Web Signature (JWS), defined in RFC 7515:
@@ -53,7 +53,7 @@ namespace Waher.Security.JWT
 		}
 
 		/// <summary>
-		/// Contains information about a Java Web Token (JWT). JWT is defined in RFC 7519:
+		/// Contains information about a JSON Web Token (JWT). JWT is defined in RFC 7519:
 		/// </summary>
 		private JwtToken()
 		{

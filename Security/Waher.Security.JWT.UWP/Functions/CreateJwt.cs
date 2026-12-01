@@ -12,14 +12,14 @@ using Waher.Script.Objects;
 namespace Waher.Security.JWT.Functions
 {
 	/// <summary>
-	/// Creates a Java Web Token (JWT)
+	/// Creates a JSON Web Token (JWT)
 	/// </summary>
 	public class CreateJwt : FunctionMultiVariate
 	{
 		private static JwtFactory factory = null;
 
 		/// <summary>
-		/// Creates a Java Web Token (JWT)
+		/// Creates a JSON Web Token (JWT)
 		/// </summary>
 		/// <param name="Claims">Claims.</param>
 		/// <param name="Start">Start position in script expression.</param>
@@ -31,7 +31,7 @@ namespace Waher.Security.JWT.Functions
 		}
 
 		/// <summary>
-		/// Creates a Java Web Token (JWT)
+		/// Creates a JSON Web Token (JWT)
 		/// </summary>
 		/// <param name="Claims">Claims.</param>
 		/// <param name="Factory">JWT Factory.</param>

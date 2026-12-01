@@ -11,7 +11,7 @@
 		<icon>Meta\Icon_64x64.png</icon>
 		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
-		<description>Helps UWP applications with the creation and validation of Java Web Tokens (JWT), as defined in RFC 7519.</description>
+		<description>Helps UWP applications with the creation and validation of JSON Web Tokens (JWT), as defined in RFC 7519.</description>
 		<copyright>Copyright © Waher Data AB 2017-2026. All rights reserved.</copyright>
 		<tags>security authentication jwt uwp</tags>
 		<dependencies>

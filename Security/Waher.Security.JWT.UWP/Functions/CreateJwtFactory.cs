@@ -9,12 +9,12 @@ using Waher.Security.JWS;
 namespace Waher.Security.JWT.Functions
 {
 	/// <summary>
-	/// Creates a Java Web Token (JWT) Factory
+	/// Creates a JSON Web Token (JWT) Factory
 	/// </summary>
 	public class CreateJwtFactory : FunctionOneScalarVariable
 	{
 		/// <summary>
-		/// Creates a Java Web Token (JWT) Factory
+		/// Creates a JSON Web Token (JWT) Factory
 		/// </summary>
 		/// <param name="Algorithm">JWS Algorithm.</param>
 		/// <param name="Start">Start position in script expression.</param>

@@ -7,12 +7,12 @@ using Waher.Script.Objects;
 namespace Waher.Security.JWT.Functions
 {
 	/// <summary>
-	/// Validates a Java Web Token (JWT) created by CreateJwt.
+	/// Validates a JSON Web Token (JWT) created by CreateJwt.
 	/// </summary>
 	public class ValidateJwt : FunctionMultiVariate
 	{
 		/// <summary>
-		/// Validates a Java Web Token (JWT) created by CreateJwt.
+		/// Validates a JSON Web Token (JWT) created by CreateJwt.
 		/// </summary>
 		/// <param name="Token">Token.</param>
 		/// <param name="Start">Start position in script expression.</param>
@@ -24,7 +24,7 @@ namespace Waher.Security.JWT.Functions
 		}
 
 		/// <summary>
-		/// Validates a Java Web Token (JWT) created by CreateJwt.
+		/// Validates a JSON Web Token (JWT) created by CreateJwt.
 		/// </summary>
 		/// <param name="Token">Token.</param>
 		/// <param name="Factory">JWT Factory</param>

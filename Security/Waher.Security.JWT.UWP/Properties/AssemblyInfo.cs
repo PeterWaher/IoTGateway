@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("Waher.Security.JWT.UWP")]
-[assembly: AssemblyDescription("Helps UWP applications with the creation and validation of Java Web Tokens (JWT), as defined in RFC 7519.")]
+[assembly: AssemblyDescription("Helps UWP applications with the creation and validation of JSON Web Tokens (JWT), as defined in RFC 7519.")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Waher Data AB")]
 [assembly: AssemblyProduct("Waher.Security.JWT.UWP")]

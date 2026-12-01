@@ -1208,6 +1208,9 @@ namespace Waher.Networking.HTTP.Test
 				using StringContent Content = new("first");
 				using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/test36.txt", Content);
 				Assert.AreEqual(HttpStatusCode.Created, Response.StatusCode);
+				Assert.IsTrue(Response.Content.Headers.Contains("Content-Length"));
+				Assert.AreEqual((long)Encoding.UTF8.GetByteCount("Execution 1"), Response.Content.Headers.ContentLength);
+				Assert.IsFalse(Response.Headers.TransferEncodingChunked == true);
 				Assert.AreEqual("Execution 1", await Response.Content.ReadAsStringAsync());
 			}
 
@@ -1290,6 +1293,134 @@ namespace Waher.Networking.HTTP.Test
 			using HttpResponseMessage Retry = await Client.PostAsync("http://localhost:8081/test38.txt", RetryContent);
 			Assert.AreEqual(HttpStatusCode.UnprocessableEntity, Retry.StatusCode);
 			Assert.AreEqual("application/problem+json", Retry.Content.Headers.ContentType?.MediaType);
+			Assert.AreEqual(1, Executions);
+		}
+
+		[TestMethod]
+		[DataRow("HTTP_39_headers_only_rfc7540.xml", false, false, false, false, false)]
+		[DataRow("HTTP_39_headers_only_deflate_rfc7540.xml", false, true, false, false, false)]
+		[DataRow("HTTP_39_headers_only_gzip_rfc7540.xml", false, false, true, false, false)]
+		[DataRow("HTTP_39_headers_only_br_rfc7540.xml", false, false, false, true, false)]
+		[DataRow("HTTP_39_headers_only_rfc9218.xml", true, false, false, false, false)]
+		[DataRow("HTTP_39_headers_only_deflate_rfc9218.xml", true, true, false, false, false)]
+		[DataRow("HTTP_39_headers_only_gzip_rfc9218.xml", true, false, true, false, false)]
+		[DataRow("HTTP_39_headers_only_br_rfc9218.xml", true, false, false, true, false)]
+		[DataRow("HTTP_39_generated_rfc7540.xml", false, false, false, false, true)]
+		[DataRow("HTTP_39_generated_deflate_rfc7540.xml", false, true, false, false, true)]
+		[DataRow("HTTP_39_generated_gzip_rfc7540.xml", false, false, true, false, true)]
+		[DataRow("HTTP_39_generated_br_rfc7540.xml", false, false, false, true, true)]
+		[DataRow("HTTP_39_generated_rfc9218.xml", true, false, false, false, true)]
+		[DataRow("HTTP_39_generated_deflate_rfc9218.xml", true, true, false, false, true)]
+		[DataRow("HTTP_39_generated_gzip_rfc9218.xml", true, false, true, false, true)]
+		[DataRow("HTTP_39_generated_br_rfc9218.xml", true, false, false, true, true)]
+		public async Task Test_39_IdempotencyKey_HEAD(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli, bool GenerateBodyForHead)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+
+			byte[] Data = Encoding.UTF8.GetBytes("hej på dej");
+			int Executions = 0;
+			TaskCompletionSource Sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			this.server.Register("/test39.txt", async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.ContentType = PlainTextCodec.DefaultContentType;
+				resp.ContentLength = Data.Length;
+				if (!resp.OnlyHeader || GenerateBodyForHead)
+					await resp.Write(true, Data);
+
+				await resp.SendResponse();
+				Sent.TrySetResult();
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			using CancellationTokenSource Timeout = new(Client.Timeout);
+			for (int i = 0; i < 3; i++)
+			{
+				using HttpRequestMessage Request = new(HttpMethod.Head, "http://localhost:8081/test39.txt")
+				{
+					Version = this.ProtocolVersion,
+					VersionPolicy = HttpVersionPolicy.RequestVersionExact
+				};
+				using HttpResponseMessage Response = await Client.SendAsync(Request,
+					HttpCompletionOption.ResponseHeadersRead, Timeout.Token);
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+				Assert.AreEqual((long)Data.Length, Response.Content.Headers.ContentLength);
+				Assert.AreEqual(PlainTextCodec.DefaultContentType, Response.Content.Headers.ContentType?.MediaType);
+				Assert.IsEmpty(await Response.Content.ReadAsByteArrayAsync(Timeout.Token));
+
+				if (i == 0)
+					await Sent.Task.WaitAsync(Timeout.Token);
+			}
+
+			Assert.AreEqual(1, Executions);
+		}
+
+		[TestMethod]
+		[DataRow("HTTP_40_get_rfc7540.xml", false, false, false, false, false)]
+		[DataRow("HTTP_40_get_deflate_rfc7540.xml", false, true, false, false, false)]
+		[DataRow("HTTP_40_get_gzip_rfc7540.xml", false, false, true, false, false)]
+		[DataRow("HTTP_40_get_br_rfc7540.xml", false, false, false, true, false)]
+		[DataRow("HTTP_40_get_rfc9218.xml", true, false, false, false, false)]
+		[DataRow("HTTP_40_get_deflate_rfc9218.xml", true, true, false, false, false)]
+		[DataRow("HTTP_40_get_gzip_rfc9218.xml", true, false, true, false, false)]
+		[DataRow("HTTP_40_get_br_rfc9218.xml", true, false, false, true, false)]
+		[DataRow("HTTP_40_head_rfc7540.xml", false, false, false, false, true)]
+		[DataRow("HTTP_40_head_deflate_rfc7540.xml", false, true, false, false, true)]
+		[DataRow("HTTP_40_head_gzip_rfc7540.xml", false, false, true, false, true)]
+		[DataRow("HTTP_40_head_br_rfc7540.xml", false, false, false, true, true)]
+		[DataRow("HTTP_40_head_rfc9218.xml", true, false, false, false, true)]
+		[DataRow("HTTP_40_head_deflate_rfc9218.xml", true, true, false, false, true)]
+		[DataRow("HTTP_40_head_gzip_rfc9218.xml", true, false, true, false, true)]
+		[DataRow("HTTP_40_head_br_rfc9218.xml", true, false, false, true, true)]
+		public async Task Test_40_IdempotencyKey_Chunked(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli, bool Head)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+
+			int Executions = 0;
+			TaskCompletionSource Sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			this.server.Register("/test40.txt", async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.ContentType = PlainTextCodec.DefaultContentType;
+				await resp.Write("First part\n");
+				await resp.Flush(false);
+				await resp.Write("Second part\n");
+				await resp.SendResponse();
+				Sent.TrySetResult();
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			using CancellationTokenSource Timeout = new(Client.Timeout);
+			HttpMethod Method = Head ? HttpMethod.Head : HttpMethod.Get;
+			string Expected = Head ? string.Empty : "First part\nSecond part\n";
+			for (int i = 0; i < 3; i++)
+			{
+				using HttpRequestMessage Request = new(Method, "http://localhost:8081/test40.txt")
+				{
+					Version = this.ProtocolVersion,
+					VersionPolicy = HttpVersionPolicy.RequestVersionExact
+				};
+				using HttpResponseMessage Response = await Client.SendAsync(Request,
+					HttpCompletionOption.ResponseHeadersRead, Timeout.Token);
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+				Assert.AreEqual(PlainTextCodec.DefaultContentType, Response.Content.Headers.ContentType?.MediaType);
+				if (i == 0 && !Head)
+				{
+					Assert.IsNull(Response.Content.Headers.ContentLength);
+					if (this.ProtocolVersion == HttpVersion.Version11)
+						Assert.IsTrue(Response.Headers.TransferEncodingChunked == true);
+				}
+
+				if (this.ProtocolVersion == HttpVersion.Version20)
+					Assert.IsFalse(Response.Headers.TransferEncodingChunked == true);
+
+				Assert.AreEqual(Expected, await Response.Content.ReadAsStringAsync(Timeout.Token));
+				if (i == 0)
+					await Sent.Task.WaitAsync(Timeout.Token);
+			}
+
 			Assert.AreEqual(1, Executions);
 		}
 

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
@@ -588,6 +589,29 @@ namespace Waher.Networking.HTTP
 
 			this.desiredTransferEncoding = new DirectOutputTransfer(this.responseStream,
 				this.clientConnection, this.txText, this.encoding);
+		}
+
+		/// <summary>
+		/// Enables the internal storage of a backup for resources that must be idempotent.
+		/// </summary>
+		/// <param name="Record">Idempotency record.</param>
+		/// <param name="f">Open file stream.</param>
+		/// <param name="Aes">AES algorithm</param>
+		/// <param name="Cipher">Encryption cipher</param>
+		/// <param name="cf">Encrypted stream.</param>
+		internal void EnableInternalIdempotencyBackup(HttpServer.IdempotencyRecord Record,
+			FileStream f, Aes Aes, ICryptoTransform Cipher, CryptoStream cf)
+		{
+			if (this.transferEncoding is null)
+			{
+				this.desiredTransferEncoding = new IdempotentBackupEncoding(Record,
+					this.responseStream, this.clientConnection, f, Aes, Cipher, cf);
+			}
+			else
+			{
+				this.transferEncoding = new IdempotentBackupEncoding(Record, 
+					this.transferEncoding, this.clientConnection, f, Aes, Cipher, cf);
+			}
 		}
 
 		/// <summary>

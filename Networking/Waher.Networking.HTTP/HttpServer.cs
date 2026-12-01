@@ -33,6 +33,7 @@ using System.Threading;
 using Waher.Security.SHA3;
 using System.Security.Cryptography;
 using Waher.Networking.HTTP.Authentication;
+using Waher.Script.Constants;
 
 namespace Waher.Networking.HTTP
 {
@@ -770,6 +771,7 @@ namespace Waher.Networking.HTTP
 
 			try
 			{
+				this.idempotentRequests?.Clear();
 				this.idempotentRequests?.Dispose();
 				this.idempotentRequests = null;
 			}
@@ -2757,6 +2759,12 @@ namespace Waher.Networking.HTTP
 						long BytesLeft = Record.Length;
 						int NrRead;
 
+						Response.StatusCode = Record.Response.StatusCode;
+						Response.StatusMessage = Record.Response.StatusMessage;
+
+						foreach (KeyValuePair<string, string> Header in Record.Response.GetHeaders())
+							Response.SetHeader(Header.Key, Header.Value);
+
 						while (BytesLeft > 0)
 						{
 							NrRead = await cf.ReadAsync(Buffer, 0,
@@ -2784,6 +2792,11 @@ namespace Waher.Networking.HTTP
 						Aes?.Dispose();
 						f?.Dispose();
 					}
+				}
+				catch (Exception ex)
+				{
+					await Response.SendResponse(ex);
+					return true;
 				}
 				finally
 				{
@@ -2818,11 +2831,9 @@ namespace Waher.Networking.HTTP
 					Cipher = Aes.CreateEncryptor(
 						Record.EncryptionKey, Record.EncryptionIV);
 
-					cf = new CryptoStream(f, Cipher, CryptoStreamMode.Read);
+					cf = new CryptoStream(f, Cipher, CryptoStreamMode.Write);
 
-					Response.TransferEncoding = new IdempotentBackupEncoding(
-						Record, Response.TransferEncoding, Request.clientConnection,
-						f, Aes, Cipher, cf);
+					Response.EnableInternalIdempotencyBackup(Record, f, Aes, Cipher, cf);
 
 					this.idempotentRequests[Key] = Record;
 				}

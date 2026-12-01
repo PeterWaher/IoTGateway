@@ -16,9 +16,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		private Aes aes;
 		private ICryptoTransform cipher;
 		private CryptoStream backup;
+		private bool isEncoded;
 
-		internal IdempotentBackupEncoding(HttpServer.IdempotencyRecord Record, 
-			TransferEncoding Encoding, HttpClientConnection ClientConnection, 
+		internal IdempotentBackupEncoding(HttpServer.IdempotencyRecord Record,
+			TransferEncoding Encoding, HttpClientConnection ClientConnection,
 			FileStream File, Aes Aes, ICryptoTransform Cipher, CryptoStream Backup)
 			: base(null, ClientConnection)
 		{
@@ -28,6 +29,21 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			this.aes = Aes;
 			this.cipher = Cipher;
 			this.backup = Backup;
+			this.isEncoded = true;
+		}
+
+		internal IdempotentBackupEncoding(HttpServer.IdempotencyRecord Record,
+			IBinaryTransmission Output, HttpClientConnection ClientConnection,
+			FileStream File, Aes Aes, ICryptoTransform Cipher, CryptoStream Backup)
+			: base(Output, ClientConnection)
+		{
+			this.record = Record;
+			this.encoding = null;
+			this.file = File;
+			this.aes = Aes;
+			this.cipher = Cipher;
+			this.backup = Backup;
+			this.isEncoded = false;
 		}
 
 		/// <inheritdoc/>
@@ -70,7 +86,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		public override Task<ulong> DecodeAsync(bool ConstantBuffer, byte[] Data,
 			int Offset, int NrRead)
 		{
-			return this.encoding.DecodeAsync(ConstantBuffer, Data, Offset, NrRead);
+			if (this.isEncoded)
+				return this.encoding.DecodeAsync(ConstantBuffer, Data, Offset, NrRead);
+			else
+				return Task.FromResult(0UL);
 		}
 
 		/// <summary>
@@ -82,11 +101,16 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="Offset">Offset where binary data begins.</param>
 		/// <param name="NrBytes">Number of bytes to encode.</param>
 		/// <param name="LastData">If no more data is expected.</param>
-		public override async Task<bool> EncodeAsync(bool ConstantBuffer, byte[] Data, 
+		public override async Task<bool> EncodeAsync(bool ConstantBuffer, byte[] Data,
 			int Offset, int NrBytes, bool LastData)
 		{
 			await this.backup.WriteAsync(Data, Offset, NrBytes);
-			return await this.encoding.EncodeAsync(ConstantBuffer, Data, Offset, NrBytes, LastData);
+			this.record.Length += NrBytes;
+
+			if (this.isEncoded)
+				return await this.encoding.EncodeAsync(ConstantBuffer, Data, Offset, NrBytes, LastData);
+			else
+				return await this.output.SendAsync(ConstantBuffer, Data, Offset, NrBytes);
 		}
 
 		/// <summary>
@@ -97,7 +121,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			this.record.Completed = true;
 			this.Close();
 
-			return this.encoding.ContentSentAsync();
+			if (this.isEncoded)
+				return this.encoding.ContentSentAsync();
+			else
+				return this.output.FlushAsync();
 		}
 
 		/// <summary>
@@ -105,7 +132,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// </summary>
 		public override Task<bool> FlushAsync(bool EndOfData)
 		{
-			return this.encoding.FlushAsync(EndOfData);
+			if (this.isEncoded)
+				return this.encoding.FlushAsync(EndOfData);
+			else
+				return this.output.FlushAsync();
 		}
 
 		/// <summary>
@@ -115,7 +145,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="ExpectContent">If content is expected.</param>
 		public override Task BeforeContentAsync(HttpResponse Response, bool ExpectContent)
 		{
-			return this.encoding.BeforeContentAsync(Response, ExpectContent);
+			if (this.isEncoded)
+				return this.encoding.BeforeContentAsync(Response, ExpectContent);
+			else
+				return Task.CompletedTask;
 		}
 	}
 }

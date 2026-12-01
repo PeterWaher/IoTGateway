@@ -1180,5 +1180,129 @@ namespace Waher.Networking.HTTP.Test
 			string s = Encoding.UTF8.GetString(Data);
 			Assert.AreEqual("hej på dej", s);
 		}
+
+		[TestMethod]
+		[DataRow("HTTP_36_rfc7540.xml", false, false, false, false)]
+		[DataRow("HTTP_36_deflate_rfc7540.xml", false, true, false, false)]
+		[DataRow("HTTP_36_gzip_rfc7540.xml", false, false, true, false)]
+		[DataRow("HTTP_36_br_rfc7540.xml", false, false, false, true)]
+		[DataRow("HTTP_36_rfc9218.xml", true, false, false, false)]
+		[DataRow("HTTP_36_deflate_rfc9218.xml", true, true, false, false)]
+		[DataRow("HTTP_36_gzip_rfc9218.xml", true, false, true, false)]
+		[DataRow("HTTP_36_br_rfc9218.xml", true, false, false, true)]
+		public async Task Test_36_IdempotencyKey_Replay(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+
+			int Executions = 0;
+			this.server.Register("/test36.txt", null, (req, resp) =>
+			{
+				resp.StatusCode = 201;
+				return resp.Return("Execution " + Interlocked.Increment(ref Executions));
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			for (int i = 0; i < 3; i++)
+			{
+				using StringContent Content = new("first");
+				using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/test36.txt", Content);
+				Assert.AreEqual(HttpStatusCode.Created, Response.StatusCode);
+				Assert.AreEqual("Execution 1", await Response.Content.ReadAsStringAsync());
+			}
+
+			Assert.AreEqual(1, Executions);
+		}
+
+		[TestMethod]
+		[DataRow("HTTP_37_rfc7540.xml", false, false, false, false)]
+		[DataRow("HTTP_37_deflate_rfc7540.xml", false, true, false, false)]
+		[DataRow("HTTP_37_gzip_rfc7540.xml", false, false, true, false)]
+		[DataRow("HTTP_37_br_rfc7540.xml", false, false, false, true)]
+		[DataRow("HTTP_37_rfc9218.xml", true, false, false, false)]
+		[DataRow("HTTP_37_deflate_rfc9218.xml", true, true, false, false)]
+		[DataRow("HTTP_37_gzip_rfc9218.xml", true, false, true, false)]
+		[DataRow("HTTP_37_br_rfc9218.xml", true, false, false, true)]
+		public async Task Test_37_IdempotencyKey_OutstandingRequest(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+
+			int Executions = 0;
+			TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			this.server.Register("/test37.txt", null, async (req, resp) =>
+			{
+				if (Interlocked.Increment(ref Executions) == 1)
+				{
+					Started.SetResult();
+					await Release.Task;
+				}
+
+				await resp.Return("done");
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			using StringContent Content = new("first");
+			Task<HttpResponseMessage> First = Client.PostAsync("http://localhost:8081/test37.txt", Content);
+			try
+			{
+				await Started.Task.WaitAsync(Client.Timeout);
+				using StringContent RetryContent = new("first");
+				using HttpResponseMessage Retry = await Client.PostAsync("http://localhost:8081/test37.txt", RetryContent);
+				Assert.AreEqual(HttpStatusCode.Conflict, Retry.StatusCode);
+				Assert.AreEqual("application/problem+json", Retry.Content.Headers.ContentType?.MediaType);
+			}
+			finally
+			{
+				Release.SetResult();
+				using HttpResponseMessage Response = await First;
+				Response.EnsureSuccessStatusCode();
+			}
+
+			Assert.AreEqual(1, Executions);
+		}
+
+		[TestMethod]
+		[DataRow("HTTP_38_rfc7540.xml", false, false, false, false)]
+		[DataRow("HTTP_38_deflate_rfc7540.xml", false, true, false, false)]
+		[DataRow("HTTP_38_gzip_rfc7540.xml", false, false, true, false)]
+		[DataRow("HTTP_38_br_rfc7540.xml", false, false, false, true)]
+		[DataRow("HTTP_38_rfc9218.xml", true, false, false, false)]
+		[DataRow("HTTP_38_deflate_rfc9218.xml", true, true, false, false)]
+		[DataRow("HTTP_38_gzip_rfc9218.xml", true, false, true, false)]
+		[DataRow("HTTP_38_br_rfc9218.xml", true, false, false, true)]
+		public async Task Test_38_IdempotencyKey_ChangedPayload(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+
+			int Executions = 0;
+			this.server.Register("/test38.txt", null, (req, resp) =>
+				resp.Return("Execution " + Interlocked.Increment(ref Executions)));
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			using StringContent Content = new("first");
+			using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/test38.txt", Content);
+			Response.EnsureSuccessStatusCode();
+
+			using StringContent RetryContent = new("other");
+			using HttpResponseMessage Retry = await Client.PostAsync("http://localhost:8081/test38.txt", RetryContent);
+			Assert.AreEqual(HttpStatusCode.UnprocessableEntity, Retry.StatusCode);
+			Assert.AreEqual("application/problem+json", Retry.Content.Headers.ContentType?.MediaType);
+			Assert.AreEqual(1, Executions);
+		}
+
+		private HttpClient CreateIdempotentClient()
+		{
+			HttpClient Client = new()
+			{
+				DefaultRequestVersion = this.ProtocolVersion,
+				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Timeout = TimeSpan.FromSeconds(10)
+			};
+			Client.DefaultRequestHeaders.Add("Idempotency-Key", "\"" + Guid.NewGuid().ToString() + "\"");
+			return Client;
+		}
 	}
 }

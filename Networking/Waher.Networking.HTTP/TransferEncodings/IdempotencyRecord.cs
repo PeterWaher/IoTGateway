@@ -60,6 +60,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			{
 				fingerprint = await CalcRequestFingerprint(Request),
 				responseFileName = ResponseFileName,
+				outputFile = f,
 				outputAes = Aes.Create()
 			};
 
@@ -141,7 +142,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// </summary>
 		public void CloseOutput()
 		{
-			this.outputCipherStream.Flush();
+			this.outputCipherStream?.Flush();
 			this.outputCipherStream?.Dispose();
 			this.outputCipherStream = null;
 
@@ -151,7 +152,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			this.outputAes?.Dispose();
 			this.outputAes = null;
 
-			this.outputFile.Flush();
+			this.outputFile?.Flush();
 			this.outputFile?.Dispose();
 			this.outputFile = null;
 		}

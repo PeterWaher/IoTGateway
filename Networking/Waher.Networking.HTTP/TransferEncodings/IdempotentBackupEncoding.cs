@@ -1,6 +1,4 @@
-﻿using System.IO;
-using System.Security.Cryptography;
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
 
 namespace Waher.Networking.HTTP.TransferEncodings
 {
@@ -10,64 +8,33 @@ namespace Waher.Networking.HTTP.TransferEncodings
 	/// </summary>
 	public class IdempotentBackupEncoding : TransferEncoding
 	{
-		private readonly HttpServer.IdempotencyRecord record;
+		private readonly IdempotencyRecord record;
 		private readonly TransferEncoding encoding;
-		private FileStream file;
-		private Aes aes;
-		private ICryptoTransform cipher;
-		private CryptoStream backup;
 		private bool isEncoded;
 
-		internal IdempotentBackupEncoding(HttpServer.IdempotencyRecord Record,
-			TransferEncoding Encoding, HttpClientConnection ClientConnection,
-			FileStream File, Aes Aes, ICryptoTransform Cipher, CryptoStream Backup)
+		internal IdempotentBackupEncoding(IdempotencyRecord Record,
+			TransferEncoding Encoding, HttpClientConnection ClientConnection)
 			: base(null, ClientConnection)
 		{
 			this.record = Record;
 			this.encoding = Encoding;
-			this.file = File;
-			this.aes = Aes;
-			this.cipher = Cipher;
-			this.backup = Backup;
 			this.isEncoded = true;
 		}
 
-		internal IdempotentBackupEncoding(HttpServer.IdempotencyRecord Record,
-			IBinaryTransmission Output, HttpClientConnection ClientConnection,
-			FileStream File, Aes Aes, ICryptoTransform Cipher, CryptoStream Backup)
+		internal IdempotentBackupEncoding(IdempotencyRecord Record,
+			IBinaryTransmission Output, HttpClientConnection ClientConnection)
 			: base(Output, ClientConnection)
 		{
 			this.record = Record;
 			this.encoding = null;
-			this.file = File;
-			this.aes = Aes;
-			this.cipher = Cipher;
-			this.backup = Backup;
 			this.isEncoded = false;
 		}
 
 		/// <inheritdoc/>
 		public override void Dispose()
 		{
-			this.Close();
+			this.record.CloseOutput();
 			base.Dispose();
-		}
-
-		private void Close()
-		{
-			this.backup?.Flush();
-			this.backup?.Dispose();
-			this.backup = null;
-
-			this.cipher?.Dispose();
-			this.cipher = null;
-
-			this.aes?.Dispose();
-			this.aes = null;
-
-			this.file?.Flush();
-			this.file?.Dispose();
-			this.file = null;
 		}
 
 		/// <summary>
@@ -104,8 +71,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		public override async Task<bool> EncodeAsync(bool ConstantBuffer, byte[] Data,
 			int Offset, int NrBytes, bool LastData)
 		{
-			await this.backup.WriteAsync(Data, Offset, NrBytes);
-			this.record.Length += NrBytes;
+			await this.record.Write(Data, Offset, NrBytes);
 
 			if (this.isEncoded)
 				return await this.encoding.EncodeAsync(ConstantBuffer, Data, Offset, NrBytes, LastData);
@@ -118,8 +84,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// </summary>
 		public override Task<bool> ContentSentAsync()
 		{
-			this.record.Completed = true;
-			this.Close();
+			this.record.OutputComplete();
 
 			if (this.isEncoded)
 				return this.encoding.ContentSentAsync();

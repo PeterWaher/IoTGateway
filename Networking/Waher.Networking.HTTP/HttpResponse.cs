@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
@@ -51,6 +50,7 @@ namespace Waher.Networking.HTTP
 		private IBinaryTransmission responseStream;
 		private ICodecProgress progress;
 		private TransferEncoding desiredTransferEncoding = null;
+		private IdempotencyRecord idempotencyRecord = null;
 		private readonly HttpServer httpServer;
 		private readonly HttpRequest httpRequest;
 
@@ -250,6 +250,9 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public HttpRequest Request => this.httpRequest;
 
+		/// <summary>
+		/// Available cookies.
+		/// </summary>
 		internal LinkedList<Cookie> Cookies => this.cookies;
 
 		/// <summary>
@@ -592,29 +595,6 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
-		/// Enables the internal storage of a backup for resources that must be idempotent.
-		/// </summary>
-		/// <param name="Record">Idempotency record.</param>
-		/// <param name="f">Open file stream.</param>
-		/// <param name="Aes">AES algorithm</param>
-		/// <param name="Cipher">Encryption cipher</param>
-		/// <param name="cf">Encrypted stream.</param>
-		internal void EnableInternalIdempotencyBackup(HttpServer.IdempotencyRecord Record,
-			FileStream f, Aes Aes, ICryptoTransform Cipher, CryptoStream cf)
-		{
-			if (this.transferEncoding is null)
-			{
-				this.desiredTransferEncoding = new IdempotentBackupEncoding(Record,
-					this.responseStream, this.clientConnection, f, Aes, Cipher, cf);
-			}
-			else
-			{
-				this.transferEncoding = new IdempotentBackupEncoding(Record, 
-					this.transferEncoding, this.clientConnection, f, Aes, Cipher, cf);
-			}
-		}
-
-		/// <summary>
 		/// Sends the response back to the client. If the resource is synchronous, there's no need to call this method. Only asynchronous
 		/// resources need to call this method explicitly.
 		/// </summary>
@@ -819,7 +799,26 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
+			if (!(this.idempotencyRecord is null))
+			{
+				if (this.transferEncoding is null)
+				{
+					this.transferEncoding = new IdempotentBackupEncoding(
+						this.idempotencyRecord, this.responseStream, this.clientConnection);
+				}
+				else
+				{
+					this.transferEncoding = new IdempotentBackupEncoding(
+						this.idempotencyRecord, this.transferEncoding, this.clientConnection);
+				}
+			}
+
 			return true;
+		}
+
+		internal void Register(IdempotencyRecord Record)
+		{
+			this.idempotencyRecord = Record;
 		}
 
 		internal byte[] GenerateHttp11ResponseHeader(bool ExpectContent)

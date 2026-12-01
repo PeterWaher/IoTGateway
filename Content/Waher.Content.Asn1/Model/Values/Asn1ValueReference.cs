@@ -58,12 +58,24 @@ namespace Waher.Content.Asn1.Model.Values
 		{
 			Asn1Node Definition = GetDefinition(Type);
 
-			if (Definition is Asn1Enumeration Enumeration &&
-				IsEnumerationItem(Enumeration, this.identifier))
+			if (Definition is Asn1Enumeration Enumeration)
 			{
-				Output.Append(await GetCSharpTypeName(Type, State, Indent));
-				Output.Append('.');
-				Output.Append(ToCSharp(this.identifier));
+				if (IsEnumerationItem(Enumeration, this.identifier))
+				{
+					Output.Append(await GetCSharpTypeName(Type, State, Indent));
+					Output.Append('.');
+					Output.Append(ToCSharp(this.identifier));
+				}
+				else
+				{
+					// Reference to an integer value, used as a value of an enumerated
+					// type (INTEGER with named numbers).
+
+					Output.Append('(');
+					Output.Append(await GetCSharpTypeName(Type, State, Indent));
+					Output.Append(")(int)");
+					await base.ExportValueCSharp(Output, State, Indent, Type);
+				}
 			}
 			else if (Definition is Asn1ClassDefinition &&
 				this.Document.TryGetNamedNode(this.identifier, out Asn1ClassInstance Instance))

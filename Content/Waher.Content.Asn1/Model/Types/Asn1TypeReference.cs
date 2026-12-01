@@ -292,14 +292,15 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="Indent">Indentation</param>
 		/// <param name="VariableName">Name of variable to check.</param>
 		/// <param name="Pass">Export pass</param>
-		public override Task ExportRestrictionCSharp(StringBuilder Output,
+		public override async Task ExportRestrictionCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName,
 			CSharpExportPass Pass)
 		{
+			if (!(this.Restriction is null))   // Constraint on the referenced type.
+				await base.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
+
 			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
-				return Type.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
-			else
-				return Task.CompletedTask;
+				await Type.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
 		}
 
 		/// <summary>
@@ -309,13 +310,14 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
 		/// <param name="VariableName">Name of variable to check.</param>
-		public override Task ExportRestrictionCheck(StringBuilder Output,
+		public override async Task ExportRestrictionCheck(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
+			if (!(this.Restriction is null))   // Constraint on the referenced type.
+				await base.ExportRestrictionCheck(Output, State, Indent, VariableName);
+
 			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
-				return Node.ExportRestrictionCheck(Output, State, Indent, VariableName);
-			else
-				return Task.CompletedTask;
+				await Node.ExportRestrictionCheck(Output, State, Indent, VariableName);
 		}
 
 		/// <summary>

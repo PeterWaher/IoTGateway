@@ -21,6 +21,12 @@ namespace Waher.Content.Asn1.Model.Restrictions
 		}
 
 		/// <summary>
+		/// If the restriction can be checked by generated code. Restrictions that
+		/// cannot be checked are ignored.
+		/// </summary>
+		public override bool Checkable => this.Left.Checkable || this.Right.Checkable;
+
+		/// <summary>
 		/// Gets checks to perform.
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
@@ -30,11 +36,18 @@ namespace Waher.Content.Asn1.Model.Restrictions
 		public override async Task RenderChecks(StringBuilder Output,
 			CSharpExportState State, string VariableName, Asn1Type Type)
 		{
-			Output.Append('(');
-			await this.Left.RenderChecks(Output, State, VariableName, Type);
-			Output.Append(") && (");
-			await this.Right.RenderChecks(Output, State, VariableName, Type);
-			Output.Append(')');
+			if (!this.Left.Checkable)
+				await this.Right.RenderChecks(Output, State, VariableName, Type);
+			else if (!this.Right.Checkable)
+				await this.Left.RenderChecks(Output, State, VariableName, Type);
+			else
+			{
+				Output.Append('(');
+				await this.Left.RenderChecks(Output, State, VariableName, Type);
+				Output.Append(") && (");
+				await this.Right.RenderChecks(Output, State, VariableName, Type);
+				Output.Append(')');
+			}
 		}
 	}
 }

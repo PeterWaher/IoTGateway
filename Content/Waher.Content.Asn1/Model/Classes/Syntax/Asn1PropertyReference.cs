@@ -54,11 +54,13 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// If the syntax node matches the current position.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed. Classes can be defined
+		/// in other documents.</param>
 		/// <param name="Properties">Properties parsed.</param>
 		/// <param name="DefaultTags">How tags are encoded by default.</param>
 		/// <returns>If the node matches the current position.</returns>
-		public override bool MatchesNext(Dictionary<string, Asn1Node> Properties,
-			Asn1Tags? DefaultTags)
+		public override bool MatchesNext(Asn1Document Document,
+			Dictionary<string, Asn1Node> Properties, Asn1Tags? DefaultTags)
 		{
 			if (this.isTypeReference)
 			{
@@ -66,46 +68,46 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 				Asn1ClassDefinition Class = null;
 
 				if (this.@class is null ?
-					this.Document.PeekNextToken() == "{" :
+					Document.PeekNextToken() == "{" :
 					this.@class.TryGetProperty(this.property, out Property) &&
 					Property.IsObjectSetField(out Class))
 				{
 					Properties[this.property] = new Asn1PropertyValue(this.property,
-						this.Document.ParseClassSetValue(Class), this.Document);
+						Document.ParseClassSetValue(Class), Document);
 				}
 				else if (!(Property is null) &&
 					Property.IsValueSetField &&
-					this.Document.PeekNextToken() == "{")
+					Document.PeekNextToken() == "{")
 				{
 					Properties[this.property] = new Asn1PropertyValue(this.property,
-						this.Document.ParseValueSet(), this.Document);
+						Document.ParseValueSet(), Document);
 				}
 				else
 				{
-					Asn1Type Type = this.Document.ParseType(this.property, false, DefaultTags, false);
+					Asn1Type Type = Document.ParseType(this.property, false, DefaultTags, false);
 					Properties[this.property] = new Asn1PropertyTypeReference(this.property, 
-						Type, this.Document);
+						Type, Document);
 				}
 			}
 			else
 			{
-				Asn1Value Value = this.Document.ParseValue();
+				Asn1Value Value = Document.ParseValue();
 
 				if (Value is Asn1ValueReference ValueRef &&
-					this.Document.PeekNextToken() == ".")
+					Document.PeekNextToken() == ".")
 				{
-					this.Document.pos++;
-					this.Document.AssertNextToken("&");
+					Document.pos++;
+					Document.AssertNextToken("&");
 
-					string PropertyName = this.Document.ParseIdentifier();
+					string PropertyName = Document.ParseIdentifier();
 
 					Properties[this.property] = new Asn1PropertyValueReference(this.property,
-						ValueRef.Identifier, PropertyName, this.Document);
+						ValueRef.Identifier, PropertyName, Document);
 				}
 				else
 				{
 					Properties[this.property] = new Asn1PropertyValue(this.property,
-						Value, this.Document);
+						Value, Document);
 				}
 			}
 
@@ -115,10 +117,11 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// Gets a syntax error exception object.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed.</param>
 		/// <returns>Exception object.</returns>
-		public override Asn1SyntaxException GetException()
+		public override Asn1SyntaxException GetException(Asn1Document Document)
 		{
-			return this.Document.SyntaxError("Expected value for property: " + this.property);
+			return Document.SyntaxError("Expected value for property: " + this.property);
 		}
 
 	}

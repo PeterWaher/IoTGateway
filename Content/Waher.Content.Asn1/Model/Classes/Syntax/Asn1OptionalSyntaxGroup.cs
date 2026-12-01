@@ -24,20 +24,22 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// If the syntax node matches the current position.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed. Classes can be defined
+		/// in other documents.</param>
 		/// <param name="Properties">Properties parsed.</param>
 		/// <param name="DefaultTags">How tags are encoded by default.</param>
 		/// <returns>If the node matches the current position.</returns>
-		public override bool MatchesNext(Dictionary<string, Asn1Node> Properties,
-			Asn1Tags? DefaultTags)
+		public override bool MatchesNext(Asn1Document Document,
+			Dictionary<string, Asn1Node> Properties, Asn1Tags? DefaultTags)
 		{
 			Dictionary<string, Asn1Node> Properties2 = new Dictionary<string, Asn1Node>();
-			int Bak = this.Document.pos;
+			int Bak = Document.pos;
 
 			foreach (Asn1SyntaxNode SyntaxNode in this.syntax)
 			{
-				if (!SyntaxNode.MatchesNext(Properties2, DefaultTags))
+				if (!SyntaxNode.MatchesNext(Document, Properties2, DefaultTags))
 				{
-					this.Document.pos = Bak;
+					Document.pos = Bak;
 					return true;
 				}
 			}
@@ -51,13 +53,14 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// Gets a syntax error exception object.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed.</param>
 		/// <returns>Exception object.</returns>
-		public override Asn1SyntaxException GetException()
+		public override Asn1SyntaxException GetException(Asn1Document Document)
 		{
 			foreach (Asn1SyntaxNode SyntaxNode in this.syntax)
-				return SyntaxNode.GetException();
+				return SyntaxNode.GetException(Document);
 
-			return this.Document.SyntaxError("Optional syntax empty.");
+			return Document.SyntaxError("Optional syntax empty.");
 		}
 	}
 }

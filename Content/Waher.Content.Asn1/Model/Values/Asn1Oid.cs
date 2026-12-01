@@ -50,18 +50,51 @@ namespace Waher.Content.Asn1.Model.Values
 		{
 			if (Pass == CSharpExportPass.Explicit)
 			{
-				bool First = true;
+				int? Root = null;
+				int i, c = this.values.Length;
 
 				Output.Append("new Asn1.ObjectId(");
 
-				foreach (Asn1Node Node in this.values)
+				for (i = 0; i < c; i++)
 				{
-					if (First)
-						First = false;
-					else
+					Asn1Node Node = this.values[i];
+
+					if (i > 0)
 						Output.Append(", ");
 
-					await Node.ExportCSharp(Output, State, Indent, Pass);
+					if (i < 2 &&
+						Node is Asn1ValueReference Ref &&
+						!(Ref is Asn1NamedValue) &&
+						!(Ref is Asn1RestrictedValueReference) &&
+						!this.Document.TryGetNamedNode(Ref.Identifier, out Asn1Node _) &&
+						TryGetWellKnownArc(i, Ref.Identifier, Root, out int Arc))
+					{
+						// Names of well-known arcs (X.660, Annex A)
+
+						Output.Append(Arc.ToString());
+						Output.Append(" /* ");
+						Output.Append(ToCSharp(Ref.Identifier));
+						Output.Append(" */");
+
+						if (i == 0)
+							Root = Arc;
+					}
+					else
+					{
+						await Node.ExportCSharp(Output, State, Indent, Pass);
+
+						if (i == 0)
+						{
+							if (Node is Asn1IntegerValue Integer && Integer.Value <= 2)
+								Root = (int)Integer.Value;
+							else if (Node is Asn1NamedValue Named &&
+								Named.Value is Asn1IntegerValue Integer2 &&
+								Integer2.Value <= 2)
+							{
+								Root = (int)Integer2.Value;
+							}
+						}
+					}
 				}
 
 				Output.Append(')');
@@ -93,6 +126,93 @@ namespace Waher.Content.Asn1.Model.Values
 			}
 			else
 				return base.ExportValueCSharp(Output, State, Indent, Type);
+		}
+
+		/// <summary>
+		/// Tries to get the value of an arc of an object identifier, given the name
+		/// of a well-known arc (X.660, Annex A).
+		/// </summary>
+		/// <param name="Index">Index of arc in object identifier.</param>
+		/// <param name="Identifier">Name of arc.</param>
+		/// <param name="Root">Value of root arc, if known.</param>
+		/// <param name="Arc">Value of arc, if found.</param>
+		/// <returns>If the name is the name of a well-known arc.</returns>
+		private static bool TryGetWellKnownArc(int Index, string Identifier, int? Root,
+			out int Arc)
+		{
+			if (Index == 0)
+			{
+				switch (Identifier)
+				{
+					case "itu-t":
+					case "ccitt":
+						Arc = 0;
+						return true;
+
+					case "iso":
+						Arc = 1;
+						return true;
+
+					case "joint-iso-itu-t":
+					case "joint-iso-ccitt":
+						Arc = 2;
+						return true;
+				}
+			}
+			else if (Index == 1 && Root.HasValue)
+			{
+				switch (Root.Value)
+				{
+					case 0:
+						switch (Identifier)
+						{
+							case "recommendation":
+								Arc = 0;
+								return true;
+
+							case "question":
+								Arc = 1;
+								return true;
+
+							case "administration":
+								Arc = 2;
+								return true;
+
+							case "network-operator":
+								Arc = 3;
+								return true;
+
+							case "identified-organization":
+								Arc = 4;
+								return true;
+						}
+						break;
+
+					case 1:
+						switch (Identifier)
+						{
+							case "standard":
+								Arc = 0;
+								return true;
+
+							case "registration-authority":
+								Arc = 1;
+								return true;
+
+							case "member-body":
+								Arc = 2;
+								return true;
+
+							case "identified-organization":
+								Arc = 3;
+								return true;
+						}
+						break;
+				}
+			}
+
+			Arc = 0;
+			return false;
 		}
 
 		/// <summary>

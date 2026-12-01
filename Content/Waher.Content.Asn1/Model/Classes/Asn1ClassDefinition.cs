@@ -201,7 +201,7 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
 					Output.Append("public ");
-					Output.Append(ToCSharp(State, this, this.Name));
+					Output.Append(ToCSharp(this.Name));
 					Output.AppendLine("()");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");

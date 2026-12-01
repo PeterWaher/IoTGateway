@@ -38,6 +38,11 @@ namespace Waher.Content.Asn1.Model.Restrictions
 		public override async Task ExportRestrictionVariables(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
+			string Name = this.set.GetSetName(VariableName);
+
+			if (!State.RegisterVariable(Name, this.set))
+				return;     // Already exported
+
 			if (!State.ExportingValues)
 			{
 				State.ExportingValues = true;
@@ -54,7 +59,7 @@ namespace Waher.Content.Asn1.Model.Restrictions
 
 			JSON.Indent(Output, State.ExportingValuesIndent);
 			Output.Append("public static readonly Asn1.Construct.ISet ");
-			Output.Append(this.set.GetSetName(VariableName));
+			Output.Append(Name);
 			Output.Append(" = ");
 
 			await this.set.ExportSetDefinitionCSharp(Output, State, Indent);

@@ -20,6 +20,13 @@ namespace Waher.Content.Asn1.Model
 		}
 
 		/// <summary>
+		/// If the restriction can be checked by generated code. Restrictions that
+		/// cannot be checked (for instance user-defined constraints and contents
+		/// constraints) are not checked when encoding or decoding values.
+		/// </summary>
+		public virtual bool Checkable => true;
+
+		/// <summary>
 		/// Exports restriction variable definitions to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>

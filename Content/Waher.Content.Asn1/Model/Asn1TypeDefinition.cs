@@ -20,6 +20,7 @@ namespace Waher.Content.Asn1.Model
 		private readonly string typeName;
 		private readonly bool hasClassReferences;
 		private Asn1Value valueSet;
+		private bool template = false;
 
 		/// <summary>
 		/// Represents an ASN.1 Type definition.
@@ -166,6 +167,17 @@ namespace Waher.Content.Asn1.Model
 			internal set => this.valueSet = value;
 		}
 
+		/// <summary>
+		/// If the type definition is a parameterized type, with type or value parameters
+		/// used in the definition (X.683). Such definitions are templates, that are
+		/// instantiated where they are referenced, and are not exported themselves.
+		/// </summary>
+		public bool Template
+		{
+			get => this.template;
+			internal set => this.template = value;
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{
@@ -245,8 +257,33 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
+			if (this.template)
+				return;     // Instantiated where referenced.
+
 			if (!this.definition.ConstructedType && !(this.definition is Asn1Enumeration))
+			{
+				// Types defined inside SEQUENCE OF and SET OF type definitions are
+				// exported as types of their own.
+
+				Asn1Type ElementType;
+
+				if (this.definition is Asn1SequenceOf SequenceOf)
+					ElementType = SequenceOf.ElementType;
+				else if (this.definition is Asn1SetOf SetOf)
+					ElementType = SetOf.Type;
+				else
+					return;
+
+				if (ElementType is Asn1List)
+				{
+					if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
+						await ElementType.ExportCSharp(Output, State, Indent, Pass);
+					else if (Pass == CSharpExportPass.Explicit)
+						await ElementType.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+				}
+
 				return;
+			}
 			
 			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 				await this.definition.ExportCSharp(Output, State, Indent, Pass);

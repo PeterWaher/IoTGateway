@@ -32,15 +32,17 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// If the syntax node matches the current position.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed. Classes can be defined
+		/// in other documents.</param>
 		/// <param name="Properties">Properties parsed.</param>
 		/// <param name="DefaultTags">How tags are encoded by default.</param>
 		/// <returns>If the node matches the current position.</returns>
-		public override bool MatchesNext(Dictionary<string, Asn1Node> Properties,
-			Asn1Tags? DefaultTags)
+		public override bool MatchesNext(Asn1Document Document,
+			Dictionary<string, Asn1Node> Properties, Asn1Tags? DefaultTags)
 		{
-			if (this.Document.PeekNextToken() == this.token)
+			if (Document.PeekNextToken() == this.token)
 			{
-				this.Document.pos += this.token.Length;
+				Document.pos += this.token.Length;
 				return true;
 			}
 			else
@@ -50,10 +52,11 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <summary>
 		/// Gets a syntax error exception object.
 		/// </summary>
+		/// <param name="Document">ASN.1 document being parsed.</param>
 		/// <returns>Exception object.</returns>
-		public override Asn1SyntaxException GetException()
+		public override Asn1SyntaxException GetException(Asn1Document Document)
 		{
-			return this.Document.SyntaxError("Expected " + this.token);
+			return Document.SyntaxError("Expected " + this.token);
 		}
 	}
 }

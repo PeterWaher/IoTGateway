@@ -149,6 +149,7 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(ToCSharp(this.Name));
 				if (!this.TypeDefinition)
 					Output.Append("Enum");
+				this.ExportUnderlyingTypeCSharp(Output);
 				Output.AppendLine();
 
 				JSON.Indent(Output, Indent);
@@ -175,7 +176,9 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.Append("public enum ");
-					Output.AppendLine(ToCSharp(this.Name));
+					Output.Append(ToCSharp(this.Name));
+					this.ExportUnderlyingTypeCSharp(Output);
+					Output.AppendLine();
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -207,6 +210,28 @@ namespace Waher.Content.Asn1.Model
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
 		/// <param name="Indent">Indentation</param>
+		/// <summary>
+		/// Exports the underlying type of the enumeration, if flags representing
+		/// named bits do not fit in an int.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		private void ExportUnderlyingTypeCSharp(StringBuilder Output)
+		{
+			if (!this.flags)
+				return;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (Node is Asn1NamedValue NamedValue &&
+					NamedValue.Value is Asn1IntegerValue Value &&
+					Value.Value > int.MaxValue)
+				{
+					Output.Append(" : ulong");
+					return;
+				}
+			}
+		}
+
 		private void ExportAttributesCSharp(StringBuilder Output, int Indent)
 		{
 			if (this.flags)

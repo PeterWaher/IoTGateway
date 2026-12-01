@@ -107,7 +107,7 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.Append("public partial class ");
 					Output.Append(ToCSharp(this.Name));
 					Output.Append(" : ");
-					Output.AppendLine(ToCSharp(this.@class.Name));
+					Output.AppendLine(ToCSharp(State, this.@class, this.@class.Name));
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -126,7 +126,7 @@ namespace Waher.Content.Asn1.Model.Classes
 
 					JSON.Indent(Output, Indent);
 					Output.Append("public ");
-					Output.Append(ToCSharp(State, this, this.Name));
+					Output.Append(ToCSharp(this.Name));
 					Output.AppendLine("()");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");

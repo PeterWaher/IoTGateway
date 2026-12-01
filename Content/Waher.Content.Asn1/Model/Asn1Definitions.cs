@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Classes;
 using Waher.Content.Asn1.Model.Values;
 using Waher.Runtime.Collections;
 
@@ -237,6 +238,27 @@ namespace Waher.Content.Asn1.Model
 				JSON.Indent(Output, Indent);
 				Output.AppendLine("}");
 				Output.AppendLine();
+
+				// Predefined classes (TYPE-IDENTIFIER, ABSTRACT-SYNTAX) are not defined in
+				// any module. They are generated once, in the base namespace.
+
+				foreach (Asn1ClassDefinition Class in this.Document.PredefinedClassesUsed)
+				{
+					if (!State.Settings.RegisterPredefinedClass(Class.Name))
+						continue;
+
+					JSON.Indent(Output, Indent);
+					Output.Append("namespace ");
+					Output.AppendLine(ToCSharp(State.Settings.BaseNamespace));
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("{");
+
+					await Class.ExportCSharp(Output, State, Indent + 1, CSharpExportPass.Explicit);
+
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("}");
+					Output.AppendLine();
+				}
 
 				Output.AppendLine("#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member");
 

@@ -280,7 +280,7 @@ namespace Waher.Content.Asn1
 
 					case (int)UniversalTagNumber.Null:
 						Reader.ReadNull(ExpectedTag);
-						Result = Default;
+						Result = DBNull.Value;  // null represents absent values.
 						return true;
 
 					case (int)UniversalTagNumber.ObjectIdentifier:
@@ -5679,6 +5679,9 @@ namespace Waher.Content.Asn1
 			if (Object1 is null)
 				return true;
 
+			if (Object1 is Array Array1 && Object2 is Array Array2)
+				return AreEqual(Array1, Array2);    // Values of open types, for instance.
+
 			return Object1.Equals(Object2);
 		}
 
@@ -5724,7 +5727,10 @@ namespace Waher.Content.Asn1
 		/// <returns>Hash code.</returns>
 		public static int CalcHashCode(object Object)
 		{
-			return Object?.GetHashCode() ?? 0;
+			if (Object is Array Array)
+				return CalcHashCode(Array);     // Values of open types, for instance.
+			else
+				return Object?.GetHashCode() ?? 0;
 		}
 
 		/// <summary>
@@ -5748,7 +5754,7 @@ namespace Waher.Content.Asn1
 				if (Element is Array A)
 					Result ^= Result << 5 ^ CalcHashCode(A);
 				else
-					Result ^= Result << 5 ^ Element.GetHashCode();
+					Result ^= Result << 5 ^ (Element?.GetHashCode() ?? 0);
 			}
 
 			return Result;

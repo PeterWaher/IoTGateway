@@ -1,6 +1,7 @@
 ﻿using System.Formats.Asn1;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Types;
 
 namespace Waher.Content.Asn1.Model.Values
 {
@@ -52,9 +53,14 @@ namespace Waher.Content.Asn1.Model.Values
 		{
 			if (Pass == CSharpExportPass.Explicit)
 			{
-				Output.Append("typeof(");
-				Output.Append(this.type.CSharpType);
-				Output.Append(')');
+				if (this.type is Asn1Null)
+					Output.Append("null");      // NULL value
+				else
+				{
+					Output.Append("typeof(");
+					Output.Append(this.type.CSharpType);
+					Output.Append(')');
+				}
 
 				return Task.CompletedTask;
 			}

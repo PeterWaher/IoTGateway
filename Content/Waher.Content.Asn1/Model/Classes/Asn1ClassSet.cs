@@ -164,29 +164,11 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				Indent++;
 
-				bool First = true;
-
-				foreach (Asn1ClassInstanceElement Element in this.classes)
+				if (!await ExportElementsCSharp(Output, State, Indent, Pass, this.classes,
+					true, 0))
 				{
-					if (First)
-						First = false;
-					else
-						Output.AppendLine(",");
-
-					JSON.Indent(Output, Indent);
-
-					if (Element is Asn1ClassInstance Instance)
-					{
-						Output.Append("new ");
-						Output.Append(ToCSharp(State, Instance, Instance.Name));
-						Output.Append("()");
-					}
-					else
-						await Element.ExportCSharp(Output, State, Indent, Pass);
-				}
-
-				if (!First)
 					Output.AppendLine();
+				}
 
 				Indent--;
 
@@ -201,6 +183,53 @@ namespace Waher.Content.Asn1.Model.Classes
 						await Element.ExportCSharp(Output, State, Indent, Pass);
 				}
 			}
+		}
+
+		/// <summary>
+		/// Exports the elements of the set. Elements referring to other sets are
+		/// replaced by the elements of the referenced sets.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Pass">Export pass</param>
+		/// <param name="Elements">Elements to export.</param>
+		/// <param name="First">If no elements have been exported yet.</param>
+		/// <param name="Depth">Depth of set references.</param>
+		/// <returns>If no elements have been exported yet.</returns>
+		private static async Task<bool> ExportElementsCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, CSharpExportPass Pass,
+			Asn1ClassInstanceElement[] Elements, bool First, int Depth)
+		{
+			foreach (Asn1ClassInstanceElement Element in Elements)
+			{
+				if (Element is Asn1ClassInstanceReference Reference &&
+					Depth < 16 &&
+					Reference.Document.TryGetNamedNode(Reference.Name, out Asn1ClassSet Set))
+				{
+					First = await ExportElementsCSharp(Output, State, Indent, Pass,
+						Set.Classes, First, Depth + 1);
+					continue;
+				}
+
+				if (First)
+					First = false;
+				else
+					Output.AppendLine(",");
+
+				JSON.Indent(Output, Indent);
+
+				if (Element is Asn1ClassInstance Instance)
+				{
+					Output.Append("new ");
+					Output.Append(ToCSharp(State, Instance, Instance.Name));
+					Output.Append("()");
+				}
+				else
+					await Element.ExportCSharp(Output, State, Indent, Pass);
+			}
+
+			return First;
 		}
 	}
 }

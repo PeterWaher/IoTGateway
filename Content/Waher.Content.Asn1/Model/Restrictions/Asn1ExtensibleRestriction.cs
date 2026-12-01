@@ -39,6 +39,11 @@ namespace Waher.Content.Asn1.Model.Restrictions
 		public Asn1Restriction Additional => this.additional;
 
 		/// <summary>
+		/// If the restriction can be checked by generated code.
+		/// </summary>
+		public override bool Checkable => false;
+
+		/// <summary>
 		/// Gets checks to perform.
 		/// </summary>
 		/// <param name="Output">C# Output.</param>

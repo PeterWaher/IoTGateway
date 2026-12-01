@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Text;
+using Waher.Content.Asn1.Model;
 
 namespace Waher.Content.Asn1
 {
@@ -16,6 +17,8 @@ namespace Waher.Content.Asn1
 		internal int ExportingValuesIndent = 0;
 		internal bool ExportingValues = false;
 
+		private readonly Dictionary<string, Asn1Node> variables = new Dictionary<string, Asn1Node>();
+
 		/// <summary>
 		/// C# export state
 		/// </summary>
@@ -23,6 +26,22 @@ namespace Waher.Content.Asn1
 		public CSharpExportState(CSharpExportSettings Settings)
 		{
 			this.Settings = Settings;
+		}
+
+		/// <summary>
+		/// Registers a variable that is exported. Variables defined by nodes that are
+		/// referenced from multiple places are only exported once.
+		/// </summary>
+		/// <param name="Name">Name of variable.</param>
+		/// <param name="Node">Node defining the variable.</param>
+		/// <returns>If the variable has not been exported before.</returns>
+		internal bool RegisterVariable(string Name, Asn1Node Node)
+		{
+			if (this.variables.TryGetValue(Name, out Asn1Node Prev) && Prev == Node)
+				return false;
+
+			this.variables[Name] = Node;
+			return true;
 		}
 
 		/// <summary>

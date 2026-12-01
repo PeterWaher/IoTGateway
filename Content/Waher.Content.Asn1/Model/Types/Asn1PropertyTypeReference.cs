@@ -1,13 +1,16 @@
 ﻿using System.Formats.Asn1;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Classes;
 using Waher.Content.Asn1.Model.Macro;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model.Types
 {
 	/// <summary>
-	/// Represents an ASN.1 property type reference.
+	/// Represents an ASN.1 property type reference (ObjectClassFieldType), referring to
+	/// the type of a field in an information object class, for instance CLASS.&amp;id
+	/// or CLASS.&amp;Type (X.681, §14).
 	/// </summary>
 	public class Asn1PropertyTypeReference : Asn1Type
 	{
@@ -75,13 +78,52 @@ namespace Waher.Content.Asn1.Model.Types
 		}
 
 		/// <summary>
+		/// Tries to get the type of the referenced class field. For type fields, the
+		/// type is an open type. For value set fields, the type is the type of the
+		/// values in the set.
+		/// </summary>
+		/// <param name="Type">Type of field, if found.</param>
+		/// <returns>If the class and the field were found.</returns>
+		public bool TryGetFieldType(out Asn1Type Type)
+		{
+			if (this.Document.TryGetNamedNode(this.className, out Asn1ClassDefinition Class) &&
+				Class.TryGetProperty(this.identifier, out Asn1PropertyDefinition Property) &&
+				!Property.IsObjectSetField(out _))
+			{
+				Type = Property.Type;
+
+				if (Property.IsValueSetField && Type is Asn1SequenceOf SequenceOf)
+					Type = SequenceOf.ElementType;
+
+				return true;
+			}
+			else
+			{
+				Type = null;
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// Corresponding C# type.
 		/// </summary>
 		public override string CSharpType
 		{
 			get
 			{
-				if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+				{
+					string s = FieldType.CSharpType;
+
+					if (s.EndsWith("?"))    // Optional field in class.
+						s = s.Substring(0, s.Length - 1);
+
+					if (!FieldType.ByReference && (this.Optional ?? false))
+						s += "?";
+
+					return s;
+				}
+				else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
 				{
 					string s = TypeDef.CSharpType;
 
@@ -108,7 +150,9 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			get
 			{
-				if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+					return FieldType.ByReference;
+				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
 					return Type.ByReference;
 				else
 					return true;
@@ -122,7 +166,9 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			get
 			{
-				if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+					return FieldType.ConstructedType;
+				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
 					return Type.ConstructedType;
 				else
 					return true;
@@ -137,7 +183,9 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			get
 			{
-				if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+					return FieldType.UntaggedChoiceOrOpenType;
+				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 					return Node.UntaggedChoiceOrOpenType;
 				else
 					return char.IsUpper(this.identifier[0]);   // Type field (open type)
@@ -151,7 +199,9 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			get
 			{
-				if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+					return FieldType.AcceptedTags;
+				else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
 					return TypeDef.AcceptedTags;
 				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 					return Node.AcceptedTags;
@@ -169,6 +219,8 @@ namespace Waher.Content.Asn1.Model.Types
 			{
 				if (base.Optional.HasValue)
 					return base.Optional;
+				else if (this.TryGetFieldType(out _))
+					return null;    // Optionality of fields in the class does not apply.
 				else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
 					return TypeDef.Optional;
 				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
@@ -189,7 +241,14 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			if (Pass == CSharpExportPass.Explicit)
 			{
-				if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
+				if (this.TryGetFieldType(out Asn1Type FieldType))
+				{
+					if (FieldType is Asn1TypeReference)
+						await FieldType.ExportCSharp(Output, State, Indent, Pass);
+					else
+						Output.Append(this.CSharpType);
+				}
+				else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
 					await TypeDef.Definition.ExportCSharp(Output, State, Indent, Pass);
 				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 					Output.Append(ToCSharp(State, this, Node.CSharpType));
@@ -205,7 +264,13 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <returns>C# identifier.</returns>
 		public async Task<string> GetCSharpIdentifier(CSharpExportState State)
 		{
-			if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
+			if (this.TryGetFieldType(out _))
+			{
+				StringBuilder sb = new StringBuilder();
+				await this.ExportCSharp(sb, State, 0, CSharpExportPass.Explicit);
+				return sb.ToString();
+			}
+			else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
 				return await this.GetCSharpIdentifier(State, TypeDef);
 			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 			{
@@ -259,6 +324,9 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <returns>Parsed ASN.1 node.</returns>
 		public override Asn1Node Parse(Asn1Document Document, Asn1Macro Macro)
 		{
+			if (this.TryGetFieldType(out Asn1Type FieldType))
+				return FieldType.Parse(Document, Macro);
+
 			if (!Macro.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 				throw Document.SyntaxError("Type named " + this.identifier + " not found.");
 
@@ -282,7 +350,9 @@ namespace Waher.Content.Asn1.Model.Types
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+			if (this.TryGetFieldType(out Asn1Type FieldType))
+				return FieldType.ExportReadCSharp(Output, State, Indent, MemberOf, Index, Tags);
+			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 				return Node.ExportReadCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
 			{
@@ -308,7 +378,12 @@ namespace Waher.Content.Asn1.Model.Types
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
 			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+			if (this.TryGetFieldType(out Asn1Type FieldType))
+			{
+				return FieldType.ExportTryReadCSharp(Output, State, Indent, MemberOf,
+					DefaultName, ItemName, Index, Tags);
+			}
+			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 			{
 				return Node.ExportTryReadCSharp(Output, State, Indent, MemberOf,
 					DefaultName, ItemName, Index, Tags);
@@ -334,7 +409,11 @@ namespace Waher.Content.Asn1.Model.Types
 			CSharpExportState State, int Indent, string VariableName,
 			CSharpExportPass Pass)
 		{
-			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
+			if (!(this.Restriction is null))
+				return base.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
+			else if (this.TryGetFieldType(out Asn1Type FieldType))
+				return FieldType.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
+			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Type Type))
 				return Type.ExportRestrictionCSharp(Output, State, Indent, VariableName, Pass);
 			else
 				return Task.CompletedTask;
@@ -350,7 +429,11 @@ namespace Waher.Content.Asn1.Model.Types
 		public override Task ExportRestrictionCheck(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
-			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+			if (!(this.Restriction is null))
+				return base.ExportRestrictionCheck(Output, State, Indent, VariableName);
+			else if (this.TryGetFieldType(out Asn1Type FieldType))
+				return FieldType.ExportRestrictionCheck(Output, State, Indent, VariableName);
+			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 				return Node.ExportRestrictionCheck(Output, State, Indent, VariableName);
 			else
 				return Task.CompletedTask;
@@ -369,7 +452,9 @@ namespace Waher.Content.Asn1.Model.Types
 			CSharpExportState State, int Indent, string MemberOf, int Index,
 			Asn1Tags? Tags)
 		{
-			if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
+			if (this.TryGetFieldType(out Asn1Type FieldType))
+				return FieldType.ExportWriteCSharp(Output, State, Indent, MemberOf, Index, Tags);
+			else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 				return Node.ExportWriteCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
 			{

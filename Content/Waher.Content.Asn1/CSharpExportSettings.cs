@@ -13,6 +13,7 @@ namespace Waher.Content.Asn1
 			new Dictionary<string, KeyValuePair<Asn1Document, string>>();
 		private readonly Dictionary<string, Dictionary<string, bool>> fullyQualifiedNames = new Dictionary<string, Dictionary<string, bool>>();
 		private readonly Dictionary<string, bool> exporting = new Dictionary<string, bool>();
+		private readonly Dictionary<string, bool> predefinedExported = new Dictionary<string, bool>();
 		private readonly string baseNamespace;
 
 		/// <summary>
@@ -70,6 +71,22 @@ namespace Waher.Content.Asn1
 				this.exporting[Identifier] = true;
 			else
 				this.exporting.Remove(Identifier);
+		}
+
+		/// <summary>
+		/// Registers that C# code is generated for a predefined class (TYPE-IDENTIFIER,
+		/// ABSTRACT-SYNTAX). Code for predefined classes is only generated once, in the
+		/// base namespace.
+		/// </summary>
+		/// <param name="Identifier">Identifier of predefined class.</param>
+		/// <returns>If code for the predefined class has not been generated before.</returns>
+		internal bool RegisterPredefinedClass(string Identifier)
+		{
+			if (this.predefinedExported.ContainsKey(Identifier))
+				return false;
+
+			this.predefinedExported[Identifier] = true;
+			return true;
 		}
 
 		/// <summary>

@@ -49,7 +49,7 @@ namespace Waher.Content.Asn1.Model.Values
 			{
 				this.PowerOfTwo = true;
 
-				if (this.value < 0 || this.value >= 63)
+				if (this.value < 0 || this.value > 63)
 					base.TwosPower();
 				else if (this.value >= 0 && this.value <= int.MaxValue)
 					this.value = BigInteger.Pow(2, (int)this.value);

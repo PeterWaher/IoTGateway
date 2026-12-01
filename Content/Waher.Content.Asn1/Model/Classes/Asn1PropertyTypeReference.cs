@@ -71,7 +71,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				else
 				{
 					Output.Append(" = default(");
-					await this.type.ExportCSharp(Output, State, Indent, Pass);
+					Output.Append(await Asn1Value.GetCSharpTypeName(this.type, State, Indent));
 					Output.Append(')');
 				}
 

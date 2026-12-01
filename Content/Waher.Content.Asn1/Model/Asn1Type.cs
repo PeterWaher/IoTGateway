@@ -177,8 +177,12 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportRestrictionCheck(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
-			if (this.restriction is null || this.restriction is Asn1ExtensibleRestriction)
+			if (this.restriction is null ||
+				this.restriction is Asn1ExtensibleRestriction ||
+				!this.restriction.Checkable)
+			{
 				return;
+			}
 
 			JSON.Indent(Output, Indent);
 			Output.Append("if (!(");

@@ -503,7 +503,7 @@ namespace Waher.Content.Asn1.Model
 		public override Task ExportRestrictionCheck(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
-			return Task.CompletedTask;
+			return base.ExportRestrictionCheck(Output, State, Indent, VariableName);  // WITH COMPONENTS constraints.
 		}
 
 		/// <summary>

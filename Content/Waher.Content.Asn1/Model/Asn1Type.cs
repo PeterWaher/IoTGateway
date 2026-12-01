@@ -19,6 +19,7 @@ namespace Waher.Content.Asn1.Model
 		private Asn1Node _default = null;
 		private Asn1NamedValue[] namedOptions = null;
 		private string classSetReference = null;
+		private bool dummyReference = false;
 
 		/// <summary>
 		/// Abstract base class for ASN.1 types.
@@ -46,7 +47,9 @@ namespace Waher.Content.Asn1.Model
 			get => this.restriction;
 			internal set
 			{
-				this.restriction?.SetParentNode(null);
+				if (this.restriction?.Parent == this)
+					this.restriction.SetParentNode(null);
+
 				this.restriction = value;
 				this.restriction?.SetParentNode(this);
 			}
@@ -87,7 +90,9 @@ namespace Waher.Content.Asn1.Model
 			get => this._default;
 			internal set
 			{
-				this._default?.SetParentNode(null);
+				if (this._default?.Parent == this)
+					this._default.SetParentNode(null);
+
 				this._default = value;
 				this._default?.SetParentNode(this);
 			}
@@ -115,6 +120,18 @@ namespace Waher.Content.Asn1.Model
 						Value.SetParentNode(this);
 				}
 			}
+		}
+
+		/// <summary>
+		/// If the type is the actual parameter of a dummy reference in a parameterized
+		/// type (X.683). Tags applied to dummy references are always explicit, as the
+		/// actual parameters may be untagged CHOICE types or open types
+		/// (X.680, §31.2.7).
+		/// </summary>
+		public bool DummyReference
+		{
+			get => this.dummyReference;
+			internal set => this.dummyReference = value;
 		}
 
 		/// <summary>

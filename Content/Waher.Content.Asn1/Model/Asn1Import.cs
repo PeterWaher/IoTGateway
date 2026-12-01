@@ -60,6 +60,11 @@ namespace Waher.Content.Asn1.Model
 		public override string ToString() => this.module;
 
 		/// <summary>
+		/// Imported document, if loaded.
+		/// </summary>
+		internal Asn1Document ImportedDocument => this.importedDocument;
+
+		/// <summary>
 		/// Loads the ASN.1 document to import.
 		/// </summary>
 		/// <exception cref="FileNotFoundException">If the import file is not found.</exception>
@@ -91,7 +96,8 @@ namespace Waher.Content.Asn1.Model
 
 			// Circular imports: If the document to import is being parsed, it imports the
 			// current document, directly or indirectly. Its definitions are imported
-			// when it has been parsed.
+			// when it has been parsed. If it has already been parsed, the parsed document
+			// is used.
 
 			if (this.Document.TryGetDocumentBeingParsed(FileName, out Asn1Document Doc))
 				this.importedDocument = Doc;
@@ -99,6 +105,10 @@ namespace Waher.Content.Asn1.Model
 			{
 				this.importedDocument = await Asn1Document.FromFile(FileName,
 					this.Document.ImportFolders, this.Document);
+
+				// Modules imported by multiple modules are only parsed once.
+
+				this.Document.RegisterLoadedDocument(this.importedDocument);
 			}
 
 			return this.importedDocument;

@@ -21,6 +21,7 @@ namespace Waher.Content.Asn1.Model
 		private readonly bool hasClassReferences;
 		private Asn1Value valueSet;
 		private bool template = false;
+		private Func<string, bool, Asn1Type> parser = null;
 
 		/// <summary>
 		/// Represents an ASN.1 Type definition.
@@ -109,8 +110,8 @@ namespace Waher.Content.Asn1.Model
 		{
 			get
 			{
-				if (this.definition.UntaggedChoiceOrOpenType)
-					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
+				if (this.definition.UntaggedChoiceOrOpenType || this.definition.DummyReference)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types, and dummy references, are always explicitly tagged.
 
 				switch (this.definition.Tags)
 				{
@@ -178,6 +179,18 @@ namespace Waher.Content.Asn1.Model
 			internal set => this.template = value;
 		}
 
+		/// <summary>
+		/// Method that parses the definition again, in the context where it was defined,
+		/// given a name for the type, and if it is defined by a type definition. Used to
+		/// create new instances of the components of the type, when included in other
+		/// types (COMPONENTS OF).
+		/// </summary>
+		internal Func<string, bool, Asn1Type> Parser
+		{
+			get => this.parser;
+			set => this.parser = value;
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{
@@ -241,7 +254,7 @@ namespace Waher.Content.Asn1.Model
 				if (this.definition is Asn1TypeReference TypeRef)
 					return TypeRef.CSharpType;
 				else if (this.definition.ConstructedType)
-					return ToCSharp(this.Name);
+					return this.ToQualifiedCSharp(this.Name);
 				else
 					return this.definition.CSharpType;
 			}

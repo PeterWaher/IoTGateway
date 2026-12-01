@@ -14,6 +14,7 @@ namespace Waher.Content.Asn1.Model.Classes
 		private readonly string className;
 		private readonly string name;
 		private readonly bool extensible;
+		private bool template = false;
 
 		/// <summary>
 		/// Set of classes.
@@ -78,6 +79,17 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// </summary>
 		public bool Extensible => this.extensible;
 
+		/// <summary>
+		/// If the information object set is a parameterized information object set
+		/// (X.683), that is instantiated where it is referenced, using actual parameters.
+		/// Such information object sets are not exported.
+		/// </summary>
+		public bool Template
+		{
+			get => this.template;
+			internal set => this.template = value;
+		}
+
 		/// <inheritdoc/>
 		public override string ToString() => this.Name;
 
@@ -112,18 +124,18 @@ namespace Waher.Content.Asn1.Model.Classes
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
+			if (this.template)
+				return;
+
 			if (Pass == CSharpExportPass.Preprocess)
 			{
-				foreach (Asn1ClassInstanceElement Element in this.classes)
-					await Element.ExportCSharp(Output, State, Indent, Pass);
+				foreach (Asn1ClassInstance Instance in Asn1ClassInstanceExclusion.GetInstances(this.classes))
+					await Instance.ExportCSharp(Output, State, Indent, Pass);
 			}
 			else if (Pass == CSharpExportPass.Variables)
 			{
-				foreach (Asn1ClassInstanceElement Element in this.classes)
-				{
-					if (Element is Asn1ClassInstance)
-						await Element.ExportCSharp(Output, State, Indent, Pass);
-				}
+				foreach (Asn1ClassInstance Instance in Asn1ClassInstanceExclusion.GetInstances(this.classes))
+					await Instance.ExportCSharp(Output, State, Indent, Pass);
 
 				if (!State.ExportingValues)
 				{
@@ -164,8 +176,8 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				Indent++;
 
-				if (!await ExportElementsCSharp(Output, State, Indent, Pass, this.classes,
-					true, 0))
+				if (!await ExportElementsCSharp(Output, State, Indent, Pass,
+					Asn1ClassInstanceExclusion.GetObjects(this.classes)))
 				{
 					Output.AppendLine();
 				}
@@ -177,41 +189,28 @@ namespace Waher.Content.Asn1.Model.Classes
 			}
 			else if (Pass == CSharpExportPass.Explicit)
 			{
-				foreach (Asn1ClassInstanceElement Element in this.classes)
-				{
-					if (Element is Asn1ClassInstance)
-						await Element.ExportCSharp(Output, State, Indent, Pass);
-				}
+				foreach (Asn1ClassInstance Instance in Asn1ClassInstanceExclusion.GetInstances(this.classes))
+					await Instance.ExportCSharp(Output, State, Indent, Pass);
 			}
 		}
 
 		/// <summary>
-		/// Exports the elements of the set. Elements referring to other sets are
-		/// replaced by the elements of the referenced sets.
+		/// Exports the information objects of the set.
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
 		/// <param name="Pass">Export pass</param>
-		/// <param name="Elements">Elements to export.</param>
-		/// <param name="First">If no elements have been exported yet.</param>
-		/// <param name="Depth">Depth of set references.</param>
-		/// <returns>If no elements have been exported yet.</returns>
+		/// <param name="Elements">Information objects to export.</param>
+		/// <returns>If no elements were exported.</returns>
 		private static async Task<bool> ExportElementsCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, CSharpExportPass Pass,
-			Asn1ClassInstanceElement[] Elements, bool First, int Depth)
+			Asn1ClassInstanceElement[] Elements)
 		{
+			bool First = true;
+
 			foreach (Asn1ClassInstanceElement Element in Elements)
 			{
-				if (Element is Asn1ClassInstanceReference Reference &&
-					Depth < 16 &&
-					Reference.Document.TryGetNamedNode(Reference.Name, out Asn1ClassSet Set))
-				{
-					First = await ExportElementsCSharp(Output, State, Indent, Pass,
-						Set.Classes, First, Depth + 1);
-					continue;
-				}
-
 				if (First)
 					First = false;
 				else

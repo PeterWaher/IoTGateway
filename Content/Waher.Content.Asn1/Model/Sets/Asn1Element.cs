@@ -38,7 +38,8 @@ namespace Waher.Content.Asn1.Model.Sets
 		{
 			Output.Append("new Asn1.Construct.SingleValue<");
 
-			if (this.TryGetEnumerationType(out Asn1Type Type))
+			if (this.TryGetEnumerationType(out Asn1Type Type) ||
+				this.TryGetConstructedType(out Type))
 			{
 				Output.Append(await Asn1Value.GetCSharpTypeName(Type, State, Indent));
 				Output.Append(">(");

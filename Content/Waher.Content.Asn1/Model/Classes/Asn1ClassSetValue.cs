@@ -41,17 +41,7 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <summary>
 		/// Class instances defined inside the set.
 		/// </summary>
-		public IEnumerable<Asn1ClassInstance> Instances
-		{
-			get
-			{
-				foreach (Asn1ClassInstanceElement Element in this.elements)
-				{
-					if (Element is Asn1ClassInstance Instance)
-						yield return Instance;
-				}
-			}
-		}
+		public IEnumerable<Asn1ClassInstance> Instances => Asn1ClassInstanceExclusion.GetInstances(this.elements);
 
 		/// <summary>
 		/// Exports to C#
@@ -88,7 +78,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				Output.Append(await GetCSharpTypeName(Type, State, Indent));
 				Output.Append(" {");
 
-				this.ExportElementsCSharp(Output, State, this.elements, true);
+				ExportElementsCSharp(Output, State, Asn1ClassInstanceExclusion.GetObjects(this.elements));
 
 				Output.Append(" }");
 			}
@@ -96,18 +86,13 @@ namespace Waher.Content.Asn1.Model.Classes
 				await base.ExportValueCSharp(Output, State, Indent, Type);
 		}
 
-		private bool ExportElementsCSharp(StringBuilder Output, CSharpExportState State,
-			Asn1ClassInstanceElement[] Elements, bool First)
+		private static void ExportElementsCSharp(StringBuilder Output, CSharpExportState State,
+			Asn1ClassInstanceElement[] Elements)
 		{
+			bool First = true;
+
 			foreach (Asn1ClassInstanceElement Element in Elements)
 			{
-				if (Element is Asn1ClassInstanceReference Reference &&
-					this.Document.TryGetNamedNode(Reference.Name, out Asn1ClassSet Set))
-				{
-					First = this.ExportElementsCSharp(Output, State, Set.Classes, First);
-					continue;
-				}
-
 				if (First)
 					First = false;
 				else
@@ -122,8 +107,6 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				Output.Append("()");
 			}
-
-			return First;
 		}
 
 		/// <inheritdoc/>

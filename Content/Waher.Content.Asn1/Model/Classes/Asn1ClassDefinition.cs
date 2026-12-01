@@ -17,6 +17,7 @@ namespace Waher.Content.Asn1.Model.Classes
 		private Dictionary<string, string> identifiers;
 		private Asn1SyntaxNode[] syntax = null;
 		private Asn1TypeDefinition serialization = null;
+		private bool template = false;
 
 		/// <summary>
 		/// Defines a class.
@@ -70,9 +71,19 @@ namespace Waher.Content.Asn1.Model.Classes
 		}
 
 		/// <summary>
+		/// If the class is a parameterized class (X.683), that is instantiated where it
+		/// is referenced, using actual parameters. Such classes are not exported.
+		/// </summary>
+		public bool Template
+		{
+			get => this.template;
+			internal set => this.template = value;
+		}
+
+		/// <summary>
 		/// Corresponding C# type.
 		/// </summary>
-		public override string CSharpType => ToCSharp(this.name);
+		public override string CSharpType => this.ToQualifiedCSharp(this.name);
 
 		/// <summary>
 		/// Tries to get a property definition.
@@ -147,6 +158,9 @@ namespace Waher.Content.Asn1.Model.Classes
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
+			if (this.template)
+				return;
+
 			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 			{
 				foreach (Asn1TypeDeclaration TypeDeclaration in this.typeDeclarations)
@@ -177,6 +191,8 @@ namespace Waher.Content.Asn1.Model.Classes
 						await PropertyDefinition.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
 
 					// Class definition
+
+					Dictionary<string, bool> MemberNamesBak = State.AddMemberNames(this.MemberNames);
 
 					JSON.Indent(Output, Indent);
 					Output.Append("public partial class ");
@@ -436,7 +452,24 @@ namespace Waher.Content.Asn1.Model.Classes
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
 					Output.AppendLine();
+
+					State.MemberNames = MemberNamesBak;
 				}
+			}
+		}
+
+		/// <summary>
+		/// C# names of members of the class generated for the class definition.
+		/// </summary>
+		internal IEnumerable<string> MemberNames
+		{
+			get
+			{
+				foreach (Asn1TypeDeclaration TypeDeclaration in this.typeDeclarations)
+					yield return ToCSharp(TypeDeclaration.Name);
+
+				foreach (Asn1PropertyDefinition PropertyDefinition in this.properties)
+					yield return ToCSharp(PropertyDefinition.Name);
 			}
 		}
 

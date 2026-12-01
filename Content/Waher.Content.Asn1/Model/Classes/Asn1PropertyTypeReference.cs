@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace Waher.Content.Asn1.Model.Classes
@@ -10,6 +11,7 @@ namespace Waher.Content.Asn1.Model.Classes
 	{
 		private readonly string name;
 		private readonly Asn1Type type;
+		private Func<string, bool, Asn1Type> parser = null;
 
 		/// <summary>
 		/// Defines a property name and value reference in a class instance definition.
@@ -33,6 +35,17 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// Type reference
 		/// </summary>
 		public Asn1Type Type => this.type;
+
+		/// <summary>
+		/// Method that parses the type again, in the context where it was defined, given
+		/// a name for the type, and if it is defined by a type definition. Used when the
+		/// type is referenced from other definitions (X.681, §15: TypeFromObject).
+		/// </summary>
+		internal Func<string, bool, Asn1Type> Parser
+		{
+			get => this.parser;
+			set => this.parser = value;
+		}
 
 		/// <inheritdoc/>
 		public override string ToString()

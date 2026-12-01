@@ -26,14 +26,23 @@ namespace Waher.Content.Asn1.Model
 		/// </summary>
 		public string GetSetName(string VariableName)
 		{
+			// Sets are defined as static variables of the defined values class, when
+			// restrictions are exported, and referenced from checks of member variables.
+			// The same name must be used in both cases, regardless of the order in which
+			// they are exported.
+
+			string Prefix;
+
 			if (VariableName.StartsWith("this."))
 			{
 				VariableName = VariableName.Substring(5);
-				VariableName = Asn1FieldValueDefinition.DefinedValues + "." + VariableName;
+				Prefix = Asn1FieldValueDefinition.DefinedValues + ".";
 			}
+			else
+				Prefix = string.Empty;
 
 			if (this.setNamesPerVariable?.TryGetValue(VariableName, out string Name) ?? false)
-				return Name;
+				return Prefix + Name;
 
 			Asn1Node Loop = this.Parent;
 			Name = null;
@@ -76,7 +85,7 @@ namespace Waher.Content.Asn1.Model
 
 			this.setNamesPerVariable[VariableName] = Name;
 
-			return Name;
+			return Prefix + Name;
 		}
 
 		/// <summary>
@@ -109,6 +118,34 @@ namespace Waher.Content.Asn1.Model
 				if (Loop is Asn1Type Constrained &&
 					Asn1Value.GetDefinition(Constrained) is Asn1Enumeration Enumeration &&
 					!Enumeration.Flags)
+				{
+					Type = Constrained;
+					return true;
+				}
+			}
+
+			Type = null;
+			return false;
+		}
+
+		/// <summary>
+		/// Tries to get the constructed type (SEQUENCE, SET or CHOICE) constrained by the
+		/// set, if the set contains values of such a type.
+		/// </summary>
+		/// <param name="Type">Constrained type, if found.</param>
+		/// <returns>If the set contains values of a constructed type.</returns>
+		internal bool TryGetConstructedType(out Asn1Type Type)
+		{
+			Asn1Node Loop = this.Parent;
+
+			while (Loop is Asn1SetOfValues || Loop is Asn1Restriction)
+				Loop = Loop.Parent;
+
+			if (Loop is Asn1Type Constrained)
+			{
+				Asn1Node Definition = Asn1Value.GetDefinition(Constrained);
+
+				if (Definition is Asn1List || Definition is Asn1Choice)
 				{
 					Type = Constrained;
 					return true;

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using Waher.Content.Asn1.Exceptions;
 using Waher.Content.Asn1.Model.Values;
 
@@ -84,10 +85,29 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 				}
 				else
 				{
+					Func<string, bool, Asn1Type> Parser = Document.GetTypeParser(DefaultTags);
 					Asn1Type Type = Document.ParseType(this.property, false, DefaultTags, false);
-					Properties[this.property] = new Asn1PropertyTypeReference(this.property, 
-						Type, Document);
+
+					Properties[this.property] = new Asn1PropertyTypeReference(this.property,
+						Type, Document)
+					{
+						Parser = Parser
+					};
 				}
+			}
+			else if (!(this.@class is null) &&
+				this.@class.TryGetProperty(this.property, out Asn1PropertyDefinition Property) &&
+				Property.IsObjectField(out Asn1ClassDefinition FieldClass) &&
+				Document.IsObjectDefinitionNext())
+			{
+				// Object field setting, defined inline, or by instantiating a
+				// parameterized information object.
+
+				Asn1ClassInstance Instance = Document.ParseObject(FieldClass,
+					DefaultTags ?? FieldClass.Tags);
+
+				Properties[this.property] = new Asn1PropertyValue(this.property,
+					new Asn1ClassInstanceValue(Instance, Document), Document);
 			}
 			else
 			{
@@ -102,7 +122,7 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 					string PropertyName = Document.ParseIdentifier();
 
 					Properties[this.property] = new Asn1PropertyValueReference(this.property,
-						ValueRef.Identifier, PropertyName, Document);
+						ValueRef.Identifier, PropertyName, ValueRef.Document);
 				}
 				else
 				{

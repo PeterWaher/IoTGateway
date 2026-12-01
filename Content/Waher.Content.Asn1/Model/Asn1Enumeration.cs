@@ -95,9 +95,12 @@ namespace Waher.Content.Asn1.Model
 		{
 			get
 			{
-				string s = ToCSharp(this.Name);
-				if (!this.TypeDefinition)
-					s += "Enum";
+				string s;
+
+				if (this.TypeDefinition)
+					s = this.ToQualifiedCSharp(this.Name);
+				else
+					s = ToCSharp(this.Name) + "Enum";
 
 				if (this.Optional ?? false)
 					s += "?";
@@ -206,17 +209,21 @@ namespace Waher.Content.Asn1.Model
 		}
 
 		/// <summary>
-		/// Exports attributes of the enumeration to C#.
-		/// </summary>
-		/// <param name="Output">C# Output.</param>
-		/// <param name="Indent">Indentation</param>
-		/// <summary>
 		/// Exports the underlying type of the enumeration, if flags representing
-		/// named bits do not fit in an int.
+		/// named bits do not fit in an int, or if the enumeration represents an INTEGER
+		/// type with named numbers.
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
 		private void ExportUnderlyingTypeCSharp(StringBuilder Output)
 		{
+			if (this.baseType is Asn1Integer)
+			{
+				// INTEGER types can have values other than the named numbers.
+
+				Output.Append(" : long");
+				return;
+			}
+
 			if (!this.flags)
 				return;
 
@@ -232,6 +239,11 @@ namespace Waher.Content.Asn1.Model
 			}
 		}
 
+		/// <summary>
+		/// Exports attributes of the enumeration to C#.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
 		private void ExportAttributesCSharp(StringBuilder Output, int Indent)
 		{
 			if (this.flags)
@@ -240,7 +252,7 @@ namespace Waher.Content.Asn1.Model
 				Output.AppendLine("[System.Flags]");
 			}
 
-			if (this.Extensible)
+			if (this.Extensible || this.baseType is Asn1Integer)   // INTEGER types can have values other than the named numbers.
 			{
 				JSON.Indent(Output, Indent);
 				Output.AppendLine("[Asn1.Extensible]");
@@ -421,6 +433,19 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
 			}
+			else
+			{
+				// Only values of the type used to encode the enumeration are read.
+
+				Output.Append(", Asn1F.UniversalTagNumber.");
+
+				if (this.baseType is Asn1Integer)
+					Output.Append("Integer");
+				else if (this.baseType is Asn1BitString)
+					Output.Append("BitString");
+				else
+					Output.Append("Enumerated");
+			}
 
 			if (string.IsNullOrEmpty(ItemName))
 				Output.Append(", default, out var _Item) ? _Item : null");
@@ -471,7 +496,7 @@ namespace Waher.Content.Asn1.Model
 
 			Output.Append(", ");
 			if (AsInteger)
-				Output.Append("(int)");
+				Output.Append("(long)");
 
 			Output.Append(MemberOf);
 			Output.Append(')');

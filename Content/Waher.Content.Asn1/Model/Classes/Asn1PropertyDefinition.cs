@@ -50,7 +50,28 @@ namespace Waher.Content.Asn1.Model.Classes
 				SequenceOf.ElementType is Asn1TypeReference Reference &&
 				IsClassReference(Reference.Identifier))
 			{
-				this.Document.TryGetNamedNode(Reference.Identifier, out Class);
+				Reference.Document.TryGetClass(Reference.Identifier, out Class);
+				return true;
+			}
+			else
+			{
+				Class = null;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// If the property is an object field, referring to an information object.
+		/// </summary>
+		/// <param name="Class">Class of information object, if found.</param>
+		/// <returns>If the property is an object field.</returns>
+		public bool IsObjectField(out Asn1ClassDefinition Class)
+		{
+			if (this.type is Asn1TypeReference Reference &&
+				!char.IsUpper(this.Name[0]) &&
+				IsClassReference(Reference.Identifier) &&
+				Reference.Document.TryGetClass(Reference.Identifier, out Class))
+			{
 				return true;
 			}
 			else

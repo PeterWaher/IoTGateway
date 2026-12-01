@@ -1,4 +1,5 @@
-﻿using System.Formats.Asn1;
+﻿using System;
+using System.Formats.Asn1;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
@@ -86,7 +87,16 @@ namespace Waher.Content.Asn1.Model
 			Asn1Tags? Tags = this.GetTags(AutomaticIndex, out int Index);
 
 			if (Tags.HasValue)
-				return ApplyTag(this.type.AcceptedTags, Index, Tags.Value);
+			{
+				// Explicit tags are constructed, regardless of the tags accepted by the
+				// type. (Recursive types, such as CHOICE types containing tagged
+				// alternatives of the same type, are always explicitly tagged.)
+
+				if (Tags.Value == Asn1Tags.Explicit)
+					return ApplyTag(Array.Empty<Asn1Tag>(), Index, Tags.Value);
+				else
+					return ApplyTag(this.type.AcceptedTags, Index, Tags.Value);
+			}
 			else
 				return this.type.AcceptedTags;
 		}
@@ -109,8 +119,8 @@ namespace Waher.Content.Asn1.Model
 			{
 				Index = Construct.ToIndex(this.tag.Value);
 
-				if (this.type.UntaggedChoiceOrOpenType)
-					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
+				if (this.type.UntaggedChoiceOrOpenType || this.type.DummyReference)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types, and dummy references, are always explicitly tagged.
 
 				switch (this.type.Tags)
 				{
@@ -126,8 +136,8 @@ namespace Waher.Content.Asn1.Model
 			{
 				Index = AutomaticIndex.Value;
 
-				if (this.type.UntaggedChoiceOrOpenType)
-					return Asn1Tags.Explicit;   // Untagged CHOICE and open types are always explicitly tagged.
+				if (this.type.UntaggedChoiceOrOpenType || this.type.DummyReference)
+					return Asn1Tags.Explicit;   // Untagged CHOICE and open types, and dummy references, are always explicitly tagged.
 				else
 					return Asn1Tags.Implicit;
 			}
@@ -367,9 +377,15 @@ namespace Waher.Content.Asn1.Model
 
 			Tags = this.GetTags(Tags == Asn1Tags.Automatic ? Index : (int?)null, out Index);
 
+			// Selected NULL alternatives of CHOICE types are written regardless of the
+			// value of the member, as NULL values carry no information.
+
+			bool NullAlternative = this.Parent is Asn1Choice &&
+				Asn1Value.GetDefinition(this.type) is Asn1Null;
+
 			JSON.Indent(Output, Indent);
 
-			if (this.Optional ?? this.type.Optional ?? false)
+			if ((this.Optional ?? this.type.Optional ?? false) && !NullAlternative)
 			{
 				Output.Append("if (");
 

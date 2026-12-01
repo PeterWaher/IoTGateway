@@ -26,9 +26,9 @@ namespace Waher.Content.Asn1.Model.Types
 			get
 			{
 				if (this.Optional ?? false)
-					return "System.TimeSpan?";
+					return "System.DateTimeOffset?";
 				else
-					return "System.TimeSpan";
+					return "System.DateTimeOffset";
 			}
 		}
 
@@ -59,7 +59,7 @@ namespace Waher.Content.Asn1.Model.Types
 		{
 			if (Pass == CSharpExportPass.Explicit)
 			{
-				Output.Append("System.TimeSpan");
+				Output.Append("System.DateTimeOffset");
 				if (this.Optional ?? false)
 					Output.Append('?');
 			}

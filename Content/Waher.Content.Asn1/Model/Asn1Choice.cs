@@ -66,10 +66,10 @@ namespace Waher.Content.Asn1.Model
 		{
 			get
 			{
-				string s = ToCSharp(this.Name);
-				if (!this.TypeDefinition)
-					s += "Choice";
-				return s;
+				if (this.TypeDefinition)
+					return this.ToQualifiedCSharp(this.Name);
+				else
+					return ToCSharp(this.Name) + "Choice";
 			}
 		}
 
@@ -428,12 +428,72 @@ namespace Waher.Content.Asn1.Model
 
 					Indent++;
 
+					// The value is read, if the tag of the next value is accepted by the
+					// CHOICE type. Errors in the value are then reported, and not
+					// interpreted as an absent value.
+
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("try");
+					Output.AppendLine("if (!Reader.HasData)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
+					JSON.Indent(Output, Indent + 1);
+					Output.AppendLine("_Result = null;");
+					JSON.Indent(Output, Indent + 1);
+					Output.AppendLine("return false;");
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("}");
+					Output.AppendLine();
 
-					Indent++;
+					if (Tagged)
+					{
+						JSON.Indent(Output, Indent);
+						Output.Append("if (!Reader.PeekTag().HasSameClassAndValue(");
+						Output.Append(TagToCSharp(ChoiceTag));
+						Output.AppendLine("))");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("_Result = null;");
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("return false;");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("}");
+						Output.AppendLine();
+					}
+					else if (!Default)
+					{
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("switch (ToInt32(Reader.PeekTag()))");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+
+						Indent++;
+
+						foreach (Asn1Tag Tag in this.AcceptedTags)
+						{
+							JSON.Indent(Output, Indent);
+							Output.Append("case ");
+							Output.Append(Construct.ToInt32(Tag));
+							Output.AppendLine(":");
+						}
+
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("break;");
+						Output.AppendLine();
+
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("default:");
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("_Result = null;");
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("return false;");
+
+						Indent--;
+
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("}");
+						Output.AppendLine();
+					}
 
 					JSON.Indent(Output, Indent);
 					Output.Append("_Result = new ");
@@ -443,37 +503,10 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine("();");
 
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("Asn1F.AsnReader Reader2 = Reader.Clone();");
-
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("_Result.Read(Reader2);");
-
-					JSON.Indent(Output, Indent);
 					Output.AppendLine("_Result.Read(Reader);");
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("return true;");
-
-					Indent--;
-
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("}");
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("catch (System.Exception)");
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("{");
-
-					Indent++;
-
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("_Result = null;");
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("return false;");
-
-					Indent--;
-
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("}");
 
 					Indent--;
 

@@ -150,7 +150,12 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Pass == CSharpExportPass.Explicit)
 			{
 				if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
-					await TypeDef.Definition.ExportCSharp(Output, State, Indent, Pass);
+				{
+					if (TypeDef.Definition is Asn1Enumeration)
+						Output.Append(ToCSharp(State, TypeDef.Definition, TypeDef.Name));   // Enumerations are generated using the name of the type definition.
+					else
+						await TypeDef.Definition.ExportCSharp(Output, State, Indent, Pass);
+				}
 				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 					Output.Append(ToCSharp(State, this, Node.CSharpType));
 				else
@@ -195,6 +200,13 @@ namespace Waher.Content.Asn1.Model.Types
 				TypeDef.Definition is Asn1Enumeration)
 			{
 				s = ToCSharp(State, TypeDef.Definition, this.identifier);
+			}
+			else if (TypeDef.Definition is Asn1SequenceOf || TypeDef.Definition is Asn1SetOf)
+			{
+				// Element types defined inside SEQUENCE OF and SET OF types are generated
+				// separately, and must not be generated again.
+
+				s = await Asn1Value.GetCSharpTypeName(TypeDef.Definition, State, 0);
 			}
 			else
 			{

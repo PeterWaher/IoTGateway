@@ -18,6 +18,7 @@ namespace Waher.Content.Asn1.Model.Types
 		private readonly string classSet;
 		private readonly string identifier;
 		private readonly string lookupKey;
+		private Asn1ClassDefinition @class = null;
 
 		/// <summary>
 		/// Represents an ASN.1 property type reference.
@@ -57,6 +58,17 @@ namespace Waher.Content.Asn1.Model.Types
 		/// </summary>
 		public string LookupKey => this.lookupKey;
 
+		/// <summary>
+		/// Class definition, if resolved when parsing the reference. (Fields referenced
+		/// through other object fields are defined in classes that may not be accessible
+		/// by name in the current document.)
+		/// </summary>
+		public Asn1ClassDefinition Class
+		{
+			get => this.@class;
+			internal set => this.@class = value;
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{
@@ -86,7 +98,9 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <returns>If the class and the field were found.</returns>
 		public bool TryGetFieldType(out Asn1Type Type)
 		{
-			if (this.Document.TryGetNamedNode(this.className, out Asn1ClassDefinition Class) &&
+			Asn1ClassDefinition Class = this.@class;
+
+			if ((!(Class is null) || this.Document.TryGetNamedNode(this.className, out Class)) &&
 				Class.TryGetProperty(this.identifier, out Asn1PropertyDefinition Property) &&
 				!Property.IsObjectSetField(out _))
 			{
@@ -249,7 +263,12 @@ namespace Waher.Content.Asn1.Model.Types
 						Output.Append(this.CSharpType);
 				}
 				else if (this.Document.aliases.TryGetValue(this.identifier, out Asn1TypeDefinition TypeDef))
-					await TypeDef.Definition.ExportCSharp(Output, State, Indent, Pass);
+				{
+					if (TypeDef.Definition is Asn1Enumeration)
+						Output.Append(ToCSharp(State, TypeDef.Definition, TypeDef.Name));   // Enumerations are generated using the name of the type definition.
+					else
+						await TypeDef.Definition.ExportCSharp(Output, State, Indent, Pass);
+				}
 				else if (this.Document.TryGetNamedNode(this.identifier, out Asn1Node Node))
 					Output.Append(ToCSharp(State, this, Node.CSharpType));
 				else
@@ -298,6 +317,13 @@ namespace Waher.Content.Asn1.Model.Types
 				TypeDef.Definition is Asn1Enumeration)
 			{
 				s = ToCSharp(State, TypeDef.Definition, this.identifier);
+			}
+			else if (TypeDef.Definition is Asn1SequenceOf || TypeDef.Definition is Asn1SetOf)
+			{
+				// Element types defined inside SEQUENCE OF and SET OF types are generated
+				// separately, and must not be generated again.
+
+				s = await Asn1Value.GetCSharpTypeName(TypeDef.Definition, State, 0);
 			}
 			else
 			{

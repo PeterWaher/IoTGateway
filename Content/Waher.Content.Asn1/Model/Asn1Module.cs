@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Classes;
@@ -92,6 +93,16 @@ namespace Waher.Content.Asn1.Model
 					IndexByName[NamedNode.Name] = i;
 			}
 
+			// Values are placed first (after any items they reference), as constraints
+			// of types and fields of information objects can reference them, also in
+			// ways not detected when traversing the syntax tree.
+
+			for (i = 0; i < c; i++)
+			{
+				if (this.items[i] is Asn1FieldValueDefinition)
+					this.AddInDependencyOrder(i, IndexByName, Status, Result);
+			}
+
 			for (i = 0; i < c; i++)
 				this.AddInDependencyOrder(i, IndexByName, Status, Result);
 
@@ -107,34 +118,72 @@ namespace Waher.Content.Asn1.Model
 			Status[Index] = 1;
 
 			Asn1Node Item = this.items[Index];
+			Predicate<Asn1Node> Callback = null;
 
-			Item.ForEach(Node =>
+			Callback = Node =>
 			{
-				string Reference;
-
 				if (Node is Asn1NamedValue)
-					Reference = null;   // Defines a name.
+					return true;   // Defines a name.
 				else if (Node is Asn1ValueReference ValueReference)
-					Reference = ValueReference.Identifier;
+					this.AddReferenceInDependencyOrder(Index, ValueReference.Identifier, IndexByName, Status, Result);
 				else if (Node is Asn1TypeReference TypeReference)
-					Reference = TypeReference.Identifier;
+					this.AddReferenceInDependencyOrder(Index, TypeReference.Identifier, IndexByName, Status, Result);
 				else if (Node is Asn1ClassInstanceReference InstanceReference)
-					Reference = InstanceReference.Name;
-				else
-					Reference = null;
-
-				if (!(Reference is null) &&
-					IndexByName.TryGetValue(Reference, out int i) &&
-					i != Index)
+					this.AddReferenceInDependencyOrder(Index, InstanceReference.Name, IndexByName, Status, Result);
+				else if (Node is Types.Asn1PropertyTypeReference PropertyTypeReference)
 				{
-					this.AddInDependencyOrder(i, IndexByName, Status, Result);
+					// Class field types (CLASS.&field) depend on the class definition, and
+					// on any constraining object set.
+
+					this.AddReferenceInDependencyOrder(Index, PropertyTypeReference.ClassName, IndexByName, Status, Result);
+					this.AddReferenceInDependencyOrder(Index, PropertyTypeReference.ClassSet, IndexByName, Status, Result);
+				}
+				else if (Node is Asn1ClassDefinition ClassDefinition)
+				{
+					// Field definitions of classes are not child nodes of the class
+					// definition, but can reference values, such as bounds of constraints.
+
+					foreach (Asn1TypeDeclaration TypeDeclaration in ClassDefinition.TypeDeclarations ?? new Asn1TypeDeclaration[0])
+						TypeDeclaration.Declaration?.ForEach(Callback);
+
+					foreach (Asn1PropertyDefinition Property in ClassDefinition.Properties ?? new Asn1PropertyDefinition[0])
+						Property.Type?.ForEach(Callback);
+				}
+				else if (Node is Asn1ClassInstance Instance && !Instance.Template)
+				{
+					// Field settings of information objects are not child nodes of the
+					// information object, but can reference types and values.
+
+					Dictionary<string, Asn1Node> Properties = Instance.Properties;
+
+					if (!(Properties is null))
+					{
+						foreach (Asn1Node Property in Properties.Values)
+						{
+							if (Property != Node)
+								Property?.ForEach(Callback);
+						}
+					}
 				}
 
 				return true;
-			});
+			};
+
+			Item.ForEach(Callback);
 
 			Status[Index] = 2;
 			Result.Add(Item);
+		}
+
+		private void AddReferenceInDependencyOrder(int Index, string Reference,
+			Dictionary<string, int> IndexByName, int[] Status, ChunkedList<Asn1Node> Result)
+		{
+			if (!(Reference is null) &&
+				IndexByName.TryGetValue(Reference, out int i) &&
+				i != Index)
+			{
+				this.AddInDependencyOrder(i, IndexByName, Status, Result);
+			}
 		}
 
 

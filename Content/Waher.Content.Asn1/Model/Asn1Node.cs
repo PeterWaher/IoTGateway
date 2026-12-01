@@ -100,10 +100,13 @@ namespace Waher.Content.Asn1.Model
 			this.parent?.children?.Remove(this);
 			this.parent = Parent;
 
-			if (this.parent.children is null)
-				this.parent.children = new ChunkedList<Asn1Node>();
+			if (!(this.parent is null))
+			{
+				if (this.parent.children is null)
+					this.parent.children = new ChunkedList<Asn1Node>();
 
-			this.parent.children.Add(this);
+				this.parent.children.Add(this);
+			}
 		}
 
 		/// <summary>
@@ -458,13 +461,68 @@ namespace Waher.Content.Asn1.Model
 			}
 		}
 
+		/// <summary>
+		/// Gets the C# name of a type defined in a module. If the type is not accessible
+		/// by name in the document being exported (for instance, when exporting types
+		/// instantiated from parameterized types defined in other modules), the name is
+		/// qualified using the namespace of the module defining the type.
+		/// </summary>
+		/// <param name="Name">Name of type.</param>
+		/// <returns>C# name of type.</returns>
+		internal string ToQualifiedCSharp(string Name)
+		{
+			string s = ToCSharp(Name);
+			CSharpExportState State = CSharpExportState.Current;
+
+			if (State?.Document is null ||
+				this.Document is null ||
+				this.Document == State.Document ||
+				this.Document.RefersToSameNode(Name, State.Document))
+			{
+				return s;
+			}
+
+			string[] Fqn = this.Document.GetFullyQualifiedName(State.Settings, Name);
+
+			return Fqn.Length > 1 ? ToCSharp(Fqn) : s;
+		}
+
 		internal static string ToCSharp(CSharpExportState State, Asn1Node Node,
 			string Identifier)
 		{
 			if (State?.Settings.ContainsMultipleDefinitions(Identifier) ?? false)
 				return ToCSharp(Node.Document.GetFullyQualifiedName(State.Settings, Identifier));
+			else if (!(State?.Document is null) &&
+				!(Node?.Document is null) &&
+				Node.Document != State.Document &&
+				!Node.Document.RefersToSameNode(Identifier, State.Document))
+			{
+				// Nodes defined in other documents (for instance, when instantiating
+				// parameterized definitions) may refer to identifiers that are not
+				// accessible in the document being exported.
+
+				return ToCSharp(Node.Document.GetFullyQualifiedName(State.Settings, Identifier));
+			}
 			else
-				return ToCSharp(Identifier);
+			{
+				string s = ToCSharp(Identifier);
+
+				if (Node is Asn1Type &&
+					!(Node.Document is null) &&
+					!(State?.MemberNames is null) &&
+					State.MemberNames.ContainsKey(s))
+				{
+					// Members of classes being generated hide types with the same name,
+					// in expressions.
+
+					string[] Fqn = Node.Document.GetFullyQualifiedName(State.Settings, Identifier);
+
+					if (Fqn.Length > 1)
+						s = ToCSharp(Fqn);
+				}
+
+				return s;
+			}
 		}
 
 		private static string CheckKeyword(string Identifier)

@@ -1,4 +1,5 @@
-﻿using System.Formats.Asn1;
+﻿using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
@@ -65,10 +66,10 @@ namespace Waher.Content.Asn1.Model
 		{
 			get
 			{
-				string s = ToCSharp(this.Name);
-				if (!this.TypeDefinition)
-					s += "Set";
-				return s;
+				if (this.TypeDefinition)
+					return this.ToQualifiedCSharp(this.Name);
+				else
+					return ToCSharp(this.Name) + "Set";
 			}
 		}
 
@@ -198,7 +199,7 @@ namespace Waher.Content.Asn1.Model
 						Output.AppendLine(");");
 
 						JSON.Indent(Output, Indent);
-						Output.AppendLine("Asn1F.AsnReader Reader = Reader1.ReadSetOf(true);");
+						Output.AppendLine("Asn1F.AsnReader Reader = OrderSetComponents(Reader1.ReadSetOf(true), _ComponentIndex);");
 
 						JSON.Indent(Output, Indent);
 						Output.AppendLine("Reader1.ThrowIfNotEmpty();");
@@ -206,7 +207,7 @@ namespace Waher.Content.Asn1.Model
 					else
 					{
 						JSON.Indent(Output, Indent);
-						Output.AppendLine("Asn1F.AsnReader Reader = Reader0.ReadSetOf(true, Tag);");
+						Output.AppendLine("Asn1F.AsnReader Reader = OrderSetComponents(Reader0.ReadSetOf(true, Tag), _ComponentIndex);");
 					}
 
 					bool Automatic = this.AutomaticTags;
@@ -233,6 +234,10 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
+
+					// private static int _ComponentIndex(Tag)
+
+					this.ExportComponentIndexCSharp(Output, Indent, Automatic);
 
 					// public static T TryCreate(Reader, out Result)
 
@@ -310,36 +315,17 @@ namespace Waher.Content.Asn1.Model
 
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)");
+					Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer0, Asn1F.Asn1Tag? Tag)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
 
 					Indent++;
 
-					if (ExplicitTag)
-					{
-						JSON.Indent(Output, Indent);
-						Output.Append("using (Writer.PushSequence(Tag ?? ");
-						Output.Append(TagToCSharp(new Asn1Tag(Tag.TagClass, Tag.TagValue, true)));
-						Output.AppendLine("))");
-						JSON.Indent(Output, Indent);
-						Output.AppendLine("{");
-
-						Indent++;
-
-						JSON.Indent(Output, Indent);
-						Output.AppendLine("using (Writer.PushSetOf())");
-					}
-					else
-					{
-						JSON.Indent(Output, Indent);
-						Output.AppendLine("using (Writer.PushSetOf(Tag))");
-					}
+					// Components are written to a separate writer, and then written in
+					// canonical order by WriteSet (X.690, §9.3 and §10.3).
 
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("{");
-
-					Indent++;
+					Output.AppendLine("Asn1F.AsnWriter Writer = new Asn1F.AsnWriter(Writer0.RuleSet);");
 
 					Index = 0;
 
@@ -353,17 +339,27 @@ namespace Waher.Content.Asn1.Model
 							Index++;
 					}
 
-					Indent--;
-
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("}");
+					Output.AppendLine();
 
 					if (ExplicitTag)
 					{
-						Indent--;
+						JSON.Indent(Output, Indent);
+						Output.Append("using (Writer0.PushSequence(Tag ?? ");
+						Output.Append(TagToCSharp(new Asn1Tag(Tag.TagClass, Tag.TagValue, true)));
+						Output.AppendLine("))");
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("{");
+
+						JSON.Indent(Output, Indent + 1);
+						Output.AppendLine("WriteSet(Writer0, null, Writer);");
 
 						JSON.Indent(Output, Indent);
 						Output.AppendLine("}");
+					}
+					else
+					{
+						JSON.Indent(Output, Indent);
+						Output.AppendLine("WriteSet(Writer0, Tag, Writer);");
 					}
 
 					Indent--;
@@ -448,6 +444,113 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine();
 				}
 			}
+		}
+
+		/// <summary>
+		/// Exports a method returning the index of the component accepting a given tag.
+		/// The method is used to order the components of SET values before they are
+		/// read, as components can be encoded in any order (X.690, §8.11.3).
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Automatic">If automatic tagging is applied.</param>
+		private void ExportComponentIndexCSharp(StringBuilder Output, int Indent, bool Automatic)
+		{
+			Dictionary<int, int> IndexByTag = new Dictionary<int, int>();
+			int? DefaultIndex = null;
+			int NrUntagged = 0;
+			int Index = 0;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (!(Node is Asn1FieldDefinition FieldDef))
+					continue;
+
+				Asn1Tag[] AcceptedTags = FieldDef.GetAcceptedTags(Automatic ? Index : (int?)null);
+
+				if (AcceptedTags.Length == 0)
+				{
+					NrUntagged++;
+					DefaultIndex = Index;
+				}
+				else
+				{
+					foreach (Asn1Tag Tag in AcceptedTags)
+					{
+						int Code = Construct.ToInt32(Tag);
+
+						if (!IndexByTag.ContainsKey(Code))
+							IndexByTag[Code] = Index;
+					}
+				}
+
+				Index++;
+			}
+
+			if (NrUntagged != 1)
+				DefaultIndex = null;   // Components without known tags cannot be identified.
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("private static int _ComponentIndex(Asn1F.Asn1Tag Tag)");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			Indent++;
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("switch (ToInt32(Tag))");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			Indent++;
+
+			SortedDictionary<int, ChunkedList<int>> CodesByIndex = new SortedDictionary<int, ChunkedList<int>>();
+
+			foreach (KeyValuePair<int, int> P in IndexByTag)
+			{
+				if (!CodesByIndex.TryGetValue(P.Value, out ChunkedList<int> Codes))
+				{
+					Codes = new ChunkedList<int>();
+					CodesByIndex[P.Value] = Codes;
+				}
+
+				Codes.Add(P.Key);
+			}
+
+			foreach (KeyValuePair<int, ChunkedList<int>> P in CodesByIndex)
+			{
+				foreach (int Code in P.Value)
+				{
+					JSON.Indent(Output, Indent);
+					Output.Append("case ");
+					Output.Append(Code.ToString());
+					Output.AppendLine(":");
+				}
+
+				JSON.Indent(Output, Indent + 1);
+				Output.Append("return ");
+				Output.Append(P.Key.ToString());
+				Output.AppendLine(";");
+				Output.AppendLine();
+			}
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("default:");
+			JSON.Indent(Output, Indent + 1);
+			Output.Append("return ");
+			Output.Append(DefaultIndex.HasValue ? DefaultIndex.Value.ToString() : "-1");
+			Output.AppendLine(";");
+
+			Indent--;
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			Indent--;
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
 		}
 
 		/// <summary>

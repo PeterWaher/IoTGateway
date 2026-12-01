@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Globalization;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Waher.Runtime.Collections;
 
@@ -93,16 +95,33 @@ namespace Waher.Content.Asn1
 		#region Tags
 
 		/// <summary>
-		/// Converts an ASN.1 tag to an integer.
+		/// Converts an ASN.1 tag to an integer. Tags with tag numbers less than 32 are
+		/// converted to the value of their first identifier octet (X.690, §8.1.2).
+		/// Other tag numbers are converted to unique values that do not collide with
+		/// those of lower tag numbers (for tag numbers less than 2^27).
 		/// </summary>
 		/// <param name="Tag">ASN.1 Tag</param>
 		/// <returns>Integer</returns>
 		public static int ToInt32(Asn1Tag Tag)
 		{
-			int Result = (int)Tag.TagClass;
-			Result |= Tag.TagValue;
-			if (Tag.IsConstructed)
-				Result |= 0x20;
+			int Result;
+
+			if (Tag.TagValue < 32)
+			{
+				Result = (int)Tag.TagClass;
+				Result |= Tag.TagValue;
+				if (Tag.IsConstructed)
+					Result |= 0x20;
+			}
+			else
+			{
+				Result = 0x40000000;
+				Result |= (Tag.TagValue & 0x07ffffff) << 3;
+				Result |= ((int)Tag.TagClass >> 5);
+				if (Tag.IsConstructed)
+					Result |= 1;
+			}
+
 			return Result;
 		}
 
@@ -253,6 +272,11 @@ namespace Waher.Content.Asn1
 		public static bool TryReadAny(AsnReader Reader, Asn1Tag ExpectedTag,
 			object Default, out object Result)
 		{
+			// Values whose encodings cannot be reproduced from the decoded values are
+			// returned as EncodedValue objects, keeping their encodings.
+
+			ReadOnlyMemory<byte> Encoded;
+
 			if (ExpectedTag.TagClass == TagClass.Universal)
 			{
 				switch (ExpectedTag.TagValue)
@@ -266,12 +290,18 @@ namespace Waher.Content.Asn1
 						return true;
 
 					case (int)UniversalTagNumber.Integer:
-					case (int)UniversalTagNumber.Enumerated:
 						Result = Reader.ReadInteger(ExpectedTag);
 						return true;
 
+					case (int)UniversalTagNumber.Enumerated:
+						Encoded = Reader.PeekEncodedValue();
+						Result = new EncodedValue(Encoded.ToArray(),
+							ToBigInteger(Reader.ReadEnumeratedBytes(ExpectedTag).Span));
+						return true;
+
 					case (int)UniversalTagNumber.BitString:
-						Result = Reader.ReadBitString(out _, ExpectedTag);
+						Encoded = Reader.PeekEncodedValue();
+						Result = new EncodedValue(Encoded.ToArray(), ReadBitString(Reader, ExpectedTag));
 						return true;
 
 					case (int)UniversalTagNumber.OctetString:
@@ -280,15 +310,18 @@ namespace Waher.Content.Asn1
 
 					case (int)UniversalTagNumber.Null:
 						Reader.ReadNull(ExpectedTag);
-						Result = DBNull.Value;  // null represents absent values.
+						Result = DBNull.Value;   // null represents absent values.
 						return true;
 
 					case (int)UniversalTagNumber.ObjectIdentifier:
 						Result = new ObjectId(Reader.ReadObjectIdentifier(ExpectedTag));
 						return true;
 
-					case (int)UniversalTagNumber.ObjectDescriptor:  // Obsolete
 					case (int)UniversalTagNumber.UTF8String:
+						Result = Reader.ReadCharacterString(UniversalTagNumber.UTF8String, ExpectedTag);
+						return true;
+
+					case (int)UniversalTagNumber.ObjectDescriptor:  // Obsolete
 					case (int)UniversalTagNumber.NumericString:
 					case (int)UniversalTagNumber.PrintableString:
 					case (int)UniversalTagNumber.TeletexString:     // Same as UniversalTagNumber.T61String:
@@ -298,21 +331,59 @@ namespace Waher.Content.Asn1
 					case (int)UniversalTagNumber.VisibleString:     // Same as UniversalTagNumber.ISO646String:
 					case (int)UniversalTagNumber.GeneralString:
 					case (int)UniversalTagNumber.UniversalString:
-					case (int)UniversalTagNumber.UnrestrictedCharacterString:
 					case (int)UniversalTagNumber.BMPString:
-						Result = Reader.ReadCharacterString((UniversalTagNumber)ExpectedTag.TagValue, ExpectedTag);
+						Encoded = Reader.PeekEncodedValue();
+						Result = new EncodedValue(Encoded.ToArray(),
+							ReadCharacterString(Reader, (UniversalTagNumber)ExpectedTag.TagValue, ExpectedTag));
 						return true;
 
 					case (int)UniversalTagNumber.Real:
-					case (int)UniversalTagNumber.RelativeObjectIdentifier:
-					case (int)UniversalTagNumber.Time:
 					case (int)UniversalTagNumber.Date:
 					case (int)UniversalTagNumber.TimeOfDay:
 					case (int)UniversalTagNumber.DateTime:
 					case (int)UniversalTagNumber.Duration:
+						Encoded = Reader.PeekEncodedValue();
+						object Decoded;
+
+						try
+						{
+							switch (ExpectedTag.TagValue)
+							{
+								case (int)UniversalTagNumber.Real:
+									Decoded = ReadReal(Reader, ExpectedTag);
+									break;
+
+								case (int)UniversalTagNumber.Date:
+									Decoded = ParseDate(ReadTimeString(Reader, UniversalTagNumber.Date, ExpectedTag));
+									break;
+
+								case (int)UniversalTagNumber.TimeOfDay:
+									Decoded = ParseTimeOfDay(ReadTimeString(Reader, UniversalTagNumber.TimeOfDay, ExpectedTag));
+									break;
+
+								case (int)UniversalTagNumber.DateTime:
+									Decoded = ParseDateTime(ReadTimeString(Reader, UniversalTagNumber.DateTime, ExpectedTag));
+									break;
+
+								default:
+									Decoded = ParseDuration(ReadTimeString(Reader, UniversalTagNumber.Duration, ExpectedTag));
+									break;
+							}
+						}
+						catch (AsnContentException)
+						{
+							Decoded = Reader.ReadEncodedValue().ToArray();
+						}
+
+						Result = new EncodedValue(Encoded.ToArray(), Decoded);
+						return true;
+
+					case (int)UniversalTagNumber.RelativeObjectIdentifier:
+					case (int)UniversalTagNumber.Time:
 					case (int)UniversalTagNumber.ObjectIdentifierIRI:
 					case (int)UniversalTagNumber.RelativeObjectIdentifierIRI:
-						Result = Reader.ReadEncodedValue().ToArray();   // TODO
+						byte[] Bin = Reader.ReadEncodedValue().ToArray();
+						Result = new EncodedValue(Bin, Bin);
 						return true;
 
 					case (int)UniversalTagNumber.Sequence:          // Same as UniversalTagNumber.SequenceOf:
@@ -337,36 +408,46 @@ namespace Waher.Content.Asn1
 						while (Inner.HasData && TryReadAny(Inner, null, out object Element))
 							Elements.Add(Element);
 
-						Result = Elements.ToArray();
+						if (ExpectedTag.TagValue == (int)UniversalTagNumber.Sequence)
+							Result = Elements.ToArray();
+						else
+							Result = new EncodedValue(Section.ToArray(), Elements.ToArray());
+
 						return true;
 
 					case (int)UniversalTagNumber.UtcTime:
-						Result = Reader.ReadUtcTime(ExpectedTag);
+						Encoded = Reader.PeekEncodedValue();
+						Result = new EncodedValue(Encoded.ToArray(), Reader.ReadUtcTime(ExpectedTag));
 						return true;
 
 					case (int)UniversalTagNumber.GeneralizedTime:
-						Result = Reader.ReadGeneralizedTime(ExpectedTag);
+						Encoded = Reader.PeekEncodedValue();
+						Result = new EncodedValue(Encoded.ToArray(), Reader.ReadGeneralizedTime(ExpectedTag));
 						return true;
 
 					default:
-						Result = Default;
-						return false;
+						byte[] Bin2 = Reader.ReadEncodedValue().ToArray();
+						Result = new EncodedValue(Bin2, Bin2);
+						return true;
 				}
 			}
 			else
 			{
 				ReadOnlyMemory<byte> Section = Reader.ReadEncodedValue();
+				object Value;
 
 				if (ExpectedTag.IsConstructed)  // EXPLICIT
 				{
 					AsnReader Inner = new AsnReader(Section, Reader.RuleSet).ReadSequence(ExpectedTag);
-					return TryReadAny(Inner, Default, out Result);
+
+					if (!TryReadAny(Inner, null, out Value))
+						Value = null;
 				}
 				else
-				{
-					Result = Section.ToArray();
-					return true;
-				}
+					Value = Section.ToArray();
+
+				Result = new EncodedValue(Section.ToArray(), Value);
+				return true;
 			}
 		}
 
@@ -591,6 +672,11 @@ namespace Waher.Content.Asn1
 				WriteNull(Writer, Tag);
 				return;
 			}
+			else if (Value is EncodedValue EncodedValue)
+			{
+				WriteEncodedValue(Writer, Tag, EncodedValue.Encoding);
+				return;
+			}
 			else
 			{
 				switch (Convert.GetTypeCode(Value))
@@ -694,12 +780,21 @@ namespace Waher.Content.Asn1
 			}
 			else if (Value is TimeSpan TimeSpan)
 			{
-				WriteGeneralizedTime(Writer, Tag, TimeSpan);
+				WriteTimeOfDay(Writer, Tag, TimeSpan);
 				return;
 			}
 			else if (Value is DateTimeOffset DateTimeOffset)
 			{
-				WriteUtcTime(Writer, Tag, DateTimeOffset);
+				// UTCTime can represent years 1950-2049 (X.509 convention). Other
+				// years are written as GeneralizedTime values.
+
+				int Year = DateTimeOffset.UtcDateTime.Year;
+
+				if (Year >= 1950 && Year <= 2049)
+					WriteUtcTime(Writer, Tag, DateTimeOffset);
+				else
+					WriteGeneralizedTime(Writer, Tag, DateTimeOffset);
+
 				return;
 			}
 			else if (Value is Duration Duration)
@@ -719,9 +814,181 @@ namespace Waher.Content.Asn1
 			}
 		}
 
+		/// <summary>
+		/// Converts the big-endian two's complement encoding of an integer to an
+		/// integer.
+		/// </summary>
+		/// <param name="Bytes">Encoding.</param>
+		/// <returns>Integer.</returns>
+		private static BigInteger ToBigInteger(ReadOnlySpan<byte> Bytes)
+		{
+			byte[] Bin = Bytes.ToArray();
+			Array.Reverse(Bin);
+			return new BigInteger(Bin);
+		}
+
+		/// <summary>
+		/// Writes an encoded value, possibly using another tag.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Tag">Tag to use, or null if the tag of the encoded value is used.</param>
+		/// <param name="Encoding">Encoded value, including tag and length.</param>
+		private static void WriteEncodedValue(AsnWriter Writer, Asn1Tag? Tag, byte[] Encoding)
+		{
+			Asn1Tag EncodedTag = Asn1Tag.Decode(Encoding, out _);
+
+			if (Tag.HasValue && !Tag.Value.HasSameClassAndValue(EncodedTag))
+				Encoding = Retag(Encoding, Tag.Value);
+
+			// The encoding may have been made using other encoding rules. CER requires
+			// constructed values to use the indefinite length form, and DER requires
+			// the definite length form (X.690, §9.1 and §10.1).
+
+			if (Writer.RuleSet == AsnEncodingRules.CER || Writer.RuleSet == AsnEncodingRules.DER)
+			{
+				List<byte> Converted = new List<byte>();
+				ConvertLengths(Encoding, Writer.RuleSet == AsnEncodingRules.CER, Converted);
+				Encoding = Converted.ToArray();
+			}
+
+			Writer.WriteEncodedValue(Encoding);
+		}
+
+		/// <summary>
+		/// Converts the lengths of an encoded value, and of any values it contains, to
+		/// the definite length form, or for constructed values, to the indefinite
+		/// length form.
+		/// </summary>
+		/// <param name="Encoding">BER-encoded value.</param>
+		/// <param name="Indefinite">If constructed values are to use the indefinite length
+		/// form (CER), or the definite length form (DER).</param>
+		/// <param name="Output">Converted encoding.</param>
+		private static void ConvertLengths(ReadOnlySpan<byte> Encoding, bool Indefinite, List<byte> Output)
+		{
+			Asn1Tag Tag = Asn1Tag.Decode(Encoding, out int TagLength);
+			AsnDecoder.ReadEncodedValue(Encoding, AsnEncodingRules.BER, out int ContentOffset,
+				out int ContentLength, out _);
+
+			ReadOnlySpan<byte> Content = Encoding.Slice(ContentOffset, ContentLength);
+			int i;
+
+			for (i = 0; i < TagLength; i++)
+				Output.Add(Encoding[i]);
+
+			if (!Tag.IsConstructed)
+			{
+				Output.AddRange(EncodeLength(ContentLength));
+
+				for (i = 0; i < ContentLength; i++)
+					Output.Add(Content[i]);
+			}
+			else
+			{
+				List<byte> Children = new List<byte>();
+
+				while (Content.Length > 0)
+				{
+					AsnDecoder.ReadEncodedValue(Content, AsnEncodingRules.BER, out _, out _,
+						out int Consumed);
+
+					ConvertLengths(Content.Slice(0, Consumed), Indefinite, Children);
+					Content = Content.Slice(Consumed);
+				}
+
+				if (Indefinite)
+				{
+					Output.Add(0x80);
+					Output.AddRange(Children);
+					Output.Add(0);
+					Output.Add(0);
+				}
+				else
+				{
+					Output.AddRange(EncodeLength(Children.Count));
+					Output.AddRange(Children);
+				}
+			}
+		}
+
 		#endregion
 
 		#region Bit String
+
+		private static readonly ConditionalWeakTable<byte[], UnusedBitsInfo> unusedBits =
+			new ConditionalWeakTable<byte[], UnusedBitsInfo>();
+
+		private class UnusedBitsInfo
+		{
+			public int UnusedBits;
+		}
+
+		/// <summary>
+		/// Gets the number of unused bits in the last byte of a bit string. Bit strings
+		/// are represented by byte arrays. The number of unused bits of bit strings that
+		/// have been decoded are remembered, so they can be encoded in the same way.
+		/// </summary>
+		/// <param name="BitString">Bit string.</param>
+		/// <returns>Number of unused bits in the last byte (0-7).</returns>
+		public static int GetUnusedBits(byte[] BitString)
+		{
+			if (!(BitString is null) && unusedBits.TryGetValue(BitString, out UnusedBitsInfo Info))
+				return Info.UnusedBits;
+			else
+				return 0;
+		}
+
+		/// <summary>
+		/// Sets the number of unused bits in the last byte of a bit string, for bit
+		/// strings whose number of bits is not a multiple of 8. Bit strings are
+		/// represented by byte arrays. Unused bits must be zero.
+		/// </summary>
+		/// <param name="BitString">Bit string.</param>
+		/// <param name="UnusedBits">Number of unused bits in the last byte (0-7).</param>
+		public static void SetUnusedBits(byte[] BitString, int UnusedBits)
+		{
+			if (BitString is null)
+				throw new ArgumentNullException(nameof(BitString));
+
+			if (UnusedBits < 0 || UnusedBits > 7 || (UnusedBits > 0 && BitString.Length == 0))
+				throw new ArgumentOutOfRangeException(nameof(UnusedBits));
+
+			lock (unusedBits)
+			{
+				unusedBits.Remove(BitString);
+
+				if (UnusedBits > 0)
+					unusedBits.Add(BitString, new UnusedBitsInfo() { UnusedBits = UnusedBits });
+			}
+		}
+
+		/// <summary>
+		/// Gets the number of bits in a bit string.
+		/// </summary>
+		/// <param name="BitString">Bit string.</param>
+		/// <returns>Number of bits.</returns>
+		public static int GetBitLength(byte[] BitString)
+		{
+			if (BitString is null)
+				return 0;
+			else
+				return BitString.Length * 8 - GetUnusedBits(BitString);
+		}
+
+		/// <summary>
+		/// Reads a bit string, remembering the number of unused bits.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Tag">Expected tag, or null if universal tag is expected.</param>
+		/// <returns>Bit string.</returns>
+		private static byte[] ReadBitString(AsnReader Reader, Asn1Tag? Tag)
+		{
+			byte[] Result = Reader.ReadBitString(out int UnusedBits, Tag);
+
+			if (UnusedBits > 0)
+				SetUnusedBits(Result, UnusedBits);
+
+			return Result;
+		}
 
 		/// <summary>
 		/// Tries to read a bit string.
@@ -744,7 +1011,7 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.BitString)
 			{
-				Result = Reader.ReadBitString(out _);
+				Result = ReadBitString(Reader, null);
 				return true;
 			}
 			else
@@ -809,8 +1076,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadBitString(out _,
-					ToTag(Index));
+				Result = ReadBitString(Reader, ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -859,7 +1125,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static byte[] ReadBitString(AsnReader Reader)
 		{
-			return Reader.ReadBitString(out _);
+			return ReadBitString(Reader, null);
 		}
 
 		/// <summary>
@@ -890,7 +1156,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static byte[] ReadBitStringImplicit(AsnReader Reader, int Index)
 		{
-			return Reader.ReadBitString(out _, ToTag(Index));
+			return ReadBitString(Reader, ToTag(Index));
 		}
 
 		/// <summary>
@@ -953,7 +1219,92 @@ namespace Waher.Content.Asn1
 			if (Value is null)
 				throw new ArgumentNullException(nameof(Value));
 
-			Writer.WriteBitString(Value, 0, Tag);
+			Writer.WriteBitString(Value, GetUnusedBits(Value), Tag);
+		}
+
+		/// <summary>
+		/// Writes a bit string value of a type with a named bit list. Trailing zero bits
+		/// are removed, as required by DER and CER (X.690, §11.2.2).
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Value">Value to write.</param>
+		public static void WriteNamedBitString(AsnWriter Writer, byte[] Value)
+		{
+			WriteNamedBitString(Writer, null, Value);
+		}
+
+		/// <summary>
+		/// Writes a bit string value of a type with a named bit list. Trailing zero bits
+		/// are removed, as required by DER and CER (X.690, §11.2.2).
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Value">Value to write.</param>
+		public static void WriteNamedBitStringImplicit(AsnWriter Writer, int Index, byte[] Value)
+		{
+			WriteNamedBitString(Writer, ToTag(Index), Value);
+		}
+
+		/// <summary>
+		/// Writes a bit string value of a type with a named bit list. Trailing zero bits
+		/// are removed, as required by DER and CER (X.690, §11.2.2).
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Value">Value to write.</param>
+		public static void WriteNamedBitStringExplicit(AsnWriter Writer, int Index, byte[] Value)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				WriteNamedBitString(Writer, Value);
+			}
+		}
+
+		/// <summary>
+		/// Writes a bit string value of a type with a named bit list.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Tag">How to encode tag.</param>
+		/// <param name="Value">Value to write.</param>
+		private static void WriteNamedBitString(AsnWriter Writer, Asn1Tag? Tag, byte[] Value)
+		{
+			if (Value is null)
+				throw new ArgumentNullException(nameof(Value));
+
+			if (Writer.RuleSet == AsnEncodingRules.BER)
+				WriteBitString(Writer, Tag, Value);
+			else
+			{
+				int c = Value.Length;
+				int UnusedBits = GetUnusedBits(Value);
+				byte b;
+
+				while (c > 0 && (b = (byte)(Value[c - 1] & (0xff << UnusedBits))) == 0)
+				{
+					c--;
+					UnusedBits = 0;
+				}
+
+				if (c == 0)
+					Writer.WriteBitString(Array.Empty<byte>(), 0, Tag);
+				else
+				{
+					byte[] Bin = new byte[c];
+					Array.Copy(Value, 0, Bin, 0, c);
+
+					b = (byte)(Bin[c - 1] & (0xff << UnusedBits));
+					Bin[c - 1] = b;
+
+					UnusedBits = 0;
+					while ((b & 1) == 0)
+					{
+						b >>= 1;
+						UnusedBits++;
+					}
+
+					Writer.WriteBitString(Bin, UnusedBits, Tag);
+				}
+			}
 		}
 
 		/// <summary>
@@ -1063,24 +1414,16 @@ namespace Waher.Content.Asn1
 
 			Asn1Tag Tag = Reader.PeekTag();
 
-			if (IsString(Tag))
+			// Only values of the expected string type are accepted. Accepting values of
+			// other types would make optional components consume values belonging to
+			// the components that follow (e.g. a PrintableString component consuming
+			// the value of a following TeletexString component, or the value of a
+			// following OCTET STRING component).
+
+			if (Tag.TagClass == TagClass.Universal && Tag.TagValue == (int)TagNumber)
 			{
-				Result = Reader.ReadCharacterString((UniversalTagNumber)Tag.TagValue);
+				Result = ReadCharacterString(Reader, TagNumber, null);
 				return true;
-			}
-			else if (Tag.TagClass == TagClass.Universal &&
-				Tag.TagValue == (int)UniversalTagNumber.OctetString)
-			{
-				try
-				{
-					Result = ReadString(Reader, TagNumber);
-					return true;
-				}
-				catch (Exception)
-				{
-					Result = Default;
-					return false;
-				}
 			}
 			else
 			{
@@ -1152,8 +1495,7 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				Result = Reader.ReadCharacterString(TagNumber,
-					ToTag(Index));
+				Result = ReadCharacterString(Reader, TagNumber, ToTag(Index));
 				return true;
 			}
 			catch (Exception)
@@ -1217,79 +1559,254 @@ namespace Waher.Content.Asn1
 		public static string ReadString(AsnReader Reader, UniversalTagNumber TagNumber)
 		{
 			Asn1Tag Tag = Reader.PeekTag();
-			if (IsString(Tag))
-				return Reader.ReadCharacterString((UniversalTagNumber)Tag.TagValue);
 
-			if (Tag.TagClass == TagClass.Universal && Tag.TagValue == (int)UniversalTagNumber.OctetString)
+			if (Tag.TagClass == TagClass.Universal)
 			{
-				bool BuiltInCodec;
-
-				switch (TagNumber)
+				if (Tag.TagValue == (int)TagNumber)
+					return ReadCharacterString(Reader, TagNumber, null);
+				else if (Tag.TagValue == (int)UniversalTagNumber.OctetString)
 				{
-					case UniversalTagNumber.UTF8String:
-					case UniversalTagNumber.NumericString:
-					case UniversalTagNumber.PrintableString:
-					case UniversalTagNumber.TeletexString: // Also T61String.
-					case UniversalTagNumber.IA5String:
-					case UniversalTagNumber.VisibleString: // Also ISO646String.
-					case UniversalTagNumber.BMPString:
-						BuiltInCodec = true;
-						break;
+					// String encoded as an OCTET STRING.
 
-					case UniversalTagNumber.UniversalString:
-						BuiltInCodec = false;
-						break;
+					byte[] Encoded = Reader.PeekEncodedValue().ToArray();
+					Encoded[0] = (byte)(0x80 | (Tag.IsConstructed ? 0x20 : 0));
 
-					case UniversalTagNumber.ObjectDescriptor:
-					case UniversalTagNumber.VideotexString:
-					case UniversalTagNumber.GraphicString:
-					case UniversalTagNumber.GeneralString:
-						throw new NotSupportedException(
-							TagNumber + " requires a suitable ISO-2022 character-set decoder.");
+					Asn1Tag TemporaryTag = new Asn1Tag(TagClass.ContextSpecific, 0);
+					AsnReader ValueReader = new AsnReader(Encoded, Reader.RuleSet);
+					string Result = ReadCharacterString(ValueReader, TagNumber, TemporaryTag);
 
-					case UniversalTagNumber.UnrestrictedCharacterString:
-						throw new NotSupportedException(
-							"CHARACTER STRING requires decoding its identification " +
-							"and string-value components.");
+					ValueReader.ThrowIfNotEmpty();
+					Reader.ReadEncodedValue();
 
-					default:
-						throw new ArgumentOutOfRangeException(nameof(TagNumber), TagNumber,
-							"Unsupported character-string type.");
+					return Result;
 				}
+			}
 
-				byte[] Encoded = Reader.PeekEncodedValue().ToArray();
-				Encoded[0] = (byte)(0x80 | (Tag.IsConstructed ? 0x20 : 0));
+			throw new AsnContentException("Expected " + TagNumber.ToString() +
+				" tag, but read " + Tag.ToString());
+		}
 
-				Asn1Tag TemporaryTag = new Asn1Tag(TagClass.ContextSpecific, 0);
-				AsnReader ValueReader = new AsnReader(Encoded, Reader.RuleSet);
+		/// <summary>
+		/// Reads a character string value of a given type.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="TagNumber">String type.</param>
+		/// <param name="Tag">Tag of encoded value, if not the universal tag of the
+		/// string type.</param>
+		/// <returns>String value.</returns>
+		private static string ReadCharacterString(AsnReader Reader, UniversalTagNumber TagNumber,
+			Asn1Tag? Tag)
+		{
+			switch (TagNumber)
+			{
+				case UniversalTagNumber.UTF8String:
+				case UniversalTagNumber.NumericString:
+				case UniversalTagNumber.PrintableString:
+				case UniversalTagNumber.TeletexString:   // Also T61String.
+				case UniversalTagNumber.IA5String:
+				case UniversalTagNumber.VisibleString:   // Also ISO646String.
+				case UniversalTagNumber.BMPString:
+					return Reader.ReadCharacterString(TagNumber, Tag);
 
-				string Result;
+				case UniversalTagNumber.UniversalString:
 
-				if (BuiltInCodec)
-					Result = ValueReader.ReadCharacterString(TagNumber, TemporaryTag);
-				else
-				{
 					// UniversalString: four-octet, big-endian Unicode values.
-					byte[] Bin = ValueReader.ReadOctetString(TemporaryTag);
+
+					byte[] Bin = ReadStringOctets(Reader, TagNumber, Tag);
 
 					try
 					{
-						Result = universalString.GetString(Bin);
+						return universalString.GetString(Bin);
 					}
-					catch (DecoderFallbackException ex)
+					catch (Exception ex)
 					{
-						throw new AsnContentException(
-							"Invalid UniversalString contents.", ex);
+						throw new AsnContentException("Invalid UniversalString contents.", ex);
 					}
+
+				case UniversalTagNumber.ObjectDescriptor:
+				case UniversalTagNumber.VideotexString:
+				case UniversalTagNumber.GraphicString:
+				case UniversalTagNumber.GeneralString:
+
+					// ISO 2022-based strings: Octets are mapped to characters one by one
+					// (ISO/IEC 8859-1), preserving the encoding. Escape sequences are not
+					// interpreted.
+
+					return DecodeOctets(ReadStringOctets(Reader, TagNumber, Tag));
+
+				case UniversalTagNumber.UnrestrictedCharacterString:
+					throw new NotSupportedException(
+						"CHARACTER STRING requires decoding its identification " +
+						"and string-value components.");
+
+				default:
+					throw new ArgumentOutOfRangeException(nameof(TagNumber), TagNumber,
+						"Unsupported character-string type.");
+			}
+		}
+
+		/// <summary>
+		/// Reads the contents octets of a character string not supported natively by
+		/// <see cref="AsnReader"/>.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="TagNumber">String type.</param>
+		/// <param name="Tag">Tag of encoded value, if not the universal tag of the
+		/// string type.</param>
+		/// <returns>Contents octets.</returns>
+		private static byte[] ReadStringOctets(AsnReader Reader, UniversalTagNumber TagNumber,
+			Asn1Tag? Tag)
+		{
+			Asn1Tag ExpectedTag = Tag ?? new Asn1Tag(TagNumber);
+			Asn1Tag EncodedTag = Reader.PeekTag();
+
+			if (!EncodedTag.HasSameClassAndValue(ExpectedTag))
+			{
+				throw new AsnContentException("Expected " + ExpectedTag.ToString() +
+					", but read " + EncodedTag.ToString());
+			}
+
+			if (ExpectedTag.TagClass != TagClass.Universal)
+				return Reader.ReadOctetString(ExpectedTag);
+
+			// AsnReader only reads octet strings using the OCTET STRING tag, or tags
+			// of other classes. The value is therefore read using a temporary tag.
+
+			Asn1Tag TemporaryTag = new Asn1Tag(TagClass.ContextSpecific, 0);
+			byte[] Encoded = Retag(Reader.PeekEncodedValue().Span, TemporaryTag);
+
+			AsnReader ValueReader = new AsnReader(Encoded, Reader.RuleSet);
+			byte[] Result = ValueReader.ReadOctetString(TemporaryTag);
+
+			ValueReader.ThrowIfNotEmpty();
+			Reader.ReadEncodedValue();
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Writes a character string value of a given type.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="TagNumber">String type.</param>
+		/// <param name="Value">String value.</param>
+		/// <param name="Tag">Tag to use, if not the universal tag of the string type.</param>
+		private static void WriteCharacterString(AsnWriter Writer, UniversalTagNumber TagNumber,
+			string Value, Asn1Tag? Tag)
+		{
+			switch (TagNumber)
+			{
+				case UniversalTagNumber.UTF8String:
+				case UniversalTagNumber.NumericString:
+				case UniversalTagNumber.PrintableString:
+				case UniversalTagNumber.TeletexString:   // Also T61String.
+				case UniversalTagNumber.IA5String:
+				case UniversalTagNumber.VisibleString:   // Also ISO646String.
+				case UniversalTagNumber.BMPString:
+					Writer.WriteCharacterString(TagNumber, Value, Tag);
+					break;
+
+				case UniversalTagNumber.UniversalString:
+					byte[] Bin;
+
+					try
+					{
+						Bin = universalString.GetBytes(Value);
+					}
+					catch (Exception ex)
+					{
+						throw new ArgumentException("Invalid UniversalString value.",
+							nameof(Value), ex);
+					}
+
+					WriteStringOctets(Writer, TagNumber, Bin, Tag);
+					break;
+
+				case UniversalTagNumber.ObjectDescriptor:
+				case UniversalTagNumber.VideotexString:
+				case UniversalTagNumber.GraphicString:
+				case UniversalTagNumber.GeneralString:
+					WriteStringOctets(Writer, TagNumber, EncodeOctets(Value), Tag);
+					break;
+
+				case UniversalTagNumber.UnrestrictedCharacterString:
+					throw new NotSupportedException(
+						"CHARACTER STRING requires encoding its identification " +
+						"and string-value components.");
+
+				default:
+					throw new ArgumentOutOfRangeException(nameof(TagNumber), TagNumber,
+						"Unsupported character-string type.");
+			}
+		}
+
+		/// <summary>
+		/// Writes the contents octets of a character string not supported natively by
+		/// <see cref="AsnWriter"/>.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="TagNumber">String type.</param>
+		/// <param name="Value">Contents octets.</param>
+		/// <param name="Tag">Tag to use, if not the universal tag of the string type.</param>
+		private static void WriteStringOctets(AsnWriter Writer, UniversalTagNumber TagNumber,
+			byte[] Value, Asn1Tag? Tag)
+		{
+			if (Tag.HasValue && Tag.Value.TagClass != TagClass.Universal)
+			{
+				Writer.WriteOctetString(Value, Tag);
+				return;
+			}
+
+			// AsnWriter only writes octet strings using the OCTET STRING tag, or tags
+			// of other classes. The value is therefore written using a temporary tag,
+			// which is then replaced.
+
+			AsnWriter Temp = new AsnWriter(Writer.RuleSet);
+			Temp.WriteOctetString(Value, new Asn1Tag(TagClass.ContextSpecific, 0));
+
+			Writer.WriteEncodedValue(Retag(Temp.Encode(), Tag ?? new Asn1Tag(TagNumber)));
+		}
+
+		/// <summary>
+		/// Maps octets to characters, one by one (ISO/IEC 8859-1).
+		/// </summary>
+		/// <param name="Bin">Octets.</param>
+		/// <returns>String.</returns>
+		private static string DecodeOctets(byte[] Bin)
+		{
+			int i, c = Bin.Length;
+			char[] Chars = new char[c];
+
+			for (i = 0; i < c; i++)
+				Chars[i] = (char)Bin[i];
+
+			return new string(Chars);
+		}
+
+		/// <summary>
+		/// Maps characters to octets, one by one (ISO/IEC 8859-1).
+		/// </summary>
+		/// <param name="s">String.</param>
+		/// <returns>Octets.</returns>
+		private static byte[] EncodeOctets(string s)
+		{
+			int i, c = s.Length;
+			byte[] Bin = new byte[c];
+			char ch;
+
+			for (i = 0; i < c; i++)
+			{
+				ch = s[i];
+				if (ch > 255)
+				{
+					throw new ArgumentException("Character not representable using " +
+						"octets: " + ch, nameof(s));
 				}
 
-				ValueReader.ThrowIfNotEmpty();
-				Reader.ReadEncodedValue();
-
-				return Result;
+				Bin[i] = (byte)ch;
 			}
-			else
-				throw new AsnContentException("Expected string tag, but read " + Tag.ToString());
+
+			return Bin;
 		}
 
 		private static readonly UTF32Encoding universalString = new UTF32Encoding(
@@ -1327,8 +1844,7 @@ namespace Waher.Content.Asn1
 		public static string ReadStringImplicit(AsnReader Reader, int Index,
 			UniversalTagNumber TagNumber)
 		{
-			return Reader.ReadCharacterString(TagNumber,
-				ToTag(Index));
+			return ReadCharacterString(Reader, TagNumber, ToTag(Index));
 		}
 
 		/// <summary>
@@ -1417,7 +1933,7 @@ namespace Waher.Content.Asn1
 			if (Value is null)
 				throw new ArgumentNullException(nameof(Value));
 
-			Writer.WriteCharacterString(TagNumber, Value, Tag);
+			WriteCharacterString(Writer, TagNumber, Value, Tag);
 		}
 
 		#endregion
@@ -1890,6 +2406,359 @@ namespace Waher.Content.Asn1
 
 		#endregion
 
+		#region Time types
+
+		/// <summary>
+		/// Reads the value notation of a value of the TIME type, or one of the useful
+		/// time types (DATE, TIME-OF-DAY, DATE-TIME, DURATION). It is encoded as a
+		/// primitive UTF-8 string (X.690, §8.26).
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="TagNumber">Universal tag number of the type.</param>
+		/// <param name="Tag">Tag of encoded value, if not the universal tag of the
+		/// type.</param>
+		/// <returns>Encoded value notation.</returns>
+		private static string ReadTimeString(AsnReader Reader, UniversalTagNumber TagNumber,
+			Asn1Tag? Tag)
+		{
+			byte[] Bin = ReadStringOctets(Reader, TagNumber, Tag);
+
+			try
+			{
+				return strictUtf8.GetString(Bin);
+			}
+			catch (Exception ex)
+			{
+				throw new AsnContentException("Invalid " + TagNumber.ToString() + " contents.", ex);
+			}
+		}
+
+		private static readonly UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
+
+		/// <summary>
+		/// Writes the value notation of a value of the TIME type, or one of the useful
+		/// time types (DATE, TIME-OF-DAY, DATE-TIME, DURATION), as a primitive UTF-8
+		/// string (X.690, §8.26).
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="TagNumber">Universal tag number of the type.</param>
+		/// <param name="Value">Encoded value notation.</param>
+		/// <param name="Tag">Tag to use, if not the universal tag of the type.</param>
+		private static void WriteTimeString(AsnWriter Writer, UniversalTagNumber TagNumber,
+			string Value, Asn1Tag? Tag)
+		{
+			AsnWriter Temp = new AsnWriter(AsnEncodingRules.BER);   // Primitive encoding
+			Temp.WriteOctetString(strictUtf8.GetBytes(Value), new Asn1Tag(TagClass.ContextSpecific, 0));
+
+			Writer.WriteEncodedValue(Retag(Temp.Encode(), Tag ?? new Asn1Tag(TagNumber)));
+		}
+
+		/// <summary>
+		/// Replaces the tag of an encoded value. The primitive/constructed flag of the
+		/// encoding is kept.
+		/// </summary>
+		/// <param name="Encoding">Encoded value, including tag and length.</param>
+		/// <param name="Tag">New tag.</param>
+		/// <returns>Encoded value, using the new tag.</returns>
+		private static byte[] Retag(ReadOnlySpan<byte> Encoding, Asn1Tag Tag)
+		{
+			Asn1Tag EncodedTag = Asn1Tag.Decode(Encoding, out int TagLength);
+			Asn1Tag NewTag = new Asn1Tag(Tag.TagClass, Tag.TagValue, EncodedTag.IsConstructed);
+			int NewTagLength = NewTag.CalculateEncodedSize();
+			byte[] Bin = new byte[NewTagLength + Encoding.Length - TagLength];
+
+			NewTag.Encode(Bin);
+			Encoding.Slice(TagLength).CopyTo(new Span<byte>(Bin, NewTagLength, Bin.Length - NewTagLength));
+
+			return Bin;
+		}
+
+		/// <summary>
+		/// Checks if a string only contains decimal digits.
+		/// </summary>
+		/// <param name="s">String</param>
+		/// <returns>If the string only contains decimal digits.</returns>
+		private static bool IsDigits(string s)
+		{
+			foreach (char ch in s)
+			{
+				if (ch < '0' || ch > '9')
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Parses an encoded DATE value: YYYYMMDD, i.e. the value notation without
+		/// hyphens (X.680, §38.4.1; X.690, §8.26.2).
+		/// </summary>
+		/// <param name="s">Encoded value.</param>
+		/// <returns>Date.</returns>
+		private static DateTime ParseDate(string s)
+		{
+			if (s.Length == 8 && IsDigits(s))
+			{
+				try
+				{
+					return new DateTime(
+						int.Parse(s.Substring(0, 4), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(4, 2), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(6, 2), CultureInfo.InvariantCulture));
+				}
+				catch (ArgumentOutOfRangeException)
+				{
+					// Invalid date.
+				}
+			}
+
+			throw new AsnContentException("Invalid DATE value: " + s);
+		}
+
+		/// <summary>
+		/// Formats a DATE value for encoding: YYYYMMDD (X.690, §8.26.2).
+		/// </summary>
+		/// <param name="Value">Date.</param>
+		/// <returns>Encoded value.</returns>
+		private static string FormatDate(DateTime Value)
+		{
+			if (Value.TimeOfDay != TimeSpan.Zero)
+				throw new ArgumentException("DATE values cannot contain a time of day.", nameof(Value));
+
+			return Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+		}
+
+		/// <summary>
+		/// Parses an encoded TIME-OF-DAY value: HHMMSS, i.e. the value notation without
+		/// colons (X.680, §38.4.2; X.690, §8.26.3).
+		/// </summary>
+		/// <param name="s">Encoded value.</param>
+		/// <returns>Time of day.</returns>
+		private static TimeSpan ParseTimeOfDay(string s)
+		{
+			if (s.Length == 6 && IsDigits(s))
+			{
+				int Hour = int.Parse(s.Substring(0, 2), CultureInfo.InvariantCulture);
+				int Minute = int.Parse(s.Substring(2, 2), CultureInfo.InvariantCulture);
+				int Second = int.Parse(s.Substring(4, 2), CultureInfo.InvariantCulture);
+
+				if (Hour < 24 && Minute < 60 && Second < 60)
+					return new TimeSpan(Hour, Minute, Second);
+			}
+
+			throw new AsnContentException("Invalid TIME-OF-DAY value: " + s);
+		}
+
+		/// <summary>
+		/// Formats a TIME-OF-DAY value for encoding: HHMMSS (X.690, §8.26.3).
+		/// </summary>
+		/// <param name="Value">Time of day.</param>
+		/// <returns>Encoded value.</returns>
+		private static string FormatTimeOfDay(TimeSpan Value)
+		{
+			if (Value < TimeSpan.Zero || Value.Days > 0 || Value.Ticks % TimeSpan.TicksPerSecond != 0)
+			{
+				throw new ArgumentException("TIME-OF-DAY values must be a whole number of " +
+					"seconds within a day.", nameof(Value));
+			}
+
+			return Value.Hours.ToString("D2", CultureInfo.InvariantCulture) +
+				Value.Minutes.ToString("D2", CultureInfo.InvariantCulture) +
+				Value.Seconds.ToString("D2", CultureInfo.InvariantCulture);
+		}
+
+		/// <summary>
+		/// Parses an encoded DATE-TIME value: YYYYMMDDHHMMSS, i.e. the value notation
+		/// without hyphens, colons and T (X.680, §38.4.3; X.690, §8.26.4).
+		/// </summary>
+		/// <param name="s">Encoded value.</param>
+		/// <returns>Date and time.</returns>
+		private static DateTime ParseDateTime(string s)
+		{
+			if (s.Length == 14 && IsDigits(s))
+			{
+				try
+				{
+					return new DateTime(
+						int.Parse(s.Substring(0, 4), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(4, 2), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(6, 2), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(8, 2), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(10, 2), CultureInfo.InvariantCulture),
+						int.Parse(s.Substring(12, 2), CultureInfo.InvariantCulture));
+				}
+				catch (ArgumentOutOfRangeException)
+				{
+					// Invalid date or time.
+				}
+			}
+
+			throw new AsnContentException("Invalid DATE-TIME value: " + s);
+		}
+
+		/// <summary>
+		/// Formats a DATE-TIME value for encoding: YYYYMMDDHHMMSS (X.690, §8.26.4).
+		/// </summary>
+		/// <param name="Value">Date and time.</param>
+		/// <returns>Encoded value.</returns>
+		private static string FormatDateTime(DateTime Value)
+		{
+			if (Value.Ticks % TimeSpan.TicksPerSecond != 0)
+			{
+				throw new ArgumentException("DATE-TIME values cannot contain fractions of seconds.",
+					nameof(Value));
+			}
+
+			return Value.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+		}
+
+		/// <summary>
+		/// Parses an encoded DURATION value: The ISO 8601 duration, without the leading P
+		/// (X.680, §38.4.4; X.690, §8.26.5). Weeks are converted to days. Fractions are
+		/// only supported for the number of seconds.
+		/// </summary>
+		/// <param name="s">Encoded value.</param>
+		/// <returns>Duration.</returns>
+		private static Duration ParseDuration(string s)
+		{
+			int Years = 0, Months = 0, Days = 0, Hours = 0, Minutes = 0;
+			double Seconds = 0;
+			bool TimePart = false;
+			bool Empty = true;
+			bool TimeEmpty = false;
+			int NextComponent = 0;
+			int i = 0, j, c = s.Length;
+			char ch;
+
+			while (i < c)
+			{
+				if (s[i] == 'T' && !TimePart)
+				{
+					TimePart = true;
+					TimeEmpty = true;
+					i++;
+					continue;
+				}
+
+				j = i;
+				while (j < c && ((ch = s[j]) >= '0' && ch <= '9' || ch == '.' || ch == ','))
+					j++;
+
+				if (j == i || j >= c)
+					throw new AsnContentException("Invalid DURATION value: " + s);
+
+				string Number = s.Substring(i, j - i).Replace(',', '.');
+				bool Fraction = Number.IndexOf('.') >= 0;
+
+				// Components: Y, M, W, D, followed by T and H, M, S, in that order.
+
+				int Component = TimePart ? "HMS".IndexOf(s[j]) : "YMWD".IndexOf(s[j]);
+				if (Component < 0)
+					throw new AsnContentException("Invalid DURATION value: " + s);
+
+				if (TimePart)
+					Component += 4;
+
+				if (Component < NextComponent)
+					throw new AsnContentException("Invalid DURATION value: " + s);
+
+				NextComponent = Component + 1;
+				i = j + 1;
+				Empty = false;
+				TimeEmpty = false;
+
+				if (Component == 6)   // Seconds
+				{
+					if (!double.TryParse(Number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out Seconds))
+						throw new AsnContentException("Invalid DURATION value: " + s);
+
+					continue;
+				}
+
+				if (Fraction || !int.TryParse(Number, NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+					throw new AsnContentException("Unsupported DURATION value: " + s);
+
+				switch (Component)
+				{
+					case 0: Years = n; break;
+					case 1: Months = n; break;
+					case 2: Days += 7 * n; break;
+					case 3: Days += n; break;
+					case 4: Hours = n; break;
+					case 5: Minutes = n; break;
+				}
+			}
+
+			if (Empty || TimeEmpty)
+				throw new AsnContentException("Invalid DURATION value: " + s);
+
+			return new Duration(false, Years, Months, Days, Hours, Minutes, Seconds);
+		}
+
+		/// <summary>
+		/// Formats a DURATION value for encoding: The ISO 8601 duration, without the
+		/// leading P (X.690, §8.26.5). Components with zero values are omitted
+		/// (X.690, §11.9). A zero duration is encoded as T0S.
+		/// </summary>
+		/// <param name="Value">Duration.</param>
+		/// <returns>Encoded value.</returns>
+		private static string FormatDuration(Duration Value)
+		{
+			if (Value.Negation || Value.Years < 0 || Value.Months < 0 || Value.Days < 0 ||
+				Value.Hours < 0 || Value.Minutes < 0 || Value.Seconds < 0 ||
+				double.IsNaN(Value.Seconds) || double.IsInfinity(Value.Seconds))
+			{
+				throw new ArgumentException("DURATION values cannot be negative.", nameof(Value));
+			}
+
+			StringBuilder sb = new StringBuilder();
+
+			if (Value.Years > 0)
+			{
+				sb.Append(Value.Years.ToString(CultureInfo.InvariantCulture));
+				sb.Append('Y');
+			}
+
+			if (Value.Months > 0)
+			{
+				sb.Append(Value.Months.ToString(CultureInfo.InvariantCulture));
+				sb.Append('M');
+			}
+
+			if (Value.Days > 0)
+			{
+				sb.Append(Value.Days.ToString(CultureInfo.InvariantCulture));
+				sb.Append('D');
+			}
+
+			if (Value.Hours > 0 || Value.Minutes > 0 || Value.Seconds > 0 || sb.Length == 0)
+			{
+				sb.Append('T');
+
+				if (Value.Hours > 0)
+				{
+					sb.Append(Value.Hours.ToString(CultureInfo.InvariantCulture));
+					sb.Append('H');
+				}
+
+				if (Value.Minutes > 0)
+				{
+					sb.Append(Value.Minutes.ToString(CultureInfo.InvariantCulture));
+					sb.Append('M');
+				}
+
+				if (Value.Seconds > 0 || (Value.Hours == 0 && Value.Minutes == 0))
+				{
+					sb.Append(((decimal)Value.Seconds).ToString(CultureInfo.InvariantCulture));
+					sb.Append('S');
+				}
+			}
+
+			return sb.ToString();
+		}
+
+		#endregion
+
 		#region Date
 
 		/// <summary>
@@ -1912,7 +2781,8 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.Date)
 			{
-				throw new NotImplementedException("Implement Date type.");    // TODO
+				Result = ReadDate(Reader);
+				return true;
 			}
 			else
 			{
@@ -1976,7 +2846,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement Date type.");    // TODO
+				Result = ReadDateImplicit(Reader, Index);
+				return true;
 			}
 			catch (Exception)
 			{
@@ -2024,7 +2895,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static DateTime ReadDate(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement Date type.");    // TODO
+			return ParseDate(ReadTimeString(Reader, UniversalTagNumber.Date, null));
 		}
 
 		/// <summary>
@@ -2055,7 +2926,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static DateTime ReadDateImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement Date type.");    // TODO
+			return ParseDate(ReadTimeString(Reader, UniversalTagNumber.Date, ToTag(Index)));
 		}
 
 		/// <summary>
@@ -2115,7 +2986,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		private static void WriteDate(AsnWriter Writer, Asn1Tag? Tag, DateTime Value)
 		{
-			throw new NotImplementedException("Implement Date type.");    // TODO
+			WriteTimeString(Writer, UniversalTagNumber.Date, FormatDate(Value), Tag);
 		}
 
 		#endregion
@@ -2142,7 +3013,8 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.DateTime)
 			{
-				throw new NotImplementedException("Implement DateTime type.");    // TODO
+				Result = ReadDateTime(Reader);
+				return true;
 			}
 			else
 			{
@@ -2206,7 +3078,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement DateTime type.");    // TODO
+				Result = ReadDateTimeImplicit(Reader, Index);
+				return true;
 			}
 			catch (Exception)
 			{
@@ -2254,7 +3127,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static DateTime ReadDateTime(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement DateTime type.");    // TODO
+			return ParseDateTime(ReadTimeString(Reader, UniversalTagNumber.DateTime, null));
 		}
 
 		/// <summary>
@@ -2285,7 +3158,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static DateTime ReadDateTimeImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement DateTime type.");    // TODO
+			return ParseDateTime(ReadTimeString(Reader, UniversalTagNumber.DateTime, ToTag(Index)));
 		}
 
 		/// <summary>
@@ -2345,7 +3218,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		private static void WriteDateTime(AsnWriter Writer, Asn1Tag? Tag, DateTime Value)
 		{
-			throw new NotImplementedException("Implement DateTime type.");    // TODO
+			WriteTimeString(Writer, UniversalTagNumber.DateTime, FormatDateTime(Value), Tag);
 		}
 
 		#endregion
@@ -2373,7 +3246,8 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.Duration)
 			{
-				throw new NotImplementedException("Implement Duration type.");    // TODO
+				Result = ReadDuration(Reader);
+				return true;
 			}
 			else
 			{
@@ -2437,7 +3311,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement Duration type.");    // TODO
+				Result = ReadDurationImplicit(Reader, Index);
+				return true;
 			}
 			catch (Exception)
 			{
@@ -2485,7 +3360,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static Duration ReadDuration(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement Duration type.");    // TODO
+			return ParseDuration(ReadTimeString(Reader, UniversalTagNumber.Duration, null));
 		}
 
 		/// <summary>
@@ -2516,7 +3391,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static Duration ReadDurationImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement Duration type.");    // TODO
+			return ParseDuration(ReadTimeString(Reader, UniversalTagNumber.Duration, ToTag(Index)));
 		}
 
 		/// <summary>
@@ -2576,7 +3451,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		private static void WriteDuration(AsnWriter Writer, Asn1Tag? Tag, Duration Value)
 		{
-			throw new NotImplementedException("Implement Duration type.");    // TODO
+			WriteTimeString(Writer, UniversalTagNumber.Duration, FormatDuration(Value), Tag);
 		}
 
 		#endregion
@@ -2590,8 +3465,8 @@ namespace Waher.Content.Asn1
 		/// <param name="Default">Default value.</param>
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
-		public static bool TryReadGeneralizedTime(AsnReader Reader, TimeSpan? Default,
-			out TimeSpan? Result)
+		public static bool TryReadGeneralizedTime(AsnReader Reader, DateTimeOffset? Default,
+			out DateTimeOffset? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -2602,9 +3477,10 @@ namespace Waher.Content.Asn1
 			Asn1Tag Tag = Reader.PeekTag();
 
 			if (Tag.TagClass == TagClass.Universal &&
-				Tag.TagValue == (int)UniversalTagNumber.Date)
+				Tag.TagValue == (int)UniversalTagNumber.GeneralizedTime)
 			{
-				throw new NotImplementedException("Implement GeneralizedTime type.");    // TODO
+				Result = Reader.ReadGeneralizedTime();
+				return true;
 			}
 			else
 			{
@@ -2622,7 +3498,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadGeneralizedTimeAutomatic(AsnReader Reader, int Index,
-			TimeSpan? Default, out TimeSpan? Result)
+			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -2651,7 +3527,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadGeneralizedTimeImplicit(AsnReader Reader, int Index,
-			TimeSpan? Default, out TimeSpan? Result)
+			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -2668,7 +3544,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement GeneralizedTime type.");    // TODO
+				Result = Reader.ReadGeneralizedTime(ToTag(Index));
+				return true;
 			}
 			catch (Exception)
 			{
@@ -2686,7 +3563,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadGeneralizedTimeExplicit(AsnReader Reader, int Index,
-			TimeSpan? Default, out TimeSpan? Result)
+			DateTimeOffset? Default, out DateTimeOffset? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -2714,9 +3591,9 @@ namespace Waher.Content.Asn1
 		/// </summary>
 		/// <param name="Reader">ASN.1 reader</param>
 		/// <returns>Value</returns>
-		public static TimeSpan ReadGeneralizedTime(AsnReader Reader)
+		public static DateTimeOffset ReadGeneralizedTime(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement GeneralizedTime type.");    // TODO
+			return Reader.ReadGeneralizedTime();
 		}
 
 		/// <summary>
@@ -2725,7 +3602,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Reader">ASN.1 reader</param>
 		/// <param name="Index">Item index.</param>
 		/// <returns>Value</returns>
-		public static TimeSpan ReadGeneralizedTimeAutomatic(AsnReader Reader, int Index)
+		public static DateTimeOffset ReadGeneralizedTimeAutomatic(AsnReader Reader, int Index)
 		{
 			Asn1Tag Tag = Reader.PeekTag();
 			if (Tag.TagClass == TagClass.ContextSpecific)
@@ -2745,9 +3622,9 @@ namespace Waher.Content.Asn1
 		/// <param name="Reader">ASN.1 reader</param>
 		/// <param name="Index">Item index.</param>
 		/// <returns>Value</returns>
-		public static TimeSpan ReadGeneralizedTimeImplicit(AsnReader Reader, int Index)
+		public static DateTimeOffset ReadGeneralizedTimeImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement GeneralizedTime type.");    // TODO
+			return Reader.ReadGeneralizedTime(ToTag(Index));
 		}
 
 		/// <summary>
@@ -2756,7 +3633,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Reader">ASN.1 reader</param>
 		/// <param name="Index">Item index.</param>
 		/// <returns>Value</returns>
-		public static TimeSpan ReadGeneralizedTimeExplicit(AsnReader Reader, int Index)
+		public static DateTimeOffset ReadGeneralizedTimeExplicit(AsnReader Reader, int Index)
 		{
 			AsnReader Inner = Reader.ReadSequence(
 				ToTag(Index, true));
@@ -2769,7 +3646,7 @@ namespace Waher.Content.Asn1
 		/// </summary>
 		/// <param name="Writer">ASN.1 writer</param>
 		/// <param name="Value">Value to write.</param>
-		public static void WriteGeneralizedTime(AsnWriter Writer, TimeSpan Value)
+		public static void WriteGeneralizedTime(AsnWriter Writer, DateTimeOffset Value)
 		{
 			WriteGeneralizedTime(Writer, null, Value);
 		}
@@ -2780,7 +3657,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Writer">ASN.1 writer</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Value">Value to write.</param>
-		public static void WriteGeneralizedTimeImplicit(AsnWriter Writer, int Index, TimeSpan Value)
+		public static void WriteGeneralizedTimeImplicit(AsnWriter Writer, int Index, DateTimeOffset Value)
 		{
 			WriteGeneralizedTime(Writer, ToTag(Index), Value);
 		}
@@ -2791,7 +3668,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Writer">ASN.1 writer</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Value">Value to write.</param>
-		public static void WriteGeneralizedTimeExplicit(AsnWriter Writer, int Index, TimeSpan Value)
+		public static void WriteGeneralizedTimeExplicit(AsnWriter Writer, int Index, DateTimeOffset Value)
 		{
 			using (Writer.PushSequence(ToTag(Index, true)))
 			{
@@ -2800,14 +3677,15 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
-		/// Writes a generalized time value.
+		/// Writes a generalized time value. The value is written in UTC, with the
+		/// fractions of seconds that are present in the value (X.690, §11.7).
 		/// </summary>
 		/// <param name="Writer">ASN.1 writer</param>
 		/// <param name="Tag">How to encode tag.</param>
 		/// <param name="Value">Value to write.</param>
-		private static void WriteGeneralizedTime(AsnWriter Writer, Asn1Tag? Tag, TimeSpan Value)
+		private static void WriteGeneralizedTime(AsnWriter Writer, Asn1Tag? Tag, DateTimeOffset Value)
 		{
-			throw new NotImplementedException("Implement GeneralizedTime type.");    // TODO
+			Writer.WriteGeneralizedTime(Value, false, Tag);
 		}
 
 		#endregion
@@ -3051,7 +3929,8 @@ namespace Waher.Content.Asn1
 		/// Tries to read a Null value.
 		/// </summary>
 		/// <param name="Reader">ASN.1 reader</param>
-		/// <param name="Result">Null result value.</param>
+		/// <param name="Result">Null result value: <see cref="DBNull.Value"/> if the
+		/// value is present, null if absent.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadNull(AsnReader Reader, out object Result)
 		{
@@ -3066,6 +3945,7 @@ namespace Waher.Content.Asn1
 				Tag.TagValue == (int)UniversalTagNumber.Null)
 			{
 				Reader.ReadNull();
+				Result = DBNull.Value;   // null represents absent values.
 				return true;
 			}
 			else
@@ -3124,6 +4004,7 @@ namespace Waher.Content.Asn1
 			try
 			{
 				Reader.ReadNull(ToTag(Index));
+				Result = DBNull.Value;   // null represents absent values.
 				return true;
 			}
 			catch (Exception)
@@ -3165,11 +4046,11 @@ namespace Waher.Content.Asn1
 		/// Reads a Null value.
 		/// </summary>
 		/// <param name="Reader">ASN.1 reader</param>
-		/// <returns>Value</returns>
+		/// <returns><see cref="DBNull.Value"/>, representing the Null value.</returns>
 		public static object ReadNull(AsnReader Reader)
 		{
 			Reader.ReadNull();
-			return null;
+			return DBNull.Value;   // null represents absent values.
 		}
 
 		/// <summary>
@@ -3201,7 +4082,7 @@ namespace Waher.Content.Asn1
 		public static object ReadNullImplicit(AsnReader Reader, int Index)
 		{
 			Reader.ReadNull(ToTag(Index));
-			return null;
+			return DBNull.Value;   // null represents absent values.
 		}
 
 		/// <summary>
@@ -3520,7 +4401,8 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.Real)
 			{
-				throw new NotImplementedException("Implement Real type.");    // TODO
+				Result = ReadReal(Reader);
+				return true;
 			}
 			else
 			{
@@ -3538,7 +4420,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadRealAutomatic(AsnReader Reader, int Index,
-			double Default, out double? Result)
+			double? Default, out double? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -3566,7 +4448,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Default">Default value.</param>
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
-		public static bool TryReadRealImplicit(AsnReader Reader, int Index, double Default,
+		public static bool TryReadRealImplicit(AsnReader Reader, int Index, double? Default,
 			out double? Result)
 		{
 			if (!Reader.HasData)
@@ -3584,7 +4466,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement Real type.");    // TODO
+				Result = ReadRealImplicit(Reader, Index);
+				return true;
 			}
 			catch (Exception)
 			{
@@ -3602,7 +4485,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Result">Result, if successful.</param>
 		/// <returns>If able to read item.</returns>
 		public static bool TryReadRealExplicit(AsnReader Reader, int Index,
-			double Default, out double? Result)
+			double? Default, out double? Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -3631,7 +4514,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static double ReadReal(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement Real type.");    // TODO
+			return ReadReal(Reader, null);
 		}
 
 		/// <summary>
@@ -3662,7 +4545,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static double ReadRealImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement Real type.");    // TODO
+			return ReadReal(Reader, ToTag(Index));
 		}
 
 		/// <summary>
@@ -3722,7 +4605,252 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		private static void WriteReal(AsnWriter Writer, Asn1Tag? Tag, double Value)
 		{
-			throw new NotImplementedException("Implement Real type.");    // TODO
+			byte[] Contents = EncodeReal(Value);
+			AsnWriter Temp = new AsnWriter(AsnEncodingRules.BER);
+
+			Temp.WriteOctetString(Contents, new Asn1Tag(TagClass.ContextSpecific, 0));
+
+			Writer.WriteEncodedValue(Retag(Temp.Encode(), Tag ?? new Asn1Tag(UniversalTagNumber.Real)));
+		}
+
+		/// <summary>
+		/// Reads a real value.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Tag">Tag of encoded value, if not the universal REAL tag.</param>
+		/// <returns>Value</returns>
+		private static double ReadReal(AsnReader Reader, Asn1Tag? Tag)
+		{
+			Asn1Tag ExpectedTag = Tag ?? new Asn1Tag(UniversalTagNumber.Real);
+			Asn1Tag EncodedTag = Reader.PeekTag();
+
+			if (!EncodedTag.HasSameClassAndValue(ExpectedTag) || EncodedTag.IsConstructed)
+			{
+				throw new AsnContentException("Expected primitive " + ExpectedTag.ToString() +
+					", but read " + EncodedTag.ToString());
+			}
+
+			byte[] Encoded = Retag(Reader.PeekEncodedValue().Span, new Asn1Tag(TagClass.ContextSpecific, 0));
+			AsnReader ValueReader = new AsnReader(Encoded, Reader.RuleSet);
+			byte[] Contents = ValueReader.ReadOctetString(new Asn1Tag(TagClass.ContextSpecific, 0));
+
+			double Result = DecodeReal(Contents);
+			Reader.ReadEncodedValue();
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Decodes the contents octets of a real value (X.690, §8.5).
+		/// </summary>
+		/// <param name="Contents">Contents octets.</param>
+		/// <returns>Real value.</returns>
+		private static double DecodeReal(byte[] Contents)
+		{
+			int c = Contents.Length;
+
+			if (c == 0)
+				return 0.0;
+
+			byte b = Contents[0];
+
+			if ((b & 0x80) != 0)
+			{
+				// Binary encoding (§8.5.7)
+
+				bool Negative = (b & 0x40) != 0;
+				int Base;
+
+				switch ((b >> 4) & 3)
+				{
+					case 0: Base = 1; break;   // log2(2)
+					case 1: Base = 3; break;   // log2(8)
+					case 2: Base = 4; break;   // log2(16)
+					default: throw new AsnContentException("Reserved REAL base.");
+				}
+
+				int F = (b >> 2) & 3;
+				int ExponentLength;
+				int Pos = 1;
+
+				switch (b & 3)
+				{
+					case 0: ExponentLength = 1; break;
+					case 1: ExponentLength = 2; break;
+					case 2: ExponentLength = 3; break;
+					default:
+						if (c < 2)
+							throw new AsnContentException("Invalid REAL encoding.");
+
+						ExponentLength = Contents[Pos++];
+						break;
+				}
+
+				if (ExponentLength == 0 || Pos + ExponentLength > c)
+					throw new AsnContentException("Invalid REAL encoding.");
+
+				byte[] Bin = new byte[ExponentLength];
+				Array.Copy(Contents, Pos, Bin, 0, ExponentLength);
+				Pos += ExponentLength;
+
+				BigInteger Exponent = ToBigInteger(Bin);
+
+				Bin = new byte[c - Pos + 1];   // Unsigned: Extra leading zero octet.
+				Array.Copy(Contents, Pos, Bin, 1, c - Pos);
+				BigInteger Mantissa = ToBigInteger(Bin);
+
+				if (Mantissa.IsZero)
+					return Negative ? -0.0 : 0.0;
+
+				// Value = M * 2^F * B^E = M * 2^(F + log2(B) * E)
+
+				BigInteger Exponent2 = Exponent * Base + F;
+				double Result;
+
+				// Keep the 64 most significant bits of the mantissa, to avoid overflow
+				// when converting to double. (The result is rounded to 53 bits anyway.)
+
+				int Bits = (int)Math.Ceiling(BigInteger.Log(Mantissa, 2) + 1e-9);
+				if (Bits > 64)
+				{
+					int Shift = Bits - 64;
+					Mantissa >>= Shift;
+					Exponent2 += Shift;
+				}
+
+				if (Exponent2 > 4096)
+					Result = double.PositiveInfinity;
+				else if (Exponent2 < -4096)
+					Result = 0.0;
+				else
+					Result = ScaleB((double)Mantissa, (int)Exponent2);
+
+				return Negative ? -Result : Result;
+			}
+			else if ((b & 0x40) != 0)
+			{
+				// Special real values (§8.5.9)
+
+				if (c != 1)
+					throw new AsnContentException("Invalid REAL encoding.");
+
+				switch (b)
+				{
+					case 0x40: return double.PositiveInfinity;
+					case 0x41: return double.NegativeInfinity;
+					case 0x42: return double.NaN;
+					case 0x43: return -0.0;
+					default: throw new AsnContentException("Reserved special REAL value.");
+				}
+			}
+			else
+			{
+				// Decimal encoding (§8.5.8): ISO 6093 NR1, NR2 or NR3 form.
+
+				switch (b & 0x3f)
+				{
+					case 1:
+					case 2:
+					case 3:
+						break;
+
+					default:
+						throw new AsnContentException("Reserved decimal REAL encoding.");
+				}
+
+				string s = Encoding.ASCII.GetString(Contents, 1, c - 1).Trim().Replace(',', '.');
+
+				if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double Result))
+					throw new AsnContentException("Invalid decimal REAL value: " + s);
+
+				return Result;
+			}
+		}
+
+		/// <summary>
+		/// Encodes a real value, using binary encoding with base 2, as required by
+		/// CER and DER: the mantissa is either zero or odd, and the exponent is encoded
+		/// using the minimum number of octets (X.690, §8.5 and §11.3).
+		/// </summary>
+		/// <param name="Value">Real value.</param>
+		/// <returns>Contents octets.</returns>
+		private static byte[] EncodeReal(double Value)
+		{
+			if (double.IsNaN(Value))
+				return new byte[] { 0x42 };
+			else if (double.IsPositiveInfinity(Value))
+				return new byte[] { 0x40 };
+			else if (double.IsNegativeInfinity(Value))
+				return new byte[] { 0x41 };
+
+			long Bits = BitConverter.DoubleToInt64Bits(Value);
+			bool Negative = Bits < 0;
+			int BiasedExponent = (int)((Bits >> 52) & 0x7ff);
+			long Mantissa = Bits & 0xfffffffffffffL;
+			int Exponent;
+
+			if (BiasedExponent == 0)
+			{
+				if (Mantissa == 0)
+					return Negative ? new byte[] { 0x43 } : new byte[0];   // Minus zero, or zero.
+
+				Exponent = -1074;   // Subnormal number
+			}
+			else
+			{
+				Mantissa |= 1L << 52;
+				Exponent = BiasedExponent - 1075;
+			}
+
+			while ((Mantissa & 1) == 0)
+			{
+				Mantissa >>= 1;
+				Exponent++;
+			}
+
+			byte[] ExponentBin = new BigInteger(Exponent).ToByteArray();   // Little endian, two's complement, minimal.
+			byte[] MantissaBin = new BigInteger(Mantissa).ToByteArray();   // Little endian, may contain a leading zero.
+			int MantissaLength = MantissaBin.Length;
+
+			if (MantissaLength > 1 && MantissaBin[MantissaLength - 1] == 0)
+				MantissaLength--;
+
+			int ExponentLength = ExponentBin.Length;   // 1 or 2 octets, for double values.
+			byte[] Result = new byte[1 + ExponentLength + MantissaLength];
+			int i, Pos = 1;
+
+			Result[0] = (byte)(0x80 | (Negative ? 0x40 : 0) | (ExponentLength - 1));
+
+			for (i = ExponentLength - 1; i >= 0; i--)
+				Result[Pos++] = ExponentBin[i];
+
+			for (i = MantissaLength - 1; i >= 0; i--)
+				Result[Pos++] = MantissaBin[i];
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Computes x*2^n.
+		/// </summary>
+		/// <param name="x">Value</param>
+		/// <param name="n">Power of 2.</param>
+		/// <returns>x*2^n</returns>
+		private static double ScaleB(double x, int n)
+		{
+			while (n > 1000)
+			{
+				x *= Math.Pow(2, 1000);
+				n -= 1000;
+			}
+
+			while (n < -1000)
+			{
+				x *= Math.Pow(2, -1000);
+				n += 1000;
+			}
+
+			return x * Math.Pow(2, n);
 		}
 
 		#endregion
@@ -3750,7 +4878,8 @@ namespace Waher.Content.Asn1
 			if (Tag.TagClass == TagClass.Universal &&
 				Tag.TagValue == (int)UniversalTagNumber.Date)
 			{
-				throw new NotImplementedException("Implement TimeOfDay type.");    // TODO
+				Result = ReadTimeOfDay(Reader);
+				return true;
 			}
 			else
 			{
@@ -3814,7 +4943,8 @@ namespace Waher.Content.Asn1
 
 			try
 			{
-				throw new NotImplementedException("Implement TimeOfDay type.");    // TODO
+				Result = ReadTimeOfDayImplicit(Reader, Index);
+				return true;
 			}
 			catch (Exception)
 			{
@@ -3862,7 +4992,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static TimeSpan ReadTimeOfDay(AsnReader Reader)
 		{
-			throw new NotImplementedException("Implement TimeOfDay type.");    // TODO
+			return ParseTimeOfDay(ReadTimeString(Reader, UniversalTagNumber.TimeOfDay, null));
 		}
 
 		/// <summary>
@@ -3893,7 +5023,7 @@ namespace Waher.Content.Asn1
 		/// <returns>Value</returns>
 		public static TimeSpan ReadTimeOfDayImplicit(AsnReader Reader, int Index)
 		{
-			throw new NotImplementedException("Implement TimeOfDay type.");    // TODO
+			return ParseTimeOfDay(ReadTimeString(Reader, UniversalTagNumber.TimeOfDay, ToTag(Index)));
 		}
 
 		/// <summary>
@@ -3953,7 +5083,7 @@ namespace Waher.Content.Asn1
 		/// <param name="Value">Value to write.</param>
 		private static void WriteTimeOfDay(AsnWriter Writer, Asn1Tag? Tag, TimeSpan Value)
 		{
-			throw new NotImplementedException("Implement TimeOfDay type.");    // TODO
+			WriteTimeString(Writer, UniversalTagNumber.TimeOfDay, FormatTimeOfDay(Value), Tag);
 		}
 
 		#endregion
@@ -4228,6 +5358,38 @@ namespace Waher.Content.Asn1
 
 			Result = Default;
 			return false;
+		}
+
+		/// <summary>
+		/// Tries to read an enumerated value, encoded using a given type: ENUMERATED,
+		/// INTEGER (with named numbers) or BIT STRING (with named bits). Only values
+		/// encoded using the given type are read, so that values of other types,
+		/// belonging to other components, are not consumed.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="TagNumber">Universal tag number of the type used to encode
+		/// the enumerated value.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If able to read item.</returns>
+		public static bool TryReadEnumeration<T>(AsnReader Reader, UniversalTagNumber TagNumber,
+			T? Default, out T? Result)
+			where T : struct, Enum
+		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
+			Asn1Tag Tag = Reader.PeekTag();
+			if (Tag.TagClass != TagClass.Universal || Tag.TagValue != (int)TagNumber)
+			{
+				Result = Default;
+				return false;
+			}
+
+			return TryReadEnumeration(Reader, Default, out Result);
 		}
 
 		/// <summary>
@@ -4596,6 +5758,203 @@ namespace Waher.Content.Asn1
 			{
 				Value.Write(Writer);
 			}
+		}
+
+		/// <summary>
+		/// Orders the encoded components of a SET value in the order in which they are
+		/// defined in the SET type, so that they can be read in sequence. The components
+		/// of a SET value can be encoded in any order (X.690, §8.11.3). DER and CER
+		/// order them by tag (X.690, §9.3 and §10.3).
+		/// </summary>
+		/// <param name="Reader">Reader of the contents of the SET value.</param>
+		/// <param name="ComponentIndex">Method returning the zero-based index of the
+		/// component accepting an encoded value with a given tag, or -1, if no
+		/// component accepts the tag. Values with unrecognized tags are placed last,
+		/// in the order in which they are encoded.</param>
+		/// <returns>Reader of the ordered components.</returns>
+		public static AsnReader OrderSetComponents(AsnReader Reader,
+			Func<Asn1Tag, int> ComponentIndex)
+		{
+			ChunkedList<KeyValuePair<int, ReadOnlyMemory<byte>>> Components =
+				new ChunkedList<KeyValuePair<int, ReadOnlyMemory<byte>>>();
+			bool Ordered = true;
+			int Prev = int.MinValue;
+			int Length = 0;
+			int i;
+
+			while (Reader.HasData)
+			{
+				i = ComponentIndex(Reader.PeekTag());
+				if (i < 0)
+					i = int.MaxValue;
+
+				if (i < Prev)
+					Ordered = false;
+
+				Prev = i;
+
+				ReadOnlyMemory<byte> Encoded = Reader.ReadEncodedValue();
+				Components.Add(new KeyValuePair<int, ReadOnlyMemory<byte>>(i, Encoded));
+				Length += Encoded.Length;
+			}
+
+			KeyValuePair<int, ReadOnlyMemory<byte>>[] Items = Components.ToArray();
+
+			if (!Ordered)
+			{
+				int[] Keys = new int[Items.Length];
+				int[] Positions = new int[Items.Length];
+
+				for (i = 0; i < Items.Length; i++)
+				{
+					Keys[i] = Items[i].Key;
+					Positions[i] = i;
+				}
+
+				Array.Sort(Positions, (x, y) =>
+				{
+					int j = Keys[x].CompareTo(Keys[y]);
+					return j != 0 ? j : x.CompareTo(y);   // Stable
+				});
+
+				KeyValuePair<int, ReadOnlyMemory<byte>>[] Sorted =
+					new KeyValuePair<int, ReadOnlyMemory<byte>>[Items.Length];
+
+				for (i = 0; i < Items.Length; i++)
+					Sorted[i] = Items[Positions[i]];
+
+				Items = Sorted;
+			}
+
+			byte[] Bin = new byte[Length];
+			int Pos = 0;
+
+			foreach (KeyValuePair<int, ReadOnlyMemory<byte>> Item in Items)
+			{
+				Item.Value.Span.CopyTo(new Span<byte>(Bin, Pos, Item.Value.Length));
+				Pos += Item.Value.Length;
+			}
+
+			return new AsnReader(Bin, Reader.RuleSet, new AsnReaderOptions()
+			{
+				SkipSetSortOrderVerification = true
+			});
+		}
+
+		/// <summary>
+		/// Writes a SET value. Using DER and CER, the components are written in the
+		/// order of their tags: Universal class first, followed by the Application,
+		/// Context-specific and Private classes, and within each class, in ascending
+		/// order of tag numbers (X.680, §8.6; X.690, §9.3 and §10.3). Using BER, the
+		/// components are written in the order in which they were written to
+		/// <paramref name="Components"/>.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Tag">Tag to use, or null if the SET tag is used.</param>
+		/// <param name="Components">Writer containing the encoded components of the
+		/// SET value.</param>
+		public static void WriteSet(AsnWriter Writer, Asn1Tag? Tag, AsnWriter Components)
+		{
+			byte[] Encoded = Components.Encode();
+			AsnReader Reader = new AsnReader(Encoded, Components.RuleSet);
+			ChunkedList<KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>> Items =
+				new ChunkedList<KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>>();
+
+			while (Reader.HasData)
+			{
+				Asn1Tag ItemTag = Reader.PeekTag();
+				Items.Add(new KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>(ItemTag,
+					Reader.ReadEncodedValue()));
+			}
+
+			KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>[] Values = Items.ToArray();
+			int i, c = Values.Length;
+
+			if (Writer.RuleSet != AsnEncodingRules.BER && c > 1)
+			{
+				int[] Positions = new int[c];
+
+				for (i = 0; i < c; i++)
+					Positions[i] = i;
+
+				Array.Sort(Positions, (x, y) =>
+				{
+					Asn1Tag Tx = Values[x].Key;
+					Asn1Tag Ty = Values[y].Key;
+					int j = ((int)Tx.TagClass).CompareTo((int)Ty.TagClass);
+
+					if (j == 0)
+						j = Tx.TagValue.CompareTo(Ty.TagValue);
+
+					return j != 0 ? j : x.CompareTo(y);   // Stable
+				});
+
+				KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>[] Sorted =
+					new KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>>[c];
+
+				for (i = 0; i < c; i++)
+					Sorted[i] = Values[Positions[i]];
+
+				Values = Sorted;
+			}
+
+			Asn1Tag SetTag = (Tag ?? Asn1Tag.SetOf).AsConstructed();
+			int ContentLength = 0;
+
+			foreach (KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>> Value in Values)
+				ContentLength += Value.Value.Length;
+
+			bool Indefinite = Writer.RuleSet == AsnEncodingRules.CER;
+			int TagLength = SetTag.CalculateEncodedSize();
+			byte[] LengthOctets = Indefinite ? new byte[] { 0x80 } : EncodeLength(ContentLength);
+			byte[] Bin = new byte[TagLength + LengthOctets.Length + ContentLength +
+				(Indefinite ? 2 : 0)];
+			int Pos;
+
+			SetTag.Encode(Bin);
+			Pos = TagLength;
+
+			Array.Copy(LengthOctets, 0, Bin, Pos, LengthOctets.Length);
+			Pos += LengthOctets.Length;
+
+			foreach (KeyValuePair<Asn1Tag, ReadOnlyMemory<byte>> Value in Values)
+			{
+				Value.Value.Span.CopyTo(new Span<byte>(Bin, Pos, Value.Value.Length));
+				Pos += Value.Value.Length;
+			}
+
+			Writer.WriteEncodedValue(Bin);   // End-of-contents octets already zero.
+		}
+
+		/// <summary>
+		/// Encodes a length using the definite form (X.690, §8.1.3).
+		/// </summary>
+		/// <param name="Length">Length.</param>
+		/// <returns>Length octets.</returns>
+		private static byte[] EncodeLength(int Length)
+		{
+			if (Length < 128)
+				return new byte[] { (byte)Length };
+
+			int c = 0;
+			int i = Length;
+
+			while (i > 0)
+			{
+				c++;
+				i >>= 8;
+			}
+
+			byte[] Result = new byte[c + 1];
+			Result[0] = (byte)(0x80 | c);
+
+			for (i = c; i > 0; i--)
+			{
+				Result[i] = (byte)Length;
+				Length >>= 8;
+			}
+
+			return Result;
 		}
 
 		#endregion
@@ -5030,6 +6389,146 @@ namespace Waher.Content.Asn1
 			return true;
 		}
 
+		/// <summary>
+		/// Tries to read an untagged SEQUENCE OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader is a SEQUENCE OF value.</returns>
+		public static bool TryReadSequenceOf<T>(AsnReader Reader, TryReadItem<T> ReadItem,
+			T[] Default, out T[] Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadSequenceOf(Reader, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an untagged SEQUENCE OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader is a SEQUENCE OF value.</returns>
+		public static bool TryReadSequenceOf<T>(AsnReader Reader, TryReadNullableItem<T> ReadItem,
+			T[] Default, out T[] Result)
+			where T : struct
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadSequenceOf(Reader, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Reads an untagged SEQUENCE OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadSequenceOf<T>(AsnReader Reader, TryReadItem<T> ReadItem)
+		{
+			return ReadArrayItems(Reader.ReadSequence(), ReadItem);
+		}
+
+		/// <summary>
+		/// Reads an untagged SEQUENCE OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadSequenceOf<T>(AsnReader Reader, TryReadNullableItem<T> ReadItem)
+			where T : struct
+		{
+			return ReadArrayItems(Reader.ReadSequence(), ReadItem);
+		}
+
+		/// <summary>
+		/// Tries to read an untagged SET OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader is a SET OF value.</returns>
+		public static bool TryReadSetOf<T>(AsnReader Reader, TryReadItem<T> ReadItem,
+			T[] Default, out T[] Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1Tag.SetOf))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadSetOf(Reader, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read an untagged SET OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Result, if successful.</param>
+		/// <returns>If the next item in the reader is a SET OF value.</returns>
+		public static bool TryReadSetOf<T>(AsnReader Reader, TryReadNullableItem<T> ReadItem,
+			T[] Default, out T[] Result)
+			where T : struct
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1Tag.SetOf))
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = ReadSetOf(Reader, ReadItem);
+			return true;
+		}
+
+		/// <summary>
+		/// Reads an untagged SET OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadSetOf<T>(AsnReader Reader, TryReadItem<T> ReadItem)
+		{
+			return ReadArrayItems(Reader.ReadSetOf(true), ReadItem);
+		}
+
+		/// <summary>
+		/// Reads an untagged SET OF value.
+		/// </summary>
+		/// <typeparam name="T">Type of item to read.</typeparam>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="ReadItem">Method reading items.</param>
+		/// <returns>Array</returns>
+		public static T[] ReadSetOf<T>(AsnReader Reader, TryReadNullableItem<T> ReadItem)
+			where T : struct
+		{
+			return ReadArrayItems(Reader.ReadSetOf(true), ReadItem);
+		}
+
 		private static AsnReader ReadInnerVector(AsnReader Reader)
 		{
 			return TryReadInnerVector(Reader) ??
@@ -5257,7 +6756,12 @@ namespace Waher.Content.Asn1
 			public bool Contains(object Element)
 			{
 				if (!(Element is T Typed))
+				{
+					if (!(Element is IConvertible))
+						return false;   // Values of other types are not equal to the value.
+
 					Typed = (T)Convert.ChangeType(Element, typeof(T));
+				}
 
 				return this.Contains(Typed);
 			}
@@ -5579,6 +7083,20 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// Checks the size of a bit string, i.e. its number of bits.
+		/// </summary>
+		/// <param name="Value">Value</param>
+		/// <param name="Valid">Set of valid values.</param>
+		/// <returns>If the size is within accepted bounds.</returns>
+		public static bool CheckBitStringSize(byte[] Value, ISet Valid)
+		{
+			if (Value is null)
+				throw new AsnContentException("Null value incompatible with SIZE.");
+
+			return Valid.Contains((BigInteger)GetBitLength(Value));
+		}
+
+		/// <summary>
 		/// Checks the size of a value.
 		/// </summary>
 		/// <param name="Value">Value</param>
@@ -5698,6 +7216,13 @@ namespace Waher.Content.Asn1
 
 			if (Array1 is null)
 				return true;
+
+			// Arrays of different types represent different values, for instance an
+			// empty SEQUENCE (object[]) and an empty OCTET STRING (byte[]) in an open
+			// type.
+
+			if (Array1.GetType() != Array2.GetType())
+				return false;
 
 			int i, c = Array1.Length;
 			if (Array2.Length != c)

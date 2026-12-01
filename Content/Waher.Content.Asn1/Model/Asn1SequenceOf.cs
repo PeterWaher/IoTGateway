@@ -73,8 +73,15 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
-			if (Pass == CSharpExportPass.Implicit)
+			if (Pass == CSharpExportPass.Implicit ||
+				Pass == CSharpExportPass.Preprocess ||
+				Pass == CSharpExportPass.Variables)
+			{
+				// Element types defined inside the type may contain restrictions,
+				// requiring variables to be defined.
+
 				await this.elementType.ExportCSharp(Output, State, Indent, Pass);
+			}
 			else if (Pass == CSharpExportPass.Explicit)
 			{
 				await this.elementType.ExportCSharp(Output, State, Indent, Pass);
@@ -94,10 +101,13 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("ReadArray");
-
 			if (Tags.HasValue)
+			{
+				Output.Append("ReadArray");
 				Output.Append(Tags.Value.ToString());
+			}
+			else
+				Output.Append("ReadSequenceOf");   // Only accepts the SEQUENCE tag.
 
 			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);
@@ -134,10 +144,13 @@ namespace Waher.Content.Asn1.Model
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName, 
 			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("TryReadArray");
-
 			if (Tags.HasValue)
+			{
+				Output.Append("TryReadArray");
 				Output.Append(Tags.Value.ToString());
+			}
+			else
+				Output.Append("TryReadSequenceOf");   // Only accepts the SEQUENCE tag.
 
 			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);

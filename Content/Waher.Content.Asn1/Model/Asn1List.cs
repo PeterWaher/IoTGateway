@@ -53,21 +53,39 @@ namespace Waher.Content.Asn1.Model
 		}
 
 		/// <summary>
-		/// Gets the components associated with the node.
+		/// Gets the components associated with the node, as included by COMPONENTS OF:
+		/// Components of the extension root, including components included by
+		/// COMPONENTS OF, excluding extension markers and extension additions
+		/// (X.680, §25.5).
 		/// </summary>
 		/// <returns>Array of components.</returns>
 		public override Asn1Node[] GetComponents()
 		{
-			return this.nodes;
+			ChunkedList<Asn1Node> Result = new ChunkedList<Asn1Node>();
+			int NrExtensionMarkers = 0;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (Node is Asn1Extension)
+					NrExtensionMarkers++;
+				else if (NrExtensionMarkers != 1)
+					Result.Add(Node);
+			}
+
+			return Result.ToArray();
 		}
 
 		/// <summary>
-		/// If the type is extensible, i.e. has an extension marker.
+		/// If the type is extensible, i.e. has an extension marker, or is defined in a
+		/// module with EXTENSIBILITY IMPLIED.
 		/// </summary>
 		public bool Extensible
 		{
 			get
 			{
+				if (this.Document.ExtensibilityImplied)
+					return true;
+
 				foreach (Asn1Node Node in this.nodes)
 				{
 					if (Node is Asn1Extension)

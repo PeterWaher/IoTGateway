@@ -153,6 +153,8 @@ namespace Waher.Content.Asn1.Model
 						}
 					}
 
+					Dictionary<string, bool> Namespaces = new Dictionary<string, bool>();
+
 					foreach (KeyValuePair<string, Asn1Document> P in this.imported)
 					{
 						if (!State.Settings.ContainsCode(P.Key) &&
@@ -162,9 +164,50 @@ namespace Waher.Content.Asn1.Model
 							State.Settings.AddCode(P.Key, CSharp, P.Value);
 						}
 
-						Output.Append("using ");
-						Output.Append(State.Settings.Namespace(P.Key));
-						Output.AppendLine(";");
+						// The namespace of a module is defined by the identifier of the
+						// module, which may differ from the name used when importing it.
+
+						string Namespace = State.Settings.Namespace(P.Value.Root?.Identifier ?? P.Key);
+
+						if (!Namespaces.ContainsKey(Namespace))
+						{
+							Namespaces[Namespace] = true;
+
+							Output.Append("using ");
+							Output.Append(Namespace);
+							Output.AppendLine(";");
+						}
+					}
+
+					// Identifiers may be imported from modules that in turn have imported
+					// them from other modules. The namespaces of the modules defining
+					// them are also included.
+
+					foreach (Asn1Import Import in this.body.Imports)
+					{
+						if (string.IsNullOrEmpty(Import.Module) ||
+							!this.imported.TryGetValue(Import.Module, out Asn1Document ImportedDocument))
+						{
+							continue;
+						}
+
+						foreach (Asn1IdentifierReference Reference in Import.Identifiers)
+						{
+							Asn1Document Defining = ImportedDocument.GetDefiningDocument(Reference.Identifier);
+							if (Defining == ImportedDocument || Defining.Root is null)
+								continue;
+
+							string Namespace = State.Settings.Namespace(Defining.Root.Identifier);
+
+							if (!Namespaces.ContainsKey(Namespace))
+							{
+								Namespaces[Namespace] = true;
+
+								Output.Append("using ");
+								Output.Append(Namespace);
+								Output.AppendLine(";");
+							}
+						}
 					}
 
 					Output.AppendLine();
@@ -254,6 +297,32 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine("{");
 
 					await Class.ExportCSharp(Output, State, Indent + 1, CSharpExportPass.Explicit);
+
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("}");
+					Output.AppendLine();
+				}
+
+				// Predefined types (EXTERNAL, ObjectDescriptor) are not defined in any
+				// module. They are generated once, in the base namespace.
+
+				foreach (Asn1TypeDefinition TypeDef in this.Document.PredefinedTypesUsed)
+				{
+					if (!State.Settings.RegisterPredefinedClass(TypeDef.Name))
+						continue;
+
+					JSON.Indent(Output, Indent);
+					Output.Append("namespace ");
+					Output.AppendLine(ToCSharp(State.Settings.BaseNamespace));
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("{");
+
+					await TypeDef.ExportCSharp(Output, State, Indent + 1, CSharpExportPass.Preprocess);
+					await TypeDef.ExportCSharp(Output, State, Indent + 1, CSharpExportPass.Variables);
+					State.ClosePending(Output);
+
+					await TypeDef.ExportCSharp(Output, State, Indent + 1, CSharpExportPass.Explicit);
+					State.ClosePending(Output);
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");

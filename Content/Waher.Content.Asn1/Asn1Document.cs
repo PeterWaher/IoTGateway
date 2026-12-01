@@ -44,16 +44,20 @@ namespace Waher.Content.Asn1
 		private readonly int lenm1;
 		private Asn1Definitions root;
 		private Asn1Document importedBy = null;
+		private Dictionary<string, Asn1Document> documentsLoaded = null;
 		private ChunkedList<KeyValuePair<Asn1Document, Asn1Import>> circularImports = null;
 		private Dictionary<string, Asn1Document> pendingImports = null;
 		private Dictionary<string, bool> classesParsedInAdvance = null;
 		private Dictionary<string, bool> classesNotParsedInAdvance = null;
+		private Dictionary<string, bool> classesBeingParsed = null;
 		private int bodyPos = 0;
 		private int bodyRow = 0;
 		private int bodyRowPos = 0;
 		private Asn1Tags? bodyDefaultTags = null;
 		private Asn1ClassDefinition instanceClass = null;
 		private Dictionary<string, Asn1ClassDefinition> predefinedClassesUsed = null;
+		private Dictionary<string, Asn1TypeDefinition> predefinedTypesUsed = null;
+		private bool extensibilityImplied = false;
 		private Dictionary<string, ParameterizedType> parameterizedTypes = null;
 		private Dictionary<string, ParameterArgument> arguments = null;
 		private Dictionary<string, bool> dummyReferences = null;
@@ -135,6 +139,92 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// If the module has been defined with EXTENSIBILITY IMPLIED, meaning all
+		/// SEQUENCE, SET, CHOICE and ENUMERATED types are extensible (X.680, §13.4).
+		/// </summary>
+		public bool ExtensibilityImplied => this.extensibilityImplied;
+
+		/// <summary>
+		/// Predefined types (EXTERNAL, ObjectDescriptor) used by the document.
+		/// </summary>
+		public Asn1TypeDefinition[] PredefinedTypesUsed
+		{
+			get
+			{
+				if (this.predefinedTypesUsed is null)
+					return Array.Empty<Asn1TypeDefinition>();
+
+				Asn1TypeDefinition[] Result = new Asn1TypeDefinition[this.predefinedTypesUsed.Count];
+				this.predefinedTypesUsed.Values.CopyTo(Result, 0);
+
+				return Result;
+			}
+		}
+
+		/// <summary>
+		/// Definitions of predefined types that are not defined in any module, using the
+		/// structure by which they are encoded. EXTERNAL is encoded using its definition
+		/// in ITU-T X.208 (X.690, §8.18.1), ObjectDescriptor is defined in X.680, §44.1.
+		/// </summary>
+		private static readonly Dictionary<string, string> predefinedTypeDefinitions = new Dictionary<string, string>()
+		{
+			{
+				"EXTERNAL",
+				"EXTERNAL ::= [UNIVERSAL 8] IMPLICIT SEQUENCE {\r\n" +
+				"\tdirect-reference OBJECT IDENTIFIER OPTIONAL,\r\n" +
+				"\tindirect-reference INTEGER OPTIONAL,\r\n" +
+				"\tdata-value-descriptor ObjectDescriptor OPTIONAL,\r\n" +
+				"\tencoding CHOICE {\r\n" +
+				"\t\tsingle-ASN1-type [0] ANY,\r\n" +
+				"\t\toctet-aligned [1] IMPLICIT OCTET STRING,\r\n" +
+				"\t\tarbitrary [2] IMPLICIT BIT STRING } }"
+			},
+			{
+				"ObjectDescriptor",
+				"ObjectDescriptor ::= [UNIVERSAL 7] IMPLICIT GraphicString"
+			}
+		};
+
+		/// <summary>
+		/// Gets a reference to a predefined type (EXTERNAL, ObjectDescriptor). Predefined
+		/// types are not defined in any module, and are included in the code generated
+		/// for the modules using them.
+		/// </summary>
+		/// <param name="Name">Name of predefined type.</param>
+		/// <returns>Reference to predefined type.</returns>
+		private Asn1Type GetPredefinedType(string Name)
+		{
+			if (this.predefinedTypesUsed is null)
+				this.predefinedTypesUsed = new Dictionary<string, Asn1TypeDefinition>();
+
+			if (!this.predefinedTypesUsed.ContainsKey(Name))
+			{
+				Asn1Document Doc = new Asn1Document(predefinedTypeDefinitions[Name],
+					Name, this.importFolders);
+
+				if (!(Doc.ParseStatement(Asn1Tags.Explicit, false, true) is Asn1TypeDefinition TypeDef))
+					throw this.SyntaxError("Unable to define predefined type: " + Name);
+
+				this.predefinedTypesUsed[Name] = TypeDef;
+
+				if (!this.namedNodes.ContainsKey(Name))
+					this.namedNodes[Name] = TypeDef;
+
+				foreach (KeyValuePair<string, Asn1TypeDefinition> P in Doc.predefinedTypesUsed ??
+					new Dictionary<string, Asn1TypeDefinition>())
+				{
+					if (!this.predefinedTypesUsed.ContainsKey(P.Key))
+						this.predefinedTypesUsed[P.Key] = P.Value;
+
+					if (!this.namedNodes.ContainsKey(P.Key))
+						this.namedNodes[P.Key] = P.Value;
+				}
+			}
+
+			return new Asn1TypeReference(Name, this);
+		}
+
+		/// <summary>
 		/// Registers the use of a class, if it is a predefined class (TYPE-IDENTIFIER or
 		/// ABSTRACT-SYNTAX). Predefined classes are not defined in any module, and are
 		/// included in the code generated for the modules using them.
@@ -200,6 +290,8 @@ namespace Waher.Content.Asn1
 		/// <returns>If the file is being parsed.</returns>
 		internal bool TryGetDocumentBeingParsed(string FileName, out Asn1Document Document)
 		{
+			if (this.TryGetLoadedDocument(FileName, out Document))
+				return true;
 			string FullName = Path.GetFullPath(FileName);
 			Asn1Document Loop = this;
 
@@ -218,6 +310,61 @@ namespace Waher.Content.Asn1
 
 			Document = null;
 			return false;
+		}
+
+		/// <summary>
+		/// Tries to get a document that has already been loaded, when parsing the
+		/// document that initiated the parsing, or any of the documents it imports,
+		/// directly or indirectly. Modules imported by multiple modules are only parsed
+		/// once.
+		/// </summary>
+		/// <param name="FileName">Filename.</param>
+		/// <param name="Document">Document, if found.</param>
+		/// <returns>If the document has been loaded.</returns>
+		private bool TryGetLoadedDocument(string FileName, out Asn1Document Document)
+		{
+			Dictionary<string, Asn1Document> Loaded = this.GetFirstDocument().documentsLoaded;
+
+			if (Loaded is null)
+			{
+				Document = null;
+				return false;
+			}
+			else
+				return Loaded.TryGetValue(Path.GetFullPath(FileName), out Document);
+		}
+
+		/// <summary>
+		/// Registers a document that has been loaded, as a result of parsing the document
+		/// that initiated the parsing, or any of the documents it imports, directly or
+		/// indirectly.
+		/// </summary>
+		/// <param name="Document">Document loaded.</param>
+		internal void RegisterLoadedDocument(Asn1Document Document)
+		{
+			if (string.IsNullOrEmpty(Document.location))
+				return;
+
+			Asn1Document First = this.GetFirstDocument();
+
+			if (First.documentsLoaded is null)
+				First.documentsLoaded = new Dictionary<string, Asn1Document>(StringComparer.OrdinalIgnoreCase);
+
+			First.documentsLoaded[Path.GetFullPath(Document.location)] = Document;
+		}
+
+		/// <summary>
+		/// Gets the document that initiated the parsing of the current document.
+		/// </summary>
+		/// <returns>First document.</returns>
+		private Asn1Document GetFirstDocument()
+		{
+			Asn1Document Loop = this;
+
+			while (!(Loop.importedBy is null))
+				Loop = Loop.importedBy;
+
+			return Loop;
 		}
 
 		internal void SkipWhiteSpace()
@@ -422,7 +569,12 @@ namespace Waher.Content.Asn1
 				int Start = this.pos - 1;
 
 				while (this.pos < this.len && (char.IsLetter(ch = this.text[this.pos]) || char.IsDigit(ch) || ch == '-' || ch == '_'))
+				{
+					if (ch == '-' && this.pos < this.lenm1 && this.text[this.pos + 1] == '-')
+						break;   // Start of comment. Identifiers cannot contain two consecutive hyphens.
+
 					this.pos++;
+				}
 
 				return this.text.Substring(Start, this.pos - Start);
 			}
@@ -586,6 +738,11 @@ namespace Waher.Content.Asn1
 
 					case "ABSTRACT-SYNTAX":
 						Abstract = true;
+						break;
+
+					case "EXTENSIBILITY":
+						this.AssertNextToken("IMPLIED");
+						this.extensibilityImplied = true;
 						break;
 
 					case "::=":
@@ -905,7 +1062,7 @@ namespace Waher.Content.Asn1
 
 		private Asn1ClassReference ParseClassReference()
 		{
-			string s = this.ParseIdentifier();
+			string s = this.ParseGovernor();
 			if (this.PeekNextToken() != ":")
 				return new Asn1ClassReference(s);
 
@@ -914,6 +1071,27 @@ namespace Waher.Content.Asn1
 			string s2 = this.ParseIdentifier();
 
 			return new Asn1ClassReference(s, s2);
+		}
+
+		/// <summary>
+		/// Parses an identifier, or the name of a built-in type consisting of two words
+		/// (OBJECT IDENTIFIER, OCTET STRING, BIT STRING, CHARACTER STRING), as used to
+		/// govern parameters of parameterized definitions.
+		/// </summary>
+		/// <returns>Identifier or name of type.</returns>
+		private string ParseGovernor()
+		{
+			string s = this.ParseIdentifier();
+			string s2 = this.PeekNextToken();
+
+			if ((s == "OBJECT" && s2 == "IDENTIFIER") ||
+				((s == "OCTET" || s == "BIT" || s == "CHARACTER") && s2 == "STRING"))
+			{
+				this.pos += s2.Length;
+				s += " " + s2;
+			}
+
+			return s;
 		}
 
 		private Asn1Node ParseStatement(Asn1Tags? DefaultTags, bool ClassInstance,
@@ -953,14 +1131,41 @@ namespace Waher.Content.Asn1
 
 					if (s2 == "CLASS")
 					{
+						if (!(ClassReferences is null))
+						{
+							// Parameterized class (X.683, §8.2): Instantiated where
+							// referenced, using actual parameters.
+
+							this.RegisterParameterizedDefinition(s, ClassReferences,
+								DefinitionKind.Class, null, DefaultTags);
+						}
+
 						this.pos += 5;
 
-						this.ParsePropertyDefinitions(DefaultTags,
-							out Asn1TypeDeclaration[] Types,
-							out Asn1PropertyDefinition[] Properties);
+						// Fields may refer to the class being defined. The class is not
+						// parsed in advance in such cases.
+
+						if (this.classesBeingParsed is null)
+							this.classesBeingParsed = new Dictionary<string, bool>();
+
+						Asn1TypeDeclaration[] Types;
+						Asn1PropertyDefinition[] Properties;
+
+						this.classesBeingParsed[s] = true;
+						try
+						{
+							this.ParsePropertyDefinitions(DefaultTags, out Types, out Properties);
+						}
+						finally
+						{
+							this.classesBeingParsed.Remove(s);
+						}
 
 						Asn1ClassDefinition ClassDef = new Asn1ClassDefinition(s,
-							Types, DefaultTags, Properties, this);
+							Types, DefaultTags, Properties, this)
+						{
+							Template = !(ClassReferences is null)
+						};
 
 						if (!(this.classesParsedInAdvance is null) &&
 							this.classesParsedInAdvance.Remove(s) &&
@@ -994,6 +1199,37 @@ namespace Waher.Content.Asn1
 							ClassDef.Syntax = this.ParseSyntaxElements("{", "}", true,
 								ClassDef);
 						}
+
+						return ClassDef;
+					}
+					else if (IsObjectClassReference(s2) &&
+						this.PeekNextToken(s2.Length) == "{" &&
+						this.TryGetParameterizedType(s2, out ParameterizedType ParameterizedClass) &&
+						ParameterizedClass.Kind == DefinitionKind.Class)
+					{
+						// Instantiation of parameterized class (X.683, §9).
+
+						this.pos += s2.Length;
+
+						if (!(this.classesParsedInAdvance is null) &&
+							this.classesParsedInAdvance.Remove(s) &&
+							this.namedNodes.TryGetValue(s, out Asn1Node Prev) &&
+							Prev is Asn1ClassDefinition PrevClassDef)
+						{
+							// Class already instantiated, as it was required by a module
+							// importing it (circular import).
+
+							this.SkipBlock();
+							return PrevClassDef;
+						}
+
+						if (this.namedNodes.ContainsKey(s))
+							throw this.SyntaxError("Identifier already defined: " + s);
+
+						Asn1ClassDefinition ClassDef = this.InstantiateClass(s,
+							ParameterizedClass, DefaultTags);
+
+						this.namedNodes[s] = ClassDef;
 
 						return ClassDef;
 					}
@@ -1060,15 +1296,48 @@ namespace Waher.Content.Asn1
 					this.AssertNextToken("::=");
 					this.CheckPredefinedClass(ClassDef);
 
-					if (char.IsUpper(s[0]))
+					bool IsSet = char.IsUpper(s[0]);
+
+					if (!(ClassReferences is null))
 					{
-						Asn1ClassInstanceElement[] Elements = this.ParseClassInstanceSet(
-							ClassDef, DefaultTags, out bool Extensible);
+						// Parameterized information object or information object set
+						// (X.683, §8.2): Parsed when instantiated, using actual
+						// parameters, where referenced.
+
+						this.PeekNextToken();   // Moves to the start of the definition.
+						this.RegisterParameterizedDefinition(s, ClassReferences,
+							IsSet ? DefinitionKind.ObjectSet : DefinitionKind.Object,
+							s2, DefaultTags);
+
+						this.SkipObjectDefinition();
+
+						if (IsSet)
+						{
+							return new Asn1ClassSet(s, ClassDef,
+								Array.Empty<Asn1ClassInstanceElement>(), true, this)
+							{
+								Template = true
+							};
+						}
+						else
+						{
+							return new Asn1ClassInstance(s, ClassDef, DefaultTags,
+								new Dictionary<string, Asn1Node>(), this)
+							{
+								Template = true
+							};
+						}
+					}
+
+					if (IsSet)
+					{
+						Asn1ClassInstanceElement[] Elements = this.ParseObjectSet(ClassDef,
+							DefaultTags, out bool Extensible);
 
 						return new Asn1ClassSet(s, ClassDef, Elements, Extensible, this);
 					}
 					else
-						return this.ParseClassInstance(s, ClassDef, DefaultTags);
+						return this.ParseObjectDefinition(s, ClassDef, DefaultTags);
 				}
 				else if (char.IsUpper(ch) && this.IsValueSetType(s2))
 				{
@@ -1196,11 +1465,14 @@ namespace Waher.Content.Asn1
 									break;
 
 								case ParameterKind.Value:
+								case ParameterKind.Object:
 									this.dummyReferences[Parameter.ClassSet ?? Parameter.ClassName] = true;
 									break;
 							}
 						}
 					}
+
+					Func<string, bool, Asn1Type> Parser = null;
 
 					try
 					{
@@ -1210,7 +1482,10 @@ namespace Waher.Content.Asn1
 							Definition = Macro.ParseType(s, this);
 						}
 						else
+						{
+							Parser = this.GetTypeParser(DefaultTags);
 							Definition = this.ParseType(s, true, DefaultTags, false);
+						}
 					}
 					finally
 					{
@@ -1231,6 +1506,8 @@ namespace Waher.Content.Asn1
 
 					if (!(Parameterized is null) && Parameterized.Template)
 						TypeDef.Template = true;
+					else
+						TypeDef.Parser = Parser;
 
 					if (!Definition.ConstructedType)
 						this.aliases[s] = TypeDef;
@@ -1248,8 +1525,11 @@ namespace Waher.Content.Asn1
 				}
 				else                    // name
 				{
-					if (!IsTypeIdentifier(s2))
+					if (!IsTypeIdentifier(s2) &&
+						!(IsIdentifier(s2) && this.PeekNextToken(s2.Length) == "."))   // TypeFromObject: object.&Type
+					{
 						throw this.SyntaxError("Type name expected.");
+					}
 
 					Asn1Type Type = this.ParseType(s, false, DefaultTags, false);
 
@@ -1312,8 +1592,13 @@ namespace Waher.Content.Asn1
 
 						// Type field setting
 
+						Func<string, bool, Asn1Type> Parser = this.GetTypeParser(DefaultTags);
+
 						Type = this.ParseType(Name, false, DefaultTags, false);
-						return new Model.Classes.Asn1PropertyTypeReference(Name, Type, this);
+						return new Model.Classes.Asn1PropertyTypeReference(Name, Type, this)
+						{
+							Parser = Parser
+						};
 					}
 
 					s = this.PeekNextToken();
@@ -1333,7 +1618,7 @@ namespace Waher.Content.Asn1
 						// Value set or object set field, containing a set of values or
 						// class instances.
 
-						Type = this.ParseType(s, false, DefaultTags, false);
+						Type = this.ParseType(Name, false, DefaultTags, false);
 
 						bool? Optional = Type.Optional;
 						Type.SetOptional(null);
@@ -1347,6 +1632,18 @@ namespace Waher.Content.Asn1
 
 				if (ClassInstance)
 				{
+					if (!(this.instanceClass is null) &&
+						this.instanceClass.TryGetProperty(Name, out Asn1PropertyDefinition Property) &&
+						Property.IsObjectField(out Asn1ClassDefinition FieldClass) &&
+						this.IsObjectDefinitionNext())
+					{
+						// Object field setting, defined inline, or by instantiating a
+						// parameterized information object.
+
+						Asn1ClassInstance Instance = this.ParseObject(FieldClass, DefaultTags);
+						return new Asn1PropertyValue(Name, new Asn1ClassInstanceValue(Instance, this), this);
+					}
+
 					Asn1Value Value = this.ParseValue();
 					return new Asn1PropertyValue(Name, Value, this);
 				}
@@ -1389,7 +1686,10 @@ namespace Waher.Content.Asn1
 		private Asn1SyntaxNode[] ParseSyntaxElements(string StartToken, string EndToken,
 			bool IncludeStartEndTokensAsElements, Asn1ClassDefinition ClassDef)
 		{
-			this.AssertNextToken(StartToken);
+			if (StartToken == "[" && this.PeekNextToken() == "[[")
+				this.pos++;   // Nested optional groups: [[ ... ] ... ]
+			else
+				this.AssertNextToken(StartToken);
 
 			ChunkedList<Asn1SyntaxNode> Syntax = new ChunkedList<Asn1SyntaxNode>();
 
@@ -1399,13 +1699,19 @@ namespace Waher.Content.Asn1
 			string s2 = this.PeekNextToken();
 			while (s2 != EndToken)
 			{
+				if (string.IsNullOrEmpty(s2))
+					throw this.SyntaxError(EndToken + " expected.");
+
+				if (s2 == "]]" && EndToken == "]")
+					break;   // Nested optional groups: [ ... [ ... ]]
+
 				if (s2 == "&")
 				{
 					this.pos++;
 					Syntax.Add(new Asn1PropertyReference(this.ParseIdentifier(), ClassDef,
 						this));
 				}
-				else if (s2 == "[")
+				else if (s2 == "[" || s2 == "[[")
 				{
 					Syntax.Add(new Asn1OptionalSyntaxGroup(
 						this.ParseSyntaxElements("[", "]", false, ClassDef), this));
@@ -1449,7 +1755,7 @@ namespace Waher.Content.Asn1
 			if (IncludeStartEndTokensAsElements)
 				Syntax.Add(new Asn1ExpectedToken("}", this));
 
-			this.pos += EndToken.Length;
+			this.pos += EndToken.Length;   // If ]], the second ] closes the enclosing group.
 
 			return Syntax.ToArray();
 		}
@@ -2114,13 +2420,27 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
-		/// Information about a parameterized type definition (X.683).
+		/// Kind of parameterized definition.
+		/// </summary>
+		private enum DefinitionKind
+		{
+			Type,
+			Class,
+			Object,
+			ObjectSet
+		}
+
+		/// <summary>
+		/// Information about a parameterized definition (X.683): A parameterized type,
+		/// information object class, information object or information object set.
 		/// </summary>
 		private class ParameterizedType
 		{
 			public string Name;
 			public Asn1ClassReference[] Parameters;
 			public Asn1Document Document;
+			public DefinitionKind Kind = DefinitionKind.Type;
+			public string ClassName = null;
 			public int Pos;
 			public int Row;
 			public int RowPos;
@@ -2129,19 +2449,23 @@ namespace Waher.Content.Asn1
 			public bool ParametersReferenced = false;
 
 			/// <summary>
-			/// If the parameterized type has type or value parameters, requiring
-			/// actual parameters to be parsed when referenced.
+			/// If the parameterized definition has type, value or object parameters,
+			/// requiring actual parameters to be parsed when referenced.
 			/// </summary>
 			public bool HasTypeOrValueParameters
 			{
 				get
 				{
+					if (this.Kind != DefinitionKind.Type)
+						return true;
+
 					foreach (Asn1ClassReference Parameter in this.Parameters)
 					{
 						switch (this.Document.GetParameterKind(Parameter))
 						{
 							case ParameterKind.Type:
 							case ParameterKind.Value:
+							case ParameterKind.Object:
 								return true;
 						}
 					}
@@ -2152,11 +2476,13 @@ namespace Waher.Content.Asn1
 
 			/// <summary>
 			/// If the definition needs to be instantiated for each reference. This is
-			/// the case if type or value parameters are referenced in the definition.
-			/// Until the definition has been parsed, it is assumed they are.
+			/// the case if type, value or object parameters are referenced in the
+			/// definition. Until the definition has been parsed, it is assumed they are.
+			/// Parameterized classes, information objects and object sets are always
+			/// instantiated.
 			/// </summary>
 			public bool Template => this.HasTypeOrValueParameters &&
-				(!this.Parsed || this.ParametersReferenced);
+				(this.Kind != DefinitionKind.Type || !this.Parsed || this.ParametersReferenced);
 		}
 
 		/// <summary>
@@ -2185,6 +2511,70 @@ namespace Waher.Content.Asn1
 				return this.Document.ParseAt(this.Pos, this.Row, this.RowPos, this.Scope,
 					() => this.Document.ParseValue());
 			}
+
+			/// <summary>
+			/// Class governing an information object or information object set parameter.
+			/// </summary>
+			public Asn1ClassDefinition Class;
+
+			/// <summary>
+			/// Gets the information object provided as actual parameter.
+			/// </summary>
+			/// <returns>Information object, or null if not found.</returns>
+			public Asn1ClassInstance ResolveObject()
+			{
+				return this.Document.ParseAt(this.Pos, this.Row, this.RowPos, this.Scope,
+					() => this.Document.ParseObject(this.Class, this.DefaultTags));
+			}
+
+			/// <summary>
+			/// Gets the elements of the information object set provided as actual
+			/// parameter.
+			/// </summary>
+			/// <param name="Extensible">If the object set is extensible.</param>
+			/// <returns>Elements of information object set.</returns>
+			public Asn1ClassInstanceElement[] ParseObjectSet(out bool Extensible)
+			{
+				bool Result = false;
+				Asn1ClassInstanceElement[] Elements = this.Document.ParseAt(this.Pos,
+					this.Row, this.RowPos, this.Scope, () =>
+					{
+						Asn1ClassInstanceElement[] Elements2 = this.Document.ParseObjectSet(
+							this.Class, this.DefaultTags, out bool Extensible2);
+
+						Result = Extensible2;
+						return Elements2;
+					});
+
+				Extensible = Result;
+				return Elements;
+			}
+		}
+
+		/// <summary>
+		/// Gets a method that parses the type starting at the current position again, in
+		/// the same context. It is used to create new instances of the type, when it is
+		/// referenced from other definitions (X.681, §15: TypeFromObject).
+		/// </summary>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Method parsing the type, given its name, and if it is defined by a
+		/// type definition.</returns>
+		internal Func<string, bool, Asn1Type> GetTypeParser(Asn1Tags? DefaultTags)
+		{
+			this.PeekNextToken();   // Moves to the start of the type.
+
+			ParameterArgument Source = new ParameterArgument()
+			{
+				Document = this,
+				Pos = this.pos,
+				Row = this.row,
+				RowPos = this.rowPos,
+				DefaultTags = DefaultTags,
+				Scope = this.arguments,
+				Kind = ParameterKind.Type
+			};
+
+			return Source.ParseType;
 		}
 
 		/// <summary>
@@ -2296,6 +2686,10 @@ namespace Waher.Content.Asn1
 		/// <returns>If name is the name of a built-in type.</returns>
 		private static bool IsBuiltInTypeName(string Name)
 		{
+			int i = Name.IndexOf(' ');
+			if (i > 0)
+				Name = Name.Substring(0, i);   // OBJECT IDENTIFIER, OCTET STRING, etc.
+
 			switch (Name)
 			{
 				case "ANY":
@@ -2386,7 +2780,9 @@ namespace Waher.Content.Asn1
 
 			if (this.bodyPos <= 0 ||
 				(!(this.classesNotParsedInAdvance is null) &&
-				this.classesNotParsedInAdvance.ContainsKey(Name)))
+				this.classesNotParsedInAdvance.ContainsKey(Name)) ||
+				(!(this.classesBeingParsed is null) &&
+				this.classesBeingParsed.ContainsKey(Name)))
 			{
 				return false;
 			}
@@ -2405,7 +2801,7 @@ namespace Waher.Content.Asn1
 
 					if (s == Name &&
 						this.PeekNextToken() == "::=" &&
-						this.PeekNextToken(3) == "CLASS")
+						this.IsClassDefinitionNext(3))
 					{
 						ClassDef = this.ParseAt(Pos, Row, RowPos, null,
 							() => this.ParseStatement(this.bodyDefaultTags, false, true)) as Asn1ClassDefinition;
@@ -2438,6 +2834,44 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// Checks if the definition of a class follows, at a given offset from the
+		/// current position: Either CLASS, or an instantiation of a parameterized class.
+		/// </summary>
+		/// <param name="Offset">Offset from current position.</param>
+		/// <returns>If the definition of a class follows.</returns>
+		private bool IsClassDefinitionNext(int Offset)
+		{
+			string s = this.PeekNextToken(Offset);
+
+			if (s == "CLASS")
+				return true;
+
+			if (!IsObjectClassReference(s))
+				return false;
+
+			int PosBak = this.pos;
+			int RowBak = this.row;
+			int RowPosBak = this.rowPos;
+
+			try
+			{
+				this.pos += Offset;
+				this.PeekNextToken();
+				this.pos += s.Length;
+
+				return this.PeekNextToken() == "{" &&
+					this.TryGetParameterizedType(s, out ParameterizedType Parameterized) &&
+					Parameterized.Kind == DefinitionKind.Class;
+			}
+			finally
+			{
+				this.pos = PosBak;
+				this.row = RowBak;
+				this.rowPos = RowPosBak;
+			}
+		}
+
+		/// <summary>
 		/// Tries to get information about a parameterized type.
 		/// </summary>
 		/// <param name="Name">Name of type.</param>
@@ -2445,13 +2879,25 @@ namespace Waher.Content.Asn1
 		/// <returns>If a parameterized type with the given name was found.</returns>
 		private bool TryGetParameterizedType(string Name, out ParameterizedType Parameterized)
 		{
-			if (this.parameterizedTypes is null)
+			if (!(this.parameterizedTypes is null) &&
+				this.parameterizedTypes.TryGetValue(Name, out Parameterized))
 			{
-				Parameterized = null;
-				return false;
+				return true;
 			}
-			else
-				return this.parameterizedTypes.TryGetValue(Name, out Parameterized);
+
+			// Parameterized definitions in modules being parsed (circular imports) are
+			// found before the modules are parsed.
+
+			if (!(this.pendingImports is null) &&
+				this.pendingImports.TryGetValue(Name, out Asn1Document Doc) &&
+				!(Doc.parameterizedTypes is null) &&
+				Doc.parameterizedTypes.TryGetValue(Name, out Parameterized))
+			{
+				return true;
+			}
+
+			Parameterized = null;
+			return false;
 		}
 
 		/// <summary>
@@ -2492,8 +2938,8 @@ namespace Waher.Content.Asn1
 
 						this.pos++;
 					}
-					else if (IsTypeIdentifier(s) &&
-						!IsFieldIdentifier(Prev) &&     // Values of parameterized types: value Type {...} ::= ...
+					else if (IsIdentifier(s) &&
+						(IsFieldIdentifier(s) || !IsFieldIdentifier(Prev)) &&   // Values of parameterized types: value Type {...} ::= ...
 						this.PeekNextToken() == "{")
 					{
 						int Pos = this.pos;
@@ -2502,10 +2948,18 @@ namespace Waher.Content.Asn1
 
 						this.pos++;
 
+						string ClassName = null;
+
 						if (this.TryParseParameterList(out Asn1ClassReference[] Parameters) &&
-							this.PeekNextToken() == "::=")
+							(this.PeekNextToken() == "::=" ||
+							(Prev != "::=" &&
+							IsObjectClassReference(ClassName = this.PeekNextToken()) &&
+							this.IsObjectDefinitionNext(ClassName.Length))))
 						{
-							this.pos += 3;
+							if (!(ClassName is null))
+								this.pos += ClassName.Length;
+
+							this.AssertNextToken("::=");
 							this.PeekNextToken();   // Moves to the start of the definition.
 
 							if (this.parameterizedTypes is null)
@@ -2516,6 +2970,10 @@ namespace Waher.Content.Asn1
 								Name = s,
 								Parameters = Parameters,
 								Document = this,
+								Kind = !(ClassName is null) ?
+									(char.IsUpper(s[0]) ? DefinitionKind.ObjectSet : DefinitionKind.Object) :
+									(this.PeekNextToken() == "CLASS" ? DefinitionKind.Class : DefinitionKind.Type),
+								ClassName = ClassName,
 								Pos = this.pos,
 								Row = this.row,
 								RowPos = this.rowPos,
@@ -2544,6 +3002,58 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// Checks if a name is a reference to an information object class: Object class
+		/// references consist of upper-case letters, digits and hyphens (X.681, §7.1),
+		/// and are not names of built-in types.
+		/// </summary>
+		/// <param name="Name">Name</param>
+		/// <returns>If the name is a reference to an information object class.</returns>
+		private static bool IsObjectClassReference(string Name)
+		{
+			if (string.IsNullOrEmpty(Name) || !char.IsUpper(Name[0]) || IsBuiltInTypeName(Name))
+				return false;
+
+			foreach (char ch in Name)
+			{
+				if (!char.IsUpper(ch) && !char.IsDigit(ch) && ch != '-')
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Checks if the definition of an information object or object set follows, at a
+		/// given offset from the current position: ::= { ... } or ::= reference
+		/// </summary>
+		/// <param name="Offset">Offset from current position.</param>
+		/// <returns>If the definition of an information object or object set follows.</returns>
+		private bool IsObjectDefinitionNext(int Offset)
+		{
+			int PosBak = this.pos;
+			int RowBak = this.row;
+			int RowPosBak = this.rowPos;
+
+			try
+			{
+				this.pos += Offset;
+
+				if (this.NextToken() != "::=")
+					return false;
+
+				string s = this.NextToken();
+
+				return s == "{" || IsFieldIdentifier(s);
+			}
+			finally
+			{
+				this.pos = PosBak;
+				this.row = RowBak;
+				this.rowPos = RowPosBak;
+			}
+		}
+
+		/// <summary>
 		/// Checks if a parameter list follows: Parameter, ..., Parameter }
 		/// </summary>
 		/// <param name="Parameters">Parameters, if found.</param>
@@ -2559,6 +3069,15 @@ namespace Waher.Content.Asn1
 			{
 				if (!IsIdentifier(s = this.NextToken()))
 					return false;
+
+				s2 = this.PeekNextToken();
+
+				if ((s == "OBJECT" && s2 == "IDENTIFIER") ||
+					((s == "OCTET" || s == "BIT" || s == "CHARACTER") && s2 == "STRING"))
+				{
+					this.pos += s2.Length;
+					s += " " + s2;
+				}
 
 				if (this.PeekNextToken() == ":")
 				{
@@ -2602,6 +3121,29 @@ namespace Waher.Content.Asn1
 		private Asn1Type ParseParameterizedTypeReference(string Identifier,
 			ParameterizedType Parameterized, string Name, bool TypeDef, Asn1Tags? DefaultTags)
 		{
+			Dictionary<string, ParameterArgument> Arguments = this.ParseActualParameters(
+				Parameterized, DefaultTags);
+
+			if (!Parameterized.Template)
+				return new Asn1TypeReference(Identifier, this);
+
+			Asn1Document Document = Parameterized.Document;
+
+			return Document.ParseAt(Parameterized.Pos, Parameterized.Row,
+				Parameterized.RowPos, Arguments, () => Document.ParseType(Name, TypeDef,
+				Parameterized.DefaultTags, false));
+		}
+
+		/// <summary>
+		/// Parses the actual parameters of a reference to a parameterized definition
+		/// (X.683, §9): { ActualParameter, ..., ActualParameter }
+		/// </summary>
+		/// <param name="Parameterized">Parameterized definition.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Actual parameters, by dummy reference.</returns>
+		private Dictionary<string, ParameterArgument> ParseActualParameters(
+			ParameterizedType Parameterized, Asn1Tags? DefaultTags)
+		{
 			Dictionary<string, ParameterArgument> Arguments = new Dictionary<string, ParameterArgument>();
 			Asn1ClassReference[] Parameters = Parameterized.Parameters;
 			int i, c = Parameters.Length;
@@ -2641,50 +3183,760 @@ namespace Waher.Content.Asn1
 						Arguments[Parameter.ClassSet ?? Parameter.ClassName] = Argument;
 						break;
 
+					case ParameterKind.Object:
+					case ParameterKind.ObjectSet:
+						if (Parameterized.Document.TryGetClass(Parameter.ClassName,
+							out Asn1ClassDefinition Class))
+						{
+							Argument.Class = Class;
+						}
+
+						this.SkipObjectDefinition();
+						Arguments[Parameter.ClassSet ?? Parameter.ClassName] = Argument;
+						break;
+
 					default:
 						this.SkipActualParameter();
+						Arguments[Parameter.ClassSet ?? Parameter.ClassName] = Argument;
 						break;
 				}
 			}
 
 			this.AssertNextToken("}");
 
-			if (!Parameterized.Template)
-				return new Asn1TypeReference(Identifier, this);
-
-			Asn1Document Document = Parameterized.Document;
-
-			return Document.ParseAt(Parameterized.Pos, Parameterized.Row,
-				Parameterized.RowPos, Arguments, () => Document.ParseType(Name, TypeDef,
-				Parameterized.DefaultTags, false));
+			return Arguments;
 		}
 
 		/// <summary>
 		/// Skips an actual parameter that is not used when instantiating a parameterized
-		/// type, such as object sets.
+		/// type, such as value sets.
 		/// </summary>
 		private void SkipActualParameter()
 		{
 			if (this.PeekNextToken() == "{")
-			{
-				int Depth = 0;
-				string s;
-
-				do
-				{
-					s = this.NextToken();
-
-					if (s == "{")
-						Depth++;
-					else if (s == "}")
-						Depth--;
-					else if (string.IsNullOrEmpty(s))
-						throw this.SyntaxError("} expected.");
-				}
-				while (Depth > 0);
-			}
+				this.SkipBlock();
 			else
 				this.ParseValue();
+		}
+
+		/// <summary>
+		/// Skips a block delimited by braces { ... }, including nested blocks and strings.
+		/// </summary>
+		private void SkipBlock()
+		{
+			int Depth = 0;
+			string s;
+
+			do
+			{
+				s = this.NextToken();
+
+				if (s == "{")
+					Depth++;
+				else if (s == "}")
+					Depth--;
+				else if (s == "\"" || s == "'")
+					this.SkipString(s[0]);
+				else if (string.IsNullOrEmpty(s))
+					throw this.SyntaxError("} expected.");
+			}
+			while (Depth > 0);
+		}
+
+		/// <summary>
+		/// Skips a block delimited by parenthesis ( ... ), including nested blocks and
+		/// strings.
+		/// </summary>
+		private void SkipParenthesis()
+		{
+			int Depth = 0;
+			string s;
+
+			do
+			{
+				s = this.NextToken();
+
+				if (s == "(" || s == "{")
+					Depth++;
+				else if (s == ")" || s == "}")
+					Depth--;
+				else if (s == "\"" || s == "'")
+					this.SkipString(s[0]);
+				else if (string.IsNullOrEmpty(s))
+					throw this.SyntaxError(") expected.");
+			}
+			while (Depth > 0);
+		}
+
+		/// <summary>
+		/// Skips the contents of a string, including the terminating quote character.
+		/// </summary>
+		/// <param name="Quote">Quote character.</param>
+		private void SkipString(char Quote)
+		{
+			char ch;
+
+			while (this.pos < this.len && (ch = this.text[this.pos]) != Quote)
+			{
+				this.pos++;
+
+				if (ch == '\n')
+				{
+					this.row++;
+					this.rowPos = this.pos;
+				}
+			}
+
+			this.pos++;
+		}
+
+		/// <summary>
+		/// Skips the definition of an information object or information object set, or
+		/// an actual parameter referring to an information object or information object
+		/// set: { ... }, reference, reference.&amp;field, or reference { ... }, possibly
+		/// combined using set operators.
+		/// </summary>
+		private void SkipObjectDefinition()
+		{
+			string s;
+
+			while (true)
+			{
+				s = this.PeekNextToken();
+
+				if (s == "{")
+					this.SkipBlock();
+				else if (IsIdentifier(s))
+				{
+					this.pos += s.Length;
+
+					while (this.PeekNextToken() == ".")
+					{
+						this.pos++;
+						this.AssertNextToken("&");
+						this.ParseIdentifier();
+					}
+
+					if (this.PeekNextToken() == "{")
+						this.SkipBlock();
+				}
+				else
+					throw this.SyntaxError("Information object or object set expected.");
+
+				s = this.PeekNextToken();
+
+				if (s == "|" || s == "^")
+					this.pos++;
+				else if (s == "UNION" || s == "EXCEPT" || s == "INTERSECTION")
+					this.pos += s.Length;
+				else
+					break;
+			}
+		}
+
+		/// <summary>
+		/// Registers a parameterized information object or information object set
+		/// (X.683, §8.2), so that it can be instantiated where referenced.
+		/// </summary>
+		/// <param name="Name">Name of definition.</param>
+		/// <param name="Parameters">Parameters.</param>
+		/// <param name="Kind">Kind of definition.</param>
+		/// <param name="ClassName">Name of class of information object(s).</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		private void RegisterParameterizedDefinition(string Name,
+			Asn1ClassReference[] Parameters, DefinitionKind Kind, string ClassName,
+			Asn1Tags? DefaultTags)
+		{
+			if (this.parameterizedTypes is null)
+				this.parameterizedTypes = new Dictionary<string, ParameterizedType>();
+
+			if (!this.parameterizedTypes.TryGetValue(Name, out ParameterizedType Parameterized) ||
+				Parameterized.Document != this)
+			{
+				Parameterized = new ParameterizedType()
+				{
+					Name = Name,
+					Document = this,
+					DefaultTags = DefaultTags
+				};
+
+				this.parameterizedTypes[Name] = Parameterized;
+			}
+
+			Parameterized.Parameters = Parameters;
+			Parameterized.Kind = Kind;
+			Parameterized.ClassName = ClassName;
+			Parameterized.Pos = this.pos;
+			Parameterized.Row = this.row;
+			Parameterized.RowPos = this.rowPos;
+			Parameterized.Parsed = true;
+			Parameterized.ParametersReferenced = true;
+		}
+
+		/// <summary>
+		/// Tries to get a class definition, including classes imported from modules
+		/// being parsed (circular imports), and classes defined later in the module
+		/// being parsed.
+		/// </summary>
+		/// <param name="Name">Name of class.</param>
+		/// <param name="ClassDef">Class definition, if found.</param>
+		/// <returns>If class definition was found.</returns>
+		internal bool TryGetClass(string Name, out Asn1ClassDefinition ClassDef)
+		{
+			if (string.IsNullOrEmpty(Name))
+			{
+				ClassDef = null;
+				return false;
+			}
+
+			if (this.TryGetNamedNode(Name, out ClassDef) ||
+				this.TryGetPendingClass(Name, out ClassDef))
+			{
+				return true;
+			}
+
+			return this.root is null &&
+				IsObjectClassReference(Name) &&
+				this.TryParseClassInAdvance(Name, out ClassDef);
+		}
+
+		/// <summary>
+		/// Parses the definition of an information object (X.681, §11): Either a
+		/// definition using the syntax of the class, or a reference to another
+		/// information object.
+		/// </summary>
+		/// <param name="Name">Name of information object.</param>
+		/// <param name="ClassDef">Class of information object.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Information object.</returns>
+		private Asn1ClassInstance ParseObjectDefinition(string Name,
+			Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags)
+		{
+			if (this.PeekNextToken() == "{")
+				return this.ParseClassInstance(Name, ClassDef, DefaultTags);
+
+			// Object defined by a reference to another object, an instantiation of a
+			// parameterized object, or an object field of another object.
+
+			// The objects referenced may not have been defined yet (forward references,
+			// or objects defined in modules being parsed, due to circular imports). The
+			// reference is resolved when needed.
+
+			this.PeekNextToken();   // Moves to the start of the reference.
+
+			int Pos = this.pos;
+			int Row = this.row;
+			int RowPos = this.rowPos;
+			Dictionary<string, ParameterArgument> Arguments = this.arguments;
+
+			this.SkipObjectDefinition();
+
+			return new Asn1ClassInstance(Name, ClassDef, DefaultTags,
+				() => this.ParseAt(Pos, Row, RowPos, Arguments,
+				() => this.ParseObject(ClassDef, DefaultTags)), this);
+		}
+
+		/// <summary>
+		/// Parses a reference to an information object, and returns the information
+		/// object referenced (X.681, §11.3): Either a reference to an information
+		/// object, an instantiation of a parameterized information object, or an
+		/// information object defined using the syntax of its class.
+		/// </summary>
+		/// <param name="ClassDef">Class of information object, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Information object, or null if not found.</returns>
+		internal Asn1ClassInstance ParseObject(Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags)
+		{
+			if (this.PeekNextToken() == "{")
+			{
+				if (ClassDef is null)
+					throw this.SyntaxError("Class of information object not known.");
+
+				return this.ParseClassInstance("unnamed" + (++this.unnamedIndex).ToString(),
+					ClassDef, DefaultTags);
+			}
+
+			string s = this.ParseIdentifier();
+			Asn1ClassInstance Instance = this.ResolveObjectReference(s, ClassDef, DefaultTags);
+
+			Instance = this.ParseObjectFields(Instance, s, out string Field);
+
+			if (!(Field is null))
+				Instance = this.GetObjectField(Instance, Field);
+
+			return Instance;
+		}
+
+		/// <summary>
+		/// Checks if an information object defined inline, or by instantiating a
+		/// parameterized information object, follows.
+		/// </summary>
+		/// <returns>If an information object definition follows.</returns>
+		internal bool IsObjectDefinitionNext()
+		{
+			string s = this.PeekNextToken();
+
+			if (s == "{")
+				return true;
+
+			if (!IsFieldIdentifier(s) || this.PeekNextToken(s.Length) != "{")
+				return false;
+
+			if (!(this.arguments is null) && this.arguments.ContainsKey(s))
+				return false;
+
+			return this.TryGetParameterizedType(s, out ParameterizedType Parameterized) &&
+				Parameterized.Kind == DefinitionKind.Object;
+		}
+
+		/// <summary>
+		/// Resolves a reference to an information object. The reference may be a dummy
+		/// reference of a parameterized definition, or refer to a parameterized
+		/// information object, in which case actual parameters follow.
+		/// </summary>
+		/// <param name="Identifier">Identifier of information object.</param>
+		/// <param name="ClassDef">Class of information object, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Information object, or null if not found.</returns>
+		private Asn1ClassInstance ResolveObjectReference(string Identifier,
+			Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags)
+		{
+			if (!(this.arguments is null) &&
+				this.arguments.TryGetValue(Identifier, out ParameterArgument Argument) &&
+				Argument.Kind == ParameterKind.Object)
+			{
+				return Argument.ResolveObject();   // Actual parameter
+			}
+
+			if (!(this.dummyReferences is null) && this.dummyReferences.ContainsKey(Identifier))
+			{
+				this.dummyReferenced = true;
+				return null;
+			}
+
+			if (this.PeekNextToken() == "{" &&
+				this.TryGetParameterizedType(Identifier, out ParameterizedType Parameterized) &&
+				Parameterized.Kind == DefinitionKind.Object)
+			{
+				return this.InstantiateObject("unnamed" + (++this.unnamedIndex).ToString(),
+					Parameterized, ClassDef, DefaultTags);
+			}
+
+			return this.TryGetObject(Identifier);
+		}
+
+		/// <summary>
+		/// Parses references to fields of information objects: object.&amp;field1.&amp;field2...
+		/// All fields, except the last, must be information object fields.
+		/// </summary>
+		/// <param name="Instance">Information object, if found.</param>
+		/// <param name="Identifier">Identifier of information object.</param>
+		/// <param name="Field">Name of last field, or null if no field references
+		/// are found.</param>
+		/// <returns>Information object containing the last field.</returns>
+		private Asn1ClassInstance ParseObjectFields(Asn1ClassInstance Instance,
+			string Identifier, out string Field)
+		{
+			Field = null;
+
+			while (this.PeekNextToken() == ".")
+			{
+				if (!(Field is null))
+				{
+					Instance = this.GetObjectField(Instance, Field);
+					if (Instance is null && this.dummyReferences is null)
+						throw this.SyntaxError("Information object not found: " + Identifier + ".&" + Field);
+				}
+
+				this.pos++;
+				this.AssertNextToken("&");
+				Field = this.ParseIdentifier();
+			}
+
+			return Instance;
+		}
+
+		/// <summary>
+		/// Gets the information object referenced by an object field of an information
+		/// object.
+		/// </summary>
+		/// <param name="Instance">Information object.</param>
+		/// <param name="Field">Name of field.</param>
+		/// <returns>Information object, or null if not found.</returns>
+		private Asn1ClassInstance GetObjectField(Asn1ClassInstance Instance, string Field)
+		{
+			if (Instance?.Properties is null ||
+				!Instance.Properties.TryGetValue(Field, out Asn1Node Node) ||
+				!(Node is Asn1PropertyValue PropertyValue) ||
+				!(PropertyValue.Value is Asn1ValueReference Reference))
+			{
+				return null;
+			}
+
+			return Reference.Document.TryGetObject(Reference.Identifier);
+		}
+
+		/// <summary>
+		/// Tries to get an information object, given its name. Information objects
+		/// defined in modules being parsed (circular imports) are also considered.
+		/// </summary>
+		/// <param name="Name">Name of information object.</param>
+		/// <returns>Information object, or null if not found.</returns>
+		private Asn1ClassInstance TryGetObject(string Name)
+		{
+			if (this.TryGetNamedNode(Name, out Asn1ClassInstance Instance) && !Instance.Template)
+				return Instance;
+
+			if (!(this.pendingImports is null) &&
+				this.pendingImports.TryGetValue(Name, out Asn1Document Doc) &&
+				Doc.TryGetNamedNode(Name, out Instance) && !Instance.Template)
+			{
+				return Instance;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Instantiates a parameterized information object (X.683, §9), using the actual
+		/// parameters that follow the reference.
+		/// </summary>
+		/// <param name="Name">Name of resulting information object.</param>
+		/// <param name="Parameterized">Parameterized information object.</param>
+		/// <param name="ClassDef">Class of information object, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Information object.</returns>
+		private Asn1ClassInstance InstantiateObject(string Name, ParameterizedType Parameterized,
+			Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags)
+		{
+			Dictionary<string, ParameterArgument> Arguments = this.ParseActualParameters(
+				Parameterized, DefaultTags);
+			Asn1Document Document = Parameterized.Document;
+
+			if (Document.TryGetClass(Parameterized.ClassName, out Asn1ClassDefinition ClassDef2))
+				ClassDef = ClassDef2;
+
+			// Objects referenced by the actual parameters may not have been defined yet
+			// (forward references, or objects defined in modules being parsed, due to
+			// circular imports). The object is therefore instantiated when needed. The
+			// information object is defined in the current document.
+
+			return new Asn1ClassInstance(Name, ClassDef, DefaultTags,
+				() => Document.ParseAt(Parameterized.Pos, Parameterized.Row,
+				Parameterized.RowPos, Arguments, () => Document.ParseObjectDefinition(Name,
+				ClassDef, Parameterized.DefaultTags)), this);
+		}
+
+		/// <summary>
+		/// Instantiates a parameterized class (X.683, §9), using the actual parameters
+		/// that follow the reference.
+		/// </summary>
+		/// <param name="Name">Name of resulting class.</param>
+		/// <param name="Parameterized">Parameterized class.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Class definition.</returns>
+		private Asn1ClassDefinition InstantiateClass(string Name, ParameterizedType Parameterized,
+			Asn1Tags? DefaultTags)
+		{
+			Dictionary<string, ParameterArgument> Arguments = this.ParseActualParameters(
+				Parameterized, DefaultTags);
+			Asn1Document Document = Parameterized.Document;
+
+			return Document.ParseAt(Parameterized.Pos, Parameterized.Row,
+				Parameterized.RowPos, Arguments, () => Document.ParseClassDefinition(Name,
+				Parameterized.DefaultTags, this));
+		}
+
+		/// <summary>
+		/// Parses the definition of an information object class (X.681, §9):
+		/// CLASS { FieldSpec, ... } [WITH SYNTAX { ... }]
+		/// </summary>
+		/// <param name="Name">Name of class.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <param name="Document">Document in which the class is defined.</param>
+		/// <returns>Class definition.</returns>
+		private Asn1ClassDefinition ParseClassDefinition(string Name, Asn1Tags? DefaultTags,
+			Asn1Document Document)
+		{
+			this.AssertNextToken("CLASS");
+
+			this.ParsePropertyDefinitions(DefaultTags,
+				out Asn1TypeDeclaration[] Types,
+				out Asn1PropertyDefinition[] Properties);
+
+			Asn1ClassDefinition ClassDef = new Asn1ClassDefinition(Name,
+				Types, DefaultTags, Properties, Document);
+
+			if (this.PeekNextToken() == "WITH")
+			{
+				this.pos += 4;
+				this.AssertNextToken("SYNTAX");
+
+				ClassDef.Syntax = this.ParseSyntaxElements("{", "}", true, ClassDef);
+			}
+
+			return ClassDef;
+		}
+
+		/// <summary>
+		/// Instantiates a parameterized information object set (X.683, §9), using the
+		/// actual parameters that follow the reference.
+		/// </summary>
+		/// <param name="Parameterized">Parameterized information object set.</param>
+		/// <param name="ClassDef">Class of information objects, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <param name="Extensible">If the information object set is extensible.</param>
+		/// <returns>Elements of information object set.</returns>
+		private Asn1ClassInstanceElement[] InstantiateObjectSet(ParameterizedType Parameterized,
+			Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags, out bool Extensible)
+		{
+			Dictionary<string, ParameterArgument> Arguments = this.ParseActualParameters(
+				Parameterized, DefaultTags);
+			Asn1Document Document = Parameterized.Document;
+			bool Result = false;
+
+			if (Document.TryGetClass(Parameterized.ClassName, out Asn1ClassDefinition ClassDef2))
+				ClassDef = ClassDef2;
+
+			Asn1ClassInstanceElement[] Elements = Document.ParseAt(Parameterized.Pos,
+				Parameterized.Row, Parameterized.RowPos, Arguments, () =>
+				{
+					Asn1ClassInstanceElement[] Elements2 = Document.ParseObjectSet(ClassDef,
+						Parameterized.DefaultTags, out bool Extensible2);
+
+					Result = Extensible2;
+					return Elements2;
+				});
+
+			Extensible = Result;
+
+			return this.ImportInstances(Elements);
+		}
+
+		/// <summary>
+		/// Information objects defined inline in information object sets in other
+		/// documents (when instantiating parameterized definitions) are defined in the
+		/// current document, as they are exported with it.
+		/// </summary>
+		/// <param name="Elements">Elements of information object set.</param>
+		/// <returns>Elements, defined in the current document.</returns>
+		private Asn1ClassInstanceElement[] ImportInstances(Asn1ClassInstanceElement[] Elements)
+		{
+			int i, c = Elements.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				if (Elements[i] is Asn1ClassInstance Instance && Instance.Document != this)
+				{
+					Elements[i] = this.CopyInstance("unnamed" + (++this.unnamedIndex).ToString(),
+						Instance.Class, Instance.Tags, Instance);
+				}
+			}
+
+			return Elements;
+		}
+
+		/// <summary>
+		/// Creates an information object in the current document, with the same field
+		/// settings as another information object.
+		/// </summary>
+		/// <param name="Name">Name of new information object.</param>
+		/// <param name="ClassDef">Class of information object.</param>
+		/// <param name="Tags">How tags are encoded by default.</param>
+		/// <param name="Instance">Information object whose field settings are used.</param>
+		/// <returns>New information object.</returns>
+		private Asn1ClassInstance CopyInstance(string Name, Asn1ClassDefinition ClassDef,
+			Asn1Tags? Tags, Asn1ClassInstance Instance)
+		{
+			return new Asn1ClassInstance(Name, ClassDef, Tags, () => Instance, this);
+		}
+
+		/// <summary>
+		/// Parses an information object set (X.681, §12): { ObjectSetSpec }, or a
+		/// reference to an information object set.
+		/// </summary>
+		/// <param name="ClassDef">Class of information objects, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <param name="Extensible">If the information object set is extensible.</param>
+		/// <returns>Elements of information object set.</returns>
+		private Asn1ClassInstanceElement[] ParseObjectSet(Asn1ClassDefinition ClassDef,
+			Asn1Tags? DefaultTags, out bool Extensible)
+		{
+			if (this.PeekNextToken() == "{")
+				return this.ParseClassInstanceSet(ClassDef, DefaultTags, out Extensible);
+
+			ChunkedList<Asn1ClassInstanceElement> Items = new ChunkedList<Asn1ClassInstanceElement>();
+
+			Extensible = false;
+			this.ParseObjectSetElements(Items, ClassDef, DefaultTags, ref Extensible);
+
+			return Items.ToArray();
+		}
+
+		/// <summary>
+		/// Parses elements of an information object set (X.681, §12.10): An information
+		/// object, a reference to an information object or information object set, an
+		/// instantiation of a parameterized information object or information object
+		/// set, or information objects or object sets referenced by fields in other
+		/// information objects.
+		/// </summary>
+		/// <param name="Items">Elements found are added to this list.</param>
+		/// <param name="ClassDef">Class of information objects, if known.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <param name="Extensible">If the information object set is extensible.</param>
+		private void ParseObjectSetElements(ChunkedList<Asn1ClassInstanceElement> Items,
+			Asn1ClassDefinition ClassDef, Asn1Tags? DefaultTags, ref bool Extensible)
+		{
+			string s = this.PeekNextToken();
+
+			if (s == "{")
+			{
+				if (ClassDef is null)
+					throw this.SyntaxError("Class instance reference expected.");
+
+				string Name = "unnamed" + (++this.unnamedIndex).ToString();
+				Items.Add(this.ParseClassInstance(Name, ClassDef, DefaultTags));
+				return;
+			}
+
+			if (!IsIdentifier(s))
+				throw this.SyntaxError("Expected identifier or class instance: " + s);
+
+			this.pos += s.Length;
+
+			if (!(this.arguments is null) &&
+				this.arguments.TryGetValue(s, out ParameterArgument Argument) &&
+				(Argument.Kind == ParameterKind.ObjectSet ||
+				(Argument.Kind == ParameterKind.Object && this.PeekNextToken() != ".")))
+			{
+				if (Argument.Kind == ParameterKind.ObjectSet)
+				{
+					// Actual parameter
+
+					Items.AddRange(this.ImportInstances(Argument.ParseObjectSet(
+						out bool Extensible2)));
+
+					if (Extensible2)
+						Extensible = true;
+				}
+				else
+				{
+					Asn1ClassInstance Instance = Argument.ResolveObject() ??
+						throw this.SyntaxError("Information object not found: " + s);
+
+					if (Instance.Document.TryGetObject(Instance.Name) == Instance)
+						Items.Add(new Asn1ClassInstanceReference(Instance.Name, Instance.Document));
+					else
+						Items.AddRange(this.ImportInstances(new Asn1ClassInstanceElement[] { Instance }));
+				}
+
+				return;
+			}
+
+			if (this.PeekNextToken() == ".")
+			{
+				// ObjectSetFromObjects (X.681, §15): object.&field
+
+				Asn1ClassInstance Instance = this.ResolveObjectReference(s, null, DefaultTags);
+				Instance = this.ParseObjectFields(Instance, s, out string Field);
+
+				if (Instance?.Properties is null)
+				{
+					if (!(this.dummyReferences is null))
+						return;   // Definition of parameterized type.
+
+					throw this.SyntaxError("Information object not found: " + s);
+				}
+
+				if (!Instance.Properties.TryGetValue(Field, out Asn1Node Node) ||
+					!(Node is Asn1PropertyValue PropertyValue))
+				{
+					return;   // Optional field not set.
+				}
+
+				if (PropertyValue.Value is Asn1ClassSetValue SetValue)
+				{
+					foreach (Asn1ClassInstanceElement Element in SetValue.Elements)
+					{
+						if (Element is Asn1ClassInstance Instance2)
+							Items.Add(new Asn1ClassInstanceReference(Instance2.Name, Instance2.Document));
+						else
+							Items.Add(Element);
+					}
+
+					if (SetValue.Extensible)
+						Extensible = true;
+				}
+				else if (PropertyValue.Value is Asn1ValueReference Reference)
+					Items.Add(new Asn1ClassInstanceReference(Reference.Identifier, Reference.Document));
+				else
+					throw this.SyntaxError("Information object field expected: " + Field);
+
+				return;
+			}
+
+			if (this.PeekNextToken() == "{" &&
+				this.TryGetParameterizedType(s, out ParameterizedType Parameterized))
+			{
+				if (Parameterized.Kind == DefinitionKind.ObjectSet)
+				{
+					Items.AddRange(this.InstantiateObjectSet(Parameterized, ClassDef,
+						DefaultTags, out bool Extensible2));
+
+					if (Extensible2)
+						Extensible = true;
+
+					return;
+				}
+				else if (Parameterized.Kind == DefinitionKind.Object)
+				{
+					Items.Add(this.InstantiateObject("unnamed" + (++this.unnamedIndex).ToString(),
+						Parameterized, ClassDef, DefaultTags));
+
+					return;
+				}
+			}
+
+			if (!(this.dummyReferences is null) && this.dummyReferences.ContainsKey(s))
+				this.dummyReferenced = true;
+
+			Items.Add(new Asn1ClassInstanceReference(s, this));
+		}
+
+		/// <summary>
+		/// Parses a type defined by a type field of an information object (X.681, §15):
+		/// object.&amp;Field
+		/// </summary>
+		/// <param name="Identifier">Identifier of information object.</param>
+		/// <param name="Name">Name of type being parsed.</param>
+		/// <param name="TypeDef">If the type is defined by a type definition.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <returns>Type</returns>
+		private Asn1Type ParseTypeFromObject(string Identifier, string Name, bool TypeDef,
+			Asn1Tags? DefaultTags)
+		{
+			Asn1ClassInstance Instance = this.ResolveObjectReference(Identifier, null, DefaultTags);
+			Instance = this.ParseObjectFields(Instance, Identifier, out string Field);
+
+			if (Instance?.Properties is null)
+			{
+				if (!(this.dummyReferences is null))
+					return new Asn1Any(this);   // Definition of parameterized type.
+
+				throw this.SyntaxError("Information object not found: " + Identifier);
+			}
+
+			if (!Instance.Properties.TryGetValue(Field, out Asn1Node Node) ||
+				!(Node is Model.Classes.Asn1PropertyTypeReference TypeReference))
+			{
+				throw this.SyntaxError("Type field " + Field + " not set in information object " +
+					Identifier + ".");
+			}
+
+			if (TypeReference.Parser is null)
+				throw this.SyntaxError("Type field " + Field + " cannot be referenced.");
+
+			return TypeReference.Parser(Name, TypeDef);
 		}
 
 		#endregion
@@ -2751,7 +4003,16 @@ namespace Waher.Content.Asn1
 				switch (s2)
 				{
 					case "(":
-						Result.Restriction = this.ParseRestriction();
+						Asn1Restriction Restriction = this.ParseRestriction();
+
+						if (Result.Restriction is null)
+							Result.Restriction = Restriction;
+						else
+						{
+							// Serial application of constraints (X.680, §49.3).
+
+							Result.Restriction = new Asn1And(Result.Restriction, Restriction, this);
+						}
 						break;
 
 					case "{":
@@ -2878,6 +4139,30 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// Parses constraints following the element type of a SEQUENCE OF or SET OF
+		/// type. Such constraints apply to the element type. Constraints applying to
+		/// the SEQUENCE OF or SET OF type itself are placed between the SEQUENCE or
+		/// SET keyword and the OF keyword (X.680, §49.5).
+		/// </summary>
+		/// <param name="ElementType">Element type.</param>
+		private void ParseElementConstraints(Asn1Type ElementType)
+		{
+			while (this.PeekNextToken() == "(")
+			{
+				Asn1Restriction Restriction = this.ParseRestriction();
+
+				if (ElementType.Restriction is null)
+					ElementType.Restriction = Restriction;
+				else
+				{
+					// Serial application of constraints (X.680, §49.3).
+
+					ElementType.Restriction = new Asn1And(ElementType.Restriction, Restriction, this);
+				}
+			}
+		}
+
+		/// <summary>
 		/// Checks if named bits can be represented by flags in an enumeration. This
 		/// requires bit numbers to be integers between 0 and 63.
 		/// </summary>
@@ -2942,9 +4227,13 @@ namespace Waher.Content.Asn1
 						else
 						{
 							// Named bits that cannot be represented by flags in an
-							// enumeration: Encoded as a bit string without named bits.
+							// enumeration: Represented as a bit string. Trailing zero
+							// bits are removed when encoding values.
 
-							return new Asn1BitString(this);
+							return new Asn1BitString(this)
+							{
+								NamedBits = true
+							};
 						}
 					}
 					else
@@ -3057,8 +4346,15 @@ namespace Waher.Content.Asn1
 					else
 					{
 						Asn1SetOfValues Size = this.ParseSizeOf(s);
-						Asn1Type Type = this.ParseDataType(Name, TypeDef, DefaultTags, false);
-						return new Asn1SetOf(Size, Type, this);
+						this.SkipElementName();
+						Asn1Type Type = this.ParseDataType(Name, false, DefaultTags, false);   // As for SEQUENCE OF: The element type is not the defined type.
+						this.ParseElementConstraints(Type);
+
+						Asn1SetOf SetOf = new Asn1SetOf(Size, Type, this);
+						if (!(Size is null))
+							SetOf.Restriction = new Asn1Size(Size, this);   // Checks the number of elements.
+
+						return SetOf;
 					}
 
 				case "SEQUENCE":
@@ -3073,8 +4369,15 @@ namespace Waher.Content.Asn1
 					else
 					{
 						Asn1SetOfValues Size = this.ParseSizeOf(s);
+						this.SkipElementName();
 						Asn1Type Type = this.ParseDataType(Name, false, DefaultTags, false);
-						return new Asn1SequenceOf(Name, TypeDef, Size, Type, this);
+						this.ParseElementConstraints(Type);
+
+						Asn1SequenceOf SequenceOf = new Asn1SequenceOf(Name, TypeDef, Size, Type, this);
+						if (!(Size is null))
+							SequenceOf.Restriction = new Asn1Size(Size, this);   // Checks the number of elements.
+
+						return SequenceOf;
 					}
 
 				case "T61String":
@@ -3116,6 +4419,8 @@ namespace Waher.Content.Asn1
 
 				case "ObjectDescriptor":
 				case "EXTERNAL":
+					return this.GetPredefinedType(s);
+
 				case "EMBEDDED":
 				case "OID-IRI":
 					throw this.SyntaxError("Token not implemented: " + s);
@@ -3125,37 +4430,110 @@ namespace Waher.Content.Asn1
 					{
 						if (this.PeekNextToken() == ".")
 						{
+							// ObjectClassFieldType (X.681, §14): Class.&field1.&field2...
+
+							string ClassName = s;
+
 							this.pos++;
 							this.AssertNextToken("&");
 
 							string PropertyName = this.ParseIdentifier();
 							string ClassSet = null;
 							string LookupKey = null;
+							Asn1ClassDefinition FieldClass = null;
+							bool ClassKnown = this.TryGetClass(s, out FieldClass);
+
+							while (this.PeekNextToken() == ".")
+							{
+								// Field chain: All fields, except the last, are object
+								// fields or object set fields (X.681, §9.14).
+
+								if (ClassKnown &&
+									FieldClass.TryGetProperty(PropertyName, out Asn1PropertyDefinition Property) &&
+									((Property.Type is Asn1TypeReference TypeReference &&
+									TypeReference.Document.TryGetClass(TypeReference.Identifier, out FieldClass)) ||
+									(Property.IsObjectSetField(out FieldClass) && !(FieldClass is null))))
+								{
+									ClassName = FieldClass.Name;
+								}
+								else
+								{
+									ClassKnown = false;
+									FieldClass = null;
+								}
+
+								this.pos++;
+								this.AssertNextToken("&");
+								PropertyName = this.ParseIdentifier();
+							}
 
 							if (this.PeekNextToken() == "(")
 							{
-								this.AssertNextToken("(");
-								this.AssertNextToken("{");
-								ClassSet = this.ParseIdentifier();
-								this.AssertNextToken("}");
-
-								if (this.PeekNextToken() == "{")
+								if (this.PeekNextToken(1) == "{")
 								{
+									// Table constraint (X.682, §10): ({ObjectSet}) or
+									// ({ObjectSet}{@component})
+
+									int PosBak = this.pos;
+									int RowBak = this.row;
+									int RowPosBak = this.rowPos;
+
+									this.AssertNextToken("(");
 									this.AssertNextToken("{");
-									this.AssertNextToken("@");
 
-									if (this.PeekNextToken() == ".")
-										this.pos++;
+									if (IsIdentifier(this.PeekNextToken()) &&
+										this.PeekNextToken(this.PeekNextToken().Length) == "}")
+									{
+										ClassSet = this.ParseIdentifier();
+										this.AssertNextToken("}");
 
-									LookupKey = this.ParseIdentifier();
-									this.AssertNextToken("}");
+										if (this.PeekNextToken() == "{")
+										{
+											this.AssertNextToken("{");
+											this.AssertNextToken("@");
+
+											if (this.PeekNextToken() == ".")
+												this.pos++;
+
+											LookupKey = this.ParseIdentifier();
+
+											while (this.PeekNextToken() == ".")
+											{
+												this.pos++;
+												LookupKey += "." + this.ParseIdentifier();
+											}
+
+											this.AssertNextToken("}");
+										}
+
+										this.AssertNextToken(")");
+									}
+									else
+									{
+										// Object set defined inline. The constraint does
+										// not affect how values are encoded (open types
+										// are encoded as-is).
+
+										this.pos = PosBak;
+										this.row = RowBak;
+										this.rowPos = RowPosBak;
+										this.SkipParenthesis();
+									}
 								}
+								else if (char.IsUpper(PropertyName[0]))
+								{
+									// Type constraints on open types (X.680, §51.8) do
+									// not affect how values are encoded.
 
-								this.AssertNextToken(")");
+									this.SkipParenthesis();
+								}
 							}
 
-							return new Model.Types.Asn1PropertyTypeReference(s,
-								ClassSet, PropertyName, LookupKey, this);
+							return new Model.Types.Asn1PropertyTypeReference(ClassName,
+								ClassSet, PropertyName, LookupKey, this)
+							{
+								Class = ClassKnown ? FieldClass : null
+							};
 						}
 						else
 						{
@@ -3163,7 +4541,13 @@ namespace Waher.Content.Asn1
 								this.arguments.TryGetValue(s, out ParameterArgument Argument) &&
 								Argument.Kind == ParameterKind.Type)
 							{
-								return Argument.ParseType(Name, TypeDef);     // Actual parameter
+								// Actual parameter. Tags applied to dummy references are
+								// explicit (X.680, §31.2.7).
+
+								Asn1Type ActualType = Argument.ParseType(Name, TypeDef);
+								ActualType.DummyReference = true;
+
+								return ActualType;
 							}
 
 							if (!(this.dummyReferences is null) && this.dummyReferences.ContainsKey(s))
@@ -3171,7 +4555,7 @@ namespace Waher.Content.Asn1
 
 							if (this.PeekNextToken() == "{" &&
 								this.TryGetParameterizedType(s, out ParameterizedType Parameterized) &&
-								Parameterized.HasTypeOrValueParameters)
+								Parameterized.Kind == DefinitionKind.Type)
 							{
 								return this.ParseParameterizedTypeReference(s, Parameterized,
 									Name, TypeDef, DefaultTags);
@@ -3183,6 +4567,8 @@ namespace Waher.Content.Asn1
 							return new Asn1TypeReference(s, this);
 						}
 					}
+					else if (this.PeekNextToken() == "." && IsIdentifier(s))
+						return this.ParseTypeFromObject(s, Name, TypeDef, DefaultTags);
 					else if (PermitUndefinedType)
 					{
 						this.pos -= s.Length;
@@ -3191,6 +4577,19 @@ namespace Waher.Content.Asn1
 					else
 						throw this.SyntaxError("Type name expected: " + s);
 			}
+		}
+
+		/// <summary>
+		/// Skips the identifier of the element type of a SEQUENCE OF or SET OF type, if
+		/// present (X.680, §25.1 and §27.1: SEQUENCE OF NamedType). The identifier does
+		/// not affect how values are encoded.
+		/// </summary>
+		private void SkipElementName()
+		{
+			string s = this.PeekNextToken();
+
+			if (IsFieldIdentifier(s) && this.PeekNextToken(s.Length) != ".")
+				this.pos += s.Length;
 		}
 
 		private Asn1SetOfValues ParseSizeOf(string s)
@@ -3364,31 +4763,37 @@ namespace Waher.Content.Asn1
 
 			while (s != "}")
 			{
-				if (s == "{")
-				{
-					if (ClassDef is null)
-						throw this.SyntaxError("Class instance reference expected.");
-
-					string Name = "unnamed" + (++this.unnamedIndex).ToString();
-					Items.Add(this.ParseClassInstance(Name, ClassDef, DefaultTags));
-				}
-				else if (s == "...")
+				if (s == "...")
 				{
 					this.pos += 3;
 					Extensible = true;
 				}
-				else if (!IsIdentifier(s))
-					throw this.SyntaxError("Expected identifier or class instance: " + s);
 				else
 				{
-					Items.Add(new Asn1ClassInstanceReference(s, this));
-					this.pos += s.Length;
+					ChunkedList<Asn1ClassInstanceElement> Elements = new ChunkedList<Asn1ClassInstanceElement>();
+					this.ParseObjectSetElements(Elements, ClassDef, DefaultTags, ref Extensible);
+
+					if (this.PeekNextToken() == "EXCEPT")
+					{
+						// Exclusion (X.680, §50.4)
+
+						ChunkedList<Asn1ClassInstanceElement> Excluded = new ChunkedList<Asn1ClassInstanceElement>();
+						bool Extensible2 = false;
+
+						this.pos += 6;
+						this.ParseObjectSetElements(Excluded, ClassDef, DefaultTags, ref Extensible2);
+
+						Items.Add(new Asn1ClassInstanceExclusion(Elements.ToArray(),
+							Excluded.ToArray(), this));
+					}
+					else
+						Items.AddRange(Elements);
 				}
 
 				s = this.PeekNextToken();
-				if (s == "," || s == "|")
+				if (s == "," || s == "|" || s == "UNION")
 				{
-					this.pos++;
+					this.pos += s.Length;
 					s = this.PeekNextToken();
 					if (s == "}")
 						throw this.SyntaxError("Expected identifier.");
@@ -3413,17 +4818,7 @@ namespace Waher.Content.Asn1
 			Asn1ClassInstanceElement[] Elements;
 			bool Extensible;
 
-			if (this.PeekNextToken() == "{")
-				Elements = this.ParseClassInstanceSet(Class, Class?.Tags, out Extensible);
-			else
-			{
-				Elements = new Asn1ClassInstanceElement[]
-				{
-					new Asn1ClassInstanceReference(this.ParseIdentifier(), this)
-				};
-
-				Extensible = false;
-			}
+			Elements = this.ParseObjectSet(Class, Class?.Tags, out Extensible);
 
 			return new Asn1ClassSetValue(Elements, Extensible, this);
 		}
@@ -3679,8 +5074,13 @@ namespace Waher.Content.Asn1
 						case "h":
 							try
 							{
+								int NrBits = s.Length * 4;
+
+								if ((s.Length & 1) != 0)
+									s += "0";
+
 								byte[] Bin = Hashes.StringToBinary(s);
-								return new Asn1OctetStringValue(Bin, this);
+								return new Asn1OctetStringValue(Bin, NrBits, this);
 							}
 							catch (Exception)
 							{
@@ -3701,9 +5101,9 @@ namespace Waher.Content.Asn1
 						case "B":
 						case "b":
 							if (string.IsNullOrEmpty(s))
-								return new Asn1OctetStringValue(Array.Empty<byte>(), this);
-							else if (TryParseBinary(s, out l))
-								return new Asn1OctetStringValue(l.ToByteArray(), this);
+								return new Asn1OctetStringValue(Array.Empty<byte>(), 0, this);
+							else if (TryParseBinary(s, out byte[] Bits))
+								return new Asn1OctetStringValue(Bits, s.Length, this);
 							else
 								throw this.SyntaxError("Invalid binary string.");
 
@@ -3821,7 +5221,8 @@ namespace Waher.Content.Asn1
 								{
 									if (!(this.arguments is null) &&
 										this.arguments.TryGetValue(s, out ParameterArgument Argument) &&
-										Argument.Kind == ParameterKind.Value)
+										(Argument.Kind == ParameterKind.Value ||
+										Argument.Kind == ParameterKind.Object))
 									{
 										return Argument.ParseValue();     // Actual parameter
 									}
@@ -3931,6 +5332,39 @@ namespace Waher.Content.Asn1
 			return new Asn1NamedValue(Ref.Identifier, Items[1], null, this);
 		}
 
+		/// <summary>
+		/// Parses a binary string (bstring), as a sequence of bits. The first bit is the
+		/// most significant bit of the first byte (X.680, §12.10).
+		/// </summary>
+		/// <param name="s">String of binary digits.</param>
+		/// <param name="Bits">Bits, packed in bytes. Trailing unused bits are zero.</param>
+		/// <returns>If the string could be parsed.</returns>
+		private static bool TryParseBinary(string s, out byte[] Bits)
+		{
+			int i, c = s.Length;
+
+			Bits = new byte[(c + 7) / 8];
+
+			for (i = 0; i < c; i++)
+			{
+				switch (s[i])
+				{
+					case '0':
+						break;
+
+					case '1':
+						Bits[i >> 3] |= (byte)(0x80 >> (i & 7));
+						break;
+
+					default:
+						Bits = null;
+						return false;
+				}
+			}
+
+			return true;
+		}
+
 		private static bool TryParseBinary(string s, out BigInteger l)
 		{
 			l = 0;
@@ -4000,6 +5434,66 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
+		/// Checks if an identifier refers to the same node in the current document, as
+		/// in another document. Nodes defined in one document can be exported as part of
+		/// another document, for instance when parameterized types are instantiated.
+		/// </summary>
+		/// <param name="Identifier">Identifier.</param>
+		/// <param name="Document">Document where the identifier is used.</param>
+		/// <returns>If the identifier refers to the same node in both documents, or is not
+		/// defined in the current document.</returns>
+		internal bool RefersToSameNode(string Identifier, Asn1Document Document)
+		{
+			if (!this.namedNodes.TryGetValue(Identifier, out Asn1Node Node1))
+				return true;
+
+			return Document.namedNodes.TryGetValue(Identifier, out Asn1Node Node2) &&
+				Node1 == Node2;
+		}
+
+		/// <summary>
+		/// Gets the document defining an imported identifier. Identifiers imported from a
+		/// module may in turn have been imported by that module from another module.
+		/// </summary>
+		/// <param name="Identifier">Identifier.</param>
+		/// <returns>Document defining the identifier.</returns>
+		internal Asn1Document GetDefiningDocument(string Identifier)
+		{
+			Asn1Document Document = this;
+			int Depth = 0;
+
+			while (Depth++ < 16 && !(Document.root?.Body?.Imports is null))
+			{
+				Asn1Document Next = null;
+
+				foreach (Asn1Import Import in Document.root.Body.Imports)
+				{
+					if (string.IsNullOrEmpty(Import.Module) || Import.ImportedDocument is null)
+						continue;
+
+					foreach (Asn1IdentifierReference Reference in Import.Identifiers)
+					{
+						if (Reference.Identifier == Identifier)
+						{
+							Next = Import.ImportedDocument;
+							break;
+						}
+					}
+
+					if (!(Next is null))
+						break;
+				}
+
+				if (Next is null || Next == Document)
+					break;
+
+				Document = Next;
+			}
+
+			return Document;
+		}
+
+		/// <summary>
 		/// Exports ASN.1 schemas to C#
 		/// </summary>
 		/// <param name="Settings">C# export settings.</param>
@@ -4020,7 +5514,12 @@ namespace Waher.Content.Asn1
 		/// <param name="Settings">C# export settings.</param>
 		public async Task ExportCSharp(StringBuilder Output, CSharpExportSettings Settings)
 		{
-			CSharpExportState State = new CSharpExportState(Settings);
+			CSharpExportState State = new CSharpExportState(Settings)
+			{
+				Document = this
+			};
+
+			CSharpExportState.Current = State;
 			Output.AppendLine("using Asn1 = Waher.Content.Asn1;");
 			Output.AppendLine("using Asn1F = System.Formats.Asn1;");
 

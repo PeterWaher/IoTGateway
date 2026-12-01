@@ -66,10 +66,10 @@ namespace Waher.Content.Asn1.Model
 		{
 			get
 			{
-				string s = ToCSharp(this.Name);
-				if (!this.TypeDefinition)
-					s += "Seq";
-				return s;
+				if (this.TypeDefinition)
+					return this.ToQualifiedCSharp(this.Name);
+				else
+					return ToCSharp(this.Name) + "Seq";
 			}
 		}
 

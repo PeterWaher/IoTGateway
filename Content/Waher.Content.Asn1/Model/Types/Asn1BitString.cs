@@ -19,6 +19,17 @@ namespace Waher.Content.Asn1.Model.Types
 		}
 
 		/// <summary>
+		/// If the bit string type has a named bit list, that cannot be represented by
+		/// flags in an enumeration. Trailing zero bits are removed when encoding values
+		/// of such types, using DER or CER (X.690, §11.2.2).
+		/// </summary>
+		public bool NamedBits
+		{
+			get;
+			internal set;
+		}
+
+		/// <summary>
 		/// Corresponding C# type.
 		/// </summary>
 		public override string CSharpType => "byte[]";
@@ -133,7 +144,7 @@ namespace Waher.Content.Asn1.Model.Types
 		public override Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("WriteBitString");
+			Output.Append(this.NamedBits ? "WriteNamedBitString" : "WriteBitString");
 
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());

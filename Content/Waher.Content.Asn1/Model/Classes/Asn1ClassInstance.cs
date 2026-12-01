@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Exceptions;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model.Classes
@@ -10,9 +12,12 @@ namespace Waher.Content.Asn1.Model.Classes
 	/// </summary>
 	public class Asn1ClassInstance : Asn1ClassInstanceElement, INamedNode
 	{
-		private readonly Dictionary<string, Asn1Node> properties;
-		private readonly Asn1ClassDefinition @class;
+		private Dictionary<string, Asn1Node> properties;
+		private Func<Asn1ClassInstance> resolver;
+		private Asn1ClassDefinition @class;
 		private readonly string name;
+		private bool template = false;
+		private bool resolving = false;
 
 		/// <summary>
 		/// Instance of a class.
@@ -30,6 +35,31 @@ namespace Waher.Content.Asn1.Model.Classes
 			this.name = Name;
 			this.@class = Class;
 			this.properties = Properties;
+			this.resolver = null;
+			this.Tags = Tags;
+		}
+
+		/// <summary>
+		/// Instance of a class, defined by reference to another instance, that may not
+		/// have been defined yet (forward references, or circular imports), or by
+		/// instantiating a parameterized information object. The instance referenced
+		/// is resolved when needed.
+		/// </summary>
+		/// <param name="Name">Class instance name.</param>
+		/// <param name="Class">Class definition, if known.</param>
+		/// <param name="Tags">How tags are encoded</param>
+		/// <param name="Resolver">Method resolving the instance referenced, returning
+		/// null, if not possible to resolve.</param>
+		/// <param name="Document">ASN.1 document hosting the node.</param>
+		public Asn1ClassInstance(string Name, Asn1ClassDefinition Class,
+			Asn1Tags? Tags, Func<Asn1ClassInstance> Resolver,
+			Asn1Document Document)
+			: base(Document)
+		{
+			this.name = Name;
+			this.@class = Class;
+			this.properties = null;
+			this.resolver = Resolver;
 			this.Tags = Tags;
 		}
 
@@ -41,12 +71,74 @@ namespace Waher.Content.Asn1.Model.Classes
 		/// <summary>
 		/// Class definition.
 		/// </summary>
-		public Asn1ClassDefinition Class => this.@class;
+		public Asn1ClassDefinition Class
+		{
+			get
+			{
+				if (this.@class is null)
+					this.Resolve();
+
+				return this.@class;
+			}
+		}
 
 		/// <summary>
-		/// Class instance property values.
+		/// Class instance property values. If the instance is defined by reference to
+		/// another instance that cannot be resolved, null is returned.
 		/// </summary>
-		public Dictionary<string, Asn1Node> Properties => this.properties;
+		public Dictionary<string, Asn1Node> Properties
+		{
+			get
+			{
+				if (this.properties is null)
+					this.Resolve();
+
+				return this.properties;
+			}
+		}
+
+		/// <summary>
+		/// Resolves the instance referenced, if the instance is defined by reference.
+		/// </summary>
+		private void Resolve()
+		{
+			if (this.resolver is null || this.resolving)
+				return;
+
+			Asn1ClassInstance Instance;
+
+			this.resolving = true;
+			try
+			{
+				Instance = this.resolver();
+			}
+			finally
+			{
+				this.resolving = false;
+			}
+
+			Dictionary<string, Asn1Node> Properties = Instance?.Properties;
+
+			if (!(Properties is null))
+			{
+				this.properties = Properties;
+				this.resolver = null;
+
+				if (this.@class is null)
+					this.@class = Instance.Class;
+			}
+		}
+
+		/// <summary>
+		/// If the information object is a parameterized information object (X.683),
+		/// that is instantiated where it is referenced, using actual parameters. Such
+		/// information objects are not exported.
+		/// </summary>
+		public bool Template
+		{
+			get => this.template;
+			internal set => this.template = value;
+		}
 
 		/// <inheritdoc/>
 		public override string ToString() => this.Name + " : " + this.@class.ToString();
@@ -82,11 +174,20 @@ namespace Waher.Content.Asn1.Model.Classes
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
+			if (this.template)
+				return;
+
+			Dictionary<string, Asn1Node> Properties = this.Properties ??
+				throw new Asn1Exception("Information object referenced by " + this.name + " not found.");
+
+			if (this.@class is null)
+				throw new Asn1Exception("Class of information object " + this.name + " not found.");
+
 			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 			{
 				// TODO: All properties in class definition also, if not available in the instance list
 
-				foreach (Asn1Node PropertyValue in this.properties.Values)
+				foreach (Asn1Node PropertyValue in Properties.Values)
 					await PropertyValue.ExportCSharp(Output, State, Indent, Pass);
 			}
 			else
@@ -95,13 +196,15 @@ namespace Waher.Content.Asn1.Model.Classes
 				{
 					State.ClosePending(Output);
 
-					foreach (Asn1Node PropertyValue in this.properties.Values)
+					foreach (Asn1Node PropertyValue in Properties.Values)
 						await PropertyValue.ExportCSharp(Output, State, Indent, Pass);
 				}
 
 				if (Pass == CSharpExportPass.Implicit || Pass == CSharpExportPass.Explicit)
 				{
 					// Class definition
+
+					Dictionary<string, bool> MemberNamesBak = State.AddMemberNames(this.Class.MemberNames);
 
 					JSON.Indent(Output, Indent);
 					Output.Append("public partial class ");
@@ -116,7 +219,7 @@ namespace Waher.Content.Asn1.Model.Classes
 
 					// Types defined by the instance (type field settings)
 
-					foreach (Asn1Node PropertyValue in this.properties.Values)
+					foreach (Asn1Node PropertyValue in Properties.Values)
 					{
 						if (PropertyValue is Asn1PropertyTypeReference)
 							await PropertyValue.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
@@ -133,7 +236,7 @@ namespace Waher.Content.Asn1.Model.Classes
 
 					Indent++;
 
-					foreach (Asn1Node PropertyValue in this.properties.Values)
+					foreach (Asn1Node PropertyValue in Properties.Values)
 						await PropertyValue.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 
 					Indent--;
@@ -215,15 +318,21 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine("}");
 					Output.AppendLine();
 
-					// Class instances defined inside object set field settings.
+					State.MemberNames = MemberNamesBak;
 
-					foreach (Asn1Node PropertyValue in this.properties.Values)
+					// Class instances defined inside object set and object field settings.
+
+					foreach (Asn1Node PropertyValue in Properties.Values)
 					{
-						if (PropertyValue is Asn1PropertyValue Value &&
-							Value.Value is Asn1ClassSetValue SetValue)
+						if (PropertyValue is Asn1PropertyValue Value)
 						{
-							foreach (Asn1ClassInstance Instance in SetValue.Instances)
-								await Instance.ExportCSharp(Output, State, Indent, Pass);
+							if (Value.Value is Asn1ClassSetValue SetValue)
+							{
+								foreach (Asn1ClassInstance Instance in SetValue.Instances)
+									await Instance.ExportCSharp(Output, State, Indent, Pass);
+							}
+							else if (Value.Value is Asn1ClassInstanceValue InstanceValue)
+								await InstanceValue.Instance.ExportCSharp(Output, State, Indent, Pass);
 						}
 					}
 				}

@@ -50,6 +50,7 @@ namespace Waher.Networking.HTTP
 		private IBinaryTransmission responseStream;
 		private ICodecProgress progress;
 		private TransferEncoding desiredTransferEncoding = null;
+		private IdempotencyRecord idempotencyRecord = null;
 		private readonly HttpServer httpServer;
 		private readonly HttpRequest httpRequest;
 
@@ -249,6 +250,9 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public HttpRequest Request => this.httpRequest;
 
+		/// <summary>
+		/// Available cookies.
+		/// </summary>
 		internal LinkedList<Cookie> Cookies => this.cookies;
 
 		/// <summary>
@@ -795,7 +799,26 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
+			if (!(this.idempotencyRecord is null))
+			{
+				if (this.transferEncoding is null)
+				{
+					this.transferEncoding = new IdempotentBackupEncoding(
+						this.idempotencyRecord, this.responseStream, this.clientConnection);
+				}
+				else
+				{
+					this.transferEncoding = new IdempotentBackupEncoding(
+						this.idempotencyRecord, this.transferEncoding, this.clientConnection);
+				}
+			}
+
 			return true;
+		}
+
+		internal void Register(IdempotencyRecord Record)
+		{
+			this.idempotencyRecord = Record;
 		}
 
 		internal byte[] GenerateHttp11ResponseHeader(bool ExpectContent)

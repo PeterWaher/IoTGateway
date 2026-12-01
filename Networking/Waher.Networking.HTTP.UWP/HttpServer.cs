@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -20,19 +21,14 @@ using Waher.Content;
 using Waher.Events;
 using Waher.Events.Statistics;
 using Waher.Networking.HTTP.HeaderFields;
-using Waher.Networking.Sniffers;
+using Waher.Networking.HTTP.HTTP2;
+using Waher.Networking.HTTP.Interfaces;
 using Waher.Networking.HTTP.TransferEncodings;
 using Waher.Networking.HTTP.Vanity;
+using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
-using Waher.Security;
-using Waher.Networking.HTTP.HTTP2;
 using Waher.Runtime.IO;
-using Waher.Networking.HTTP.Interfaces;
-using Waher.Runtime.Temporary;
-using System.Threading;
-using Waher.Security.SHA3;
-using System.Security.Cryptography;
-using Waher.Networking.HTTP.Authentication;
+using Waher.Security;
 
 namespace Waher.Networking.HTTP
 {
@@ -64,6 +60,8 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public const int DefaultBufferSize = 16384;
 
+		private static readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
+
 #if WINDOWS_UWP
 		private LinkedList<KeyValuePair<StreamSocketListener, Guid>> listeners = new LinkedList<KeyValuePair<StreamSocketListener, Guid>>();
 #else
@@ -76,7 +74,6 @@ namespace Waher.Networking.HTTP
 #endif
 		private readonly Dictionary<string, HttpResource> resources = new Dictionary<string, HttpResource>(StringComparer.CurrentCultureIgnoreCase);
 		private readonly Dictionary<string, HttpReverseProxyResource> domainProxies = new Dictionary<string, HttpReverseProxyResource>(StringComparer.CurrentCultureIgnoreCase);
-		private readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
 		private TimeSpan sessionTimeout = TimeSpan.FromMinutes(20);
 		private TimeSpan requestTimeout = TimeSpan.FromMinutes(2);
 		private Cache<HttpRequest, RequestInfo> currentRequests;
@@ -770,6 +767,7 @@ namespace Waher.Networking.HTTP
 
 			try
 			{
+				this.idempotentRequests?.Clear();
 				this.idempotentRequests?.Dispose();
 				this.idempotentRequests = null;
 			}
@@ -794,7 +792,6 @@ namespace Waher.Networking.HTTP
 			}
 
 			this.resources.Clear();
-			this.rnd.Dispose();
 		}
 
 		/// <summary>
@@ -960,13 +957,18 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
-		private byte[] NextBytes(int Nr)
+		/// <summary>
+		/// Generates a set of random bytes.
+		/// </summary>
+		/// <param name="Nr">Number of bytes to generate.</param>
+		/// <returns>Random bytes.</returns>
+		public static byte[] NextBytes(int Nr)
 		{
 			byte[] Bin = new byte[Nr];
 
-			lock (this.rnd)
+			lock (rnd)
 			{
-				this.rnd.GetBytes(Bin);
+				rnd.GetBytes(Bin);
 			}
 
 			return Bin;
@@ -2609,79 +2611,6 @@ namespace Waher.Networking.HTTP
 			return Task.CompletedTask;
 		}
 
-		internal class IdempotencyRecord : IDisposable
-		{
-			public string Key;
-			public HttpRequest Request;
-			public HttpResponse Response;
-			public string ResponseFileName;
-			public SemaphoreSlim FileSynchObj;
-			public string Fingerprint;
-			public byte[] EncryptionKey;
-			public byte[] EncryptionIV;
-			public long Length;
-			public bool Completed;
-
-			public void Dispose()
-			{
-				this.Request?.Dispose();
-				this.FileSynchObj?.Dispose();
-
-				if (!(this.EncryptionKey is null))
-					Array.Clear(this.EncryptionKey, 0, this.EncryptionKey.Length);
-
-				if (!(this.EncryptionIV is null))
-					Array.Clear(this.EncryptionIV, 0, this.EncryptionIV.Length);
-
-				if (File.Exists(this.ResponseFileName))
-				{
-					try
-					{
-						File.Delete(this.ResponseFileName);
-					}
-					catch (Exception ex)
-					{
-						Log.Exception(ex);
-					}
-				}
-			}
-
-			public static async Task<string> CalcRequestFingerprint(HttpRequest Request)
-			{
-				using (MemoryStream ms = new MemoryStream())
-				{
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.UriScheme));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Method));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.ResourcePart ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.QueryString ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Accept?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptCharset?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptEncoding?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.AcceptLanguage?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.From?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Host?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Referer?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.Range?.Value ?? string.Empty));
-					ms.Write(Encoding.UTF8.GetBytes(Request.Header.UserAgent?.Value ?? string.Empty));
-
-					if (Request.HasData)
-					{
-						long Bak = Request.DataStream.Position;
-
-						Request.DataStream.Position = 0;
-						await Request.DataStream.CopyToAsync(ms);
-
-						Request.DataStream.Position = Bak;
-					}
-
-					byte[] Bin = ms.ToArray();
-					SHA3_256 H = new SHA3_256();
-
-					return Convert.ToBase64String(H.ComputeVariable(Bin));
-				}
-			}
-		}
-
 		/// <summary>
 		/// Handles the Idempotency-Key
 		/// </summary>
@@ -2694,11 +2623,6 @@ namespace Waher.Networking.HTTP
 			string Key = Request.Header.IdempotencyField?.Value;
 			if (string.IsNullOrEmpty(Key))
 				return false;
-
-			FileStream f = null;
-			Aes Aes = null;
-			ICryptoTransform Cipher = null;
-			CryptoStream cf = null;
 
 			if (this.idempotentRequests.TryGetValue(Key, out IdempotencyRecord Record))
 			{
@@ -2732,108 +2656,22 @@ namespace Waher.Networking.HTTP
 					return true;
 				}
 
-				await Record.FileSynchObj.WaitAsync();
-				try
-				{
-					if (!File.Exists(Record.ResponseFileName))
-						return false;
-
-					try
-					{
-						f = File.OpenRead(Record.ResponseFileName);
-
-						Aes = Aes.Create();
-						Aes.BlockSize = 128;
-						Aes.KeySize = 256;
-						Aes.Mode = CipherMode.CBC;
-						Aes.Padding = PaddingMode.Zeros;
-
-						Cipher = Aes.CreateDecryptor(
-							Record.EncryptionKey, Record.EncryptionIV);
-
-						cf = new CryptoStream(f, Cipher, CryptoStreamMode.Read);
-
-						byte[] Buffer = new byte[HttpFolderResource.BufferSize];
-						long BytesLeft = Record.Length;
-						int NrRead;
-
-						while (BytesLeft > 0)
-						{
-							NrRead = await cf.ReadAsync(Buffer, 0,
-								(int)Math.Min(HttpFolderResource.BufferSize, BytesLeft));
-
-							if (NrRead <= 0)
-							{
-								await Response.DisposeAsync();
-								return true;
-							}
-							else
-							{
-								await Response.Write(false, Buffer, 0, NrRead);
-								BytesLeft -= NrRead;
-							}
-						}
-
-						await Response.SendResponse();
-						return true;
-					}
-					finally
-					{
-						cf?.Dispose();
-						Cipher?.Dispose();
-						Aes?.Dispose();
-						f?.Dispose();
-					}
-				}
-				finally
-				{
-					Record.FileSynchObj.Release();
-				}
+				return await Record.ReplayResponse(Response);
 			}
 			else
 			{
-				Record = new IdempotencyRecord()
-				{
-					Key = Key,
-					Request = Request,
-					Response = Response,
-					FileSynchObj = new SemaphoreSlim(1),
-					Fingerprint = await IdempotencyRecord.CalcRequestFingerprint(Request),
-					EncryptionKey = this.NextBytes(32),
-					EncryptionIV = this.NextBytes(16),
-					Length = 0,
-					Completed = false,
-					ResponseFileName = Path.GetTempFileName()
-				};
 
 				try
 				{
-					f = File.Create(Record.ResponseFileName);
-					Aes = Aes.Create();
-					Aes.BlockSize = 128;
-					Aes.KeySize = 256;
-					Aes.Mode = CipherMode.CBC;
-					Aes.Padding = PaddingMode.Zeros;
-
-					Cipher = Aes.CreateEncryptor(
-						Record.EncryptionKey, Record.EncryptionIV);
-
-					cf = new CryptoStream(f, Cipher, CryptoStreamMode.Read);
-
-					Response.TransferEncoding = new IdempotentBackupEncoding(
-						Record, Response.TransferEncoding, Request.clientConnection,
-						f, Aes, Cipher, cf);
+					Record = await IdempotencyRecord.Create(Key, Request, Response);
+					Response.Register(Record);
 
 					this.idempotentRequests[Key] = Record;
 				}
 				catch (Exception ex)
 				{
 					Log.Exception(ex);
-
-					cf?.Dispose();
-					Cipher?.Dispose();
-					Aes?.Dispose();
-					f?.Dispose();
+					Record?.Dispose();
 				}
 			
 				return false;

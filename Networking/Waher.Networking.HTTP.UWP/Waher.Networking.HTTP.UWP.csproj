@@ -132,6 +132,7 @@
     <Compile Include="Cookie.cs" />
     <Compile Include="CustomSniffersEventArgs.cs" />
     <Compile Include="Exceptions\Redirections\PermanentRedirectException.cs" />
+    <Compile Include="HeaderFields\HttpFieldIdempotencyField.cs" />
     <Compile Include="HTTP2\BinaryReader.cs" />
     <Compile Include="HTTP2\BinaryWriter.cs" />
     <Compile Include="HTTP2\ConnectionSettings.cs" />
@@ -319,6 +320,8 @@
     <Compile Include="TransferEncodings\ContentLengthEncoding.cs" />
     <Compile Include="TransferEncodings\DirectOutputTransfer.cs" />
     <Compile Include="TransferEncodings\Http2TransferEncoding.cs" />
+    <Compile Include="TransferEncodings\IdempotencyRecord.cs" />
+    <Compile Include="TransferEncodings\IdempotentBackupEncoding.cs" />
     <Compile Include="TransferEncodings\InternalTransfer.cs" />
     <Compile Include="Vanity\VanityResources.cs" />
     <Compile Include="WebSockets\WebSocket.cs" />

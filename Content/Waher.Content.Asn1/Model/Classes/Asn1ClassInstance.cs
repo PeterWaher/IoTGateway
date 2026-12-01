@@ -214,6 +214,18 @@ namespace Waher.Content.Asn1.Model.Classes
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
 					Output.AppendLine();
+
+					// Class instances defined inside object set field settings.
+
+					foreach (Asn1Node PropertyValue in this.properties.Values)
+					{
+						if (PropertyValue is Asn1PropertyValue Value &&
+							Value.Value is Asn1ClassSetValue SetValue)
+						{
+							foreach (Asn1ClassInstance Instance in SetValue.Instances)
+								await Instance.ExportCSharp(Output, State, Indent, Pass);
+						}
+					}
 				}
 			}
 		}

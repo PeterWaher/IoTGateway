@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
@@ -140,11 +142,7 @@ namespace Waher.Content.Asn1.Model
 				foreach (Asn1Node Node in this.Nodes)
 					await Node.ExportCSharp(Output, State, Indent, Pass);
 
-				if (this.flags)
-				{
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("[System.Flags]");
-				}
+				this.ExportAttributesCSharp(Output, Indent);
 
 				JSON.Indent(Output, Indent);
 				Output.Append("public enum ");
@@ -158,18 +156,7 @@ namespace Waher.Content.Asn1.Model
 
 				Indent++;
 
-				bool First = true;
-
-				foreach (Asn1Node Node in this.Nodes)
-				{
-					if (First)
-						First = false;
-					else
-						Output.AppendLine(",");
-
-					JSON.Indent(Output, Indent);
-					await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
-				}
+				await this.ExportItemsCSharp(Output, State, Indent);
 
 				Indent--;
 
@@ -184,11 +171,7 @@ namespace Waher.Content.Asn1.Model
 				{
 					State.ClosePending(Output);
 
-					if (this.flags)
-					{
-						JSON.Indent(Output, Indent);
-						Output.AppendLine("[System.Flags]");
-					}
+					this.ExportAttributesCSharp(Output, Indent);
 
 					JSON.Indent(Output, Indent);
 					Output.Append("public enum ");
@@ -202,20 +185,7 @@ namespace Waher.Content.Asn1.Model
 					foreach (Asn1Node Node in this.Nodes)
 						await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
 
-					bool First = true;
-
-					foreach (Asn1Node Node in this.Nodes)
-					{
-						if (First)
-							First = false;
-						else
-							Output.AppendLine(",");
-
-						JSON.Indent(Output, Indent);
-						await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
-					}
-
-					if (!First)
+					if (await this.ExportItemsCSharp(Output, State, Indent))
 						Output.AppendLine();
 
 					Indent--;
@@ -232,6 +202,135 @@ namespace Waher.Content.Asn1.Model
 			}
 		}
 
+		/// <summary>
+		/// Exports attributes of the enumeration to C#.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
+		private void ExportAttributesCSharp(StringBuilder Output, int Indent)
+		{
+			if (this.flags)
+			{
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("[System.Flags]");
+			}
+
+			if (this.Extensible)
+			{
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("[Asn1.Extensible]");
+			}
+		}
+
+		/// <summary>
+		/// Exports the enumeration items to C#.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <returns>If any items were exported.</returns>
+		private async Task<bool> ExportItemsCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent)
+		{
+			Dictionary<Asn1Node, BigInteger> Values = this.GetImplicitValues();
+			bool First = true;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (Node is Asn1Extension)
+					continue;
+
+				if (First)
+					First = false;
+				else
+					Output.AppendLine(",");
+
+				JSON.Indent(Output, Indent);
+				await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+
+				if (Values.TryGetValue(Node, out BigInteger Value))
+				{
+					Output.Append(" = ");
+					Output.Append(Value.ToString());
+				}
+			}
+
+			return !First;
+		}
+
+		/// <summary>
+		/// Gets the values of enumeration items without explicit values, where they differ
+		/// from the values implicitly assigned by C#. According to X.680, items in the root
+		/// are assigned the smallest non-negative values not used by other items in the
+		/// root. Extension additions are assigned the smallest values not used by items in
+		/// the root, that are larger than the values of previous additions.
+		/// </summary>
+		/// <returns>Values of items, where they differ from values assigned by C#.</returns>
+		private Dictionary<Asn1Node, BigInteger> GetImplicitValues()
+		{
+			Dictionary<Asn1Node, BigInteger> Result = new Dictionary<Asn1Node, BigInteger>();
+			HashSet<BigInteger> RootValues = new HashSet<BigInteger>();
+			bool Addition = false;
+
+			if (this.flags)
+				return Result;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (Node is Asn1Extension)
+					Addition = true;
+				else if (Node is Asn1NamedValue NamedValue)
+				{
+					if (!(NamedValue.Value is Asn1IntegerValue IntegerValue))
+						return Result;
+
+					if (!Addition)
+						RootValues.Add(IntegerValue.Value);
+				}
+			}
+
+			BigInteger CSharpValue = BigInteger.Zero;
+			BigInteger? PrevAddition = null;
+			BigInteger Value;
+
+			Addition = false;
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				if (Node is Asn1Extension)
+				{
+					Addition = true;
+					continue;
+				}
+				else if (Node is Asn1NamedValue NamedValue)
+					Value = ((Asn1IntegerValue)NamedValue.Value).Value;
+				else if (Node is Asn1ValueReference)
+				{
+					if (Addition)
+						Value = PrevAddition.HasValue ? PrevAddition.Value + 1 : BigInteger.Zero;
+					else
+						Value = BigInteger.Zero;
+
+					while (RootValues.Contains(Value))
+						Value++;
+
+					if (!Addition)
+						RootValues.Add(Value);
+
+					if (Value != CSharpValue)
+						Result[Node] = Value;
+				}
+				else
+					continue;
+
+				if (Addition)
+					PrevAddition = Value;
+
+				CSharpValue = Value + 1;
+			}
+
+			return Result;
+		}
 		/// <summary>
 		/// Exports read logic to C#
 		/// </summary>

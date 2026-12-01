@@ -1002,50 +1002,10 @@ namespace Waher.Content.Asn1
 			if (Value is null)
 				throw new ArgumentNullException(nameof(Value));
 
-			Type EnumType = Value.GetType();
-			Type UnderlyingType = Enum.GetUnderlyingType(EnumType);
-			byte[] Bin;
+			// Named bit list: Bit n (counting from the first bit) is set, if the value
+			// includes the flag 2^n.
 
-			switch (Convert.GetTypeCode(UnderlyingType))
-			{
-				case TypeCode.SByte:
-					Bin = new byte[] { (byte)Convert.ToSByte(Value) };
-					break;
-
-				case TypeCode.Byte:
-					Bin = new byte[] { Convert.ToByte(Value) };
-					break;
-
-				case TypeCode.Int16:
-					Bin = BitConverter.GetBytes(Convert.ToInt16(Value));
-					break;
-
-				case TypeCode.UInt16:
-					Bin = BitConverter.GetBytes(Convert.ToUInt16(Value));
-					break;
-
-				case TypeCode.Int32:
-					Bin = BitConverter.GetBytes(Convert.ToInt32(Value));
-					break;
-
-				case TypeCode.UInt32:
-					Bin = BitConverter.GetBytes(Convert.ToUInt32(Value));
-					break;
-
-				case TypeCode.Int64:
-					Bin = BitConverter.GetBytes(Convert.ToInt64(Value));
-					break;
-
-				case TypeCode.UInt64:
-					Bin = BitConverter.GetBytes(Convert.ToUInt64(Value));
-					break;
-
-				default:
-					throw new AsnContentException("Unsupported enumeration type: " +
-						UnderlyingType.FullName);
-			}
-
-			Writer.WriteBitString(Bin, 0, Tag);
+			Writer.WriteNamedBitList(Value, Tag);
 		}
 
 		#endregion
@@ -4408,30 +4368,18 @@ namespace Waher.Content.Asn1
 			}
 			else
 			{
-				byte[] Bin = Reader.ReadBitString(out _, ExpectedTag);
-				switch (Bin.Length)
-				{
-					case 1: return (T)Enum.ToObject(EnumType, Bin[0]);
-					case 2: return (T)Enum.ToObject(EnumType, BitConverter.ToUInt16(Bin, 0));
-					case 3:
-						Array.Resize(ref Bin, 4);
-						return (T)Enum.ToObject(EnumType, BitConverter.ToUInt32(Bin, 0));
-					case 4: return (T)Enum.ToObject(EnumType, BitConverter.ToUInt32(Bin, 0));
-					case 5:
-					case 6:
-					case 7:
-						Array.Resize(ref Bin, 8);
-						return (T)Enum.ToObject(EnumType, BitConverter.ToUInt64(Bin, 0));
-					case 8: return (T)Enum.ToObject(EnumType, BitConverter.ToUInt64(Bin, 0));
-					default:
-						throw new AsnContentException("Unsupported Flags enum size: " + Bin.Length.ToString() + " bytes");
-				}
+				// Named bit list: Bit n (counting from the first bit) represents the
+				// flag 2^n.
+
+				return (T)Reader.ReadNamedBitListValue(EnumType, ExpectedTag);
 			}
 		}
 
 		private static T AssertValidEnum<T>(T Value)
 		{
-			if (!Enum.IsDefined(typeof(T), Value))
+			if (!Enum.IsDefined(typeof(T), Value) &&
+				typeof(T).GetCustomAttribute<FlagsAttribute>() is null &&   // Flags can be combined.
+				typeof(T).GetCustomAttribute<ExtensibleAttribute>() is null)   // Values can be added in later versions.
 			{
 				throw new AsnContentException("Invalid enumeration of type " +
 					typeof(T).FullName + ": " + Value.ToString());

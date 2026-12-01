@@ -71,14 +71,15 @@ namespace Waher.Content.Asn1.Model.Values
 			TryGetList(Type, out Asn1List List);
 
 			Output.Append("new ");
-			await Type.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
-			Output.Append("() { ");
+			Output.Append(await GetCSharpTypeName(Type, State, Indent));
+			Output.Append("() {");
 
 			for (i = 0; i < c; i++)
 			{
 				if (i > 0)
-					Output.Append(", ");
+					Output.Append(',');
 
+				Output.Append(' ');
 				Output.Append(ToCSharp(Identifiers[i]));
 				Output.Append(" = ");
 

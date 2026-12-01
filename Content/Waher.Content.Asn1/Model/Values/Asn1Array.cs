@@ -103,35 +103,80 @@ namespace Waher.Content.Asn1.Model.Values
 			CSharpExportState State, int Indent, Asn1Type Type)
 		{
 			Asn1Node Definition = GetDefinition(Type);
-			Asn1Type ElementType;
-
-			if (Definition is Asn1SequenceOf SequenceOf)
-				ElementType = SequenceOf.ElementType;
-			else if (Definition is Asn1SetOf SetOf)
-				ElementType = SetOf.Type;
-			else
-			{
-				await base.ExportValueCSharp(Output, State, Indent, Type);
-				return;
-			}
-
 			bool First = true;
 
-			Output.Append("new ");
-			await Type.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
-			Output.Append(" { ");
-
-			foreach (Asn1Value Value in this.values)
+			if (TryGetElementType(Definition, out Asn1Type ElementType))
 			{
-				if (First)
-					First = false;
-				else
-					Output.Append(", ");
+				// SEQUENCE OF or SET OF value: { value1, value2, ... }
 
-				await Value.ExportValueCSharp(Output, State, Indent, ElementType);
+				Output.Append("new ");
+				Output.Append(await GetCSharpTypeName(Type, State, Indent));
+				Output.Append(" {");
+
+				foreach (Asn1Value Value in this.values)
+				{
+					if (First)
+						First = false;
+					else
+						Output.Append(',');
+
+					Output.Append(' ');
+					await Value.ExportValueCSharp(Output, State, Indent, ElementType);
+				}
+
+				Output.Append(" }");
 			}
+			else if (Definition is Asn1Enumeration Enumeration && Enumeration.Flags)
+			{
+				// BIT STRING value with named bits: { bit1, bit2, ... }
 
-			Output.Append(" }");
+				if (this.values.Length == 0)
+				{
+					Output.Append('(');
+					Output.Append(await GetCSharpTypeName(Type, State, Indent));
+					Output.Append(")0");
+				}
+				else
+				{
+					foreach (Asn1Value Value in this.values)
+					{
+						if (First)
+							First = false;
+						else
+							Output.Append(" | ");
+
+						await Value.ExportValueCSharp(Output, State, Indent, Type);
+					}
+				}
+			}
+			else if (this.values.Length == 0 && Asn1SequenceValue.TryGetList(Type, out _))
+			{
+				// SEQUENCE or SET value without components: { }
+
+				await Asn1SequenceValue.ExportValueCSharp(Output, State, Indent, Type,
+					Array.Empty<string>(), Array.Empty<Asn1Value>());
+			}
+			else
+				await base.ExportValueCSharp(Output, State, Indent, Type);
+		}
+
+		private static bool TryGetElementType(Asn1Node Definition, out Asn1Type ElementType)
+		{
+			if (Definition is Asn1SequenceOf SequenceOf)
+			{
+				ElementType = SequenceOf.ElementType;
+				return true;
+			}
+			else if (Definition is Asn1SetOf SetOf)
+			{
+				ElementType = SetOf.Type;
+				return true;
+			}
+			else
+			{
+				ElementType = null;
+				return false;
+			}
 		}
 
 		/// <inheritdoc/>

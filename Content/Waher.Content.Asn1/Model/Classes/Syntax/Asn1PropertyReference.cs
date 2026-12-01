@@ -11,6 +11,7 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 	{
 		private readonly string property;
 		private readonly bool isTypeReference;
+		private readonly Asn1ClassDefinition @class;
 
 		/// <summary>
 		/// Defines an reference to a class property.
@@ -18,9 +19,22 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		/// <param name="Property">Property</param>
 		/// <param name="Document">ASN.1 document hosting the node.</param>
 		public Asn1PropertyReference(string Property, Asn1Document Document)
+			: this(Property, null, Document)
+		{
+		}
+
+		/// <summary>
+		/// Defines an reference to a class property.
+		/// </summary>
+		/// <param name="Property">Property</param>
+		/// <param name="Class">Class definition defining the property.</param>
+		/// <param name="Document">ASN.1 document hosting the node.</param>
+		public Asn1PropertyReference(string Property, Asn1ClassDefinition Class,
+			Asn1Document Document)
 			: base(Document)
 		{
 			this.property = Property;
+			this.@class = Class;
 			this.isTypeReference = char.IsUpper(Property[0]);
 		}
 
@@ -48,9 +62,30 @@ namespace Waher.Content.Asn1.Model.Classes.Syntax
 		{
 			if (this.isTypeReference)
 			{
-				Asn1Type Type = this.Document.ParseType(this.property, false, DefaultTags, false);
-				Properties[this.property] = new Asn1PropertyTypeReference(this.property, 
-					Type, this.Document);
+				Asn1PropertyDefinition Property = null;
+				Asn1ClassDefinition Class = null;
+
+				if (this.@class is null ?
+					this.Document.PeekNextToken() == "{" :
+					this.@class.TryGetProperty(this.property, out Property) &&
+					Property.IsObjectSetField(out Class))
+				{
+					Properties[this.property] = new Asn1PropertyValue(this.property,
+						this.Document.ParseClassSetValue(Class), this.Document);
+				}
+				else if (!(Property is null) &&
+					Property.IsValueSetField &&
+					this.Document.PeekNextToken() == "{")
+				{
+					Properties[this.property] = new Asn1PropertyValue(this.property,
+						this.Document.ParseValueSet(), this.Document);
+				}
+				else
+				{
+					Asn1Type Type = this.Document.ParseType(this.property, false, DefaultTags, false);
+					Properties[this.property] = new Asn1PropertyTypeReference(this.property, 
+						Type, this.Document);
+				}
 			}
 			else
 			{

@@ -2,6 +2,7 @@
 using System.Formats.Asn1;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Classes;
 using Waher.Content.Asn1.Model.Types;
 
 namespace Waher.Content.Asn1.Model.Values
@@ -43,6 +44,49 @@ namespace Waher.Content.Asn1.Model.Values
 				Output.Append(ToCSharp(State, this, this.identifier));
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Exports the value to C#, as a value of a given type.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Type">Type of value.</param>
+		public override async Task ExportValueCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, Asn1Type Type)
+		{
+			Asn1Node Definition = GetDefinition(Type);
+
+			if (Definition is Asn1Enumeration Enumeration &&
+				IsEnumerationItem(Enumeration, this.identifier))
+			{
+				Output.Append(await GetCSharpTypeName(Type, State, Indent));
+				Output.Append('.');
+				Output.Append(ToCSharp(this.identifier));
+			}
+			else if (Definition is Asn1ClassDefinition &&
+				this.Document.TryGetNamedNode(this.identifier, out Asn1ClassInstance Instance))
+			{
+				// Class instances are exported as classes.
+
+				Output.Append("new ");
+				Output.Append(ToCSharp(State, Instance, Instance.Name));
+				Output.Append("()");
+			}
+			else
+				await base.ExportValueCSharp(Output, State, Indent, Type);
+		}
+
+		private static bool IsEnumerationItem(Asn1Enumeration Enumeration, string Identifier)
+		{
+			foreach (Asn1Node Node in Enumeration.Nodes)
+			{
+				if (Node is Asn1ValueReference Item && Item.identifier == Identifier)
+					return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>

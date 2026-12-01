@@ -89,7 +89,17 @@ namespace Waher.Content.Asn1.Model
 					throw new FileNotFoundException("Unable to find import file for module " + this.module);
 			}
 
-			this.importedDocument = await Asn1Document.FromFile(FileName, this.Document.ImportFolders);
+			// Circular imports: If the document to import is being parsed, it imports the
+			// current document, directly or indirectly. Its definitions are imported
+			// when it has been parsed.
+
+			if (this.Document.TryGetDocumentBeingParsed(FileName, out Asn1Document Doc))
+				this.importedDocument = Doc;
+			else
+			{
+				this.importedDocument = await Asn1Document.FromFile(FileName,
+					this.Document.ImportFolders, this.Document);
+			}
 
 			return this.importedDocument;
 		}

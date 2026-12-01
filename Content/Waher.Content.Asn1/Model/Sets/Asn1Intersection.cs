@@ -30,9 +30,9 @@ namespace Waher.Content.Asn1.Model.Sets
 			CSharpExportState State, int Indent)
 		{
 			Output.Append("new Asn1.Construct.Intersection(");
-			await this.ExportSetDefinitionCSharp(Output, State, Indent);
+			await this.Left.ExportSetDefinitionCSharp(Output, State, Indent);
 			Output.Append(", ");
-			await this.ExportSetDefinitionCSharp(Output, State, Indent);
+			await this.Right.ExportSetDefinitionCSharp(Output, State, Indent);
 			Output.Append(')');
 		}
 	}

@@ -70,6 +70,32 @@ namespace Waher.Content.Asn1.Model.Classes
 		}
 
 		/// <summary>
+		/// Corresponding C# type.
+		/// </summary>
+		public override string CSharpType => ToCSharp(this.name);
+
+		/// <summary>
+		/// Tries to get a property definition.
+		/// </summary>
+		/// <param name="Name">Name of property.</param>
+		/// <param name="Property">Property definition, if found.</param>
+		/// <returns>If a property definition was found.</returns>
+		public bool TryGetProperty(string Name, out Asn1PropertyDefinition Property)
+		{
+			foreach (Asn1PropertyDefinition P in this.properties)
+			{
+				if (P.Name == Name)
+				{
+					Property = P;
+					return true;
+				}
+			}
+
+			Property = null;
+			return false;
+		}
+
+		/// <summary>
 		/// If the class definition has syntax defined.
 		/// </summary>
 		public bool HasSyntax => !(this.syntax is null);
@@ -217,11 +243,23 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine("public override void Read(Asn1F.AsnReader Reader0)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
+					JSON.Indent(Output, Indent + 1);
+					Output.AppendLine("this.Read(Reader0, null);");
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("}");
+
+					// public void Read(Reader, Tag)
+
+					Output.AppendLine();
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)");
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("{");
 
 					Indent++;
 
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("Asn1F.AsnReader Reader = Reader0.ReadSequence();");
+					Output.AppendLine("Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);");
 
 					int Index = 0;
 
@@ -291,11 +329,23 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
+					JSON.Indent(Output, Indent + 1);
+					Output.AppendLine("this.Write(Writer, null);");
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("}");
+
+					// public void Write(Writer, Tag)
+
+					Output.AppendLine();
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)");
+					JSON.Indent(Output, Indent);
+					Output.AppendLine("{");
 
 					Indent++;
 
 					JSON.Indent(Output, Indent);
-					Output.AppendLine("using (Writer.PushSequence())");
+					Output.AppendLine("using (Writer.PushSequence(Tag))");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
 
@@ -388,6 +438,73 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine();
 				}
 			}
+		}
+
+		/// <summary>
+		/// Exports read logic to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="MemberOf">Member of statement.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
+			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
+		{
+			ExportConstructReadCSharp(Output, ToCSharp(State, this, this.name), Index, Tags);
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Exports optional read logic to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="MemberOf">Member of statement.</param>
+		/// <param name="DefaultName">Name of default value.</param>
+		/// <param name="ItemName">Name of item variable.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		public override Task ExportTryReadCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
+			string ItemName, int Index, Asn1Tags? Tags)
+		{
+			ExportConstructTryReadCSharp(Output, ToCSharp(State, this, this.name),
+				DefaultName, ItemName, Index, Tags);
+
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Exports read logic to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="VariableName">Name of variable to check.</param>
+		public override Task ExportRestrictionCheck(StringBuilder Output,
+			CSharpExportState State, int Indent, string VariableName)
+		{
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Exports write logic to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="MemberOf">Member of statement.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags.</param>
+		public override Task ExportWriteCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, string MemberOf, int Index,
+			Asn1Tags? Tags)
+		{
+			ExportConstructWriteCSharp(Output, MemberOf, Index, Tags);
+			return Task.CompletedTask;
 		}
 
 	}

@@ -95,12 +95,7 @@ namespace Waher.Content.Asn1.Model
 			else
 			{
 				if (Pass == CSharpExportPass.Implicit)
-				{
 					State.ClosePending(Output);
-
-					foreach (Asn1Node Node in this.Nodes)
-						await Node.ExportCSharp(Output, State, Indent, Pass);
-				}
 
 				if (Pass == CSharpExportPass.Implicit || Pass == CSharpExportPass.Explicit)
 				{

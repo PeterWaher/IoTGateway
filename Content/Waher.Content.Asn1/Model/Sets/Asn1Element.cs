@@ -33,16 +33,25 @@ namespace Waher.Content.Asn1.Model.Sets
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
-		public override Task ExportSetDefinitionCSharp(StringBuilder Output,
+		public override async Task ExportSetDefinitionCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent)
 		{
 			Output.Append("new Asn1.Construct.SingleValue<");
-			Output.Append(this.element.CSharpType);
-			Output.Append(">(");
-			this.element.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
-			Output.Append(')');
 
-			return Task.CompletedTask;
+			if (this.TryGetEnumerationType(out Asn1Type Type))
+			{
+				Output.Append(await Asn1Value.GetCSharpTypeName(Type, State, Indent));
+				Output.Append(">(");
+				await this.element.ExportValueCSharp(Output, State, Indent, Type);
+			}
+			else
+			{
+				Output.Append(this.element.CSharpType);
+				Output.Append(">(");
+				await this.element.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+			}
+
+			Output.Append(')');
 		}
 	}
 }

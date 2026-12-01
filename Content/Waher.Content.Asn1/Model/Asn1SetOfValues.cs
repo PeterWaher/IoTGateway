@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Restrictions;
 
 namespace Waher.Content.Asn1.Model
 {
@@ -86,5 +87,36 @@ namespace Waher.Content.Asn1.Model
 		/// <param name="Indent">Indentation</param>
 		public abstract Task ExportSetDefinitionCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent);
+
+		/// <summary>
+		/// Tries to get the enumerated type (ENUMERATED, or INTEGER with named numbers)
+		/// constrained by the set, if the set contains values of such a type.
+		/// </summary>
+		/// <param name="Type">Constrained type, if found.</param>
+		/// <returns>If the set contains values of an enumerated type.</returns>
+		internal bool TryGetEnumerationType(out Asn1Type Type)
+		{
+			Asn1Node Loop = this.Parent;
+
+			while (Loop is Asn1SetOfValues)
+				Loop = Loop.Parent;
+
+			if (Loop is Asn1InSet)
+			{
+				while (Loop is Asn1Restriction)
+					Loop = Loop.Parent;
+
+				if (Loop is Asn1Type Constrained &&
+					Asn1Value.GetDefinition(Constrained) is Asn1Enumeration Enumeration &&
+					!Enumeration.Flags)
+				{
+					Type = Constrained;
+					return true;
+				}
+			}
+
+			Type = null;
+			return false;
+		}
 	}
 }

@@ -38,13 +38,14 @@ namespace Waher.Content.Asn1.Model.Sets
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
-		public override Task ExportSetDefinitionCSharp(StringBuilder Output,
+		public override async Task ExportSetDefinitionCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent)
 		{
 			if (this.extensible)
 				Output.Append("new Asn1.Construct.AllValues()");
 			else
 			{
+				bool Enumeration = this.TryGetEnumerationType(out Asn1Type Type);
 				bool First = true;
 
 				foreach (Asn1Value Element in this.elements)
@@ -54,13 +55,21 @@ namespace Waher.Content.Asn1.Model.Sets
 						First = false;
 
 						Output.Append("new Asn1.Construct.EnumerableSetOfValues<");
-						Output.Append(Element.CSharpType);
+
+						if (Enumeration)
+							Output.Append(await Asn1Value.GetCSharpTypeName(Type, State, Indent));
+						else
+							Output.Append(Element.CSharpType);
+
 						Output.Append(">(");
 					}
 					else
 						Output.Append(", ");
 
-					Element.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					if (Enumeration)
+						await Element.ExportValueCSharp(Output, State, Indent, Type);
+					else
+						await Element.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 				}
 
 				if (First)
@@ -68,8 +77,6 @@ namespace Waher.Content.Asn1.Model.Sets
 				else
 					Output.Append(')');
 			}
-
-			return Task.CompletedTask;
 		}
 	}
 }

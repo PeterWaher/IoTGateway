@@ -46,12 +46,51 @@ namespace Waher.Content.Asn1.Model.Sets
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
-		public override Task ExportSetDefinitionCSharp(StringBuilder Output,
+		public override async Task ExportSetDefinitionCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent)
 		{
 			string Type;
 
-			if (this.from is Asn1Min)
+			if (this.TryGetEnumerationType(out Asn1Type EnumerationType) &&
+				!(this.from is Asn1Min && this.to is Asn1Max))
+			{
+				// Values of enumerated types (ENUMERATED, or INTEGER with named numbers).
+
+				Type = await Asn1Value.GetCSharpTypeName(EnumerationType, State, Indent);
+
+				if (this.from is Asn1Min)
+				{
+					Output.Append("new Asn1.Construct.IntervalOpenDown<");
+					Output.Append(Type);
+					Output.Append(">(");
+				}
+				else if (this.to is Asn1Max)
+				{
+					Output.Append("new Asn1.Construct.IntervalOpenUp<");
+					Output.Append(Type);
+					Output.Append(">(");
+				}
+				else
+				{
+					Output.Append("new Asn1.Construct.Interval<");
+					Output.Append(Type);
+					Output.Append(">(");
+				}
+
+				if (!(this.from is Asn1Min))
+				{
+					await this.from.ExportValueCSharp(Output, State, Indent, EnumerationType);
+
+					if (!(this.to is Asn1Max))
+						Output.Append(", ");
+				}
+
+				if (!(this.to is Asn1Max))
+					await this.to.ExportValueCSharp(Output, State, Indent, EnumerationType);
+
+				Output.Append(')');
+			}
+			else if (this.from is Asn1Min)
 			{
 				if (this.to is Asn1Max)
 				{
@@ -75,7 +114,7 @@ namespace Waher.Content.Asn1.Model.Sets
 						Output.Append("new Asn1.Construct.IntervalOpenDown<");
 						Output.Append(Type);
 						Output.Append(">(");
-						this.to.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+						await this.to.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 						Output.Append(')');
 					}
 				}
@@ -98,7 +137,7 @@ namespace Waher.Content.Asn1.Model.Sets
 					Output.Append("new Asn1.Construct.IntervalOpenUp<");
 					Output.Append(Type);
 					Output.Append(">(");
-					this.from.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					await this.from.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 					Output.Append(')');
 				}
 			}
@@ -126,14 +165,12 @@ namespace Waher.Content.Asn1.Model.Sets
 					Output.Append("new Asn1.Construct.Interval<");
 					Output.Append(Type);
 					Output.Append(">(");
-					this.from.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					await this.from.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 					Output.Append(", ");
-					this.to.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					await this.to.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 					Output.Append(')');
 				}
 			}
-
-			return Task.CompletedTask;
 		}
 	}
 }

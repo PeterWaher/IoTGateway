@@ -70,7 +70,7 @@ namespace Waher.Content.Asn1.Model
 		/// </summary>
 		/// <param name="Type">Type</param>
 		/// <returns>Definition of type.</returns>
-		protected static Asn1Node GetDefinition(Asn1Node Type)
+		internal static Asn1Node GetDefinition(Asn1Node Type)
 		{
 			if (Type is Asn1TypeDefinition TypeDefinition)
 				return GetDefinition(TypeDefinition.Definition);
@@ -81,6 +81,71 @@ namespace Waher.Content.Asn1.Model
 			}
 			else
 				return Type;
+		}
+
+		/// <summary>
+		/// Gets the C# name of a type, for use in value expressions.
+		/// </summary>
+		/// <param name="Type">Type</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <returns>C# type name.</returns>
+		internal static async Task<string> GetCSharpTypeName(Asn1Type Type,
+			CSharpExportState State, int Indent)
+		{
+			string s;
+
+			if (Type is Asn1TypeReference TypeReference)
+				s = await TypeReference.GetCSharpIdentifier(State);
+			else if (Type is Asn1SequenceOf SequenceOf)
+				s = await GetCSharpTypeName(SequenceOf.ElementType, State, Indent) + "[]";
+			else if (Type is Asn1SetOf SetOf)
+				s = await GetCSharpTypeName(SetOf.Type, State, Indent) + "[]";
+			else if (Type is Asn1List List)
+			{
+				if (List.TypeDefinition)
+					s = ToCSharp(State, List, List.Name);
+				else
+				{
+					s = List.CSharpType;
+
+					// Types defined inside SEQUENCE, SET and CHOICE types are nested in
+					// the classes generated for them.
+
+					if (TryGetContainer(List, out Asn1List Container))
+						s = await GetCSharpTypeName(Container, State, Indent) + "." + s;
+				}
+			}
+			else
+			{
+				StringBuilder sb = new StringBuilder();
+				await Type.ExportCSharp(sb, State, Indent, CSharpExportPass.Explicit);
+				s = sb.ToString();
+			}
+
+			if (s.EndsWith("?"))
+				s = s.Substring(0, s.Length - 1);
+
+			return s;
+		}
+
+		private static bool TryGetContainer(Asn1Node Node, out Asn1List Container)
+		{
+			Asn1Node Loop = Node.Parent;
+
+			while (Loop is Asn1FieldDefinition || Loop is Asn1SequenceOf || Loop is Asn1SetOf)
+				Loop = Loop.Parent;
+
+			if (Loop is Asn1Sequence || Loop is Asn1Set || Loop is Asn1Choice)
+			{
+				Container = (Asn1List)Loop;
+				return true;
+			}
+			else
+			{
+				Container = null;
+				return false;
+			}
 		}
 
 	}

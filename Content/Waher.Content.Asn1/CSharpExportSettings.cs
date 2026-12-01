@@ -12,6 +12,7 @@ namespace Waher.Content.Asn1
 		private readonly Dictionary<string, KeyValuePair<Asn1Document, string>> imported =
 			new Dictionary<string, KeyValuePair<Asn1Document, string>>();
 		private readonly Dictionary<string, Dictionary<string, bool>> fullyQualifiedNames = new Dictionary<string, Dictionary<string, bool>>();
+		private readonly Dictionary<string, bool> exporting = new Dictionary<string, bool>();
 		private readonly string baseNamespace;
 
 		/// <summary>
@@ -46,6 +47,29 @@ namespace Waher.Content.Asn1
 		public bool ContainsCode(string Identifier)
 		{
 			return this.imported.ContainsKey(Identifier);
+		}
+
+		/// <summary>
+		/// If C# code is being generated for a given identifier.
+		/// </summary>
+		/// <param name="Identifier">Identifier.</param>
+		/// <returns>If C# code is being generated.</returns>
+		public bool IsExporting(string Identifier)
+		{
+			return this.exporting.ContainsKey(Identifier);
+		}
+
+		/// <summary>
+		/// Registers if C# code is being generated for a given identifier.
+		/// </summary>
+		/// <param name="Identifier">Identifier.</param>
+		/// <param name="Exporting">If C# code is being generated.</param>
+		internal void SetExporting(string Identifier, bool Exporting)
+		{
+			if (Exporting)
+				this.exporting[Identifier] = true;
+			else
+				this.exporting.Remove(Identifier);
 		}
 
 		/// <summary>

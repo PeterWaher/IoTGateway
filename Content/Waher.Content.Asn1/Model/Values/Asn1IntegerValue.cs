@@ -78,6 +78,37 @@ namespace Waher.Content.Asn1.Model.Values
 		}
 
 		/// <summary>
+		/// Exports the value to C#, as a value of a given type.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Type">Type of value.</param>
+		public override async Task ExportValueCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, Asn1Type Type)
+		{
+			if (GetDefinition(Type) is Asn1Enumeration)
+			{
+				// INTEGER types with named numbers are exported as enumerations.
+
+				Output.Append('(');
+				Output.Append(await GetCSharpTypeName(Type, State, Indent));
+				Output.Append(')');
+
+				if (this.value.Sign < 0)
+				{
+					Output.Append('(');
+					Output.Append(this.value.ToString());
+					Output.Append(')');
+				}
+				else
+					Output.Append(this.value.ToString());
+			}
+			else
+				await base.ExportValueCSharp(Output, State, Indent, Type);
+		}
+
+		/// <summary>
 		/// Corresponding C# type.
 		/// </summary>
 		public override string CSharpType => "System.Numerics.BigInteger";

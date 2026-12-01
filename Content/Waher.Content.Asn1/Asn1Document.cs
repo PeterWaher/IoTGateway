@@ -43,6 +43,9 @@ namespace Waher.Content.Asn1
 		private readonly int len;
 		private readonly int lenm1;
 		private Asn1Definitions root;
+		private Asn1Document importedBy = null;
+		private ChunkedList<KeyValuePair<Asn1Document, Asn1Import>> circularImports = null;
+		private Asn1ClassDefinition instanceClass = null;
 		private int unnamedIndex = 0;
 
 		private Asn1Document(string Text, string Location, string[] ImportFolders)
@@ -65,12 +68,35 @@ namespace Waher.Content.Asn1
 		/// <param name="Text">ASN.1 text to parse.</param>
 		/// <param name="Location">Location of file.</param>
 		/// <param name="ImportFolders">Import Folders.</param>
-		public static async Task<Asn1Document> CreateAsync(string Text, string Location, string[] ImportFolders)
+		public static Task<Asn1Document> CreateAsync(string Text, string Location, string[] ImportFolders)
+		{
+			return CreateAsync(Text, Location, ImportFolders, null);
+		}
+
+		private static async Task<Asn1Document> CreateAsync(string Text, string Location,
+			string[] ImportFolders, Asn1Document ImportedBy)
 		{
 			Asn1Document Result = new Asn1Document(Text, Location, ImportFolders);
+			Result.importedBy = ImportedBy;
 			Result.root = await Result.ParseDefinitions();
 			Result.root.SetParentNode(Result);
+			Result.ResolveCircularImports();
 			return Result;
+		}
+
+		/// <summary>
+		/// Imports definitions into documents that imported the current document while it
+		/// was being parsed (circular imports).
+		/// </summary>
+		private void ResolveCircularImports()
+		{
+			if (this.circularImports is null)
+				return;
+
+			foreach (KeyValuePair<Asn1Document, Asn1Import> P in this.circularImports)
+				P.Key.ImportIdentifiers(P.Value, this, P.Key.root.Body.Imports);
+
+			this.circularImports = null;
 		}
 
 		/// <summary>
@@ -99,10 +125,52 @@ namespace Waher.Content.Asn1
 		/// <param name="FileName">Filename.</param>
 		/// <param name="ImportFolders">Import folders.</param>
 		/// <returns>ASN.1 document</returns>
-		public static async Task<Asn1Document> FromFile(string FileName, string[] ImportFolders)
+		public static Task<Asn1Document> FromFile(string FileName, string[] ImportFolders)
+		{
+			return FromFile(FileName, ImportFolders, null);
+		}
+
+		/// <summary>
+		/// Read from file.
+		/// </summary>
+		/// <param name="FileName">Filename.</param>
+		/// <param name="ImportFolders">Import folders.</param>
+		/// <param name="ImportedBy">Document importing the document.</param>
+		/// <returns>ASN.1 document</returns>
+		internal static async Task<Asn1Document> FromFile(string FileName,
+			string[] ImportFolders, Asn1Document ImportedBy)
 		{
 			string Text = await Files.ReadAllTextAsync(FileName);
-			return await CreateAsync(Text, FileName, ImportFolders);
+			return await CreateAsync(Text, FileName, ImportFolders, ImportedBy);
+		}
+
+		/// <summary>
+		/// Tries to get a document being parsed: The current document, or any of the
+		/// documents importing it, directly or indirectly.
+		/// </summary>
+		/// <param name="FileName">Filename.</param>
+		/// <param name="Document">Document being parsed, if found.</param>
+		/// <returns>If the file is being parsed.</returns>
+		internal bool TryGetDocumentBeingParsed(string FileName, out Asn1Document Document)
+		{
+			string FullName = Path.GetFullPath(FileName);
+			Asn1Document Loop = this;
+
+			while (!(Loop is null))
+			{
+				if (!string.IsNullOrEmpty(Loop.location) &&
+					string.Compare(Path.GetFullPath(Loop.location), FullName,
+					StringComparison.OrdinalIgnoreCase) == 0)
+				{
+					Document = Loop;
+					return true;
+				}
+
+				Loop = Loop.importedBy;
+			}
+
+			Document = null;
+			return false;
 		}
 
 		internal void SkipWhiteSpace()
@@ -559,7 +627,7 @@ namespace Waher.Content.Asn1
 
 								this.pos = Bak;
 
-								if (IsIdentifier(s2) && s2 != "FROM")
+								if ((IsIdentifier(s2) && s2 != "FROM") || s2 == ";")
 									Import.Oid = this.ParseValue();
 							}
 
@@ -654,34 +722,18 @@ namespace Waher.Content.Asn1
 
 						Asn1Document Doc = await Import.LoadDocument();
 
-						foreach (Asn1IdentifierReference Identifier in Import.Identifiers)
+						if (Doc.root is null)
 						{
-							if (!Doc.TryGetNamedNode(Identifier.Identifier,
-								out Asn1Node ImportedNode))
-							{
-								throw this.SyntaxError(Identifier + " not found in " + Import.Module);
-							}
+							// Circular import: The imported document is being parsed. Its
+							// definitions are imported when it has been parsed.
 
-							if (this.namedNodes.ContainsKey(Identifier.Identifier))
-							{
-								throw this.SyntaxError("Identifier already defined: " +
-									Identifier.Identifier);
-							}
+							if (Doc.circularImports is null)
+								Doc.circularImports = new ChunkedList<KeyValuePair<Asn1Document, Asn1Import>>();
 
-							this.namedNodes[Identifier.Identifier] = ImportedNode;
-
-							if (Doc.aliases.TryGetValue(Identifier.Identifier,
-								out Asn1TypeDefinition TypeDef))
-							{
-								this.aliases[Identifier.Identifier] = TypeDef;
-							}
-
-							if (Doc.values.TryGetValue(Identifier.Identifier,
-								out Asn1FieldValueDefinition ValueDef))
-							{
-								this.values[Identifier.Identifier] = ValueDef;
-							}
+							Doc.circularImports.Add(new KeyValuePair<Asn1Document, Asn1Import>(this, Import));
 						}
+						else
+							this.ImportIdentifiers(Import, Doc, Imports);
 					}
 				}
 				else if (s == "EXPORTS")
@@ -730,7 +782,11 @@ namespace Waher.Content.Asn1
 
 				Node.ForEach(Node2 =>
 				{
-					if (Node2 is INamedNode NamedNode)
+					// Types defined inside other types are nested in the classes generated
+					// for the enclosing types, and are therefore not registered by name.
+
+					if (Node2 is INamedNode NamedNode &&
+						!(Node2 is Asn1ComplexType ComplexType && !ComplexType.TypeDefinition))
 					{
 						if (this.TryGetNamedNode(NamedNode.Name, out Asn1Node Prev))
 						{
@@ -1071,8 +1127,31 @@ namespace Waher.Content.Asn1
 				{
 					Asn1Type Type;
 
-					if (ClassInstance)   // Type field setting
+					if (ClassInstance)
 					{
+						if (this.PeekNextToken() == "{")
+						{
+							Asn1PropertyDefinition Property = null;
+							Asn1ClassDefinition Class = null;
+
+							if (this.instanceClass is null ||
+								!this.instanceClass.TryGetProperty(Name, out Property) ||
+								Property.IsObjectSetField(out Class))
+							{
+								// Object set field setting
+
+								return new Asn1PropertyValue(Name, this.ParseClassSetValue(Class), this);
+							}
+							else if (Property.IsValueSetField)
+							{
+								// Value set field setting
+
+								return new Asn1PropertyValue(Name, this.ParseValueSet(), this);
+							}
+						}
+
+						// Type field setting
+
 						Type = this.ParseType(Name, false, DefaultTags, false);
 						return new Model.Classes.Asn1PropertyTypeReference(Name, Type, this);
 					}
@@ -1090,7 +1169,18 @@ namespace Waher.Content.Asn1
 						}
 					}
 					else
+					{
+						// Value set or object set field, containing a set of values or
+						// class instances.
+
 						Type = this.ParseType(s, false, DefaultTags, false);
+
+						bool? Optional = Type.Optional;
+						Type.SetOptional(null);
+
+						Type = new Asn1SequenceOf(Name, false, null, Type, this);
+						Type.SetOptional(Optional);
+					}
 
 					return new Asn1PropertyDefinition(Name, Type, this);
 				}
@@ -1152,7 +1242,8 @@ namespace Waher.Content.Asn1
 				if (s2 == "&")
 				{
 					this.pos++;
-					Syntax.Add(new Asn1PropertyReference(this.ParseIdentifier(), this));
+					Syntax.Add(new Asn1PropertyReference(this.ParseIdentifier(), ClassDef,
+						this));
 				}
 				else if (s2 == "[")
 				{
@@ -1181,7 +1272,7 @@ namespace Waher.Content.Asn1
 								this.pos++;
 								Asn1PropertyReference Identifier =
 									new Asn1PropertyReference(
-										this.ParseIdentifier(), this);
+										this.ParseIdentifier(), ClassDef, this);
 
 								Syntax.Add(Identifier);
 
@@ -1309,11 +1400,100 @@ namespace Waher.Content.Asn1
 				return new UserDefinedPart(s);
 		}
 
+		/// <summary>
+		/// Imports identifiers from an imported document.
+		/// </summary>
+		/// <param name="Import">Import instruction.</param>
+		/// <param name="Doc">Imported document.</param>
+		/// <param name="Imports">All import instructions of the module.</param>
+		private void ImportIdentifiers(Asn1Import Import, Asn1Document Doc,
+			IEnumerable<Asn1Import> Imports)
+		{
+			foreach (Asn1IdentifierReference Identifier in Import.Identifiers)
+			{
+				if (!Doc.TryGetNamedNode(Identifier.Identifier,
+					out Asn1Node ImportedNode))
+				{
+					// Modules are located by name, so identifiers of imported modules are
+					// not used. They may be missing in other versions of the modules
+					// defining them.
+
+					if (IsModuleIdentifier(Identifier.Identifier, Imports))
+						continue;
+
+					throw this.SyntaxError(Identifier + " not found in " + Import.Module);
+				}
+
+				if (this.namedNodes.ContainsKey(Identifier.Identifier))
+				{
+					throw this.SyntaxError("Identifier already defined: " +
+						Identifier.Identifier);
+				}
+
+				this.namedNodes[Identifier.Identifier] = ImportedNode;
+
+				if (Doc.aliases.TryGetValue(Identifier.Identifier,
+					out Asn1TypeDefinition TypeDef))
+				{
+					this.aliases[Identifier.Identifier] = TypeDef;
+				}
+
+				if (Doc.values.TryGetValue(Identifier.Identifier,
+					out Asn1FieldValueDefinition ValueDef))
+				{
+					this.values[Identifier.Identifier] = ValueDef;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Checks if an identifier is used to identify an imported module.
+		/// </summary>
+		/// <param name="Identifier">Identifier</param>
+		/// <param name="Imports">Import instructions.</param>
+		/// <returns>If the identifier identifies an imported module.</returns>
+		private static bool IsModuleIdentifier(string Identifier, IEnumerable<Asn1Import> Imports)
+		{
+			foreach (Asn1Import Import in Imports)
+			{
+				if (Import.Oid is Asn1ValueReference Reference &&
+					Reference.Identifier == Identifier)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		private Asn1Restriction ParseRestriction()
 		{
 			this.AssertNextToken("(");
-			Asn1Restriction Result = this.ParseOrs();
+			Asn1Restriction Result = this.ParseExtensibleRestriction();
 			this.AssertNextToken(")");
+
+			return Result;
+		}
+
+		private Asn1Restriction ParseExtensibleRestriction()
+		{
+			Asn1Restriction Result = this.ParseOrs();
+
+			if (this.PeekNextToken() == "," && this.PeekNextToken(1) == "...")
+			{
+				this.pos++;
+				this.AssertNextToken("...");
+
+				Asn1Restriction Additional = null;
+
+				if (this.PeekNextToken() == ",")
+				{
+					this.pos++;
+					Additional = this.ParseOrs();
+				}
+
+				Result = new Asn1ExtensibleRestriction(Result, Additional, this);
+			}
 
 			return Result;
 		}
@@ -1359,7 +1539,7 @@ namespace Waher.Content.Asn1
 				case "(":
 					this.pos++;
 
-					Asn1Restriction Result = this.ParseOrs();
+					Asn1Restriction Result = this.ParseExtensibleRestriction();
 					this.AssertNextToken(")");
 
 					return Result;
@@ -1435,20 +1615,49 @@ namespace Waher.Content.Asn1
 				s = this.PeekNextToken();
 			}
 
+			if (s == "," && this.PeekNextToken(1) == "...")
+			{
+				this.pos++;
+				this.AssertNextToken("...");
+
+				Asn1SetOfValues Additional = null;
+
+				if (this.PeekNextToken() == ",")
+				{
+					this.pos++;
+					Additional = this.ParseUnions();
+				}
+
+				Result = new Asn1ExtensibleSet(Result, Additional, this);
+			}
+
 			return Result;
 		}
 
 		private Asn1SetOfValues ParseIntersections()
 		{
-			Asn1SetOfValues Result = this.ParseIntervals();
+			Asn1SetOfValues Result = this.ParseExclusions();
 
 			string s = this.PeekNextToken();
 
 			while (s == "^" || s == "INTERSECTION")
 			{
 				this.pos += s.Length;
-				Result = new Asn1Union(Result, this.ParseIntervals(), this);
+				Result = new Asn1Intersection(Result, this.ParseExclusions(), this);
 				s = this.PeekNextToken();
+			}
+
+			return Result;
+		}
+
+		private Asn1SetOfValues ParseExclusions()
+		{
+			Asn1SetOfValues Result = this.ParseIntervals();
+
+			if (this.PeekNextToken() == "EXCEPT")
+			{
+				this.pos += 6;
+				Result = new Asn1Exclusion(Result, this.ParseIntervals(), this);
 			}
 
 			return Result;
@@ -1828,6 +2037,7 @@ namespace Waher.Content.Asn1
 					if (s == "{")
 					{
 						Asn1Node[] Nodes = this.ParseList(DefaultTags, false);
+						SetExtensionAdditionsOptional(Nodes);
 						return new Asn1Set(Name, TypeDef, Nodes, this);
 					}
 					else
@@ -1843,6 +2053,7 @@ namespace Waher.Content.Asn1
 					if (s == "{")
 					{
 						Asn1Node[] Nodes = this.ParseList(DefaultTags, false);
+						SetExtensionAdditionsOptional(Nodes);
 						return new Asn1Sequence(Name, TypeDef, Nodes, this);
 					}
 					else
@@ -2055,7 +2266,13 @@ namespace Waher.Content.Asn1
 				}
 			}
 			else
+			{
+				Asn1ClassDefinition Bak = this.instanceClass;
+
+				this.instanceClass = ClassDef;
 				Properties = this.ParsePropertyValues(DefaultTags);
+				this.instanceClass = Bak;
+			}
 
 			foreach (Asn1TypeDeclaration TypeDeclaration in ClassDef.TypeDeclarations)
 			{
@@ -2109,6 +2326,9 @@ namespace Waher.Content.Asn1
 			{
 				if (s == "{")
 				{
+					if (ClassDef is null)
+						throw this.SyntaxError("Class instance reference expected.");
+
 					string Name = "unnamed" + (++this.unnamedIndex).ToString();
 					Items.Add(this.ParseClassInstance(Name, ClassDef, DefaultTags));
 				}
@@ -2142,6 +2362,71 @@ namespace Waher.Content.Asn1
 			return Items.ToArray();
 		}
 
+		/// <summary>
+		/// Parses the value of an object set field in a class instance: Either a set of
+		/// class instances, or a reference to a set of class instances.
+		/// </summary>
+		/// <param name="Class">Class of instances in set, if known.</param>
+		/// <returns>Set of class instances.</returns>
+		internal Asn1ClassSetValue ParseClassSetValue(Asn1ClassDefinition Class)
+		{
+			Asn1ClassInstanceElement[] Elements;
+			bool Extensible;
+
+			if (this.PeekNextToken() == "{")
+				Elements = this.ParseClassInstanceSet(Class, Class?.Tags, out Extensible);
+			else
+			{
+				Elements = new Asn1ClassInstanceElement[]
+				{
+					new Asn1ClassInstanceReference(this.ParseIdentifier(), this)
+				};
+
+				Extensible = false;
+			}
+
+			return new Asn1ClassSetValue(Elements, Extensible, this);
+		}
+
+		/// <summary>
+		/// Parses a set of values: { Value1 | Value2 | ... }
+		/// </summary>
+		/// <returns>Values in set.</returns>
+		internal Asn1Array ParseValueSet()
+		{
+			this.AssertNextToken("{");
+
+			ChunkedList<Asn1Value> Values = new ChunkedList<Asn1Value>();
+			string s = this.PeekNextToken();
+
+			while (s != "}")
+			{
+				if (s == "...")
+					this.pos += 3;   // Extension marker
+				else
+				{
+					Values.Add(this.ParseValue());
+
+					if (this.PeekNextToken() == "..")
+						throw this.SyntaxError("Value ranges in value sets not supported.");
+				}
+
+				s = this.PeekNextToken();
+
+				if (s == "," || s == "|" || s == "UNION")
+				{
+					this.pos += s.Length;
+					s = this.PeekNextToken();
+				}
+				else if (s != "}")
+					throw this.SyntaxError(", or | or } expected.");
+			}
+
+			this.pos++;
+
+			return new Asn1Array(Values.ToArray(), this);
+		}
+
 		private Asn1Node[] ParseList(Asn1Tags? DefaultTags, bool ClassInstance)
 		{
 			this.AssertNextToken("{");
@@ -2156,7 +2441,10 @@ namespace Waher.Content.Asn1
 
 			while (true)
 			{
-				Items.Add(this.ParseStatement(DefaultTags, ClassInstance, false));
+				if (this.PeekNextToken() == "[[")
+					this.ParseExtensionAdditionGroup(Items, DefaultTags, ClassInstance);
+				else
+					Items.Add(this.ParseStatement(DefaultTags, ClassInstance, false));
 
 				switch (this.PeekNextToken())
 				{
@@ -2170,6 +2458,68 @@ namespace Waher.Content.Asn1
 
 					default:
 						throw this.SyntaxError(", or } expected.");
+				}
+			}
+		}
+
+		/// <summary>
+		/// Parses an extension addition group: [[ [Version:] Components ]]. The components
+		/// are added to the list of components of the enclosing type, as they are encoded
+		/// as components of the enclosing type, when using BER, CER or DER.
+		/// </summary>
+		/// <param name="Items">Components of enclosing type.</param>
+		/// <param name="DefaultTags">Default tags.</param>
+		/// <param name="ClassInstance">If parsing a class instance.</param>
+		private void ParseExtensionAdditionGroup(ChunkedList<Asn1Node> Items,
+			Asn1Tags? DefaultTags, bool ClassInstance)
+		{
+			this.AssertNextToken("[[");
+
+			string s = this.PeekNextToken();
+
+			if (!string.IsNullOrEmpty(s) && char.IsDigit(s[0]) &&
+				this.PeekNextToken(s.Length) == ":")
+			{
+				this.pos += s.Length;   // Version number
+				this.AssertNextToken(":");
+			}
+
+			while (true)
+			{
+				Items.Add(this.ParseStatement(DefaultTags, ClassInstance, false));
+
+				switch (this.NextToken())
+				{
+					case ",":
+						continue;
+
+					case "]]":
+						return;
+
+					default:
+						throw this.SyntaxError(", or ]] expected.");
+				}
+			}
+		}
+
+		/// <summary>
+		/// Extension additions are absent in values encoded using earlier versions of a
+		/// type, and are therefore optional when decoding.
+		/// </summary>
+		/// <param name="Nodes">Components of SEQUENCE or SET type.</param>
+		private static void SetExtensionAdditionsOptional(Asn1Node[] Nodes)
+		{
+			bool Addition = false;
+
+			foreach (Asn1Node Node in Nodes)
+			{
+				if (Node is Asn1Extension)
+					Addition = !Addition;   // A second extension marker ends the extension additions.
+				else if (Addition &&
+					Node is Asn1FieldDefinition Field &&
+					!(Field.Type.Optional ?? false))
+				{
+					Field.Type.SetOptional(true);
 				}
 			}
 		}
@@ -2337,6 +2687,12 @@ namespace Waher.Content.Asn1
 				case "{":
 					this.pos++;
 
+					if (this.PeekNextToken() == "}")
+					{
+						this.pos++;
+						return new Asn1Array(Array.Empty<Asn1Value>(), this);
+					}
+
 					ChunkedList<Asn1Value> Items = new ChunkedList<Asn1Value>();
 					ChunkedList<Asn1NamedValue> Components = null;
 					bool Oid = false;
@@ -2407,7 +2763,7 @@ namespace Waher.Content.Asn1
 									throw this.SyntaxError("Value expected.");
 
 								this.pos++;
-								Asn1Value Value = this.ParseValue(false);
+								Asn1Value Value = this.ParseValue(true);   // Value can be a CHOICE value.
 								return new Asn1NamedValue(s, Value, null, this);
 
 							case "(":

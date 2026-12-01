@@ -123,6 +123,11 @@ namespace Waher.Content.Asn1.Model
 		{
 			if (Pass == CSharpExportPass.Explicit && !(this.body is null))
 			{
+				// Modules being exported are registered, to avoid exporting modules
+				// importing each other (circular imports) repeatedly.
+
+				State.Settings.SetExporting(this.identifier, true);
+
 				if (!(this.body.Imports is null))
 				{
 					if (this.imported is null)
@@ -149,7 +154,8 @@ namespace Waher.Content.Asn1.Model
 
 					foreach (KeyValuePair<string, Asn1Document> P in this.imported)
 					{
-						if (!State.Settings.ContainsCode(P.Key))
+						if (!State.Settings.ContainsCode(P.Key) &&
+							!State.Settings.IsExporting(P.Key))
 						{
 							string CSharp = await P.Value.ExportCSharp(State.Settings);
 							State.Settings.AddCode(P.Key, CSharp, P.Value);
@@ -202,7 +208,7 @@ namespace Waher.Content.Asn1.Model
 						if (string.IsNullOrEmpty(Import.Module))
 							continue;
 
-						Asn1Document ImportedDocument = State.Settings.GetDocument(Import.Module);
+						Asn1Document ImportedDocument = this.imported[Import.Module];
 						Asn1Node[] Nodes = ImportedDocument.Root?.Body?.Items;
 
 						if (!(Nodes is null))
@@ -233,6 +239,8 @@ namespace Waher.Content.Asn1.Model
 				Output.AppendLine();
 
 				Output.AppendLine("#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member");
+
+				State.Settings.SetExporting(this.identifier, false);
 
 			}
 		}

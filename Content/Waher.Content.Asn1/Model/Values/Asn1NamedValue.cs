@@ -119,5 +119,55 @@ namespace Waher.Content.Asn1.Model.Values
 				}
 			}
 		}
+
+		/// <summary>
+		/// Exports the value to C#, as a value of a given type.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Type">Type of value.</param>
+		public override async Task ExportValueCSharp(StringBuilder Output,
+			CSharpExportState State, int Indent, Asn1Type Type)
+		{
+			if (GetDefinition(Type) is Asn1Choice Choice &&
+				TryGetAlternative(Choice, this.Identifier, out Asn1FieldDefinition Alternative))
+			{
+				// CHOICE value: identifier : value
+
+				string TypeName = await GetCSharpTypeName(Type, State, Indent);
+				string Name = ToCSharp(this.Identifier);
+
+				Output.Append("new ");
+				Output.Append(TypeName);
+				Output.Append("() { _choice = ");
+				Output.Append(TypeName);
+				Output.Append("._Options.");
+				Output.Append(Name);
+				Output.Append(", ");
+				Output.Append(Name);
+				Output.Append(" = ");
+				await this.value.ExportValueCSharp(Output, State, Indent, Alternative.Type);
+				Output.Append(" }");
+			}
+			else
+				await this.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+		}
+
+		private static bool TryGetAlternative(Asn1Choice Choice, string Identifier,
+			out Asn1FieldDefinition Alternative)
+		{
+			foreach (Asn1Node Node in Choice.Nodes)
+			{
+				if (Node is Asn1FieldDefinition Field && Field.Name == Identifier)
+				{
+					Alternative = Field;
+					return true;
+				}
+			}
+
+			Alternative = null;
+			return false;
+		}
 	}
 }

@@ -141,13 +141,22 @@ namespace Waher.Content.Asn1.Model.Classes
 
 				Indent++;
 
+				string ClassName;
+
+				if (!(this.@class is null))
+					ClassName = ToCSharp(State, this.@class, this.@class.Name);
+				else if (this.Document.TryGetNamedNode(this.className, out Asn1ClassDefinition Class))
+					ClassName = ToCSharp(State, Class, Class.Name);   // Class defined after set.
+				else
+					ClassName = ToCSharp(State, this, this.className);
+
 				JSON.Indent(Output, Indent);
 				Output.Append("public static ");
-				Output.Append(ToCSharp(State, this.@class, this.@class.Name));
+				Output.Append(ClassName);
 				Output.Append("[] ");
 				Output.Append(ToCSharp(this.name));
 				Output.Append(" = new ");
-				Output.Append(ToCSharp(State, this.@class, this.@class.Name));
+				Output.Append(ClassName);
 				Output.AppendLine("[]");
 
 				JSON.Indent(Output, Indent);

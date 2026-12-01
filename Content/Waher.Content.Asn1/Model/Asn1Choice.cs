@@ -158,12 +158,7 @@ namespace Waher.Content.Asn1.Model
 			else
 			{
 				if (Pass == CSharpExportPass.Implicit)
-				{
 					State.ClosePending(Output);
-
-					foreach (Asn1Node Node in this.Nodes)
-						await Node.ExportCSharp(Output, State, Indent, Pass);
-				}
 
 				if (Pass == CSharpExportPass.Implicit || Pass == CSharpExportPass.Explicit)
 				{
@@ -315,6 +310,9 @@ namespace Waher.Content.Asn1.Model
 
 					foreach (Asn1Node Node in this.Nodes)
 					{
+						if (Node is Asn1Extension)
+							continue;
+
 						if (!(Node is Asn1FieldDefinition FieldDef))
 							throw new AsnContentException("Expected ASN.1 field definitions inside CHOICE.");
 
@@ -527,6 +525,9 @@ namespace Waher.Content.Asn1.Model
 
 					foreach (Asn1Node Node in this.Nodes)
 					{
+						if (Node is Asn1Extension)
+							continue;
+
 						if (!(Node is Asn1FieldDefinition FieldDef))
 							throw new AsnContentException("Expected ASN.1 field definitions inside CHOICE.");
 

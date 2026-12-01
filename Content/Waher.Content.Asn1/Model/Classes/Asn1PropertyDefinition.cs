@@ -1,7 +1,6 @@
 ﻿using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
-using Waher.Content.Asn1.Model.Values;
 
 namespace Waher.Content.Asn1.Model.Classes
 {
@@ -40,6 +39,50 @@ namespace Waher.Content.Asn1.Model.Classes
 		public override string ToString() => this.name + ": " + this.type.ToString();
 
 		/// <summary>
+		/// Checks if the property is an object set field, containing a set of class
+		/// instances.
+		/// </summary>
+		/// <param name="Class">Class of instances in the set, if defined.</param>
+		/// <returns>If the property is an object set field.</returns>
+		public bool IsObjectSetField(out Asn1ClassDefinition Class)
+		{
+			if (this.type is Asn1SequenceOf SequenceOf &&
+				SequenceOf.ElementType is Asn1TypeReference Reference &&
+				IsClassReference(Reference.Identifier))
+			{
+				this.Document.TryGetNamedNode(Reference.Identifier, out Class);
+				return true;
+			}
+			else
+			{
+				Class = null;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// If the property is a value set field, containing a set of values.
+		/// </summary>
+		public bool IsValueSetField => this.type is Asn1SequenceOf && !this.IsObjectSetField(out _);
+
+		/// <summary>
+		/// Checks if an identifier is a class reference. Class references consist of
+		/// upper case letters, digits and hyphens.
+		/// </summary>
+		/// <param name="Identifier">Identifier</param>
+		/// <returns>If the identifier is a class reference.</returns>
+		private static bool IsClassReference(string Identifier)
+		{
+			foreach (char ch in Identifier)
+			{
+				if (char.IsLower(ch))
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
 		/// Exports to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
@@ -73,17 +116,8 @@ namespace Waher.Content.Asn1.Model.Classes
 				{
 					Output.Append(" = ");
 
-					if (this.type.Default is Asn1ValueReference ValueReference &&
-						this.type is Asn1TypeReference TypeReference)
-					{
-						string s = TypeReference.CSharpType;
-						if (s.EndsWith("?"))
-							s = s.Substring(0, s.Length - 1);
-
-						Output.Append(s);
-						Output.Append('.');
-						await ValueReference.ExportCSharp(Output, State, Indent, Pass);
-					}
+					if (this.type.Default is Asn1Value Value)
+						await Value.ExportValueCSharp(Output, State, Indent, this.type);
 					else
 						await this.type.Default.ExportCSharp(Output, State, Indent, Pass);
 				}
@@ -249,13 +283,36 @@ namespace Waher.Content.Asn1.Model.Classes
 				{
 					Output.Append("!(");
 					Output.Append(ToCSharp(Name));
-					Output.AppendLine(" is null))");
+					Output.Append(" is null)");
 				}
 				else
 				{
 					Output.Append(ToCSharp(Name));
-					Output.AppendLine(".HasValue)");
+					Output.Append(".HasValue");
 				}
+
+				if (this.type.Default is Asn1Value Default)
+				{
+					// Values equal to the default value are not encoded (X.690, clause 11.5).
+
+					if (this.type.ByReference)
+					{
+						Output.Append(" && !AreEqual(");
+						Output.Append(ToCSharp(Name));
+						Output.Append(", ");
+					}
+					else
+					{
+						Output.Append(" && !");
+						Output.Append(ToCSharp(Name));
+						Output.Append(".Value.Equals(");
+					}
+
+					await Default.ExportValueCSharp(Output, State, Indent, this.type);
+					Output.Append(')');
+				}
+
+				Output.AppendLine(")");
 
 				JSON.Indent(Output, Indent + 1);
 

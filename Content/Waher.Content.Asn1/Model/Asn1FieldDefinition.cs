@@ -2,7 +2,6 @@
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
-using Waher.Content.Asn1.Model.Values;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model
@@ -202,17 +201,8 @@ namespace Waher.Content.Asn1.Model
 				{
 					Output.Append(" = ");
 
-					if (this.type.Default is Asn1ValueReference ValueReference &&
-						this.type is Asn1TypeReference TypeReference)
-					{
-						string s = TypeReference.CSharpType;
-						if (s.EndsWith("?"))
-							s = s.Substring(0, s.Length - 1);
-
-						Output.Append(s);
-						Output.Append('.');
-						await ValueReference.ExportCSharp(Output, State, Indent, Pass);
-					}
+					if (this.type.Default is Asn1Value Value)
+						await Value.ExportValueCSharp(Output, State, Indent, this.type);
 					else
 						await this.type.Default.ExportCSharp(Output, State, Indent, Pass);
 				}
@@ -387,13 +377,36 @@ namespace Waher.Content.Asn1.Model
 				{
 					Output.Append("!(");
 					Output.Append(ToCSharp(Name));
-					Output.AppendLine(" is null))");
+					Output.Append(" is null)");
 				}
 				else
 				{
 					Output.Append(ToCSharp(Name));
-					Output.AppendLine(".HasValue)");
+					Output.Append(".HasValue");
 				}
+
+				if (this.type.Default is Asn1Value Default)
+				{
+					// Values equal to the default value are not encoded (X.690, clause 11.5).
+
+					if (this.type.ByReference)
+					{
+						Output.Append(" && !AreEqual(");
+						Output.Append(ToCSharp(Name));
+						Output.Append(", ");
+					}
+					else
+					{
+						Output.Append(" && !");
+						Output.Append(ToCSharp(Name));
+						Output.Append(".Value.Equals(");
+					}
+
+					await Default.ExportValueCSharp(Output, State, Indent, this.type);
+					Output.Append(')');
+				}
+
+				Output.AppendLine(")");
 
 				JSON.Indent(Output, Indent + 1);
 

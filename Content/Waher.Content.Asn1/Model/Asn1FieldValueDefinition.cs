@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Asn1.Model.Types;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model
@@ -113,7 +114,10 @@ namespace Waher.Content.Asn1.Model
 				JSON.Indent(Output, State.ExportingValuesIndent);
 				Output.Append("public static readonly ");
 
-				await this.type.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+				if (this.type is Asn1TypeReference TypeRef)
+					Output.Append(await TypeRef.GetCSharpIdentifier(State));
+				else
+					await this.type.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 
 				if (!this.type.ByReference &&
 					(this.Optional ?? false) &&

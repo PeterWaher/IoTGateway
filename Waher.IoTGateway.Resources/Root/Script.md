@@ -2547,6 +2547,15 @@ The following functions are available in the `Waher.Things` library.
 | `Field(Thing,Timestamp,Name,Value[,Type[,QoS[,Writable]]])` | Creates a field object depending on the type of the value. If Type is omitted, it is assumed the field is a Momentary Value. If QoS is omitted, it is assumed it's a Momentary Readout. If is also assumed the field is not writable, unless declared otherwise. |
 | `ThingReference([NodeId[,SourceId[,Partition]]])`           | Creates a reference object pointing to a node on the gateway. |
 
+#### Local Encrypted File Databases (Waher.Persistence.Files)
+
+The following functions are available in the `Waher.Persistence.Files` or
+`Waher.Persistence.FilesLW` libraries.
+
+| Function        | Description |
+|-----------------|-------------|
+| `FilesDB(Name)` | Returns a reference to a Local Encrypted Files Database provider. Files are stored in a subfolder identified by `Name`, under the Data folder.|
+
 #### Gateway Extensions (Waher.IoTGateway)
 
 The following functions are available in web pages hosted by the IoT Gateway:

@@ -557,10 +557,17 @@ namespace Waher.Persistence.Files
 		/// of bytes required to serialize objects, but do not work in a decentralized
 		/// architecture.
 		/// </summary>
-		public bool NormalizedNames
-		{
-			get { return true; }
-		}
+		public bool NormalizedNames => true;
+
+		/// <summary>
+		/// Custom key method.
+		/// </summary>
+		internal CustomKeyHandler CustomKeyMethod => this.customKeyMethod;
+
+		/// <summary>
+		/// Path to XSLT file
+		/// </summary>
+		public string XsltPath => this.xsltPath;
 
 		#endregion
 

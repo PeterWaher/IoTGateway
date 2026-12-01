@@ -302,6 +302,99 @@ namespace Waher.Content.Asn1.Test
 				"ModuleIdentifiers", ValueName, Encoded);
 		}
 
+		[TestMethod]
+		[DataRow("nullIdentifier", "300706038837010500")]
+		[DataRow("integerIdentifier", "300706020003020105")]
+		[DataRow("absentIdentifier", "300606042A864802")]
+		public async Task Test_15_OpenTypeValues(string ValueName, string Encoded)
+		{
+			await WriteValue("InformationObjects.asn1", "Test_15_InformationObjects",
+				"InformationObjects", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		public async Task Test_16_OpenTypeValue_Sequence()
+		{
+			// Values of open types are decoded generically, and cannot be compared with
+			// the original value.
+
+			Type T = await ReadingTests.GetCompiledType("InformationObjects.asn1",
+				"Test_15_InformationObjects", "InformationObjects", "_DefinedValues");
+
+			Construct Value = (Construct)T.GetField("parametersIdentifier").GetValue(null);
+			AsnWriter Writer = new(AsnEncodingRules.DER);
+			Value.Write(Writer);
+
+			Assert.AreEqual("301006042A864802300804020102020203E8",
+				Convert.ToHexString(Writer.Encode()));
+		}
+
+		[TestMethod]
+		[DataRow("AlgorithmIdentifier", "300706038837010500")]
+		[DataRow("AlgorithmIdentifier", "301006042A864802300804020102020203E8")]
+		[DataRow("Named", "300BA00906020003A003020105")]
+		[DataRow("Named", "3016A00906020003A003020105A1090603883701A0020500")]
+		public async Task Test_17_InformationObjects(string TypeName, string Encoded)
+		{
+			await Write("InformationObjects.asn1", "Test_15_InformationObjects",
+				"InformationObjects", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "301980020081810707000000010080820A00800000000000000001")]
+		[DataRow("Record", "301380020081810900800000000000000183020084")]
+		public async Task Test_18_NamedBits(string TypeName, string Encoded)
+		{
+			await Write("NamedBits.asn1", "Test_18_NamedBits", "NamedBits", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "3007A003800101A100")]
+		[DataRow("Record", "301FA003810102A106800141810101A20381010FA3030C01428402300085020055")]
+		public async Task Test_19_ComponentConstraints(string TypeName, string Encoded)
+		{
+			await Write("ComponentConstraints.asn1", "Test_19_ComponentConstraints",
+				"ComponentConstraints", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "301180010381014282022A0383022A04840104")]
+		[DataRow("Record", "301280010381014282032A876783022A04840102")]
+		public async Task Test_20_ValueSets(string TypeName, string Encoded)
+		{
+			await Write("ValueSets.asn1", "Test_20_ValueSets", "ValueSets", TypeName,
+				Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("SignedContent", "300FA0078005416C696365810400AABBCC")]
+		[DataRow("DoublySignedContent", "3017A011A00B8005416C69636581024472810200AA810200BB")]
+		[DataRow("Record", "3017A00BA0058003426F6281020001A10880022A0381020002")]
+		public async Task Test_21_ParameterizedTypes(string TypeName, string Encoded)
+		{
+			await Write("ParameterizedTypes.asn1", "Test_21_ParameterizedTypes",
+				"ParameterizedTypes", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("PBKDF2_params", "301B040473616C7402020800020120300C06082A864886F70D02090500")]
+		[DataRow("PBKDF2_params", "300D040473616C7402020800020120")]
+		public async Task Test_22_PKCS_5(string TypeName, string Encoded)
+		{
+			await Write("PKCS\\PKCS#5\\RFC8018.asn1", "Test_22_PKCS_5", "PKCS5v2_1",
+				TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("RSASSA_PSS_params", "3034A00F300D06096086480165030402010500A11C301A06092A864886F70D010108300D06096086480165030402010500A203020120")]
+		[DataRow("RSASSA_PSS_params", "3000")]
+		public async Task Test_23_PKCS_1(string TypeName, string Encoded)
+		{
+			await Write("PKCS\\PKCS#1\\RFC8017.asn1", "Test_23_PKCS_1", "PKCS_1",
+				TypeName, Encoded);
+		}
+
 		internal static async Task WriteValue(string Definition, string Namespace,
 			string ModuleName, string ValueName, string Encoded)
 		{

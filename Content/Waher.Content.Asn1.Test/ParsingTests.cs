@@ -284,5 +284,56 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("ModuleIdentifiers.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_45_Information_Objects()
+		{
+			await ParseAsn1Document("InformationObjects.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_46_Named_Bits()
+		{
+			await ParseAsn1Document("NamedBits.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_47_Component_Constraints()
+		{
+			await ParseAsn1Document("ComponentConstraints.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_48_Value_Sets()
+		{
+			await ParseAsn1Document("ValueSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_49_Parameterized_Types()
+		{
+			await ParseAsn1Document("ParameterizedTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_50_Circular_Classes()
+		{
+			await ParseAsn1Document("CircularClassesA.asn1");
+			await ParseAsn1Document("CircularClassesB.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_51_Module_Identifier_Error()
+		{
+			try
+			{
+				await ParseAsn1Document("ModuleIdentifierError.asn1");
+				Assert.Fail("Missing } in module identifier not detected.");
+			}
+			catch (Exceptions.Asn1SyntaxException ex)
+			{
+				Assert.IsTrue(ex.Message.StartsWith("} expected."), ex.Message);
+			}
+		}
+
 	}
 }

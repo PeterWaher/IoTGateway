@@ -1,0 +1,46 @@
+﻿ParameterizedTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Type parameters (X.683): Parameterized types are instantiated where they are
+    -- referenced.
+
+    SIGNED{ToBeSigned} ::= SEQUENCE {
+        toBeSigned  ToBeSigned,
+        signature   BIT STRING
+    }
+
+    -- Value parameters, referenced before the parameterized type is defined.
+
+    Name ::= Bounded{ub-name}
+    Title ::= Bounded{ub-title}
+
+    Bounded{INTEGER:ub} ::= UTF8String (SIZE (1..ub))
+
+    ub-name INTEGER ::= 8
+    ub-title INTEGER ::= 4
+
+    -- Parameters not referenced in the definition: The parameterized type is not
+    -- instantiated.
+
+    FingerPrint{ToBeFingerprinted} ::= SEQUENCE {
+        algorithm    OBJECT IDENTIFIER,
+        fingerprint  BIT STRING
+    }
+
+    -- Parameter used as actual parameter of a parameterized type.
+
+    DoublySigned{ToBeSigned} ::= SIGNED{SIGNED{ToBeSigned}}
+
+    Content ::= SEQUENCE {
+        name   Name,
+        title  Title OPTIONAL
+    }
+
+    SignedContent ::= SIGNED{Content}
+
+    DoublySignedContent ::= DoublySigned{Content}
+
+    Record ::= SEQUENCE {
+        signed       SIGNED{Content},
+        fingerprint  FingerPrint{Content} OPTIONAL
+    }
+END

@@ -1,0 +1,15 @@
+﻿CircularClassesA DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    IMPORTS
+        extensionB, ExtensionsB FROM CircularClassesB;
+
+    EXTENSION ::= CLASS {
+        &id    OBJECT IDENTIFIER UNIQUE,
+        &Type
+    }
+    WITH SYNTAX { SYNTAX &Type IDENTIFIED BY &id }
+
+    extensionA EXTENSION ::= { SYNTAX INTEGER IDENTIFIED BY { 1 2 1 } }
+
+    Extensions EXTENSION ::= { extensionA | ExtensionsB }
+END

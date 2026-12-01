@@ -1,0 +1,28 @@
+﻿NamedBits DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Named bits are represented by flags in an enumeration.
+
+    Small ::= BIT STRING { a(0), b(1), c(7) }
+
+    -- Named bits beyond bit 30 require a 64-bit enumeration.
+
+    Large ::= BIT STRING { low(0), mid(31), high(40), top(63) }
+
+    -- Named bits beyond bit 63 cannot be represented by flags in an enumeration.
+    -- Such bit strings are represented as bit strings without named bits.
+
+    Huge ::= BIT STRING { first(0), last(71) }
+
+    -- Same for named bits defined using value references.
+
+    Referenced ::= BIT STRING { x(0), y(lastBit) }
+
+    lastBit INTEGER ::= 5
+
+    Record ::= SEQUENCE {
+        small       Small,
+        large       Large,
+        huge        Huge OPTIONAL,
+        referenced  Referenced OPTIONAL
+    }
+END

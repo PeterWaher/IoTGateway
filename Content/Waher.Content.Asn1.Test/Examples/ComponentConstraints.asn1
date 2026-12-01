@@ -1,0 +1,48 @@
+﻿ComponentConstraints DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Presence constraints on components (X.680, §51.8).
+
+    Period ::= SEQUENCE {
+        notBefore  INTEGER OPTIONAL,
+        notAfter   INTEGER OPTIONAL
+    } (WITH COMPONENTS { ..., notBefore PRESENT } |
+       WITH COMPONENTS { ..., notAfter PRESENT })
+
+    Pair ::= SEQUENCE {
+        issuer  UTF8String OPTIONAL,
+        serial  INTEGER OPTIONAL
+    } (WITH COMPONENTS { issuer PRESENT, serial PRESENT } |
+       WITH COMPONENTS { issuer ABSENT, serial ABSENT })
+
+    -- Value constraints on components are not checked.
+
+    Ranges ::= SEQUENCE {
+        low   INTEGER OPTIONAL,
+        high  INTEGER OPTIONAL
+    } (WITH COMPONENTS { ..., low (0..10), high (10..20) PRESENT })
+
+    -- Constraints on elements of SEQUENCE OF types are not checked.
+
+    Names ::= SEQUENCE OF UTF8String (WITH COMPONENT (SIZE (1..10)))
+
+    -- Contents constraints are not checked.
+
+    Contained ::= OCTET STRING (CONTAINING Pair ENCODED BY der)
+
+    der OBJECT IDENTIFIER ::= {
+        joint-iso-itu-t asn1(1) ber-derived(2) distinguished-encoding(1) }
+
+    -- User-defined constraints are not checked.
+
+    Signature ::= BIT STRING (CONSTRAINED BY {
+        -- signature of the DER encoding of a -- Pair })
+
+    Record ::= SEQUENCE {
+        period     Period,
+        pair       Pair,
+        ranges     Ranges OPTIONAL,
+        names      Names OPTIONAL,
+        contained  Contained OPTIONAL,
+        signature  Signature OPTIONAL
+    }
+END

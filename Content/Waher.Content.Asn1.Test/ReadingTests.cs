@@ -370,6 +370,97 @@ namespace Waher.Content.Asn1.Test
 				"ConstraintReferences", TypeName, Encoded, ExpectedError);
 		}
 
+		[TestMethod]
+		[DataRow("Record", "3007A003800101A100", null)]
+		[DataRow("Record", "3004A000A100", "period requires notBefore or notAfter.")]
+		[DataRow("Record", "300AA003800101A103800141", "pair requires both or none of issuer and serial.")]
+		[DataRow("Record", "300CA003800101A100A203800105", "ranges requires high.")]
+		public async Task Test_09_ComponentConstraints(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("ComponentConstraints.asn1", "Test_09_ComponentConstraints",
+				"ComponentConstraints", TypeName, Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Record", "301180010381014282022A0383022A04840104", null)]
+		[DataRow("Record", "301280010381014282032A876783022A04840102", null)]
+		[DataRow("Record", "301180010481014282022A0383022A04840104", "prime must be 2, 3, 5 or 7.")]
+		[DataRow("Record", "301180010381014482022A0383022A04840104", "grade must be A, B or C.")]
+		[DataRow("Record", "301180010381014282022A0383022A04840105", "even must be 2, 4 or 6.")]
+		public async Task Test_10_ValueSets(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("ValueSets.asn1", "Test_10_ValueSets", "ValueSets", TypeName,
+				Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Content", "30078005416C696365", null)]
+		[DataRow("Content", "300B8009416C6578616E646572", "name is limited to 8 characters.")]
+		[DataRow("Content", "300E8005416C696365810550726F662E", "title is limited to 4 characters.")]
+		public async Task Test_11_ParameterizedTypes(string TypeName, string Encoded,
+			string ExpectedError)
+		{
+			await Read("ParameterizedTypes.asn1", "Test_11_ParameterizedTypes",
+				"ParameterizedTypes", TypeName, Encoded, ExpectedError);
+		}
+
+		[TestMethod]
+		public async Task Test_12_CircularClasses()
+		{
+			Type T = await GetCompiledType("CircularClassesA.asn1", "Test_12_CircularClasses",
+				"CircularClassesA", "_DefinedValues");
+
+			Array Extensions = (Array)T.GetField("Extensions").GetValue(null);
+			Assert.AreEqual(2, Extensions.Length);
+
+			object Extension = Extensions.GetValue(0);
+			Assert.AreEqual("1.2.1", Extension.GetType().GetField("id").GetValue(Extension).ToString());
+
+			Extension = Extensions.GetValue(1);
+			Assert.AreEqual("1.2.2", Extension.GetType().GetField("id").GetValue(Extension).ToString());
+		}
+
+		[TestMethod]
+		public async Task Test_13_OpenType_Null()
+		{
+			Construct Parsed = await Read("InformationObjects.asn1", "Test_13_InformationObjects",
+				"InformationObjects", "AlgorithmIdentifier",
+				Convert.FromHexString("300706038837010500"), AsnEncodingRules.DER);
+
+			object Parameters = Parsed.GetType().GetField("parameters").GetValue(Parsed);
+			Assert.AreEqual(DBNull.Value, Parameters);
+
+			Parsed = await Read("InformationObjects.asn1", "Test_13_InformationObjects",
+				"InformationObjects", "AlgorithmIdentifier",
+				Convert.FromHexString("300606042A864802"), AsnEncodingRules.DER);
+
+			Parameters = Parsed.GetType().GetField("parameters").GetValue(Parsed);
+			Assert.IsNull(Parameters);
+		}
+
+		[TestMethod]
+		public async Task Test_14_Value_Order()
+		{
+			// Values are initialized after the values they reference, even if defined
+			// later in the module.
+
+			Type T = await GetCompiledType("PKCS\\PKCS#5\\RFC8018.asn1", "Test_14_Value_Order",
+				"PKCS5v2_1", "_DefinedValues");
+
+			Construct Default = (Construct)T.GetField("algid_hmacWithSHA1").GetValue(null);
+			Assert.AreEqual("1.2.840.113549.2.7",
+				Default.GetType().GetField("algorithm").GetValue(Default).ToString());
+
+			Array PRFs = (Array)T.GetField("PBKDF2_PRFs").GetValue(null);
+			Assert.AreEqual(7, PRFs.Length);
+
+			object PRF = PRFs.GetValue(0);
+			Assert.AreEqual("1.2.840.113549.2.7",
+				PRF.GetType().GetField("id").GetValue(PRF).ToString());
+		}
+
 		internal static async Task Read(string Definition, string Namespace,
 			string ModuleName, string TypeName, string Encoded, string ExpectedError)
 		{

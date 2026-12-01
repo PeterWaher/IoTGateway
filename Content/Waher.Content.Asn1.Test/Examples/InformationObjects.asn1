@@ -1,0 +1,65 @@
+﻿InformationObjects DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Predefined TYPE-IDENTIFIER class (X.681, Annex A), referenced using an alias.
+
+    ALGORITHM ::= TYPE-IDENTIFIER
+
+    -- Types of information object class fields (X.681, §14).
+
+    AlgorithmIdentifier ::= SEQUENCE {
+        algorithm   ALGORITHM.&id({SupportedAlgorithms}),
+        parameters  ALGORITHM.&Type({SupportedAlgorithms}{@algorithm}) OPTIONAL
+    }
+
+    Parameters ::= SEQUENCE {
+        salt        OCTET STRING,
+        iterations  INTEGER
+    }
+
+    nullAlgorithm ALGORITHM ::= { NULL IDENTIFIED BY id-null }
+    parametersAlgorithm ALGORITHM ::= { Parameters IDENTIFIED BY id-parameters }
+
+    BasicAlgorithms ALGORITHM ::= { nullAlgorithm | parametersAlgorithm }
+
+    -- Object set including the objects of another object set.
+
+    SupportedAlgorithms ALGORITHM ::= {
+        BasicAlgorithms |
+        { INTEGER IDENTIFIED BY id-integer },
+        ...
+    }
+
+    -- Names of well-known arcs (X.660, Annex A).
+
+    id-null        OBJECT IDENTIFIER ::= { joint-iso-itu-t 999 1 }
+    id-parameters  OBJECT IDENTIFIER ::= { iso member-body 840 2 }
+    id-integer     OBJECT IDENTIFIER ::= { itu-t recommendation 3 }
+
+    -- Values of open types: Type : Value (X.681, §14.6).
+
+    nullIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-null,
+        parameters  NULL : NULL
+    }
+
+    integerIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-integer,
+        parameters  INTEGER : 5
+    }
+
+    parametersIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-parameters,
+        parameters  Parameters : { salt '0102'H, iterations 1000 }
+    }
+
+    absentIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-parameters
+    }
+
+    -- INSTANCE OF (X.681, Annex C).
+
+    Named ::= SEQUENCE {
+        name   [0] INSTANCE OF ALGORITHM,
+        other  [1] INSTANCE OF ALGORITHM OPTIONAL
+    }
+END

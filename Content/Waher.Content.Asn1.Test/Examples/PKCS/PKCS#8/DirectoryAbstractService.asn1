@@ -74,7 +74,7 @@ IMPORTS
 
   AttributeCertificationPath
     FROM AttributeCertificateDefinitions
-      {joint-iso-itu-t ds(5) module(1) attributeCertificateDefinitions(32) 10
+      {joint-iso-itu-t ds(5) module(1) attributeCertificateDefinitions(32) 10}
        WITH SUCCESSORS
 
   -- from Rec. ITU-T X.525 | ISO/IEC 9594-9

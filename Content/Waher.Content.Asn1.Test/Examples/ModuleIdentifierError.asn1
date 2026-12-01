@@ -1,0 +1,11 @@
+﻿ModuleIdentifierError DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    IMPORTS
+        -- Missing } at the end of the module identifier:
+        Base FROM ModuleIdentifiersBase { iso(1) 2 3
+            WITH SUCCESSORS
+
+        Types FROM ModuleIdentifiersTypes { iso(1) 2 4 };
+
+    Value ::= Base
+END

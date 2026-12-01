@@ -1,0 +1,27 @@
+﻿ValueSets DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Value set type assignments (X.680, §16.6).
+
+    SmallPrime INTEGER ::= { 2 | 3 | 5 | 7 }
+
+    Grade PrintableString ::= { "A" | "B" | "C" }
+
+    Curve OBJECT IDENTIFIER ::= { curveA | curveB, ... }
+
+    AnyCurve OBJECT IDENTIFIER ::= { ... }
+
+    SmallInteger ::= INTEGER (0..10)
+
+    EvenSmallInteger SmallInteger ::= { 2 | 4 | 6 }
+
+    curveA OBJECT IDENTIFIER ::= { 1 2 3 }
+    curveB OBJECT IDENTIFIER ::= { 1 2 4 }
+
+    Record ::= SEQUENCE {
+        prime  SmallPrime,
+        grade  Grade,
+        curve  Curve,
+        other  AnyCurve,
+        even   EvenSmallInteger
+    }
+END

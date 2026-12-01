@@ -428,5 +428,41 @@ namespace Waher.Content.Asn1.Test
 			await GenerateCSharp("ModuleIdentifiers.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_45_Information_Objects()
+		{
+			await GenerateCSharp("InformationObjects.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_46_Named_Bits()
+		{
+			await GenerateCSharp("NamedBits.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_47_Component_Constraints()
+		{
+			await GenerateCSharp("ComponentConstraints.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_48_Value_Sets()
+		{
+			await GenerateCSharp("ValueSets.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_49_Parameterized_Types()
+		{
+			await GenerateCSharp("ParameterizedTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_50_Circular_Classes()
+		{
+			await GenerateCSharp("CircularClassesA.asn1");
+		}
+
 	}
 }

@@ -1,0 +1,12 @@
+﻿CircularClassesB DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    IMPORTS
+        EXTENSION FROM CircularClassesA;
+
+    -- Information objects of a class defined in a module importing this module
+    -- (circular import).
+
+    extensionB EXTENSION ::= { SYNTAX BOOLEAN IDENTIFIED BY { 1 2 2 } }
+
+    ExtensionsB EXTENSION ::= { extensionB, ... }
+END

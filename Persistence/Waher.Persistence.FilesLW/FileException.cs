@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using Waher.Events;
+﻿using Waher.Events;
 using Waher.Persistence.Exceptions;
 
 namespace Waher.Persistence.Files

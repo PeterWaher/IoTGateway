@@ -1592,4 +1592,8 @@
     <ProjectReference Include="..\Waher.Content.Asn1\Waher.Content.Asn1.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Examples\PKCS\PKCS#15\" />
+  </ItemGroup>
+
 </Project>

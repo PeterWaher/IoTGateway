@@ -37,20 +37,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId ifNumber = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.interfaces, 1);
 		public static readonly Asn1.ObjectId ifTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.interfaces, 2);
 		public static readonly Asn1.ObjectId ifEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ifTable, 1);
-		public static readonly Asn1.Construct.ISet ifSpeedInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifLastChangeInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInOctetsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInNUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInDiscardsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInErrorsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifInUnknownProtosInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutOctetsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutNUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutDiscardsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutErrorsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet ifOutQLenInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.ObjectId ifIndex = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ifEntry, 1);
 		public static readonly Asn1.ObjectId ifDescr = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ifEntry, 2);
 		public static readonly Asn1.ObjectId ifType = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ifEntry, 3);
@@ -99,9 +85,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId ipFragCreates = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ip, 19);
 		public static readonly Asn1.ObjectId ipAddrTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ip, 20);
 		public static readonly Asn1.ObjectId ipAddrEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipAddrTable, 1);
-		public static readonly Asn1.Construct.ISet ipAdEntAddrSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet ipAdEntNetMaskSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet ipAdEntReasmMaxSizeInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
 		public static readonly Asn1.ObjectId ipAdEntAddr = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipAddrEntry, 1);
 		public static readonly Asn1.ObjectId ipAdEntIfIndex = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipAddrEntry, 2);
 		public static readonly Asn1.ObjectId ipAdEntNetMask = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipAddrEntry, 3);
@@ -109,9 +92,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId ipAdEntReasmMaxSize = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipAddrEntry, 5);
 		public static readonly Asn1.ObjectId ipRouteTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ip, 21);
 		public static readonly Asn1.ObjectId ipRouteEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipRouteTable, 1);
-		public static readonly Asn1.Construct.ISet ipRouteDestSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet ipRouteNextHopSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet ipRouteMaskSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
 		public static readonly Asn1.ObjectId ipRouteDest = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipRouteEntry, 1);
 		public static readonly Asn1.ObjectId ipRouteIfIndex = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipRouteEntry, 2);
 		public static readonly Asn1.ObjectId ipRouteMetric1 = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipRouteEntry, 3);
@@ -127,7 +107,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId ipRouteInfo = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipRouteEntry, 13);
 		public static readonly Asn1.ObjectId ipNetToMediaTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ip, 22);
 		public static readonly Asn1.ObjectId ipNetToMediaEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipNetToMediaTable, 1);
-		public static readonly Asn1.Construct.ISet ipNetToMediaNetAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
 		public static readonly Asn1.ObjectId ipNetToMediaIfIndex = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipNetToMediaEntry, 1);
 		public static readonly Asn1.ObjectId ipNetToMediaPhysAddress = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipNetToMediaEntry, 2);
 		public static readonly Asn1.ObjectId ipNetToMediaNetAddress = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.ipNetToMediaEntry, 3);
@@ -173,10 +152,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId tcpRetransSegs = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcp, 12);
 		public static readonly Asn1.ObjectId tcpConnTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcp, 13);
 		public static readonly Asn1.ObjectId tcpConnEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcpConnTable, 1);
-		public static readonly Asn1.Construct.ISet tcpConnLocalAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet tcpConnLocalPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
-		public static readonly Asn1.Construct.ISet tcpConnRemAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet tcpConnRemPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
 		public static readonly Asn1.ObjectId tcpConnState = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcpConnEntry, 1);
 		public static readonly Asn1.ObjectId tcpConnLocalAddress = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcpConnEntry, 2);
 		public static readonly Asn1.ObjectId tcpConnLocalPort = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.tcpConnEntry, 3);
@@ -190,8 +165,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId udpOutDatagrams = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.udp, 4);
 		public static readonly Asn1.ObjectId udpTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.udp, 5);
 		public static readonly Asn1.ObjectId udpEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.udpTable, 1);
-		public static readonly Asn1.Construct.ISet udpLocalAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet udpLocalPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
 		public static readonly Asn1.ObjectId udpLocalAddress = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.udpEntry, 1);
 		public static readonly Asn1.ObjectId udpLocalPort = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.udpEntry, 2);
 		public static readonly Asn1.ObjectId egpInMsgs = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egp, 1);
@@ -200,15 +173,6 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId egpOutErrors = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egp, 4);
 		public static readonly Asn1.ObjectId egpNeighTable = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egp, 5);
 		public static readonly Asn1.ObjectId egpNeighEntry = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egpNeighTable, 1);
-		public static readonly Asn1.Construct.ISet egpNeighAddrSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
-		public static readonly Asn1.Construct.ISet egpNeighInMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighInErrsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighOutMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighOutErrsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighInErrMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighOutErrMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighStateUpsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet egpNeighStateDownsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.ObjectId egpNeighState = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egpNeighEntry, 1);
 		public static readonly Asn1.ObjectId egpNeighAddr = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egpNeighEntry, 2);
 		public static readonly Asn1.ObjectId egpNeighAs = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.egpNeighEntry, 3);
@@ -253,6 +217,42 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public static readonly Asn1.ObjectId snmpOutGetResponses = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.snmp, 28);
 		public static readonly Asn1.ObjectId snmpOutTraps = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.snmp, 29);
 		public static readonly Asn1.ObjectId snmpEnableAuthenTraps = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1213_MIB._DefinedValues.snmp, 30);
+		public static readonly Asn1.Construct.ISet ifSpeedInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifLastChangeInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInOctetsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInNUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInDiscardsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInErrorsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifInUnknownProtosInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutOctetsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutNUcastPktsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutDiscardsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutErrorsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ifOutQLenInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet ipAdEntAddrSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet ipAdEntNetMaskSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet ipAdEntReasmMaxSizeInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
+		public static readonly Asn1.Construct.ISet ipRouteDestSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet ipRouteNextHopSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet ipRouteMaskSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet ipNetToMediaNetAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet tcpConnLocalAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet tcpConnLocalPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
+		public static readonly Asn1.Construct.ISet tcpConnRemAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet tcpConnRemPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
+		public static readonly Asn1.Construct.ISet udpLocalAddressSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet udpLocalPortInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
+		public static readonly Asn1.Construct.ISet egpNeighAddrSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
+		public static readonly Asn1.Construct.ISet egpNeighInMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighInErrsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighOutMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighOutErrsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighInErrMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighOutErrMsgsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighStateUpsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
+		public static readonly Asn1.Construct.ISet egpNeighStateDownsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 	}
 
 	public partial class IfEntry : Asn1.Construct
@@ -289,63 +289,69 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.ifIndex = ReadInteger(Reader);
 			this.ifDescr = ReadOctetString(Reader);
 			this.ifType = ReadInteger(Reader);
 			this.ifMtu = ReadInteger(Reader);
-			this.ifSpeed = ReadIntegerImplicit(Reader, 4);
+			this.ifSpeed = ReadIntegerImplicit(Reader, ApplicationTag(2));
 			if (!(Asn1.Construct.CheckInSet(this.ifSpeed, _DefinedValues.ifSpeedInSet)))
 				throw new Asn1F.AsnContentException("ifSpeed out of bounds.");
 			this.ifPhysAddress = ReadOctetString(Reader);
 			this.ifAdminStatus = ReadInteger(Reader);
 			this.ifOperStatus = ReadInteger(Reader);
-			this.ifLastChange = ReadIntegerImplicit(Reader, 8);
+			this.ifLastChange = ReadIntegerImplicit(Reader, ApplicationTag(3));
 			if (!(Asn1.Construct.CheckInSet(this.ifLastChange, _DefinedValues.ifLastChangeInSet)))
 				throw new Asn1F.AsnContentException("ifLastChange out of bounds.");
-			this.ifInOctets = ReadIntegerImplicit(Reader, 9);
+			this.ifInOctets = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInOctets, _DefinedValues.ifInOctetsInSet)))
 				throw new Asn1F.AsnContentException("ifInOctets out of bounds.");
-			this.ifInUcastPkts = ReadIntegerImplicit(Reader, 10);
+			this.ifInUcastPkts = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInUcastPkts, _DefinedValues.ifInUcastPktsInSet)))
 				throw new Asn1F.AsnContentException("ifInUcastPkts out of bounds.");
-			this.ifInNUcastPkts = ReadIntegerImplicit(Reader, 11);
+			this.ifInNUcastPkts = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInNUcastPkts, _DefinedValues.ifInNUcastPktsInSet)))
 				throw new Asn1F.AsnContentException("ifInNUcastPkts out of bounds.");
-			this.ifInDiscards = ReadIntegerImplicit(Reader, 12);
+			this.ifInDiscards = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInDiscards, _DefinedValues.ifInDiscardsInSet)))
 				throw new Asn1F.AsnContentException("ifInDiscards out of bounds.");
-			this.ifInErrors = ReadIntegerImplicit(Reader, 13);
+			this.ifInErrors = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInErrors, _DefinedValues.ifInErrorsInSet)))
 				throw new Asn1F.AsnContentException("ifInErrors out of bounds.");
-			this.ifInUnknownProtos = ReadIntegerImplicit(Reader, 14);
+			this.ifInUnknownProtos = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifInUnknownProtos, _DefinedValues.ifInUnknownProtosInSet)))
 				throw new Asn1F.AsnContentException("ifInUnknownProtos out of bounds.");
-			this.ifOutOctets = ReadIntegerImplicit(Reader, 15);
+			this.ifOutOctets = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutOctets, _DefinedValues.ifOutOctetsInSet)))
 				throw new Asn1F.AsnContentException("ifOutOctets out of bounds.");
-			this.ifOutUcastPkts = ReadIntegerImplicit(Reader, 16);
+			this.ifOutUcastPkts = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutUcastPkts, _DefinedValues.ifOutUcastPktsInSet)))
 				throw new Asn1F.AsnContentException("ifOutUcastPkts out of bounds.");
-			this.ifOutNUcastPkts = ReadIntegerImplicit(Reader, 17);
+			this.ifOutNUcastPkts = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutNUcastPkts, _DefinedValues.ifOutNUcastPktsInSet)))
 				throw new Asn1F.AsnContentException("ifOutNUcastPkts out of bounds.");
-			this.ifOutDiscards = ReadIntegerImplicit(Reader, 18);
+			this.ifOutDiscards = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutDiscards, _DefinedValues.ifOutDiscardsInSet)))
 				throw new Asn1F.AsnContentException("ifOutDiscards out of bounds.");
-			this.ifOutErrors = ReadIntegerImplicit(Reader, 19);
+			this.ifOutErrors = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutErrors, _DefinedValues.ifOutErrorsInSet)))
 				throw new Asn1F.AsnContentException("ifOutErrors out of bounds.");
-			this.ifOutQLen = ReadIntegerImplicit(Reader, 20);
+			this.ifOutQLen = ReadIntegerImplicit(Reader, ApplicationTag(2));
 			if (!(Asn1.Construct.CheckInSet(this.ifOutQLen, _DefinedValues.ifOutQLenInSet)))
 				throw new Asn1F.AsnContentException("ifOutQLen out of bounds.");
 			this.ifSpecific = ReadObjectId(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IfEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IfEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -358,7 +364,12 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.ifIndex);
 				WriteOctetString(Writer, this.ifDescr);
@@ -366,49 +377,49 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 				WriteInteger(Writer, this.ifMtu);
 				if (!(Asn1.Construct.CheckInSet(this.ifSpeed, _DefinedValues.ifSpeedInSet)))
 					throw new Asn1F.AsnContentException("ifSpeed out of bounds.");
-				WriteIntegerImplicit(Writer, 4, this.ifSpeed);
+				WriteIntegerImplicit(Writer, ApplicationTag(2), this.ifSpeed);
 				WriteOctetString(Writer, this.ifPhysAddress);
 				WriteInteger(Writer, this.ifAdminStatus);
 				WriteInteger(Writer, this.ifOperStatus);
 				if (!(Asn1.Construct.CheckInSet(this.ifLastChange, _DefinedValues.ifLastChangeInSet)))
 					throw new Asn1F.AsnContentException("ifLastChange out of bounds.");
-				WriteIntegerImplicit(Writer, 8, this.ifLastChange);
+				WriteIntegerImplicit(Writer, ApplicationTag(3), this.ifLastChange);
 				if (!(Asn1.Construct.CheckInSet(this.ifInOctets, _DefinedValues.ifInOctetsInSet)))
 					throw new Asn1F.AsnContentException("ifInOctets out of bounds.");
-				WriteIntegerImplicit(Writer, 9, this.ifInOctets);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInOctets);
 				if (!(Asn1.Construct.CheckInSet(this.ifInUcastPkts, _DefinedValues.ifInUcastPktsInSet)))
 					throw new Asn1F.AsnContentException("ifInUcastPkts out of bounds.");
-				WriteIntegerImplicit(Writer, 10, this.ifInUcastPkts);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInUcastPkts);
 				if (!(Asn1.Construct.CheckInSet(this.ifInNUcastPkts, _DefinedValues.ifInNUcastPktsInSet)))
 					throw new Asn1F.AsnContentException("ifInNUcastPkts out of bounds.");
-				WriteIntegerImplicit(Writer, 11, this.ifInNUcastPkts);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInNUcastPkts);
 				if (!(Asn1.Construct.CheckInSet(this.ifInDiscards, _DefinedValues.ifInDiscardsInSet)))
 					throw new Asn1F.AsnContentException("ifInDiscards out of bounds.");
-				WriteIntegerImplicit(Writer, 12, this.ifInDiscards);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInDiscards);
 				if (!(Asn1.Construct.CheckInSet(this.ifInErrors, _DefinedValues.ifInErrorsInSet)))
 					throw new Asn1F.AsnContentException("ifInErrors out of bounds.");
-				WriteIntegerImplicit(Writer, 13, this.ifInErrors);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInErrors);
 				if (!(Asn1.Construct.CheckInSet(this.ifInUnknownProtos, _DefinedValues.ifInUnknownProtosInSet)))
 					throw new Asn1F.AsnContentException("ifInUnknownProtos out of bounds.");
-				WriteIntegerImplicit(Writer, 14, this.ifInUnknownProtos);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifInUnknownProtos);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutOctets, _DefinedValues.ifOutOctetsInSet)))
 					throw new Asn1F.AsnContentException("ifOutOctets out of bounds.");
-				WriteIntegerImplicit(Writer, 15, this.ifOutOctets);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifOutOctets);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutUcastPkts, _DefinedValues.ifOutUcastPktsInSet)))
 					throw new Asn1F.AsnContentException("ifOutUcastPkts out of bounds.");
-				WriteIntegerImplicit(Writer, 16, this.ifOutUcastPkts);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifOutUcastPkts);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutNUcastPkts, _DefinedValues.ifOutNUcastPktsInSet)))
 					throw new Asn1F.AsnContentException("ifOutNUcastPkts out of bounds.");
-				WriteIntegerImplicit(Writer, 17, this.ifOutNUcastPkts);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifOutNUcastPkts);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutDiscards, _DefinedValues.ifOutDiscardsInSet)))
 					throw new Asn1F.AsnContentException("ifOutDiscards out of bounds.");
-				WriteIntegerImplicit(Writer, 18, this.ifOutDiscards);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifOutDiscards);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutErrors, _DefinedValues.ifOutErrorsInSet)))
 					throw new Asn1F.AsnContentException("ifOutErrors out of bounds.");
-				WriteIntegerImplicit(Writer, 19, this.ifOutErrors);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.ifOutErrors);
 				if (!(Asn1.Construct.CheckInSet(this.ifOutQLen, _DefinedValues.ifOutQLenInSet)))
 					throw new Asn1F.AsnContentException("ifOutQLen out of bounds.");
-				WriteIntegerImplicit(Writer, 20, this.ifOutQLen);
+				WriteIntegerImplicit(Writer, ApplicationTag(2), this.ifOutQLen);
 				WriteObjectId(Writer, this.ifSpecific);
 			}
 		}
@@ -485,16 +496,22 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.atIfIndex = ReadInteger(Reader);
 			this.atPhysAddress = ReadOctetString(Reader);
 			this.atNetAddress = NetworkAddress.Create(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.AtEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.AtEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -507,7 +524,12 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.atIfIndex);
 				WriteOctetString(Writer, this.atPhysAddress);
@@ -551,24 +573,30 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
-			this.ipAdEntAddr = ReadOctetStringImplicit(Reader, 0);
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
+			this.ipAdEntAddr = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipAdEntAddr, _DefinedValues.ipAdEntAddrSize)))
 				throw new Asn1F.AsnContentException("ipAdEntAddr out of bounds.");
 			this.ipAdEntIfIndex = ReadInteger(Reader);
-			this.ipAdEntNetMask = ReadOctetStringImplicit(Reader, 2);
+			this.ipAdEntNetMask = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipAdEntNetMask, _DefinedValues.ipAdEntNetMaskSize)))
 				throw new Asn1F.AsnContentException("ipAdEntNetMask out of bounds.");
 			this.ipAdEntBcastAddr = ReadInteger(Reader);
 			this.ipAdEntReasmMaxSize = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.ipAdEntReasmMaxSize, _DefinedValues.ipAdEntReasmMaxSizeInSet)))
 				throw new Asn1F.AsnContentException("ipAdEntReasmMaxSize out of bounds.");
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpAddrEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpAddrEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -581,15 +609,20 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				if (!(Asn1.Construct.CheckSize(this.ipAdEntAddr, _DefinedValues.ipAdEntAddrSize)))
 					throw new Asn1F.AsnContentException("ipAdEntAddr out of bounds.");
-				WriteOctetStringImplicit(Writer, 0, this.ipAdEntAddr);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipAdEntAddr);
 				WriteInteger(Writer, this.ipAdEntIfIndex);
 				if (!(Asn1.Construct.CheckSize(this.ipAdEntNetMask, _DefinedValues.ipAdEntNetMaskSize)))
 					throw new Asn1F.AsnContentException("ipAdEntNetMask out of bounds.");
-				WriteOctetStringImplicit(Writer, 2, this.ipAdEntNetMask);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipAdEntNetMask);
 				WriteInteger(Writer, this.ipAdEntBcastAddr);
 				if (!(Asn1.Construct.CheckInSet(this.ipAdEntReasmMaxSize, _DefinedValues.ipAdEntReasmMaxSizeInSet)))
 					throw new Asn1F.AsnContentException("ipAdEntReasmMaxSize out of bounds.");
@@ -645,8 +678,13 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
-			this.ipRouteDest = ReadOctetStringImplicit(Reader, 0);
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
+			this.ipRouteDest = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipRouteDest, _DefinedValues.ipRouteDestSize)))
 				throw new Asn1F.AsnContentException("ipRouteDest out of bounds.");
 			this.ipRouteIfIndex = ReadInteger(Reader);
@@ -654,23 +692,24 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 			this.ipRouteMetric2 = ReadInteger(Reader);
 			this.ipRouteMetric3 = ReadInteger(Reader);
 			this.ipRouteMetric4 = ReadInteger(Reader);
-			this.ipRouteNextHop = ReadOctetStringImplicit(Reader, 6);
+			this.ipRouteNextHop = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipRouteNextHop, _DefinedValues.ipRouteNextHopSize)))
 				throw new Asn1F.AsnContentException("ipRouteNextHop out of bounds.");
 			this.ipRouteType = ReadInteger(Reader);
 			this.ipRouteProto = ReadInteger(Reader);
 			this.ipRouteAge = ReadInteger(Reader);
-			this.ipRouteMask = ReadOctetStringImplicit(Reader, 10);
+			this.ipRouteMask = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipRouteMask, _DefinedValues.ipRouteMaskSize)))
 				throw new Asn1F.AsnContentException("ipRouteMask out of bounds.");
 			this.ipRouteMetric5 = ReadInteger(Reader);
 			this.ipRouteInfo = ReadObjectId(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpRouteEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpRouteEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -683,11 +722,16 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				if (!(Asn1.Construct.CheckSize(this.ipRouteDest, _DefinedValues.ipRouteDestSize)))
 					throw new Asn1F.AsnContentException("ipRouteDest out of bounds.");
-				WriteOctetStringImplicit(Writer, 0, this.ipRouteDest);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipRouteDest);
 				WriteInteger(Writer, this.ipRouteIfIndex);
 				WriteInteger(Writer, this.ipRouteMetric1);
 				WriteInteger(Writer, this.ipRouteMetric2);
@@ -695,13 +739,13 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 				WriteInteger(Writer, this.ipRouteMetric4);
 				if (!(Asn1.Construct.CheckSize(this.ipRouteNextHop, _DefinedValues.ipRouteNextHopSize)))
 					throw new Asn1F.AsnContentException("ipRouteNextHop out of bounds.");
-				WriteOctetStringImplicit(Writer, 6, this.ipRouteNextHop);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipRouteNextHop);
 				WriteInteger(Writer, this.ipRouteType);
 				WriteInteger(Writer, this.ipRouteProto);
 				WriteInteger(Writer, this.ipRouteAge);
 				if (!(Asn1.Construct.CheckSize(this.ipRouteMask, _DefinedValues.ipRouteMaskSize)))
 					throw new Asn1F.AsnContentException("ipRouteMask out of bounds.");
-				WriteOctetStringImplicit(Writer, 10, this.ipRouteMask);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipRouteMask);
 				WriteInteger(Writer, this.ipRouteMetric5);
 				WriteObjectId(Writer, this.ipRouteInfo);
 			}
@@ -762,19 +806,25 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.ipNetToMediaIfIndex = ReadInteger(Reader);
 			this.ipNetToMediaPhysAddress = ReadOctetString(Reader);
-			this.ipNetToMediaNetAddress = ReadOctetStringImplicit(Reader, 2);
+			this.ipNetToMediaNetAddress = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.ipNetToMediaNetAddress, _DefinedValues.ipNetToMediaNetAddressSize)))
 				throw new Asn1F.AsnContentException("ipNetToMediaNetAddress out of bounds.");
 			this.ipNetToMediaType = ReadInteger(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpNetToMediaEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.IpNetToMediaEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -787,13 +837,18 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.ipNetToMediaIfIndex);
 				WriteOctetString(Writer, this.ipNetToMediaPhysAddress);
 				if (!(Asn1.Construct.CheckSize(this.ipNetToMediaNetAddress, _DefinedValues.ipNetToMediaNetAddressSize)))
 					throw new Asn1F.AsnContentException("ipNetToMediaNetAddress out of bounds.");
-				WriteOctetStringImplicit(Writer, 2, this.ipNetToMediaNetAddress);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipNetToMediaNetAddress);
 				WriteInteger(Writer, this.ipNetToMediaType);
 			}
 		}
@@ -836,26 +891,32 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.tcpConnState = ReadInteger(Reader);
-			this.tcpConnLocalAddress = ReadOctetStringImplicit(Reader, 1);
+			this.tcpConnLocalAddress = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.tcpConnLocalAddress, _DefinedValues.tcpConnLocalAddressSize)))
 				throw new Asn1F.AsnContentException("tcpConnLocalAddress out of bounds.");
 			this.tcpConnLocalPort = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.tcpConnLocalPort, _DefinedValues.tcpConnLocalPortInSet)))
 				throw new Asn1F.AsnContentException("tcpConnLocalPort out of bounds.");
-			this.tcpConnRemAddress = ReadOctetStringImplicit(Reader, 3);
+			this.tcpConnRemAddress = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.tcpConnRemAddress, _DefinedValues.tcpConnRemAddressSize)))
 				throw new Asn1F.AsnContentException("tcpConnRemAddress out of bounds.");
 			this.tcpConnRemPort = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.tcpConnRemPort, _DefinedValues.tcpConnRemPortInSet)))
 				throw new Asn1F.AsnContentException("tcpConnRemPort out of bounds.");
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.TcpConnEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.TcpConnEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -868,18 +929,23 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.tcpConnState);
 				if (!(Asn1.Construct.CheckSize(this.tcpConnLocalAddress, _DefinedValues.tcpConnLocalAddressSize)))
 					throw new Asn1F.AsnContentException("tcpConnLocalAddress out of bounds.");
-				WriteOctetStringImplicit(Writer, 1, this.tcpConnLocalAddress);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.tcpConnLocalAddress);
 				if (!(Asn1.Construct.CheckInSet(this.tcpConnLocalPort, _DefinedValues.tcpConnLocalPortInSet)))
 					throw new Asn1F.AsnContentException("tcpConnLocalPort out of bounds.");
 				WriteInteger(Writer, this.tcpConnLocalPort);
 				if (!(Asn1.Construct.CheckSize(this.tcpConnRemAddress, _DefinedValues.tcpConnRemAddressSize)))
 					throw new Asn1F.AsnContentException("tcpConnRemAddress out of bounds.");
-				WriteOctetStringImplicit(Writer, 3, this.tcpConnRemAddress);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.tcpConnRemAddress);
 				if (!(Asn1.Construct.CheckInSet(this.tcpConnRemPort, _DefinedValues.tcpConnRemPortInSet)))
 					throw new Asn1F.AsnContentException("tcpConnRemPort out of bounds.");
 				WriteInteger(Writer, this.tcpConnRemPort);
@@ -923,19 +989,25 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
-			this.udpLocalAddress = ReadOctetStringImplicit(Reader, 0);
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
+			this.udpLocalAddress = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.udpLocalAddress, _DefinedValues.udpLocalAddressSize)))
 				throw new Asn1F.AsnContentException("udpLocalAddress out of bounds.");
 			this.udpLocalPort = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.udpLocalPort, _DefinedValues.udpLocalPortInSet)))
 				throw new Asn1F.AsnContentException("udpLocalPort out of bounds.");
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.UdpEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.UdpEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -948,11 +1020,16 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				if (!(Asn1.Construct.CheckSize(this.udpLocalAddress, _DefinedValues.udpLocalAddressSize)))
 					throw new Asn1F.AsnContentException("udpLocalAddress out of bounds.");
-				WriteOctetStringImplicit(Writer, 0, this.udpLocalAddress);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.udpLocalAddress);
 				if (!(Asn1.Construct.CheckInSet(this.udpLocalPort, _DefinedValues.udpLocalPortInSet)))
 					throw new Asn1F.AsnContentException("udpLocalPort out of bounds.");
 				WriteInteger(Writer, this.udpLocalPort);
@@ -1003,46 +1080,52 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.egpNeighState = ReadInteger(Reader);
-			this.egpNeighAddr = ReadOctetStringImplicit(Reader, 1);
+			this.egpNeighAddr = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 			if (!(Asn1.Construct.CheckSize(this.egpNeighAddr, _DefinedValues.egpNeighAddrSize)))
 				throw new Asn1F.AsnContentException("egpNeighAddr out of bounds.");
 			this.egpNeighAs = ReadInteger(Reader);
-			this.egpNeighInMsgs = ReadIntegerImplicit(Reader, 3);
+			this.egpNeighInMsgs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighInMsgs, _DefinedValues.egpNeighInMsgsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighInMsgs out of bounds.");
-			this.egpNeighInErrs = ReadIntegerImplicit(Reader, 4);
+			this.egpNeighInErrs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighInErrs, _DefinedValues.egpNeighInErrsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighInErrs out of bounds.");
-			this.egpNeighOutMsgs = ReadIntegerImplicit(Reader, 5);
+			this.egpNeighOutMsgs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighOutMsgs, _DefinedValues.egpNeighOutMsgsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighOutMsgs out of bounds.");
-			this.egpNeighOutErrs = ReadIntegerImplicit(Reader, 6);
+			this.egpNeighOutErrs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighOutErrs, _DefinedValues.egpNeighOutErrsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighOutErrs out of bounds.");
-			this.egpNeighInErrMsgs = ReadIntegerImplicit(Reader, 7);
+			this.egpNeighInErrMsgs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighInErrMsgs, _DefinedValues.egpNeighInErrMsgsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighInErrMsgs out of bounds.");
-			this.egpNeighOutErrMsgs = ReadIntegerImplicit(Reader, 8);
+			this.egpNeighOutErrMsgs = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighOutErrMsgs, _DefinedValues.egpNeighOutErrMsgsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighOutErrMsgs out of bounds.");
-			this.egpNeighStateUps = ReadIntegerImplicit(Reader, 9);
+			this.egpNeighStateUps = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighStateUps, _DefinedValues.egpNeighStateUpsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighStateUps out of bounds.");
-			this.egpNeighStateDowns = ReadIntegerImplicit(Reader, 10);
+			this.egpNeighStateDowns = ReadIntegerImplicit(Reader, ApplicationTag(1));
 			if (!(Asn1.Construct.CheckInSet(this.egpNeighStateDowns, _DefinedValues.egpNeighStateDownsInSet)))
 				throw new Asn1F.AsnContentException("egpNeighStateDowns out of bounds.");
 			this.egpNeighIntervalHello = ReadInteger(Reader);
 			this.egpNeighIntervalPoll = ReadInteger(Reader);
 			this.egpNeighMode = ReadInteger(Reader);
 			this.egpNeighEventTrigger = ReadInteger(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.EgpNeighEntry _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp1.RFC1213_MIB.EgpNeighEntry _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -1055,37 +1138,42 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.egpNeighState);
 				if (!(Asn1.Construct.CheckSize(this.egpNeighAddr, _DefinedValues.egpNeighAddrSize)))
 					throw new Asn1F.AsnContentException("egpNeighAddr out of bounds.");
-				WriteOctetStringImplicit(Writer, 1, this.egpNeighAddr);
+				WriteOctetStringImplicit(Writer, ApplicationTag(0), this.egpNeighAddr);
 				WriteInteger(Writer, this.egpNeighAs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighInMsgs, _DefinedValues.egpNeighInMsgsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighInMsgs out of bounds.");
-				WriteIntegerImplicit(Writer, 3, this.egpNeighInMsgs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighInMsgs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighInErrs, _DefinedValues.egpNeighInErrsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighInErrs out of bounds.");
-				WriteIntegerImplicit(Writer, 4, this.egpNeighInErrs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighInErrs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighOutMsgs, _DefinedValues.egpNeighOutMsgsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighOutMsgs out of bounds.");
-				WriteIntegerImplicit(Writer, 5, this.egpNeighOutMsgs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighOutMsgs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighOutErrs, _DefinedValues.egpNeighOutErrsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighOutErrs out of bounds.");
-				WriteIntegerImplicit(Writer, 6, this.egpNeighOutErrs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighOutErrs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighInErrMsgs, _DefinedValues.egpNeighInErrMsgsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighInErrMsgs out of bounds.");
-				WriteIntegerImplicit(Writer, 7, this.egpNeighInErrMsgs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighInErrMsgs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighOutErrMsgs, _DefinedValues.egpNeighOutErrMsgsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighOutErrMsgs out of bounds.");
-				WriteIntegerImplicit(Writer, 8, this.egpNeighOutErrMsgs);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighOutErrMsgs);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighStateUps, _DefinedValues.egpNeighStateUpsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighStateUps out of bounds.");
-				WriteIntegerImplicit(Writer, 9, this.egpNeighStateUps);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighStateUps);
 				if (!(Asn1.Construct.CheckInSet(this.egpNeighStateDowns, _DefinedValues.egpNeighStateDownsInSet)))
 					throw new Asn1F.AsnContentException("egpNeighStateDowns out of bounds.");
-				WriteIntegerImplicit(Writer, 10, this.egpNeighStateDowns);
+				WriteIntegerImplicit(Writer, ApplicationTag(1), this.egpNeighStateDowns);
 				WriteInteger(Writer, this.egpNeighIntervalHello);
 				WriteInteger(Writer, this.egpNeighIntervalPoll);
 				WriteInteger(Writer, this.egpNeighMode);

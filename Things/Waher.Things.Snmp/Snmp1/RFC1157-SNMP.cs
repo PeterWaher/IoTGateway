@@ -18,13 +18,14 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public static readonly Asn1.Construct.ISet time_stampInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 	}
 
-	public enum versionEnum
-	{
-		version_1 = 0
-	}
-
 	public partial class Message : Asn1.Construct
 	{
+		[Asn1.Extensible]
+		public enum versionEnum : long
+		{
+			version_1 = 0
+		}
+
 		public versionEnum version;
 		public byte[] community;
 		public object data;
@@ -38,16 +39,22 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadEnumeration<versionEnum>(Reader);
 			this.community = ReadOctetString(Reader);
 			this.data = ReadAny(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Message _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Message _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -60,9 +67,14 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
-				WriteInteger(Writer, (int)this.version);
+				WriteInteger(Writer, (long)this.version);
 				WriteOctetString(Writer, this.community);
 				WriteAny(Writer, this.data);
 			}
@@ -118,27 +130,27 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 			switch (ToInt32(Tag))
 			{
-				case 128: // CONTEXT SPECIFIC [0]
-					this.get_request = PDU.Create(Reader);
+				case 160: // CONTEXT SPECIFIC [0], constructed
+					this.get_request = ReadConstructImplicit<PDU>(Reader, 0);
 					this._choice = _Options.get_request;
 					break;
 
-				case 129: // CONTEXT SPECIFIC [1]
-					this.get_next_request = PDU.Create(Reader);
+				case 161: // CONTEXT SPECIFIC [1], constructed
+					this.get_next_request = ReadConstructImplicit<PDU>(Reader, 1);
 					this._choice = _Options.get_next_request;
 					break;
 
-				case 130: // CONTEXT SPECIFIC [2]
-					this.get_response = PDU.Create(Reader);
+				case 162: // CONTEXT SPECIFIC [2], constructed
+					this.get_response = ReadConstructImplicit<PDU>(Reader, 2);
 					this._choice = _Options.get_response;
 					break;
 
-				case 131: // CONTEXT SPECIFIC [3]
-					this.set_request = PDU.Create(Reader);
+				case 163: // CONTEXT SPECIFIC [3], constructed
+					this.set_request = ReadConstructImplicit<PDU>(Reader, 3);
 					this._choice = _Options.set_request;
 					break;
 
-				case 132: // CONTEXT SPECIFIC [4]
+				case 164: // CONTEXT SPECIFIC [4], constructed
 					this.trap = Trap_PDU.Create(Reader);
 					this._choice = _Options.trap;
 					break;
@@ -150,19 +162,29 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out PDUs _Result)
 		{
-			try
-			{
-				_Result = new PDUs();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 160:
+				case 161:
+				case 162:
+				case 163:
+				case 164:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new PDUs();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -171,22 +193,22 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 			{
 				case _Options.get_request:
 					if (!(this.get_request is null))
-						this.get_request.Write(Writer);
+						WriteConstructImplicit(Writer, 0, this.get_request);
 					break;
 
 				case _Options.get_next_request:
 					if (!(this.get_next_request is null))
-						this.get_next_request.Write(Writer);
+						WriteConstructImplicit(Writer, 1, this.get_next_request);
 					break;
 
 				case _Options.get_response:
 					if (!(this.get_response is null))
-						this.get_response.Write(Writer);
+						WriteConstructImplicit(Writer, 2, this.get_response);
 					break;
 
 				case _Options.set_request:
 					if (!(this.set_request is null))
-						this.set_request.Write(Writer);
+						WriteConstructImplicit(Writer, 3, this.set_request);
 					break;
 
 				case _Options.trap:
@@ -222,18 +244,19 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		}
 	}
 
-	public enum error_statusEnum
-	{
-		noError = 0,
-		tooBig = 1,
-		noSuchName = 2,
-		badValue = 3,
-		readOnly = 4,
-		genErr = 5
-	}
-
 	public partial class PDU : Asn1.Construct
 	{
+		[Asn1.Extensible]
+		public enum error_statusEnum : long
+		{
+			noError = 0,
+			tooBig = 1,
+			noSuchName = 2,
+			badValue = 3,
+			readOnly = 4,
+			genErr = 5
+		}
+
 		public System.Numerics.BigInteger request_id;
 		public error_statusEnum error_status;
 		public System.Numerics.BigInteger error_index;
@@ -248,17 +271,23 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.request_id = ReadInteger(Reader);
 			this.error_status = ReadEnumeration<error_statusEnum>(Reader);
 			this.error_index = ReadInteger(Reader);
-			this.variable_bindings = ReadArray<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out PDU _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out PDU _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -271,12 +300,17 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.request_id);
-				WriteInteger(Writer, (int)this.error_status);
+				WriteInteger(Writer, (long)this.error_status);
 				WriteInteger(Writer, this.error_index);
-				WriteArray(Writer, this.variable_bindings);
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
 			}
 		}
 
@@ -301,19 +335,20 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		}
 	}
 
-	public enum generic_trapEnum
-	{
-		coldStart = 0,
-		warmStart = 1,
-		linkDown = 2,
-		linkUp = 3,
-		authenticationFailure = 4,
-		egpNeighborLoss = 5,
-		enterpriseSpecific = 6
-	}
-
 	public partial class Trap_PDU : Asn1.Construct
 	{
+		[Asn1.Extensible]
+		public enum generic_trapEnum : long
+		{
+			coldStart = 0,
+			warmStart = 1,
+			linkDown = 2,
+			linkUp = 3,
+			authenticationFailure = 4,
+			egpNeighborLoss = 5,
+			enterpriseSpecific = 6
+		}
+
 		public Asn1.ObjectId enterprise;
 		public NetworkAddress agent_addr;
 		public generic_trapEnum generic_trap;
@@ -330,21 +365,27 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, new Asn1F.Asn1Tag(Asn1F.TagClass.ContextSpecific, 4, true));
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.enterprise = ReadObjectId(Reader);
 			this.agent_addr = NetworkAddress.Create(Reader);
 			this.generic_trap = ReadEnumeration<generic_trapEnum>(Reader);
 			this.specific_trap = ReadInteger(Reader);
-			this.time_stamp = ReadIntegerImplicit(Reader, 4);
+			this.time_stamp = ReadIntegerImplicit(Reader, ApplicationTag(3));
 			if (!(Asn1.Construct.CheckInSet(this.time_stamp, _DefinedValues.time_stampInSet)))
 				throw new Asn1F.AsnContentException("time_stamp out of bounds.");
-			this.variable_bindings = ReadArray<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Trap_PDU _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Trap_PDU _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(new Asn1F.Asn1Tag(Asn1F.TagClass.ContextSpecific, 4)))
 			{
 				_Result = null;
 				return false;
@@ -357,16 +398,21 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, new Asn1F.Asn1Tag(Asn1F.TagClass.ContextSpecific, 4, true));
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
-				WriteObjectIdImplicit(Writer, 0, this.enterprise);
+				WriteObjectId(Writer, this.enterprise);
 				this.agent_addr.Write(Writer);
-				WriteIntegerImplicit(Writer, 2, (int)this.generic_trap);
-				WriteIntegerImplicit(Writer, 3, this.specific_trap);
+				WriteInteger(Writer, (long)this.generic_trap);
+				WriteInteger(Writer, this.specific_trap);
 				if (!(Asn1.Construct.CheckInSet(this.time_stamp, _DefinedValues.time_stampInSet)))
 					throw new Asn1F.AsnContentException("time_stamp out of bounds.");
-				WriteIntegerImplicit(Writer, 4, this.time_stamp);
-				WriteArrayImplicit(Writer, 5, this.variable_bindings);
+				WriteIntegerImplicit(Writer, ApplicationTag(3), this.time_stamp);
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
 			}
 		}
 
@@ -409,15 +455,21 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
-			this.name = ReadObjectId(Reader);
-			this.@value = ObjectSyntax.Create(Reader);
+			this.Read(Reader0, null);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out VarBind _Result)
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
+			this.name = ReadObjectId(Reader);
+			this.@value = ObjectSyntax.Create(Reader);
+
+			Reader.ThrowIfNotEmpty();
+		}
+
+		public static bool TryCreate(Asn1F.AsnReader Reader, out VarBind _Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -430,7 +482,12 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteObjectId(Writer, this.name);
 				this.@value.Write(Writer);

@@ -12,13 +12,14 @@ using Asn1F = System.Formats.Asn1;
 
 namespace Waher.Things.Snmp.Snmp2.COMMUNITY_BASED_SNMPv2
 {
-	public enum versionEnum
-	{
-		version = 1
-	}
-
 	public partial class Message : Asn1.Construct
 	{
+		[Asn1.Extensible]
+		public enum versionEnum : long
+		{
+			version = 1
+		}
+
 		public versionEnum version;
 		public byte[] community;
 		public object data;
@@ -32,16 +33,22 @@ namespace Waher.Things.Snmp.Snmp2.COMMUNITY_BASED_SNMPv2
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadEnumeration<versionEnum>(Reader);
 			this.community = ReadOctetString(Reader);
 			this.data = ReadAny(Reader);
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out Message _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Message _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -54,9 +61,14 @@ namespace Waher.Things.Snmp.Snmp2.COMMUNITY_BASED_SNMPv2
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
-				WriteInteger(Writer, (int)this.version);
+				WriteInteger(Writer, (long)this.version);
 				WriteOctetString(Writer, this.community);
 				WriteAny(Writer, this.data);
 			}

@@ -21,10 +21,10 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 		public static readonly Asn1.ObjectId experimental = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1155_SMI._DefinedValues.internet, 3);
 		public static readonly Asn1.ObjectId @private = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1155_SMI._DefinedValues.internet, 4);
 		public static readonly Asn1.ObjectId enterprises = new Asn1.ObjectId(Waher.Things.Snmp.Snmp1.RFC1155_SMI._DefinedValues.@private, 1);
+		public static readonly Asn1.Construct.ISet internetSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
 		public static readonly Asn1.Construct.ISet counterInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.Construct.ISet gaugeInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.Construct.ISet ticksInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.Construct.ISet internetSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
 	}
 
 	public partial class ObjectSyntax : Asn1.Construct
@@ -56,6 +56,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 				case 4: // OctetString
 				case 5: // Null
 				case 6: // ObjectIdentifier
+				case 36: // OctetString, constructed
 					this.simple = SimpleSyntax.Create(Reader);
 					this._choice = _Options.simple;
 					break;
@@ -65,6 +66,8 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 				case 66: // APPLICATION [2]
 				case 67: // APPLICATION [3]
 				case 68: // APPLICATION [4]
+				case 96: // APPLICATION [0], constructed
+				case 100: // APPLICATION [4], constructed
 					this.application_wide = ApplicationSyntax.Create(Reader);
 					this._choice = _Options.application_wide;
 					break;
@@ -76,19 +79,36 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out ObjectSyntax _Result)
 		{
-			try
-			{
-				_Result = new ObjectSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 5:
+				case 6:
+				case 36:
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new ObjectSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -162,6 +182,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 					break;
 
 				case 4: // OctetString
+				case 36: // OctetString, constructed
 					this.@string = ReadOctetString(Reader);
 					this._choice = _Options.@string;
 					break;
@@ -183,19 +204,29 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out SimpleSyntax _Result)
 		{
-			try
-			{
-				_Result = new SimpleSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 5:
+				case 6:
+				case 36:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new SimpleSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -218,8 +249,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 					break;
 
 				case _Options.empty:
-					if (!(this.empty is null))
-						WriteNull(Writer);
+					WriteNull(Writer);
 					break;
 
 				default:
@@ -280,33 +310,35 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 			switch (ToInt32(Tag))
 			{
 				case 64: // APPLICATION [0]
+				case 96: // APPLICATION [0], constructed
 					this.address = NetworkAddress.Create(Reader);
 					this._choice = _Options.address;
 					break;
 
 				case 65: // APPLICATION [1]
-					this.counter = ReadIntegerImplicit(Reader, 1);
+					this.counter = ReadIntegerImplicit(Reader, ApplicationTag(1));
 					if (!(Asn1.Construct.CheckInSet(this.counter, _DefinedValues.counterInSet)))
 						throw new Asn1F.AsnContentException("counter out of bounds.");
 					this._choice = _Options.counter;
 					break;
 
 				case 66: // APPLICATION [2]
-					this.gauge = ReadIntegerImplicit(Reader, 2);
+					this.gauge = ReadIntegerImplicit(Reader, ApplicationTag(2));
 					if (!(Asn1.Construct.CheckInSet(this.gauge, _DefinedValues.gaugeInSet)))
 						throw new Asn1F.AsnContentException("gauge out of bounds.");
 					this._choice = _Options.gauge;
 					break;
 
 				case 67: // APPLICATION [3]
-					this.ticks = ReadIntegerImplicit(Reader, 3);
+					this.ticks = ReadIntegerImplicit(Reader, ApplicationTag(3));
 					if (!(Asn1.Construct.CheckInSet(this.ticks, _DefinedValues.ticksInSet)))
 						throw new Asn1F.AsnContentException("ticks out of bounds.");
 					this._choice = _Options.ticks;
 					break;
 
 				case 68: // APPLICATION [4]
-					this.arbitrary = ReadOctetStringImplicit(Reader, 4);
+				case 100: // APPLICATION [4], constructed
+					this.arbitrary = ReadOctetStringImplicit(Reader, ApplicationTag(4));
 					this._choice = _Options.arbitrary;
 					break;
 
@@ -317,19 +349,31 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out ApplicationSyntax _Result)
 		{
-			try
-			{
-				_Result = new ApplicationSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new ApplicationSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -345,26 +389,26 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 					if (!(Asn1.Construct.CheckInSet(this.counter, _DefinedValues.counterInSet)))
 						throw new Asn1F.AsnContentException("counter out of bounds.");
 					if (this.counter.HasValue)
-						WriteIntegerImplicit(Writer, 1, this.counter.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(1), this.counter.Value);
 					break;
 
 				case _Options.gauge:
 					if (!(Asn1.Construct.CheckInSet(this.gauge, _DefinedValues.gaugeInSet)))
 						throw new Asn1F.AsnContentException("gauge out of bounds.");
 					if (this.gauge.HasValue)
-						WriteIntegerImplicit(Writer, 2, this.gauge.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(2), this.gauge.Value);
 					break;
 
 				case _Options.ticks:
 					if (!(Asn1.Construct.CheckInSet(this.ticks, _DefinedValues.ticksInSet)))
 						throw new Asn1F.AsnContentException("ticks out of bounds.");
 					if (this.ticks.HasValue)
-						WriteIntegerImplicit(Writer, 3, this.ticks.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(3), this.ticks.Value);
 					break;
 
 				case _Options.arbitrary:
 					if (!(this.arbitrary is null))
-						WriteOctetStringImplicit(Writer, 4, this.arbitrary);
+						WriteOctetStringImplicit(Writer, ApplicationTag(4), this.arbitrary);
 					break;
 
 				default:
@@ -419,7 +463,8 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 			switch (ToInt32(Tag))
 			{
 				case 64: // APPLICATION [0]
-					this.internet = ReadOctetStringImplicit(Reader, 0);
+				case 96: // APPLICATION [0], constructed
+					this.internet = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 					if (!(Asn1.Construct.CheckSize(this.internet, _DefinedValues.internetSize)))
 						throw new Asn1F.AsnContentException("internet out of bounds.");
 					this._choice = _Options.internet;
@@ -432,19 +477,26 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out NetworkAddress _Result)
 		{
-			try
-			{
-				_Result = new NetworkAddress();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 64:
+				case 96:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new NetworkAddress();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -455,7 +507,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 					if (!(Asn1.Construct.CheckSize(this.internet, _DefinedValues.internetSize)))
 						throw new Asn1F.AsnContentException("internet out of bounds.");
 					if (!(this.internet is null))
-						WriteOctetStringImplicit(Writer, 0, this.internet);
+						WriteOctetStringImplicit(Writer, ApplicationTag(0), this.internet);
 					break;
 
 				default:

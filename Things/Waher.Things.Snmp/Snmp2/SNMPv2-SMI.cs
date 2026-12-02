@@ -30,6 +30,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 		public static readonly Asn1.ObjectId snmpDomains = new Asn1.ObjectId(Waher.Things.Snmp.Snmp2.SNMPv2_SMI._DefinedValues.snmpV2, 1);
 		public static readonly Asn1.ObjectId snmpProxys = new Asn1.ObjectId(Waher.Things.Snmp.Snmp2.SNMPv2_SMI._DefinedValues.snmpV2, 2);
 		public static readonly Asn1.ObjectId snmpModules = new Asn1.ObjectId(Waher.Things.Snmp.Snmp2.SNMPv2_SMI._DefinedValues.snmpV2, 3);
+		public static readonly Asn1.ObjectId zeroDotZero = new Asn1.ObjectId(0, 0);
 		public static readonly Asn1.Construct.ISet integer_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(-2147483648, 2147483647);
 		public static readonly Asn1.Construct.ISet string_valueSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
 		public static readonly Asn1.Construct.ISet ipAddress_valueSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
@@ -37,7 +38,6 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 		public static readonly Asn1.Construct.ISet timeticks_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.Construct.ISet big_counter_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 18446744073709551615);
 		public static readonly Asn1.Construct.ISet unsigned_integer_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly Asn1.ObjectId zeroDotZero = new Asn1.ObjectId(0, 0);
 	}
 
 	public partial class ObjectSyntax : Asn1.Construct
@@ -68,6 +68,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 				case 2: // Integer
 				case 4: // OctetString
 				case 6: // ObjectIdentifier
+				case 36: // OctetString, constructed
 					this.simple = Waher.Things.Snmp.Snmp2.SNMPv2_SMI.SimpleSyntax.Create(Reader);
 					this._choice = _Options.simple;
 					break;
@@ -78,6 +79,8 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 				case 67: // APPLICATION [3]
 				case 68: // APPLICATION [4]
 				case 70: // APPLICATION [6]
+				case 96: // APPLICATION [0], constructed
+				case 100: // APPLICATION [4], constructed
 					this.application_wide = Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ApplicationSyntax.Create(Reader);
 					this._choice = _Options.application_wide;
 					break;
@@ -89,19 +92,36 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ObjectSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ObjectSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 6:
+				case 36:
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 70:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ObjectSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -175,6 +195,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 					break;
 
 				case 4: // OctetString
+				case 36: // OctetString, constructed
 					this.string_value = ReadOctetString(Reader);
 					if (!(Asn1.Construct.CheckSize(this.string_value, _DefinedValues.string_valueSize)))
 						throw new Asn1F.AsnContentException("string_value out of bounds.");
@@ -193,19 +214,28 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_SMI.SimpleSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.SimpleSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 6:
+				case 36:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.SimpleSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -289,40 +319,42 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 			switch (ToInt32(Tag))
 			{
 				case 64: // APPLICATION [0]
-					this.ipAddress_value = ReadOctetStringImplicit(Reader, 0);
+				case 96: // APPLICATION [0], constructed
+					this.ipAddress_value = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 					if (!(Asn1.Construct.CheckSize(this.ipAddress_value, _DefinedValues.ipAddress_valueSize)))
 						throw new Asn1F.AsnContentException("ipAddress_value out of bounds.");
 					this._choice = _Options.ipAddress_value;
 					break;
 
 				case 65: // APPLICATION [1]
-					this.counter_value = ReadIntegerImplicit(Reader, 1);
+					this.counter_value = ReadIntegerImplicit(Reader, ApplicationTag(1));
 					if (!(Asn1.Construct.CheckInSet(this.counter_value, _DefinedValues.counter_valueInSet)))
 						throw new Asn1F.AsnContentException("counter_value out of bounds.");
 					this._choice = _Options.counter_value;
 					break;
 
 				case 67: // APPLICATION [3]
-					this.timeticks_value = ReadIntegerImplicit(Reader, 2);
+					this.timeticks_value = ReadIntegerImplicit(Reader, ApplicationTag(3));
 					if (!(Asn1.Construct.CheckInSet(this.timeticks_value, _DefinedValues.timeticks_valueInSet)))
 						throw new Asn1F.AsnContentException("timeticks_value out of bounds.");
 					this._choice = _Options.timeticks_value;
 					break;
 
 				case 68: // APPLICATION [4]
-					this.arbitrary_value = ReadOctetStringImplicit(Reader, 3);
+				case 100: // APPLICATION [4], constructed
+					this.arbitrary_value = ReadOctetStringImplicit(Reader, ApplicationTag(4));
 					this._choice = _Options.arbitrary_value;
 					break;
 
 				case 70: // APPLICATION [6]
-					this.big_counter_value = ReadIntegerImplicit(Reader, 4);
+					this.big_counter_value = ReadIntegerImplicit(Reader, ApplicationTag(6));
 					if (!(Asn1.Construct.CheckInSet(this.big_counter_value, _DefinedValues.big_counter_valueInSet)))
 						throw new Asn1F.AsnContentException("big_counter_value out of bounds.");
 					this._choice = _Options.big_counter_value;
 					break;
 
 				case 66: // APPLICATION [2]
-					this.unsigned_integer_value = ReadIntegerImplicit(Reader, 5);
+					this.unsigned_integer_value = ReadIntegerImplicit(Reader, ApplicationTag(2));
 					if (!(Asn1.Construct.CheckInSet(this.unsigned_integer_value, _DefinedValues.unsigned_integer_valueInSet)))
 						throw new Asn1F.AsnContentException("unsigned_integer_value out of bounds.");
 					this._choice = _Options.unsigned_integer_value;
@@ -335,19 +367,32 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ApplicationSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ApplicationSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 70:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_SMI.ApplicationSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -358,40 +403,40 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 					if (!(Asn1.Construct.CheckSize(this.ipAddress_value, _DefinedValues.ipAddress_valueSize)))
 						throw new Asn1F.AsnContentException("ipAddress_value out of bounds.");
 					if (!(this.ipAddress_value is null))
-						WriteOctetStringImplicit(Writer, 0, this.ipAddress_value);
+						WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipAddress_value);
 					break;
 
 				case _Options.counter_value:
 					if (!(Asn1.Construct.CheckInSet(this.counter_value, _DefinedValues.counter_valueInSet)))
 						throw new Asn1F.AsnContentException("counter_value out of bounds.");
 					if (this.counter_value.HasValue)
-						WriteIntegerImplicit(Writer, 1, this.counter_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(1), this.counter_value.Value);
 					break;
 
 				case _Options.timeticks_value:
 					if (!(Asn1.Construct.CheckInSet(this.timeticks_value, _DefinedValues.timeticks_valueInSet)))
 						throw new Asn1F.AsnContentException("timeticks_value out of bounds.");
 					if (this.timeticks_value.HasValue)
-						WriteIntegerImplicit(Writer, 2, this.timeticks_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(3), this.timeticks_value.Value);
 					break;
 
 				case _Options.arbitrary_value:
 					if (!(this.arbitrary_value is null))
-						WriteOctetStringImplicit(Writer, 3, this.arbitrary_value);
+						WriteOctetStringImplicit(Writer, ApplicationTag(4), this.arbitrary_value);
 					break;
 
 				case _Options.big_counter_value:
 					if (!(Asn1.Construct.CheckInSet(this.big_counter_value, _DefinedValues.big_counter_valueInSet)))
 						throw new Asn1F.AsnContentException("big_counter_value out of bounds.");
 					if (this.big_counter_value.HasValue)
-						WriteIntegerImplicit(Writer, 4, this.big_counter_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(6), this.big_counter_value.Value);
 					break;
 
 				case _Options.unsigned_integer_value:
 					if (!(Asn1.Construct.CheckInSet(this.unsigned_integer_value, _DefinedValues.unsigned_integer_valueInSet)))
 						throw new Asn1F.AsnContentException("unsigned_integer_value out of bounds.");
 					if (this.unsigned_integer_value.HasValue)
-						WriteIntegerImplicit(Writer, 5, this.unsigned_integer_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(2), this.unsigned_integer_value.Value);
 					break;
 
 				default:

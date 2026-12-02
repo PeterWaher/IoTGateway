@@ -14,6 +14,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 {
 	public static partial class _DefinedValues
 	{
+		public static readonly System.Numerics.BigInteger max_bindings = 2147483647;
 		public static readonly Asn1.Construct.ISet integer_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(-2147483648, 2147483647);
 		public static readonly Asn1.Construct.ISet string_valueSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 65535);
 		public static readonly Asn1.Construct.ISet ipAddress_valueSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(4);
@@ -21,9 +22,9 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public static readonly Asn1.Construct.ISet timeticks_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
 		public static readonly Asn1.Construct.ISet big_counter_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 18446744073709551615);
 		public static readonly Asn1.Construct.ISet unsigned_integer_valueInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, 4294967295);
-		public static readonly System.Numerics.BigInteger max_bindings = 2147483647;
 		public static readonly Asn1.Construct.ISet request_idInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(-214783648, 214783647);
 		public static readonly Asn1.Construct.ISet error_indexInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, Waher.Things.Snmp.Snmp2.SNMPv2_PDU._DefinedValues.max_bindings);
+		public static readonly Asn1.Construct.ISet variable_bindingsSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, Waher.Things.Snmp.Snmp2.SNMPv2_PDU._DefinedValues.max_bindings);
 		public static readonly Asn1.Construct.ISet request_idInSet2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(-214783648, 214783647);
 		public static readonly Asn1.Construct.ISet non_repeatersInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, Waher.Things.Snmp.Snmp2.SNMPv2_PDU._DefinedValues.max_bindings);
 		public static readonly Asn1.Construct.ISet max_repetitionsInSet = new Asn1.Construct.Interval<System.Numerics.BigInteger>(0, Waher.Things.Snmp.Snmp2.SNMPv2_PDU._DefinedValues.max_bindings);
@@ -57,6 +58,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 				case 2: // Integer
 				case 4: // OctetString
 				case 6: // ObjectIdentifier
+				case 36: // OctetString, constructed
 					this.simple = Waher.Things.Snmp.Snmp2.SNMPv2_PDU.SimpleSyntax.Create(Reader);
 					this._choice = _Options.simple;
 					break;
@@ -67,6 +69,8 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 				case 67: // APPLICATION [3]
 				case 68: // APPLICATION [4]
 				case 70: // APPLICATION [6]
+				case 96: // APPLICATION [0], constructed
+				case 100: // APPLICATION [4], constructed
 					this.application_wide = Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ApplicationSyntax.Create(Reader);
 					this._choice = _Options.application_wide;
 					break;
@@ -78,19 +82,36 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 6:
+				case 36:
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 70:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -164,6 +185,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 					break;
 
 				case 4: // OctetString
+				case 36: // OctetString, constructed
 					this.string_value = ReadOctetString(Reader);
 					if (!(Asn1.Construct.CheckSize(this.string_value, _DefinedValues.string_valueSize)))
 						throw new Asn1F.AsnContentException("string_value out of bounds.");
@@ -182,19 +204,28 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_PDU.SimpleSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.SimpleSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 2:
+				case 4:
+				case 6:
+				case 36:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.SimpleSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -278,40 +309,42 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			switch (ToInt32(Tag))
 			{
 				case 64: // APPLICATION [0]
-					this.ipAddress_value = ReadOctetStringImplicit(Reader, 0);
+				case 96: // APPLICATION [0], constructed
+					this.ipAddress_value = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 					if (!(Asn1.Construct.CheckSize(this.ipAddress_value, _DefinedValues.ipAddress_valueSize)))
 						throw new Asn1F.AsnContentException("ipAddress_value out of bounds.");
 					this._choice = _Options.ipAddress_value;
 					break;
 
 				case 65: // APPLICATION [1]
-					this.counter_value = ReadIntegerImplicit(Reader, 1);
+					this.counter_value = ReadIntegerImplicit(Reader, ApplicationTag(1));
 					if (!(Asn1.Construct.CheckInSet(this.counter_value, _DefinedValues.counter_valueInSet)))
 						throw new Asn1F.AsnContentException("counter_value out of bounds.");
 					this._choice = _Options.counter_value;
 					break;
 
 				case 67: // APPLICATION [3]
-					this.timeticks_value = ReadIntegerImplicit(Reader, 2);
+					this.timeticks_value = ReadIntegerImplicit(Reader, ApplicationTag(3));
 					if (!(Asn1.Construct.CheckInSet(this.timeticks_value, _DefinedValues.timeticks_valueInSet)))
 						throw new Asn1F.AsnContentException("timeticks_value out of bounds.");
 					this._choice = _Options.timeticks_value;
 					break;
 
 				case 68: // APPLICATION [4]
-					this.arbitrary_value = ReadOctetStringImplicit(Reader, 3);
+				case 100: // APPLICATION [4], constructed
+					this.arbitrary_value = ReadOctetStringImplicit(Reader, ApplicationTag(4));
 					this._choice = _Options.arbitrary_value;
 					break;
 
 				case 70: // APPLICATION [6]
-					this.big_counter_value = ReadIntegerImplicit(Reader, 4);
+					this.big_counter_value = ReadIntegerImplicit(Reader, ApplicationTag(6));
 					if (!(Asn1.Construct.CheckInSet(this.big_counter_value, _DefinedValues.big_counter_valueInSet)))
 						throw new Asn1F.AsnContentException("big_counter_value out of bounds.");
 					this._choice = _Options.big_counter_value;
 					break;
 
 				case 66: // APPLICATION [2]
-					this.unsigned_integer_value = ReadIntegerImplicit(Reader, 5);
+					this.unsigned_integer_value = ReadIntegerImplicit(Reader, ApplicationTag(2));
 					if (!(Asn1.Construct.CheckInSet(this.unsigned_integer_value, _DefinedValues.unsigned_integer_valueInSet)))
 						throw new Asn1F.AsnContentException("unsigned_integer_value out of bounds.");
 					this._choice = _Options.unsigned_integer_value;
@@ -324,19 +357,32 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ApplicationSyntax _Result)
 		{
-			try
-			{
-				_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ApplicationSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 64:
+				case 65:
+				case 66:
+				case 67:
+				case 68:
+				case 70:
+				case 96:
+				case 100:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ApplicationSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -347,40 +393,40 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 					if (!(Asn1.Construct.CheckSize(this.ipAddress_value, _DefinedValues.ipAddress_valueSize)))
 						throw new Asn1F.AsnContentException("ipAddress_value out of bounds.");
 					if (!(this.ipAddress_value is null))
-						WriteOctetStringImplicit(Writer, 0, this.ipAddress_value);
+						WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipAddress_value);
 					break;
 
 				case _Options.counter_value:
 					if (!(Asn1.Construct.CheckInSet(this.counter_value, _DefinedValues.counter_valueInSet)))
 						throw new Asn1F.AsnContentException("counter_value out of bounds.");
 					if (this.counter_value.HasValue)
-						WriteIntegerImplicit(Writer, 1, this.counter_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(1), this.counter_value.Value);
 					break;
 
 				case _Options.timeticks_value:
 					if (!(Asn1.Construct.CheckInSet(this.timeticks_value, _DefinedValues.timeticks_valueInSet)))
 						throw new Asn1F.AsnContentException("timeticks_value out of bounds.");
 					if (this.timeticks_value.HasValue)
-						WriteIntegerImplicit(Writer, 2, this.timeticks_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(3), this.timeticks_value.Value);
 					break;
 
 				case _Options.arbitrary_value:
 					if (!(this.arbitrary_value is null))
-						WriteOctetStringImplicit(Writer, 3, this.arbitrary_value);
+						WriteOctetStringImplicit(Writer, ApplicationTag(4), this.arbitrary_value);
 					break;
 
 				case _Options.big_counter_value:
 					if (!(Asn1.Construct.CheckInSet(this.big_counter_value, _DefinedValues.big_counter_valueInSet)))
 						throw new Asn1F.AsnContentException("big_counter_value out of bounds.");
 					if (this.big_counter_value.HasValue)
-						WriteIntegerImplicit(Writer, 4, this.big_counter_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(6), this.big_counter_value.Value);
 					break;
 
 				case _Options.unsigned_integer_value:
 					if (!(Asn1.Construct.CheckInSet(this.unsigned_integer_value, _DefinedValues.unsigned_integer_valueInSet)))
 						throw new Asn1F.AsnContentException("unsigned_integer_value out of bounds.");
 					if (this.unsigned_integer_value.HasValue)
-						WriteIntegerImplicit(Writer, 5, this.unsigned_integer_value.Value);
+						WriteIntegerImplicit(Writer, ApplicationTag(2), this.unsigned_integer_value.Value);
 					break;
 
 				default:
@@ -450,43 +496,43 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 			switch (ToInt32(Tag))
 			{
-				case 128: // CONTEXT SPECIFIC [0]
-					this.get_request = PDU.Create(Reader);
+				case 160: // CONTEXT SPECIFIC [0], constructed
+					this.get_request = ReadConstructImplicit<PDU>(Reader, 0);
 					this._choice = _Options.get_request;
 					break;
 
-				case 129: // CONTEXT SPECIFIC [1]
-					this.get_next_request = PDU.Create(Reader);
+				case 161: // CONTEXT SPECIFIC [1], constructed
+					this.get_next_request = ReadConstructImplicit<PDU>(Reader, 1);
 					this._choice = _Options.get_next_request;
 					break;
 
-				case 133: // CONTEXT SPECIFIC [5]
-					this.get_bulk_request = BulkPDU.Create(Reader);
+				case 165: // CONTEXT SPECIFIC [5], constructed
+					this.get_bulk_request = ReadConstructImplicit<BulkPDU>(Reader, 5);
 					this._choice = _Options.get_bulk_request;
 					break;
 
-				case 130: // CONTEXT SPECIFIC [2]
-					this.response = PDU.Create(Reader);
+				case 162: // CONTEXT SPECIFIC [2], constructed
+					this.response = ReadConstructImplicit<PDU>(Reader, 2);
 					this._choice = _Options.response;
 					break;
 
-				case 131: // CONTEXT SPECIFIC [3]
-					this.set_request = PDU.Create(Reader);
+				case 163: // CONTEXT SPECIFIC [3], constructed
+					this.set_request = ReadConstructImplicit<PDU>(Reader, 3);
 					this._choice = _Options.set_request;
 					break;
 
-				case 134: // CONTEXT SPECIFIC [6]
-					this.inform_request = PDU.Create(Reader);
+				case 166: // CONTEXT SPECIFIC [6], constructed
+					this.inform_request = ReadConstructImplicit<PDU>(Reader, 6);
 					this._choice = _Options.inform_request;
 					break;
 
-				case 135: // CONTEXT SPECIFIC [7]
-					this.snmpV2_trap = PDU.Create(Reader);
+				case 167: // CONTEXT SPECIFIC [7], constructed
+					this.snmpV2_trap = ReadConstructImplicit<PDU>(Reader, 7);
 					this._choice = _Options.snmpV2_trap;
 					break;
 
-				case 136: // CONTEXT SPECIFIC [8]
-					this.report = PDU.Create(Reader);
+				case 168: // CONTEXT SPECIFIC [8], constructed
+					this.report = ReadConstructImplicit<PDU>(Reader, 8);
 					this._choice = _Options.report;
 					break;
 
@@ -497,19 +543,32 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out PDUs _Result)
 		{
-			try
-			{
-				_Result = new PDUs();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			switch (ToInt32(Reader.PeekTag()))
+			{
+				case 160:
+				case 161:
+				case 162:
+				case 163:
+				case 165:
+				case 166:
+				case 167:
+				case 168:
+					break;
+
+				default:
+					_Result = null;
+					return false;
+			}
+
+			_Result = new PDUs();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -518,42 +577,42 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			{
 				case _Options.get_request:
 					if (!(this.get_request is null))
-						this.get_request.Write(Writer);
+						WriteConstructImplicit(Writer, 0, this.get_request);
 					break;
 
 				case _Options.get_next_request:
 					if (!(this.get_next_request is null))
-						this.get_next_request.Write(Writer);
+						WriteConstructImplicit(Writer, 1, this.get_next_request);
 					break;
 
 				case _Options.get_bulk_request:
 					if (!(this.get_bulk_request is null))
-						this.get_bulk_request.Write(Writer);
+						WriteConstructImplicit(Writer, 5, this.get_bulk_request);
 					break;
 
 				case _Options.response:
 					if (!(this.response is null))
-						this.response.Write(Writer);
+						WriteConstructImplicit(Writer, 2, this.response);
 					break;
 
 				case _Options.set_request:
 					if (!(this.set_request is null))
-						this.set_request.Write(Writer);
+						WriteConstructImplicit(Writer, 3, this.set_request);
 					break;
 
 				case _Options.inform_request:
 					if (!(this.inform_request is null))
-						this.inform_request.Write(Writer);
+						WriteConstructImplicit(Writer, 6, this.inform_request);
 					break;
 
 				case _Options.snmpV2_trap:
 					if (!(this.snmpV2_trap is null))
-						this.snmpV2_trap.Write(Writer);
+						WriteConstructImplicit(Writer, 7, this.snmpV2_trap);
 					break;
 
 				case _Options.report:
 					if (!(this.report is null))
-						this.report.Write(Writer);
+						WriteConstructImplicit(Writer, 8, this.report);
 					break;
 
 				default:
@@ -590,31 +649,32 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		}
 	}
 
-	public enum error_statusEnum
-	{
-		noError = 0,
-		tooBig = 1,
-		noSuchName = 2,
-		badValue = 3,
-		readOnly = 4,
-		genErr = 5,
-		noAccess = 6,
-		wrongType = 7,
-		wrongLength = 8,
-		wrongEncoding = 9,
-		wrongValue = 10,
-		noCreation = 11,
-		inconsistentValue = 12,
-		resourceUnavailable = 13,
-		commitFailed = 14,
-		undoFailed = 15,
-		authorizationError = 16,
-		notWritable = 17,
-		inconsistentName = 18
-	}
-
 	public partial class PDU : Asn1.Construct
 	{
+		[Asn1.Extensible]
+		public enum error_statusEnum : long
+		{
+			noError = 0,
+			tooBig = 1,
+			noSuchName = 2,
+			badValue = 3,
+			readOnly = 4,
+			genErr = 5,
+			noAccess = 6,
+			wrongType = 7,
+			wrongLength = 8,
+			wrongEncoding = 9,
+			wrongValue = 10,
+			noCreation = 11,
+			inconsistentValue = 12,
+			resourceUnavailable = 13,
+			commitFailed = 14,
+			undoFailed = 15,
+			authorizationError = 16,
+			notWritable = 17,
+			inconsistentName = 18
+		}
+
 		public System.Numerics.BigInteger request_id;
 		public error_statusEnum error_status;
 		public System.Numerics.BigInteger error_index;
@@ -629,7 +689,12 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.request_id = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.request_id, _DefinedValues.request_idInSet)))
 				throw new Asn1F.AsnContentException("request_id out of bounds.");
@@ -637,13 +702,16 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			this.error_index = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.error_index, _DefinedValues.error_indexInSet)))
 				throw new Asn1F.AsnContentException("error_index out of bounds.");
-			this.variable_bindings = ReadArray<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
+				throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out PDU _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out PDU _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -656,16 +724,23 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				if (!(Asn1.Construct.CheckInSet(this.request_id, _DefinedValues.request_idInSet)))
 					throw new Asn1F.AsnContentException("request_id out of bounds.");
 				WriteInteger(Writer, this.request_id);
-				WriteInteger(Writer, (int)this.error_status);
+				WriteInteger(Writer, (long)this.error_status);
 				if (!(Asn1.Construct.CheckInSet(this.error_index, _DefinedValues.error_indexInSet)))
 					throw new Asn1F.AsnContentException("error_index out of bounds.");
 				WriteInteger(Writer, this.error_index);
-				WriteArray(Writer, this.variable_bindings);
+				if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
+					throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
 			}
 		}
 
@@ -706,7 +781,12 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
+			this.Read(Reader0, null);
+		}
+
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
+		{
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.request_id = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.request_id, _DefinedValues.request_idInSet2)))
 				throw new Asn1F.AsnContentException("request_id out of bounds.");
@@ -716,13 +796,16 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			this.max_repetitions = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.max_repetitions, _DefinedValues.max_repetitionsInSet)))
 				throw new Asn1F.AsnContentException("max_repetitions out of bounds.");
-			this.variable_bindings = ReadArray<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
+				throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
+
+			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out BulkPDU _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out BulkPDU _Result)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -735,7 +818,12 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				if (!(Asn1.Construct.CheckInSet(this.request_id, _DefinedValues.request_idInSet2)))
 					throw new Asn1F.AsnContentException("request_id out of bounds.");
@@ -746,7 +834,9 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 				if (!(Asn1.Construct.CheckInSet(this.max_repetitions, _DefinedValues.max_repetitionsInSet)))
 					throw new Asn1F.AsnContentException("max_repetitions out of bounds.");
 				WriteInteger(Writer, this.max_repetitions);
-				WriteArray(Writer, this.variable_bindings);
+				if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
+					throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
 			}
 		}
 
@@ -771,151 +861,171 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		}
 	}
 
-	public partial class unnamed1Choice : Asn1.Construct
+	public partial class VarBind : Asn1.Construct
 	{
-		public enum _Options
+		public partial class unnamed1Choice : Asn1.Construct
 		{
-			@value,
-			unSpecified,
-			noSuchObject,
-			noSuchInstance,
-			endOfMibView
-		}
-
-		public _Options _choice;
-		public Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax @value;
-		public object unSpecified;
-		public object noSuchObject;
-		public object noSuchInstance;
-		public object endOfMibView;
-
-		public static unnamed1Choice Create(Asn1F.AsnReader Reader)
-		{
-			unnamed1Choice _Result = new unnamed1Choice();
-			_Result.Read(Reader);
-			return _Result;
-		}
-
-		public override void Read(Asn1F.AsnReader Reader)
-		{
-			Asn1F.Asn1Tag Tag = Reader.PeekTag();
-
-			switch (ToInt32(Tag))
+			public enum _Options
 			{
-				case 2: // Integer
-				case 4: // OctetString
-				case 6: // ObjectIdentifier
-				case 64: // APPLICATION [0]
-				case 65: // APPLICATION [1]
-				case 66: // APPLICATION [2]
-				case 67: // APPLICATION [3]
-				case 68: // APPLICATION [4]
-				case 70: // APPLICATION [6]
-					this.@value = Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax.Create(Reader);
-					this._choice = _Options.@value;
-					break;
-
-				case 5: // Null
-					this.unSpecified = ReadNull(Reader);
-					this._choice = _Options.unSpecified;
-					break;
-
-				case 128: // CONTEXT SPECIFIC [0]
-					this.noSuchObject = ReadNullImplicit(Reader, 2);
-					this._choice = _Options.noSuchObject;
-					break;
-
-				case 129: // CONTEXT SPECIFIC [1]
-					this.noSuchInstance = ReadNullImplicit(Reader, 3);
-					this._choice = _Options.noSuchInstance;
-					break;
-
-				case 130: // CONTEXT SPECIFIC [2]
-					this.endOfMibView = ReadNullImplicit(Reader, 4);
-					this._choice = _Options.endOfMibView;
-					break;
-
-				default:
-					throw new Asn1F.AsnContentException("Unexpected tag: " + Tag.TagClass.ToString() + ", " + Tag.TagValue.ToString() + ".");
+				@value,
+				unSpecified,
+				noSuchObject,
+				noSuchInstance,
+				endOfMibView
 			}
-		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out unnamed1Choice _Result)
-		{
-			try
+			public _Options _choice;
+			public Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax @value;
+			public object unSpecified;
+			public object noSuchObject;
+			public object noSuchInstance;
+			public object endOfMibView;
+
+			public static unnamed1Choice Create(Asn1F.AsnReader Reader)
 			{
+				unnamed1Choice _Result = new unnamed1Choice();
+				_Result.Read(Reader);
+				return _Result;
+			}
+
+			public override void Read(Asn1F.AsnReader Reader)
+			{
+				Asn1F.Asn1Tag Tag = Reader.PeekTag();
+
+				switch (ToInt32(Tag))
+				{
+					case 2: // Integer
+					case 4: // OctetString
+					case 6: // ObjectIdentifier
+					case 36: // OctetString, constructed
+					case 64: // APPLICATION [0]
+					case 65: // APPLICATION [1]
+					case 66: // APPLICATION [2]
+					case 67: // APPLICATION [3]
+					case 68: // APPLICATION [4]
+					case 70: // APPLICATION [6]
+					case 96: // APPLICATION [0], constructed
+					case 100: // APPLICATION [4], constructed
+						this.@value = Waher.Things.Snmp.Snmp2.SNMPv2_PDU.ObjectSyntax.Create(Reader);
+						this._choice = _Options.@value;
+						break;
+
+					case 5: // Null
+						this.unSpecified = ReadNull(Reader);
+						this._choice = _Options.unSpecified;
+						break;
+
+					case 128: // CONTEXT SPECIFIC [0]
+						this.noSuchObject = ReadNullImplicit(Reader, 0);
+						this._choice = _Options.noSuchObject;
+						break;
+
+					case 129: // CONTEXT SPECIFIC [1]
+						this.noSuchInstance = ReadNullImplicit(Reader, 1);
+						this._choice = _Options.noSuchInstance;
+						break;
+
+					case 130: // CONTEXT SPECIFIC [2]
+						this.endOfMibView = ReadNullImplicit(Reader, 2);
+						this._choice = _Options.endOfMibView;
+						break;
+
+					default:
+						throw new Asn1F.AsnContentException("Unexpected tag: " + Tag.TagClass.ToString() + ", " + Tag.TagValue.ToString() + ".");
+				}
+			}
+
+			public static bool TryCreate(Asn1F.AsnReader Reader, out unnamed1Choice _Result)
+			{
+				if (!Reader.HasData)
+				{
+					_Result = null;
+					return false;
+				}
+
+				switch (ToInt32(Reader.PeekTag()))
+				{
+					case 2:
+					case 4:
+					case 5:
+					case 6:
+					case 36:
+					case 64:
+					case 65:
+					case 66:
+					case 67:
+					case 68:
+					case 70:
+					case 96:
+					case 100:
+					case 128:
+					case 129:
+					case 130:
+						break;
+
+					default:
+						_Result = null;
+						return false;
+				}
+
 				_Result = new unnamed1Choice();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
 				_Result.Read(Reader);
 				return true;
 			}
-			catch (System.Exception)
-			{
-				_Result = null;
-				return false;
-			}
-		}
 
-		public override void Write(Asn1F.AsnWriter Writer)
-		{
-			switch (this._choice)
+			public override void Write(Asn1F.AsnWriter Writer)
 			{
-				case _Options.@value:
-					if (!(this.@value is null))
-						this.@value.Write(Writer);
-					break;
+				switch (this._choice)
+				{
+					case _Options.@value:
+						if (!(this.@value is null))
+							this.@value.Write(Writer);
+						break;
 
-				case _Options.unSpecified:
-					if (!(this.unSpecified is null))
+					case _Options.unSpecified:
 						WriteNull(Writer);
-					break;
+						break;
 
-				case _Options.noSuchObject:
-					if (!(this.noSuchObject is null))
+					case _Options.noSuchObject:
+						WriteNullImplicit(Writer, 0);
+						break;
+
+					case _Options.noSuchInstance:
+						WriteNullImplicit(Writer, 1);
+						break;
+
+					case _Options.endOfMibView:
 						WriteNullImplicit(Writer, 2);
-					break;
+						break;
 
-				case _Options.noSuchInstance:
-					if (!(this.noSuchInstance is null))
-						WriteNullImplicit(Writer, 3);
-					break;
+					default:
+						throw new Asn1F.AsnContentException("No option selected.");
+				}
+			}
 
-				case _Options.endOfMibView:
-					if (!(this.endOfMibView is null))
-						WriteNullImplicit(Writer, 4);
-					break;
+			public override bool Equals(object Object)
+			{
+				if (!(Object is unnamed1Choice _Typed)) return false;
+				if (!AreEqual(this.@value, _Typed.@value)) return false;
+				if (!AreEqual(this.unSpecified, _Typed.unSpecified)) return false;
+				if (!AreEqual(this.noSuchObject, _Typed.noSuchObject)) return false;
+				if (!AreEqual(this.noSuchInstance, _Typed.noSuchInstance)) return false;
+				if (!AreEqual(this.endOfMibView, _Typed.endOfMibView)) return false;
+				return true;
+			}
 
-				default:
-					throw new Asn1F.AsnContentException("No option selected.");
+			public override int GetHashCode()
+			{
+				int _Result = 0;
+				_Result ^= _Result << 5 ^ CalcHashCode(this.@value);
+				_Result ^= _Result << 5 ^ CalcHashCode(this.unSpecified);
+				_Result ^= _Result << 5 ^ CalcHashCode(this.noSuchObject);
+				_Result ^= _Result << 5 ^ CalcHashCode(this.noSuchInstance);
+				_Result ^= _Result << 5 ^ CalcHashCode(this.endOfMibView);
+				return _Result;
 			}
 		}
 
-		public override bool Equals(object Object)
-		{
-			if (!(Object is unnamed1Choice _Typed)) return false;
-			if (!AreEqual(this.@value, _Typed.@value)) return false;
-			if (!AreEqual(this.unSpecified, _Typed.unSpecified)) return false;
-			if (!AreEqual(this.noSuchObject, _Typed.noSuchObject)) return false;
-			if (!AreEqual(this.noSuchInstance, _Typed.noSuchInstance)) return false;
-			if (!AreEqual(this.endOfMibView, _Typed.endOfMibView)) return false;
-			return true;
-		}
-
-		public override int GetHashCode()
-		{
-			int _Result = 0;
-			_Result ^= _Result << 5 ^ CalcHashCode(this.@value);
-			_Result ^= _Result << 5 ^ CalcHashCode(this.unSpecified);
-			_Result ^= _Result << 5 ^ CalcHashCode(this.noSuchObject);
-			_Result ^= _Result << 5 ^ CalcHashCode(this.noSuchInstance);
-			_Result ^= _Result << 5 ^ CalcHashCode(this.endOfMibView);
-			return _Result;
-		}
-	}
-
-	public partial class VarBind : Asn1.Construct
-	{
 		public Asn1.ObjectId name;
 		public unnamed1Choice unnamed1;
 
@@ -928,15 +1038,21 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Read(Asn1F.AsnReader Reader0)
 		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence();
-			this.name = ReadObjectId(Reader);
-			this.unnamed1 = unnamed1Choice.Create(Reader);
+			this.Read(Reader0, null);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader0, out VarBind _Result)
+		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
-			Asn1F.AsnReader Reader = TryReadInnerVector(Reader0);
-			if (Reader is null)
+			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
+			this.name = ReadObjectId(Reader);
+			this.unnamed1 = unnamed1Choice.Create(Reader);
+
+			Reader.ThrowIfNotEmpty();
+		}
+
+		public static bool TryCreate(Asn1F.AsnReader Reader, out VarBind _Result)
+		{
+			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
 				_Result = null;
 				return false;
@@ -949,7 +1065,12 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			using (Writer.PushSequence())
+			this.Write(Writer, null);
+		}
+
+		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
+		{
+			using (Writer.PushSequence(Tag))
 			{
 				WriteObjectId(Writer, this.name);
 				this.unnamed1.Write(Writer);

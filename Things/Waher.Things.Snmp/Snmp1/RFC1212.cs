@@ -58,6 +58,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1212
 					break;
 
 				case 4: // OctetString
+				case 36: // OctetString, constructed
 					this.@string = ReadOctetString(Reader);
 					this._choice = _Options.@string;
 					break;
@@ -67,37 +68,33 @@ namespace Waher.Things.Snmp.Snmp1.RFC1212
 					this._choice = _Options.@object;
 					break;
 
+				default:
 					this.address = NetworkAddress.Create(Reader);
 					this._choice = _Options.address;
 					break;
 
 				case 64: // APPLICATION [0]
-					this.ipAddress = ReadOctetStringImplicit(Reader, 4);
+				case 96: // APPLICATION [0], constructed
+					this.ipAddress = ReadOctetStringImplicit(Reader, ApplicationTag(0));
 					if (!(Asn1.Construct.CheckSize(this.ipAddress, _DefinedValues.ipAddressSize)))
 						throw new Asn1F.AsnContentException("ipAddress out of bounds.");
 					this._choice = _Options.ipAddress;
 					break;
 
-				default:
-					throw new Asn1F.AsnContentException("Unexpected tag: " + Tag.TagClass.ToString() + ", " + Tag.TagValue.ToString() + ".");
 			}
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out IndexSyntax _Result)
 		{
-			try
-			{
-				_Result = new IndexSyntax();
-				Asn1F.AsnReader Reader2 = Reader.Clone();
-				_Result.Read(Reader2);
-				_Result.Read(Reader);
-				return true;
-			}
-			catch (System.Exception)
+			if (!Reader.HasData)
 			{
 				_Result = null;
 				return false;
 			}
+
+			_Result = new IndexSyntax();
+			_Result.Read(Reader);
+			return true;
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
@@ -130,7 +127,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1212
 					if (!(Asn1.Construct.CheckSize(this.ipAddress, _DefinedValues.ipAddressSize)))
 						throw new Asn1F.AsnContentException("ipAddress out of bounds.");
 					if (!(this.ipAddress is null))
-						WriteOctetStringImplicit(Writer, 4, this.ipAddress);
+						WriteOctetStringImplicit(Writer, ApplicationTag(0), this.ipAddress);
 					break;
 
 				default:

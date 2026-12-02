@@ -13,13 +13,15 @@ using Waher.Things.Snmp.Snmp2.SNMPv2_SMI;
 
 namespace Waher.Things.Snmp.Snmp2.SNMPv2_TC
 {
-	public enum TruthValueEnum
+	[Asn1.Extensible]
+	public enum TruthValueEnum : long
 	{
 		@true = 1,
 		@false = 2
 	}
 
-	public enum RowStatusEnum
+	[Asn1.Extensible]
+	public enum RowStatusEnum : long
 	{
 		active = 1,
 		notInService = 2,
@@ -29,7 +31,8 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_TC
 		destroy = 6
 	}
 
-	public enum StorageTypeEnum
+	[Asn1.Extensible]
+	public enum StorageTypeEnum : long
 	{
 		other = 1,
 		@volatile = 2,

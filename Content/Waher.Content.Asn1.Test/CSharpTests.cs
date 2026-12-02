@@ -310,187 +310,199 @@ namespace Waher.Content.Asn1.Test
 		}
 
 		[TestMethod]
-		public async Task Test_25_PKCS_8()
+		public async Task Test_25_PKCS_7()
+		{
+			await GenerateCSharp("PKCS\\PKCS#7\\RFC2315.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_26_PKCS_8()
 		{
 			await GenerateCSharp("PKCS\\PKCS#8\\RFC5208.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_26_PKCS_10()
+		public async Task Test_27_PKCS_9()
+		{
+			await GenerateCSharp("PKCS\\PKCS#9\\RFC2985.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_28_PKCS_10()
 		{
 			await GenerateCSharp("PKCS\\PKCS#10\\RFC2986.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_27_PKCS_12()
+		public async Task Test_29_PKCS_12()
 		{
 			await GenerateCSharp("PKCS\\PKCS#12\\RFC7292.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_28_Class_Inline_Objects()
+		public async Task Test_30_Class_Inline_Objects()
 		{
 			await GenerateCSharp("ClassIdentifiedBy2.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_29_Class_Default_Syntax_Type_Field()
+		public async Task Test_31_Class_Default_Syntax_Type_Field()
 		{
 			await GenerateCSharp("ClassDefaultSyntaxTypeField.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_30_Class_Optional_Type_Field()
+		public async Task Test_32_Class_Optional_Type_Field()
 		{
 			await GenerateCSharp("ClassTypeFieldOptional.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_31_Class_Value_Field_Reference()
+		public async Task Test_33_Class_Value_Field_Reference()
 		{
 			await GenerateCSharp("ClassValueReference.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_32_Tagging_Explicit()
+		public async Task Test_34_Tagging_Explicit()
 		{
 			await GenerateCSharp("TaggingExplicit.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_33_Tagging_Implicit()
+		public async Task Test_35_Tagging_Implicit()
 		{
 			await GenerateCSharp("TaggingImplicit.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_34_Tagging_Automatic()
+		public async Task Test_36_Tagging_Automatic()
 		{
 			await GenerateCSharp("TaggingAutomatic.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_35_Class_Value_Field_Inline_Type()
+		public async Task Test_37_Class_Value_Field_Inline_Type()
 		{
 			await GenerateCSharp("ClassValueFieldInlineType.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_36_Sequence_Values()
+		public async Task Test_38_Sequence_Values()
 		{
 			await GenerateCSharp("SequenceValues.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_37_Value_Notation()
+		public async Task Test_39_Value_Notation()
 		{
 			await GenerateCSharp("ValueNotation.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_38_Class_Object_Sets()
+		public async Task Test_40_Class_Object_Sets()
 		{
 			await GenerateCSharp("ClassObjectSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_39_Circular_Imports()
+		public async Task Test_41_Circular_Imports()
 		{
 			await GenerateCSharp("CircularImportA.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_40_Extensibility()
+		public async Task Test_42_Extensibility()
 		{
 			await GenerateCSharp("Extensibility.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_41_Class_Value_Sets()
+		public async Task Test_43_Class_Value_Sets()
 		{
 			await GenerateCSharp("ClassValueSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_42_Inline_Types()
+		public async Task Test_44_Inline_Types()
 		{
 			await GenerateCSharp("InlineTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_43_Constraint_References()
+		public async Task Test_45_Constraint_References()
 		{
 			await GenerateCSharp("ConstraintReferences.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_44_Module_Identifiers()
+		public async Task Test_46_Module_Identifiers()
 		{
 			await GenerateCSharp("ModuleIdentifiers.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_45_Information_Objects()
+		public async Task Test_47_Information_Objects()
 		{
 			await GenerateCSharp("InformationObjects.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_46_Named_Bits()
+		public async Task Test_48_Named_Bits()
 		{
 			await GenerateCSharp("NamedBits.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_47_Component_Constraints()
+		public async Task Test_49_Component_Constraints()
 		{
 			await GenerateCSharp("ComponentConstraints.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_48_Value_Sets()
+		public async Task Test_50_Value_Sets()
 		{
 			await GenerateCSharp("ValueSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_49_Parameterized_Types()
+		public async Task Test_51_Parameterized_Types()
 		{
 			await GenerateCSharp("ParameterizedTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_50_Circular_Classes()
+		public async Task Test_52_Circular_Classes()
 		{
 			await GenerateCSharp("CircularClassesA.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_51_Time_Types()
+		public async Task Test_53_Time_Types()
 		{
 			await GenerateCSharp("TimeTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_52_String_Types()
+		public async Task Test_54_String_Types()
 		{
 			await GenerateCSharp("StringTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_53_Set_Components()
+		public async Task Test_55_Set_Components()
 		{
 			await GenerateCSharp("SetComponents.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_54_Choice_Values()
+		public async Task Test_56_Choice_Values()
 		{
 			await GenerateCSharp("ChoiceValues.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_55_Initialization_Order()
+		public async Task Test_57_Initialization_Order()
 		{
 			await GenerateCSharp("InitializationOrder.asn1");
 		}

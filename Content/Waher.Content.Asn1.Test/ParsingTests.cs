@@ -164,165 +164,177 @@ namespace Waher.Content.Asn1.Test
 		}
 
 		[TestMethod]
-		public async Task Test_25_PKCS_8()
+		public async Task Test_25_PKCS_7()
+		{
+			await ParseAsn1Document("PKCS\\PKCS#7\\RFC2315.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_26_PKCS_8()
 		{
 			await ParseAsn1Document("PKCS\\PKCS#8\\RFC5208.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_26_PKCS_10()
+		public async Task Test_27_PKCS_9()
+		{
+			await ParseAsn1Document("PKCS\\PKCS#9\\RFC2985.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_28_PKCS_10()
 		{
 			await ParseAsn1Document("PKCS\\PKCS#10\\RFC2986.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_27_PKCS_12()
+		public async Task Test_29_PKCS_12()
 		{
 			await ParseAsn1Document("PKCS\\PKCS#12\\RFC7292.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_28_Class_Inline_Objects()
+		public async Task Test_30_Class_Inline_Objects()
 		{
 			await ParseAsn1Document("ClassIdentifiedBy2.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_29_Class_Default_Syntax_Type_Field()
+		public async Task Test_31_Class_Default_Syntax_Type_Field()
 		{
 			await ParseAsn1Document("ClassDefaultSyntaxTypeField.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_30_Class_Optional_Type_Field()
+		public async Task Test_32_Class_Optional_Type_Field()
 		{
 			await ParseAsn1Document("ClassTypeFieldOptional.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_31_Class_Value_Field_Reference()
+		public async Task Test_33_Class_Value_Field_Reference()
 		{
 			await ParseAsn1Document("ClassValueReference.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_32_Tagging_Explicit()
+		public async Task Test_34_Tagging_Explicit()
 		{
 			await ParseAsn1Document("TaggingExplicit.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_33_Tagging_Implicit()
+		public async Task Test_35_Tagging_Implicit()
 		{
 			await ParseAsn1Document("TaggingImplicit.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_34_Tagging_Automatic()
+		public async Task Test_36_Tagging_Automatic()
 		{
 			await ParseAsn1Document("TaggingAutomatic.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_35_Class_Value_Field_Inline_Type()
+		public async Task Test_37_Class_Value_Field_Inline_Type()
 		{
 			await ParseAsn1Document("ClassValueFieldInlineType.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_36_Sequence_Values()
+		public async Task Test_38_Sequence_Values()
 		{
 			await ParseAsn1Document("SequenceValues.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_37_Value_Notation()
+		public async Task Test_39_Value_Notation()
 		{
 			await ParseAsn1Document("ValueNotation.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_38_Class_Object_Sets()
+		public async Task Test_40_Class_Object_Sets()
 		{
 			await ParseAsn1Document("ClassObjectSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_39_Circular_Imports()
+		public async Task Test_41_Circular_Imports()
 		{
 			await ParseAsn1Document("CircularImportA.asn1");
 			await ParseAsn1Document("CircularImportB.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_40_Extensibility()
+		public async Task Test_42_Extensibility()
 		{
 			await ParseAsn1Document("Extensibility.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_41_Class_Value_Sets()
+		public async Task Test_43_Class_Value_Sets()
 		{
 			await ParseAsn1Document("ClassValueSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_42_Inline_Types()
+		public async Task Test_44_Inline_Types()
 		{
 			await ParseAsn1Document("InlineTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_43_Constraint_References()
+		public async Task Test_45_Constraint_References()
 		{
 			await ParseAsn1Document("ConstraintReferences.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_44_Module_Identifiers()
+		public async Task Test_46_Module_Identifiers()
 		{
 			await ParseAsn1Document("ModuleIdentifiers.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_45_Information_Objects()
+		public async Task Test_47_Information_Objects()
 		{
 			await ParseAsn1Document("InformationObjects.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_46_Named_Bits()
+		public async Task Test_48_Named_Bits()
 		{
 			await ParseAsn1Document("NamedBits.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_47_Component_Constraints()
+		public async Task Test_49_Component_Constraints()
 		{
 			await ParseAsn1Document("ComponentConstraints.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_48_Value_Sets()
+		public async Task Test_50_Value_Sets()
 		{
 			await ParseAsn1Document("ValueSets.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_49_Parameterized_Types()
+		public async Task Test_51_Parameterized_Types()
 		{
 			await ParseAsn1Document("ParameterizedTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_50_Circular_Classes()
+		public async Task Test_52_Circular_Classes()
 		{
 			await ParseAsn1Document("CircularClassesA.asn1");
 			await ParseAsn1Document("CircularClassesB.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_51_Module_Identifier_Error()
+		public async Task Test_53_Module_Identifier_Error()
 		{
 			try
 			{
@@ -336,31 +348,31 @@ namespace Waher.Content.Asn1.Test
 		}
 
 		[TestMethod]
-		public async Task Test_52_Time_Types()
+		public async Task Test_54_Time_Types()
 		{
 			await ParseAsn1Document("TimeTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_53_String_Types()
+		public async Task Test_55_String_Types()
 		{
 			await ParseAsn1Document("StringTypes.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_54_Set_Components()
+		public async Task Test_56_Set_Components()
 		{
 			await ParseAsn1Document("SetComponents.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_55_Choice_Values()
+		public async Task Test_57_Choice_Values()
 		{
 			await ParseAsn1Document("ChoiceValues.asn1");
 		}
 
 		[TestMethod]
-		public async Task Test_56_Initialization_Order()
+		public async Task Test_58_Initialization_Order()
 		{
 			await ParseAsn1Document("InitializationOrder.asn1");
 		}

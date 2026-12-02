@@ -20,7 +20,7 @@ namespace Waher.Persistence.Files.Functions
 	/// </summary>
 	public class FilesDB : FunctionMultiVariate
 	{
-		private static Cache<string, FilesProvider> providers;
+		private static readonly Cache<string, FilesProvider> providers;
 
 		static FilesDB()
 		{
@@ -100,8 +100,9 @@ namespace Waher.Persistence.Files.Functions
 			int BlobBlockSize = 8192;
 			int TimeoutMilliseconds = 10000;
 			bool Encrypted = true;
+#if COMPILED
 			bool Compiled = true;
-
+#endif
 			string Name = Arguments[0].AssociatedObjectValue?.ToString();
 			if (string.IsNullOrEmpty(Name))
 				throw new ScriptRuntimeException("Missing separation name.", this);
@@ -125,9 +126,11 @@ namespace Waher.Persistence.Files.Functions
 					BlobBlockSize = FilesProvider.BlobBlockSize;
 					TimeoutMilliseconds = FilesProvider.TimeoutMilliseconds;
 					Encrypted = FilesProvider.Encrypted;
-					Compiled = FilesProvider.Compiled;
 					KeyHandler = FilesProvider.CustomKeyMethod;
 					XsltPath = FilesProvider.XsltPath;
+#if COMPILED
+					Compiled = FilesProvider.Compiled;
+#endif
 				}
 				else if (Types.TryGetModuleParameter("Data", out string DataFolder))
 				{
@@ -144,19 +147,31 @@ namespace Waher.Persistence.Files.Functions
 				{
 					Result = await FilesProvider.CreateAsync(Folder, DefaultCollectionName,
 						BlockSize, BlocksInCache, BlobBlockSize, Encoding.UTF8,
+#if COMPILED
 						TimeoutMilliseconds, Encrypted, Compiled);
+#else
+						TimeoutMilliseconds);
+#endif
 				}
 				else if (!Encrypted)
 				{
 					Result = await FilesProvider.CreateAsync(Folder, DefaultCollectionName,
 						BlockSize, BlocksInCache, BlobBlockSize, Encoding.UTF8,
+#if COMPILED
 						TimeoutMilliseconds, false, Compiled);
+#else
+						TimeoutMilliseconds);
+#endif
 				}
 				else
 				{
 					Result = await FilesProvider.CreateAsync(Folder, DefaultCollectionName,
 						BlockSize, BlocksInCache, BlobBlockSize, Encoding.UTF8,
+#if COMPILED
 						TimeoutMilliseconds, KeyHandler, Compiled);
+#else
+						TimeoutMilliseconds, KeyHandler);
+#endif
 				}
 
 				providers.Add(Name, Result);

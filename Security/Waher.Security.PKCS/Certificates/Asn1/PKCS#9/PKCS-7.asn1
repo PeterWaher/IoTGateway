@@ -1,0 +1,192 @@
+﻿-- PKCS #7: Cryptographic Message Syntax, Version 1.5 (RFC 2315)
+--
+-- RFC 2315 does not define an ASN.1 module. This module contains the ASN.1
+-- definitions of sections 6 to 14 of RFC 2315, using the module identifier with
+-- which RFC 7292 (PKCS #12 v1.1) imports ContentInfo and DigestInfo.
+--
+-- The following changes adapt the definitions to the edition of the directory
+-- modules in this folder. Values are encoded as specified in RFC 2315.
+--
+--   * AlgorithmIdentifier and Attribute are the parameterized types of
+--     Rec. ITU-T X.509 and X.501, used with the information object sets
+--     SupportedAlgorithms and SupportedAttributes.
+--   * CertificateRevocationList (RFC 1422) is replaced by its successor,
+--     CertificateList (X.509).
+--   * Attributes and ExtendedCertificate, which RFC 2315 references from
+--     PKCS #6, are defined in this module, as in PKCS #6 v1.5.
+--   * Digest, which RFC 2315 defines in both sections 9.4 and 12, is defined once.
+--   * US(840) in the pkcs-7 object identifier is written us(840), as identifiers
+--     begin with a lower-case letter.
+
+PKCS-7 {iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs-7(7)
+        modules(0) pkcs-7(1)}
+
+DEFINITIONS EXPLICIT TAGS ::=
+
+BEGIN
+
+-- EXPORTS All
+-- All types and values defined in this module are exported for use in other
+-- ASN.1 modules.
+
+IMPORTS
+
+  -- From Rec. ITU-T X.501 | ISO/IEC 9594-2
+
+  Attribute{}, Name, SupportedAttributes
+    FROM InformationFramework
+      {joint-iso-itu-t ds(5) module(1) informationFramework(1) 10} WITH SUCCESSORS
+
+  -- From Rec. ITU-T X.509 | ISO/IEC 9594-8
+
+  AlgorithmIdentifier{}, Certificate, CertificateList, CertificateSerialNumber,
+  SupportedAlgorithms
+    FROM AuthenticationFramework
+      {joint-iso-itu-t ds(5) module(1) authenticationFramework(7) 10} WITH SUCCESSORS;
+
+-- 6. Useful types
+
+CertificateRevocationLists ::= SET OF CertificateList
+
+ContentEncryptionAlgorithmIdentifier ::= AlgorithmIdentifier{{SupportedAlgorithms}}
+
+DigestAlgorithmIdentifier ::= AlgorithmIdentifier{{SupportedAlgorithms}}
+
+DigestEncryptionAlgorithmIdentifier ::= AlgorithmIdentifier{{SupportedAlgorithms}}
+
+ExtendedCertificateOrCertificate ::= CHOICE {
+  certificate          Certificate,   -- X.509
+  extendedCertificate  [0] IMPLICIT ExtendedCertificate }
+
+ExtendedCertificatesAndCertificates ::= SET OF ExtendedCertificateOrCertificate
+
+IssuerAndSerialNumber ::= SEQUENCE {
+  issuer        Name,
+  serialNumber  CertificateSerialNumber }
+
+KeyEncryptionAlgorithmIdentifier ::= AlgorithmIdentifier{{SupportedAlgorithms}}
+
+Version ::= INTEGER
+
+-- 7. General syntax
+
+ContentInfo ::= SEQUENCE {
+  contentType  ContentType,
+  content      [0] EXPLICIT ANY DEFINED BY contentType OPTIONAL }
+
+ContentType ::= OBJECT IDENTIFIER
+
+-- 8. Data content type
+
+Data ::= OCTET STRING
+
+-- 9. Signed-data content type
+
+SignedData ::= SEQUENCE {
+  version           Version,
+  digestAlgorithms  DigestAlgorithmIdentifiers,
+  contentInfo       ContentInfo,
+  certificates      [0] IMPLICIT ExtendedCertificatesAndCertificates OPTIONAL,
+  crls              [1] IMPLICIT CertificateRevocationLists OPTIONAL,
+  signerInfos       SignerInfos }
+
+DigestAlgorithmIdentifiers ::= SET OF DigestAlgorithmIdentifier
+
+SignerInfos ::= SET OF SignerInfo
+
+SignerInfo ::= SEQUENCE {
+  version                    Version,
+  issuerAndSerialNumber      IssuerAndSerialNumber,
+  digestAlgorithm            DigestAlgorithmIdentifier,
+  authenticatedAttributes    [0] IMPLICIT Attributes OPTIONAL,
+  digestEncryptionAlgorithm  DigestEncryptionAlgorithmIdentifier,
+  encryptedDigest            EncryptedDigest,
+  unauthenticatedAttributes  [1] IMPLICIT Attributes OPTIONAL }
+
+EncryptedDigest ::= OCTET STRING
+
+DigestInfo ::= SEQUENCE {
+  digestAlgorithm  DigestAlgorithmIdentifier,
+  digest           Digest }
+
+Digest ::= OCTET STRING
+
+-- 10. Enveloped-data content type
+
+EnvelopedData ::= SEQUENCE {
+  version               Version,
+  recipientInfos        RecipientInfos,
+  encryptedContentInfo  EncryptedContentInfo }
+
+RecipientInfos ::= SET OF RecipientInfo
+
+EncryptedContentInfo ::= SEQUENCE {
+  contentType                 ContentType,
+  contentEncryptionAlgorithm  ContentEncryptionAlgorithmIdentifier,
+  encryptedContent            [0] IMPLICIT EncryptedContent OPTIONAL }
+
+EncryptedContent ::= OCTET STRING
+
+RecipientInfo ::= SEQUENCE {
+  version                 Version,
+  issuerAndSerialNumber   IssuerAndSerialNumber,
+  keyEncryptionAlgorithm  KeyEncryptionAlgorithmIdentifier,
+  encryptedKey            EncryptedKey }
+
+EncryptedKey ::= OCTET STRING
+
+-- 11. Signed-and-enveloped-data content type
+
+SignedAndEnvelopedData ::= SEQUENCE {
+  version               Version,
+  recipientInfos        RecipientInfos,
+  digestAlgorithms      DigestAlgorithmIdentifiers,
+  encryptedContentInfo  EncryptedContentInfo,
+  certificates          [0] IMPLICIT ExtendedCertificatesAndCertificates OPTIONAL,
+  crls                  [1] IMPLICIT CertificateRevocationLists OPTIONAL,
+  signerInfos           SignerInfos }
+
+-- 12. Digested-data content type
+
+DigestedData ::= SEQUENCE {
+  version          Version,
+  digestAlgorithm  DigestAlgorithmIdentifier,
+  contentInfo      ContentInfo,
+  digest           Digest }
+
+-- 13. Encrypted-data content type
+
+EncryptedData ::= SEQUENCE {
+  version               Version,
+  encryptedContentInfo  EncryptedContentInfo }
+
+-- 14. Object identifiers
+
+pkcs-7 OBJECT IDENTIFIER ::= {iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 7}
+
+data                    OBJECT IDENTIFIER ::= {pkcs-7 1}
+signedData              OBJECT IDENTIFIER ::= {pkcs-7 2}
+envelopedData           OBJECT IDENTIFIER ::= {pkcs-7 3}
+signedAndEnvelopedData  OBJECT IDENTIFIER ::= {pkcs-7 4}
+digestedData            OBJECT IDENTIFIER ::= {pkcs-7 5}
+encryptedData           OBJECT IDENTIFIER ::= {pkcs-7 6}
+
+-- PKCS #6: Extended-certificate syntax (obsolete), referenced by RFC 2315
+
+ExtendedCertificate ::= SEQUENCE {
+  extendedCertificateInfo  ExtendedCertificateInfo,
+  signatureAlgorithm       SignatureAlgorithmIdentifier,
+  signature                Signature }
+
+ExtendedCertificateInfo ::= SEQUENCE {
+  version      Version,
+  certificate  Certificate,
+  attributes   Attributes }
+
+Attributes ::= SET OF Attribute{{SupportedAttributes}}
+
+SignatureAlgorithmIdentifier ::= AlgorithmIdentifier{{SupportedAlgorithms}}
+
+Signature ::= BIT STRING
+
+END

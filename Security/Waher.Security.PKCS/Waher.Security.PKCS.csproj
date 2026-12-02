@@ -51,6 +51,631 @@
     <PackageReference Include="System.Text.RegularExpressions" Version="4.3.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Certificates\Asn1\PKCS#15\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Certificates\Asn1\PKCS#10\AttributeCertificateDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\BasicAccessControl.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\CommonProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DirectoryAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DirectoryOperationalBindingTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DirectoryOSIProtocols.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DirectoryShadowAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DistributedOperations.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\DSAOperationalAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\EnhancedSecurity.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\HierarchicalOperationalBindings.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\InformationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\LdapSystemSchema.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\Lightweight-Directory-Access-Protocol-V3.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\OperationalBindingManagement.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\OSIProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\PasswordPolicy.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\RFC2986.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\SchemaAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\SelectedAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\ServiceAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\SpkmGssTokens.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#10\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\AttributeCertificateDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\BasicAccessControl.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\CommonProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\CryptographicMessageSyntax.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DirectoryAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DirectoryOperationalBindingTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DirectoryOSIProtocols.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DirectoryShadowAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DistributedOperations.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\DSAOperationalAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\EnhancedSecurity.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\HierarchicalOperationalBindings.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\InformationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\LdapSystemSchema.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\Lightweight-Directory-Access-Protocol-V3.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\OperationalBindingManagement.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\OSIProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PasswordPolicy.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PKCS-5.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PKCS-7.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PKCS-8.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PKCS-9.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\RFC7292.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\SchemaAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\SelectedAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\ServiceAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\SpkmGssTokens.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\UpperBounds.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#12\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\AlgorithmObjectIdentifiers.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\RFC8017.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#1\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#5\RFC8018.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\AttributeCertificateDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\BasicAccessControl.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\CommonProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DirectoryAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DirectoryOperationalBindingTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DirectoryOSIProtocols.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DirectoryShadowAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DistributedOperations.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\DSAOperationalAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\EnhancedSecurity.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\HierarchicalOperationalBindings.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\InformationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\LdapSystemSchema.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\Lightweight-Directory-Access-Protocol-V3.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\OperationalBindingManagement.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\OSIProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\PasswordPolicy.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\RFC2315.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\SchemaAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\SelectedAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\ServiceAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\SpkmGssTokens.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#7\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\AttributeCertificateDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\BasicAccessControl.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\CommonProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DirectoryAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DirectoryOperationalBindingTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DirectoryOSIProtocols.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DirectoryShadowAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DistributedOperations.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\DSAOperationalAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\EnhancedSecurity.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\HierarchicalOperationalBindings.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\InformationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\LdapSystemSchema.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\Lightweight-Directory-Access-Protocol-V3.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\OperationalBindingManagement.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\OSIProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\PasswordPolicy.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\PKCS-5.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\RFC5208.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\SchemaAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\SelectedAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\ServiceAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\SpkmGssTokens.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#8\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\AttributeCertificateDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\AuthenticationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\BasicAccessControl.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\CertificateExtensions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\CommonProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\CryptographicMessageSyntax.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DirectoryAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DirectoryOperationalBindingTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DirectoryOSIProtocols.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DirectoryShadowAbstractService.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DistributedOperations.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\DSAOperationalAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\EnhancedSecurity.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\HierarchicalOperationalBindings.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\InformationFramework.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\LdapSystemSchema.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\Lightweight-Directory-Access-Protocol-V3.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\OperationalBindingManagement.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\OSIProtocolSpecification.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\PasswordPolicy.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\PKCS-12.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\PKCS-7.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\PKCS-8.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\PkiPmiExternalDataTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\RFC2985.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\SchemaAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\SelectedAttributeTypes.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\ServiceAdministration.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\SpkmGssTokens.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\SupportedInformationObjects.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\UpperBounds.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKCS#9\UsefulDefinitions.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\AlgorithmInformation-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\AlgorithmObjectIdentifiers.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\AttributeCertificateVersion1-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\EnrollmentMessageSyntax-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\OCSP-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX-CommonTypes-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX-X400Address-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX1-PSS-OAEP-Algorithms - RFC4055.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX1-PSS-OAEP-Algorithms-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX1Explicit-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX1Explicit88 - RFC5280.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIX1Implicit-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIXAlgs-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIXAttributeCertificate-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIXCMP-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\PKIXCRMF-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\PKIX\SCVP-2009 - RFC5912.asn1">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\AttributeCertificateDefinitions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\AuthenticationFramework.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\BasicAccessControl.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\CertificateExtensions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\CommonProtocolSpecification.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DirectoryAbstractService.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DirectoryOperationalBindingTypes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DirectoryOSIProtocols.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DirectoryShadowAbstractService.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DistributedOperations.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\DSAOperationalAttributeTypes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\EnhancedSecurity.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\HierarchicalOperationalBindings.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\InformationFramework.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\LdapSystemSchema.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\Lightweight-Directory-Access-Protocol-V3.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\OperationalBindingManagement.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\OSIProtocolSpecification.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\PasswordPolicy.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\PkiPmiExternalDataTypes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\SchemaAdministration.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\SelectedAttributeTypes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\ServiceAdministration.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\SpkmGssTokens.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\SupportedInformationObjects.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.501\UsefulDefinitions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\AlgorithmObjectIdentifiers.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\AttributeCertificateDefinitions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\AuthenticationFramework.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\CertificateExtensions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\ExtensionAttributes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\PkiPmiExternalDataTypes.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\SupportedInformationObjects.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Update="Certificates\Asn1\X.509\UsefulDefinitions.asn">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
 		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PKCS.Certificates -o &quot;$(ProjectDir)Certificates&quot; -f &quot;$(ProjectDir)Certificates\Asn1\X.509 PKIX&quot; -r -i &quot;$(ProjectDir)Certificates\Asn1\*.asn1&quot;" />
 	</Target>

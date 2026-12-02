@@ -8,8 +8,10 @@ using Waher.Persistence.Exceptions;
 using Waher.Persistence.Filters;
 using Waher.Persistence.Processors;
 using Waher.Persistence.Serialization;
+using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Profiling;
+using Waher.Runtime.Threading;
 
 namespace Waher.Persistence
 {
@@ -19,9 +21,16 @@ namespace Waher.Persistence
 	/// </summary>
 	public static class Database
 	{
+		private static readonly Cache<string, IDatabaseProvider> isolatedProviders;
 		private static readonly Dictionary<string, Dictionary<string, FlagSource>> toRepair = new Dictionary<string, Dictionary<string, FlagSource>>();
 		private static IDatabaseProvider provider = null;
 		private static bool locked = false;
+
+		static Database()
+		{
+			isolatedProviders = new Cache<string, IDatabaseProvider>(int.MaxValue, TimeSpan.MaxValue, TimeSpan.FromHours(1));
+			isolatedProviders.Removed += Providers_Removed;
+		}
 
 		/// <summary>
 		/// Registers a database provider for use from the static <see cref="Database"/> class, 
@@ -70,8 +79,18 @@ namespace Waher.Persistence
 		{
 			IDatabaseProvider Result = provider;
 			provider = new NullDatabaseProvider();
+
+			isolatedProviders.Clear();
+
 			locked = false;
 			return Result;
+		}
+
+		private static async Task Providers_Removed(object Sender,
+			CacheItemEventArgs<string, IDatabaseProvider> e)
+		{
+			await e.Value.Flush();
+			await e.Value.Stop();
 		}
 
 		/// <summary>
@@ -85,10 +104,7 @@ namespace Waher.Persistence
 		/// <summary>
 		/// If the datbase provider has been locked for the rest of the run-time of the application.
 		/// </summary>
-		public static bool Locked
-		{
-			get { return locked; }
-		}
+		public static bool Locked => locked;
 
 		/// <summary>
 		/// Inserts an object into the default collection of the database.
@@ -290,7 +306,7 @@ namespace Waher.Persistence
 		/// <param name="SortOrder">Sort order. Each string represents a field name. By default, sort order is ascending.
 		/// If descending sort order is desired, prefix the field name by a hyphen (minus) sign.</param>
 		/// <returns>Objects found.</returns>
-		public static Task<IEnumerable<T>> Find<T>(string Collection, string[] SortOrder)	// Note: No params, to avoid confusion with Find<T>(params SortOrder)
+		public static Task<IEnumerable<T>> Find<T>(string Collection, string[] SortOrder)   // Note: No params, to avoid confusion with Find<T>(params SortOrder)
 			where T : class
 		{
 			return Provider.Find<T>(Collection, 0, int.MaxValue, null, SortOrder);
@@ -2103,7 +2119,7 @@ namespace Waher.Persistence
 		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
 		/// <param name="Thread">Optional Profiler thread.</param>
 		/// <returns>Collections with errors found, and repaired if <paramref name="Repair"/>=true.</returns>
-		public async static Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, 
+		public async static Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData,
 			bool Repair, ProfilerThread Thread)
 		{
 			KeyValuePair<string, Dictionary<string, FlagSource>>[] Flagged = GetFlaggedCollections();
@@ -2372,7 +2388,7 @@ namespace Waher.Persistence
 		/// </summary>
 		/// <param name="Object">Object</param>
 		/// <returns>Collection name.</returns>
-		public static Task<string> GetCollection(Object Object)
+		public static Task<string> GetCollection(object Object)
 		{
 			return Provider.GetCollection(Object);
 		}
@@ -2494,5 +2510,23 @@ namespace Waher.Persistence
 			return Provider.GetExcludedCollections();
 		}
 
+		/// <summary>
+		/// Gets a reference to a database provider to an isolated database.
+		/// </summary>
+		/// <param name="Name">Name of isolated database.</param>
+		/// <returns>Database provider</returns>
+		public static async Task<IDatabaseProvider> GetIsolatedDatabase(string Name)
+		{
+			using (Semaphore Lock = await Semaphores.BeginWrite("isolateddb:" + Name))
+			{
+				if (!isolatedProviders.TryGetValue(Name, out IDatabaseProvider Result))
+				{
+					Result = await Provider.CreateIsolatedProvider(Name);
+					isolatedProviders[Name] = Result;
+				}
+
+				return Result;
+			}
+		}
 	}
 }

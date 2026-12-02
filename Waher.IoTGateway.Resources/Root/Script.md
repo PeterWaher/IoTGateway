@@ -1877,6 +1877,7 @@ You can also use the `LambdaVariation` to create your custom variations.
 | `ConnectMsSql(Host,Database[,UserName,Password])`    | Connects to an external Microsoft SQL Server database `Database` hosted by a machine reachable on `Host`, providing optional credentials. If no credentials are provided, Integrated Security is used. | `db:=ConnectMsSql("Host","Database",UserName,Password)` |
 | `ConnectOdbc(ConnectionString[,UserName,Password])`  | Connects to an external ODBC database using a connection string, and optionally providing credentials. | `db:=ConnectOdbc(cs,UserName,Password)` |
 | `ConnectOleDb(ConnectionString[,UserName,Password])` | Connects to an external OLE DB database using a connection string, and optionally providing credentials. | `db:=ConnectOleDb(cs,UserName,Password)` |
+| `IsolatedDB(Name)`                                   | Returns a reference to an isolated Database provider. The Database provider will be of the same type as the default defined for the persistence layer, but the returned database provider will be isolated. Isolation is based on `Name` argument. There is no need to start or stop an isolated database. The runtime environment handles such tasks. |
 
 **Note**: To close a connection, destroy the variable containing the connection using the Destroy or Delete function.
 
@@ -2546,15 +2547,6 @@ The following functions are available in the `Waher.Things` library.
 | `Field(Thing,Name,Value)`                                   | Creates a field object depending on the type of the value (Momentary Value, Automatic Readout, not writable) using the current time. |
 | `Field(Thing,Timestamp,Name,Value[,Type[,QoS[,Writable]]])` | Creates a field object depending on the type of the value. If Type is omitted, it is assumed the field is a Momentary Value. If QoS is omitted, it is assumed it's a Momentary Readout. If is also assumed the field is not writable, unless declared otherwise. |
 | `ThingReference([NodeId[,SourceId[,Partition]]])`           | Creates a reference object pointing to a node on the gateway. |
-
-#### Local Encrypted File Databases (Waher.Persistence.Files)
-
-The following functions are available in the `Waher.Persistence.Files` or
-`Waher.Persistence.FilesLW` libraries.
-
-| Function        | Description |
-|-----------------|-------------|
-| `FilesDB(Name)` | Returns a reference to a Local Encrypted Files Database provider. Files are stored in a subfolder identified by `Name`, under the Data folder.|
 
 #### Gateway Extensions (Waher.IoTGateway)
 

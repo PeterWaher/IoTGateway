@@ -703,7 +703,7 @@ namespace Waher.Persistence
 		/// </summary>
 		/// <param name="Object">Object</param>
 		/// <returns>Collection name.</returns>
-		Task<string> GetCollection(Object Object);
+		Task<string> GetCollection(object Object);
 
 		/// <summary>
 		/// Checks if a string is a label in a given collection.
@@ -753,5 +753,12 @@ namespace Waher.Persistence
 		/// </summary>
 		/// <returns>Array of excluded collections.</returns>
 		string[] GetExcludedCollections();
+
+		/// <summary>
+		/// Creates an isolated database provider.
+		/// </summary>
+		/// <param name="Name">Isolation name.</param>
+		/// <returns>Database provider</returns>
+		Task<IDatabaseProvider> CreateIsolatedProvider(string Name);
 	}
 }

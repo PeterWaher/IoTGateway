@@ -32,11 +32,13 @@ namespace Waher.Persistence.MongoDB
 		private readonly Dictionary<string, IMongoCollection<BsonDocument>> collections = [];
 		private readonly Dictionary<Type, IObjectSerializer> serializers = [];
 		private readonly AutoResetEvent serializerAdded = new(false);
+		private MongoClientSettings settings;
 		private MongoClient client;
 		private IMongoDatabase database;
 		private string id;
 		private string defaultCollectionName;
 		private string lastCollectionName = null;
+		private string databaseName = null;
 		private IMongoCollection<BsonDocument> lastCollection = null;
 		private IMongoCollection<BsonDocument> defaultCollection;
 
@@ -97,9 +99,11 @@ namespace Waher.Persistence.MongoDB
 
 		private void Init(MongoClientSettings Settings, string DatabaseName, string DefaultCollectionName)
 		{
+			this.settings = Settings;
 			this.id = Guid.NewGuid().ToString().Replace("-", string.Empty);
 			this.client = new MongoClient(Settings);
 			this.database = this.client.GetDatabase(DatabaseName);
+			this.databaseName = DatabaseName;
 
 			this.defaultCollectionName = DefaultCollectionName;
 			this.defaultCollection = this.GetCollection(this.defaultCollectionName);
@@ -2763,6 +2767,17 @@ namespace Waher.Persistence.MongoDB
 			Sorted.Keys.CopyTo(Result, 0);
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Creates an isolated database provider.
+		/// </summary>
+		/// <param name="Name">Isolation name.</param>
+		/// <returns>Database provider</returns>
+		public Task<IDatabaseProvider> CreateIsolatedProvider(string Name)
+		{
+			return Task.FromResult<IDatabaseProvider>(new MongoDBProvider(this.settings, 
+				this.databaseName + Name, this.defaultCollectionName));
 		}
 
 		// TODO:

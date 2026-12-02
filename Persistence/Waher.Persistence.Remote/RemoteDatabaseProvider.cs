@@ -1105,7 +1105,7 @@ namespace Waher.Persistence.Remote
 		/// </summary>
 		/// <param name="Object">Object</param>
 		/// <returns>Collection name.</returns>
-		public Task<string> GetCollection(Object Object)
+		public Task<string> GetCollection(object Object)
 		{
 			throw new NotImplementedException();    // TODO
 		}
@@ -1176,6 +1176,16 @@ namespace Waher.Persistence.Remote
 		/// </summary>
 		/// <returns>Array of excluded collections.</returns>
 		public string[] GetExcludedCollections()
+		{
+			throw new NotImplementedException();    // TODO
+		}
+
+		/// <summary>
+		/// Creates an isolated database provider.
+		/// </summary>
+		/// <param name="Name">Isolation name.</param>
+		/// <returns>Database provider</returns>
+		public Task<IDatabaseProvider> CreateIsolatedProvider(string Name)
 		{
 			throw new NotImplementedException();    // TODO
 		}

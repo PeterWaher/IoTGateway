@@ -19,6 +19,7 @@ using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.Profiling;
+using static Microsoft.CodeAnalysis.CSharp.SyntaxTokenParser;
 
 namespace Waher.Persistence.Files
 {
@@ -1811,7 +1812,7 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <param name="Object">Object</param>
 		/// <returns>Collection name.</returns>
-		public async Task<string> GetCollection(Object Object)
+		public async Task<string> GetCollection(object Object)
 		{
 			ObjectSerializer Serializer = await this.GetObjectSerializerEx(Object);
 			return await Serializer.CollectionName(Object);
@@ -4620,5 +4621,49 @@ namespace Waher.Persistence.Files
 
 		#endregion
 
+		#region Isolation
+
+		/// <summary>
+		/// Creates an isolated database provider.
+		/// </summary>
+		/// <param name="Name">Isolation name.</param>
+		/// <returns>Database provider</returns>
+		public async Task<IDatabaseProvider> CreateIsolatedProvider(string Name)
+		{
+			string IsolatedFolder = Path.Combine(this.folder, "Isolated", Name);
+
+			if (this.customKeyMethod is null)
+			{
+				return await CreateAsync(IsolatedFolder, this.defaultCollectionName,
+					this.blockSize, this.blocksInCache, this.blobBlockSize, this.encoding,
+#if COMPILED
+					this.timeoutMilliseconds, this.encrypted, this.compiled);
+#else
+					this.timeoutMilliseconds);
+#endif
+			}
+			else if (!this.encrypted)
+			{
+				return await CreateAsync(IsolatedFolder, this.defaultCollectionName,
+					this.blockSize, this.blocksInCache, this.blobBlockSize, this.encoding,
+#if COMPILED
+					this.timeoutMilliseconds, false, this.compiled);
+#else
+					this.timeoutMilliseconds);
+#endif
+			}
+			else
+			{
+				return await CreateAsync(IsolatedFolder, this.defaultCollectionName,
+					this.blockSize, this.blocksInCache, this.blobBlockSize, this.encoding,
+#if COMPILED
+					this.timeoutMilliseconds, this.customKeyMethod, this.compiled);
+#else
+					this.timeoutMilliseconds, this.customKeyMethod);
+#endif
+			}
+		}
+
+		#endregion
 	}
 }

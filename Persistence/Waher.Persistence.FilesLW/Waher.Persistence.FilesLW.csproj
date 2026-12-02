@@ -33,7 +33,6 @@
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <Folder Include="Functions\" />
     <Folder Include="Storage\" />
     <Folder Include="Statistics\" />
     <Folder Include="Searching\" />

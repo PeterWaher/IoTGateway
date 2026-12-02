@@ -804,7 +804,7 @@ namespace Waher.Persistence
 		/// </summary>
 		/// <param name="Object">Object</param>
 		/// <returns>Collection name.</returns>
-		public Task<string> GetCollection(Object Object)
+		public Task<string> GetCollection(object Object)
 		{
 			return Task.FromResult(string.Empty);
 		}
@@ -865,5 +865,15 @@ namespace Waher.Persistence
 		/// </summary>
 		/// <returns>Array of excluded collections.</returns>
 		public string[] GetExcludedCollections() => Array.Empty<string>();
+
+		/// <summary>
+		/// Creates an isolated database provider.
+		/// </summary>
+		/// <param name="Name">Isolation name.</param>
+		/// <returns>Database provider</returns>
+		public Task<IDatabaseProvider> CreateIsolatedProvider(string Name)
+		{
+			return Task.FromResult<IDatabaseProvider>(new NullDatabaseProvider());
+		}
 	}
 }

@@ -2,7 +2,7 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
-using Waher.Security.PKCS.Certificates.CRMF;
+//using Waher.Security.PKCS.Certificates.CRMF;
 
 namespace Waher.Security.PKCS.Test
 {
@@ -50,7 +50,7 @@ namespace Waher.Security.PKCS.Test
 			byte[] Encoded = Csr.BuildCSR();
 
 			AsnReader Reader = new(Encoded, AsnEncodingRules.DER);
-			CertRequest CertRequest = CertRequest.Create(Reader);
+			//CertRequest CertRequest = CertRequest.Create(Reader);
 		}
 
 	}

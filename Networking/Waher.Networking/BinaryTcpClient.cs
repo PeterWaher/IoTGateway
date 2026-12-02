@@ -1306,7 +1306,8 @@ namespace Waher.Networking
 							if (this.disposing && !this.reading)
 								DoDispose = true;
 
-							CancelOutput = true;
+							// New sends can be queued as soon as this writer becomes idle.
+							CancelOutput = this.disposing || this.disposed;
 							break;
 						}
 

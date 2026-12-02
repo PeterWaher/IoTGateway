@@ -18,10 +18,19 @@ IMPORTS
                 informationFramework(1) 3 }
 
   -- Directory Authentication Framework (X.509)
-        AlgorithmIdentifier, AttributeCertificate, Certificate,
+        AlgorithmIdentifier, Certificate,
         CertificateList, CertificateSerialNumber
            FROM AuthenticationFramework { joint-iso-itu-t ds(5)
-                module(1) authenticationFramework(7) 3 } ;
+                module(1) authenticationFramework(7) 3 }
+
+  -- Attribute Certificate Framework (X.509)
+  -- Note: Imported from AuthenticationFramework in the original module.
+  -- AttributeCertificate was defined in AuthenticationFramework in the
+  -- 1997 edition of X.509. In later editions, it is defined in the
+  -- AttributeCertificateDefinitions module.
+        AttributeCertificate
+           FROM AttributeCertificateDefinitions { joint-iso-itu-t ds(5)
+                module(1) attributeCertificateDefinitions(32) 10 } ;
 
 
 -- Cryptographic Message Syntax

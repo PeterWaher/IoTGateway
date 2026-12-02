@@ -1,0 +1,5 @@
+﻿RestrictionNamesTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    Codes ::= SEQUENCE SIZE (1..MAX) OF PrintableString
+    Labels ::= SEQUENCE SIZE (1..8) OF UTF8String
+END

@@ -1,0 +1,29 @@
+﻿ClassAliases DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Information objects and object sets of a class defined as an alias of another
+    -- class (X.681, §9.1), referenced before the alias is defined.
+
+    Item ::= SEQUENCE {
+        id     ITEM-TYPE.&id ({Items}),
+        value  [0] EXPLICIT ITEM-TYPE.&Type ({Items}{@id})
+    }
+
+    Items ITEM-TYPE ::= {
+        integerItem |
+        stringItem,
+        ...
+    }
+
+    integerItem ITEM-TYPE ::= { INTEGER IDENTIFIED BY id-integerItem }
+    stringItem ITEM-TYPE ::= { UTF8String IDENTIFIED BY id-stringItem }
+
+    ITEM-TYPE ::= TYPE-IDENTIFIER
+
+    id-integerItem  OBJECT IDENTIFIER ::= { iso member-body 840 3 1 }
+    id-stringItem   OBJECT IDENTIFIER ::= { iso member-body 840 3 2 }
+
+    integerValue Item ::= {
+        id     id-integerItem,
+        value  INTEGER : 5
+    }
+END

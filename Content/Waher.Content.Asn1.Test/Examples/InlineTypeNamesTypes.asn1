@@ -1,0 +1,12 @@
+﻿InlineTypeNamesTypes DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    Text{INTEGER:maxSize} ::= CHOICE {
+        ascii  IA5String (SIZE (1..maxSize)),
+        utf8   UTF8String (SIZE (1..maxSize))
+    }
+
+    -- Identifier coinciding with the name of the component instantiating the
+    -- parameterized type in the InlineTypeNames module.
+
+    text INTEGER ::= 1
+END

@@ -1,0 +1,18 @@
+﻿CircularImportRoot DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Module defined in a file that is not named after the module, imported by the
+    -- module it imports itself. Since there is no file named after the module, the
+    -- import is resolved using the module being parsed.
+
+    IMPORTS
+        Leaf FROM CircularImportLeaf;
+
+    Root ::= SEQUENCE {
+        name    RootName,
+        leaves  SEQUENCE OF Leaf
+    }
+
+    RootName ::= UTF8String (SIZE (1..16))
+
+    root Root ::= { name "root", leaves { { name "leaf", value 1 } } }
+END

@@ -1,0 +1,16 @@
+﻿InlineTypeNames DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Inline types of parameterized types defined in other modules are named after
+    -- the components of the types instantiating them, and are generated as nested
+    -- classes. Their names must not be qualified, even if they coincide with
+    -- identifiers defined in the other modules.
+
+    IMPORTS
+        Text{} FROM InlineTypeNamesTypes;
+
+    Record ::= SEQUENCE {
+        text  Text{32}
+    }
+
+    record Record ::= { text utf8 : "Hello" }
+END

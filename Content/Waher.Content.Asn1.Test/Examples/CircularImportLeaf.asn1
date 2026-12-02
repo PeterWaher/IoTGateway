@@ -1,0 +1,10 @@
+﻿CircularImportLeaf DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    IMPORTS
+        RootName FROM CircularImportRoot;
+
+    Leaf ::= SEQUENCE {
+        name   RootName,
+        value  INTEGER
+    }
+END

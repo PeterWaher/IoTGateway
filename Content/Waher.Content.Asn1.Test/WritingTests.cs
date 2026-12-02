@@ -543,6 +543,38 @@ namespace Waher.Content.Asn1.Test
 				Convert.ToHexString(Writer.Encode()));
 		}
 
+		[TestMethod]
+		[DataRow("root", "30138004726F6F74A10B300980046C656166810101")]
+		public async Task Test_33_CircularImportFileName(string ValueName, string Encoded)
+		{
+			await WriteValue("CircularImportFileName.asn1", "Test_33_CircularImportFileName",
+				"CircularImportRoot", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("integerValue", "300C06052A86480301A003020105")]
+		public async Task Test_34_ClassAliases(string ValueName, string Encoded)
+		{
+			await WriteValue("ClassAliases.asn1", "Test_34_ClassAliases",
+				"ClassAliases", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("record", "301C80025345A10C1302534513024E4F1302444BA2080C064E6F72646963")]
+		public async Task Test_35_RestrictionNames(string ValueName, string Encoded)
+		{
+			await WriteValue("RestrictionNames.asn1", "Test_35_RestrictionNames",
+				"RestrictionNames", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("record", "3009A007810548656C6C6F")]
+		public async Task Test_36_InlineTypeNames(string ValueName, string Encoded)
+		{
+			await WriteValue("InlineTypeNames.asn1", "Test_36_InlineTypeNames",
+				"InlineTypeNames", ValueName, Encoded);
+		}
+
 		internal static async Task WriteValue(string Definition, string Namespace,
 			string ModuleName, string ValueName, string Encoded)
 		{

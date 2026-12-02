@@ -1,0 +1,28 @@
+﻿RestrictionNames DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+    -- Constraints of types defined in other modules are exported as part of the
+    -- modules referencing the types. The names of the sets of permitted values must be
+    -- unique within the module being exported.
+
+    IMPORTS
+        Codes, Labels FROM RestrictionNamesTypes;
+
+    ATTRIBUTE ::= CLASS {
+        &Type,
+        &id     OBJECT IDENTIFIER UNIQUE
+    }
+    WITH SYNTAX { WITH SYNTAX &Type ID &id }
+
+    code ATTRIBUTE ::= { WITH SYNTAX PrintableString (SIZE (2)) ID { iso member-body 840 4 1 } }
+    codes ATTRIBUTE ::= { WITH SYNTAX Codes ID { iso member-body 840 4 2 } }
+    label ATTRIBUTE ::= { WITH SYNTAX UTF8String (SIZE (1..16)) ID { iso member-body 840 4 3 } }
+    labels ATTRIBUTE ::= { WITH SYNTAX Labels ID { iso member-body 840 4 4 } }
+
+    Record ::= SEQUENCE {
+        code    PrintableString (SIZE (2)),
+        codes   Codes,
+        labels  Labels OPTIONAL
+    }
+
+    record Record ::= { code "SE", codes { "SE", "NO", "DK" }, labels { "Nordic" } }
+END

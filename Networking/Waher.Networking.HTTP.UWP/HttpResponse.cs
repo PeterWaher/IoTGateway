@@ -799,7 +799,7 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
-			if (!(this.idempotencyRecord is null))
+			if (!(this.idempotencyRecord is null) && !this.idempotencyRecord.Completed)
 			{
 				if (this.transferEncoding is null)
 				{
@@ -820,6 +820,15 @@ namespace Waher.Networking.HTTP
 		{
 			this.idempotencyRecord = Record;
 		}
+
+		private void CompleteHeaderOnlyRecord(bool ExpectContent)
+		{
+			if (this.onlyHeader || !ExpectContent || this.contentLength == 0)
+				this.idempotencyRecord?.OutputComplete();
+		}
+
+		private bool ContentAllowed => (this.statusCode < 100 || this.statusCode > 199) &&
+			this.statusCode != 204 && this.statusCode != 304;
 
 		internal byte[] GenerateHttp11ResponseHeader(bool ExpectContent)
 		{
@@ -885,8 +894,7 @@ namespace Waher.Networking.HTTP
 				Output.Append("\r\nX-Content-Type-Options: nosniff");
 			}
 
-			if ((ExpectContent || this.contentLength.HasValue) &&
-				((this.statusCode >= 100 && this.statusCode <= 199) || this.statusCode == 204 || this.statusCode == 304))
+			if ((ExpectContent || this.contentLength.HasValue) && !this.ContentAllowed)
 			{
 				throw new Exception("Content not allowed for status codes " + this.statusCode.ToString());
 
@@ -913,7 +921,7 @@ namespace Waher.Networking.HTTP
 				this.transferEncoding = new ContentLengthEncoding(this.onlyHeader ? null : this.responseStream,
 					this.contentLength.Value, this.clientConnection, TxText, this.encoding);
 			}
-			else if (ExpectContent)
+			else if (ExpectContent || (this.onlyHeader && this.ContentAllowed))
 			{
 				if (!(this.Request?.Resource?.Proxy ?? false) &&
 					!(ContentEncoding is null) &&
@@ -962,7 +970,7 @@ namespace Waher.Networking.HTTP
 			}
 			else
 			{
-				if ((this.statusCode < 100 || this.statusCode > 199) && this.statusCode != 204 && this.statusCode != 304)
+				if (this.ContentAllowed)
 					Output.Append("\r\nContent-Length: 0");
 
 				this.transferEncoding = new ContentLengthEncoding(this.onlyHeader ? null : this.responseStream, 0,
@@ -1011,6 +1019,7 @@ namespace Waher.Networking.HTTP
 			if (this.clientConnection.HasSniffers)
 				this.clientConnection.TransmitText(Header);
 
+			this.CompleteHeaderOnlyRecord(ExpectContent);
 			return InternetContent.ISO_8859_1.GetBytes(Header);
 		}
 
@@ -1066,8 +1075,7 @@ namespace Waher.Networking.HTTP
 					w.WriteHeader("x-content-type-options", "nosniff", IndexMode.Indexed, true);
 				}
 
-				if ((ExpectContent || this.contentLength.HasValue) &&
-					((this.statusCode >= 100 && this.statusCode <= 199) || this.statusCode == 204 || this.statusCode == 304))
+				if ((ExpectContent || this.contentLength.HasValue) && !this.ContentAllowed)
 				{
 					throw new Exception("Content not allowed for status codes " + this.statusCode.ToString());
 
@@ -1082,7 +1090,7 @@ namespace Waher.Networking.HTTP
 
 				if (this.contentLength.HasValue && ContentEncoding is null)
 					w.WriteHeader("content-length", this.contentLength.Value.ToString(), IndexMode.NotIndexed, true);
-				else if (ExpectContent)
+				else if (ExpectContent || (this.onlyHeader && this.ContentAllowed))
 				{
 					if (!(this.Request?.Resource?.Proxy ?? false) &&
 						!(ContentEncoding is null) &&
@@ -1117,7 +1125,7 @@ namespace Waher.Networking.HTTP
 				}
 				else
 				{
-					if ((this.statusCode < 100 || this.statusCode > 199) && this.statusCode != 204 && this.statusCode != 304)
+					if (this.ContentAllowed)
 						w.WriteHeader("content-length", "0", IndexMode.Indexed, true);
 				}
 
@@ -1147,7 +1155,8 @@ namespace Waher.Networking.HTTP
 				if (this.clientConnection.Disposed)
 					return Array.Empty<byte>();
 
-				if (!await this.http2Stream.WriteHeaders(HeaderBin, ExpectContent || LeaveOpen))
+				this.CompleteHeaderOnlyRecord(ExpectContent);
+				if (!await this.http2Stream.WriteHeaders(HeaderBin, !this.onlyHeader && (ExpectContent || LeaveOpen)))
 					return Array.Empty<byte>();
 
 				if (this.clientConnection.HasSniffers && !(sb is null))

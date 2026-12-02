@@ -24,7 +24,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		private SemaphoreSlim fileSynchObj;
 		private string fingerprint;
 		private long length;
-		private bool completed;
+		private volatile bool completed;
 
 		private FileStream outputFile = null;
 		private Aes outputAes = null;
@@ -310,8 +310,15 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="NrBytes">Number of bytes to write.</param>
 		public async Task Write(byte[] Data, int Offset, int NrBytes)
 		{
+			if (this.completed)
+				return;
+
 			await this.outputCipherStream.WriteAsync(Data, Offset, NrBytes);
 			this.length += NrBytes;
+
+			// A client can retry as soon as it receives the last Content-Length byte.
+			if (this.length == this.response.ContentLength)
+				this.OutputComplete();
 		}
 
 		/// <summary>
@@ -319,8 +326,11 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// </summary>
 		public void OutputComplete()
 		{
-			this.completed = true;
-			this.CloseOutput();
+			if (!this.completed)
+			{
+				this.CloseOutput();
+				this.completed = true;
+			}
 		}
 	}
 }

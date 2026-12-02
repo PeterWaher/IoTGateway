@@ -14,6 +14,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		private readonly int bufferSize;
 		private readonly Http2Stream stream;
 		private readonly bool leaveStreamOpen;
+		private readonly bool onlyHeader;
 		private Encoding dataEncoding = null;
 		private long? contentLength;
 		private long contentTransmitted = 0;
@@ -31,6 +32,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			: base(null, Stream.Connection)
 		{
 			this.stream = Stream;
+			this.onlyHeader = Stream.Headers?.Method == "HEAD";
 			this.contentLength = ContentLength;
 
 			this.bufferSize = Stream.Connection.LocalSettings.MaxFrameSize;
@@ -93,7 +95,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="LastData">If no more data is expected.</param>
 		public override async Task<bool> EncodeAsync(bool ConstantBuffer, byte[] Data, int Offset, int NrBytes, bool LastData)
 		{
-			if (this.ended)
+			if (this.ended || this.onlyHeader)
 				return true;
 
 			if (NrBytes > 1000)
@@ -156,6 +158,9 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="EndOfData">If no more data is expected.</param>
 		public override async Task<bool> FlushAsync(bool EndOfData)
 		{
+			if (this.onlyHeader)
+				return true;
+
 			if (EndOfData)
 				this.ended = true;
 

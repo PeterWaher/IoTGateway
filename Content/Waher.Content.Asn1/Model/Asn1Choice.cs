@@ -152,8 +152,7 @@ namespace Waher.Content.Asn1.Model
 			}
 			else if (Pass == CSharpExportPass.Explicit && !this.TypeDefinition)
 			{
-				Output.Append(ToCSharp(State, this, this.Name));
-				Output.Append("Choice");
+				Output.Append(this.ToCSharpTypeName(State, "Choice"));
 			}
 			else
 			{
@@ -223,9 +222,7 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
 					Output.Append("public static ");
-					Output.Append(ToCSharp(State, this, this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
+					Output.Append(this.ToCSharpTypeName(State, "Choice"));
 					Output.AppendLine(" Create(Asn1F.AsnReader Reader)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -233,13 +230,9 @@ namespace Waher.Content.Asn1.Model
 					Indent++;
 
 					JSON.Indent(Output, Indent);
-					Output.Append(ToCSharp(State, this, this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
+					Output.Append(this.ToCSharpTypeName(State, "Choice"));
 					Output.Append(" _Result = new ");
-					Output.Append(ToCSharp(State, this, this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
+					Output.Append(this.ToCSharpTypeName(State, "Choice"));
 					Output.AppendLine("();");
 
 					JSON.Indent(Output, Indent);
@@ -419,9 +412,7 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine();
 					JSON.Indent(Output, Indent);
 					Output.Append("public static bool TryCreate(Asn1F.AsnReader Reader, out ");
-					Output.Append(ToCSharp(State, this, this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
+					Output.Append(this.ToCSharpTypeName(State, "Choice"));
 					Output.AppendLine(" _Result)");
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -497,9 +488,7 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.Append("_Result = new ");
-					Output.Append(ToCSharp(State, this, this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
+					Output.Append(this.ToCSharpTypeName(State, "Choice"));
 					Output.AppendLine("();");
 
 					JSON.Indent(Output, Indent);
@@ -696,9 +685,7 @@ namespace Waher.Content.Asn1.Model
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			string TypeName = ToCSharp(State, this, this.Name);
-			if (!this.TypeDefinition)
-				TypeName += "Choice";
+			string TypeName = this.ToCSharpTypeName(State, "Choice");
 
 			ExportConstructReadCSharp(Output, TypeName, Index, this.GetTags(Tags));
 			return Task.CompletedTask;
@@ -734,9 +721,7 @@ namespace Waher.Content.Asn1.Model
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
 			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			string TypeName = ToCSharp(State, this, this.Name);
-			if (!this.TypeDefinition)
-				TypeName += "Choice";
+			string TypeName = this.ToCSharpTypeName(State, "Choice");
 
 			ExportConstructTryReadCSharp(Output, TypeName, DefaultName, ItemName, Index,
 				this.GetTags(Tags));

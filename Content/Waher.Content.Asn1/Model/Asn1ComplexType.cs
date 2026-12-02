@@ -35,6 +35,31 @@
 		/// </summary>
 		public bool TypeDefinition => this.typeDef;
 
+		/// <summary>
+		/// Gets the C# name of the class generated for the type, as referenced from
+		/// generated code.
+		/// </summary>
+		/// <param name="State">C# export state.</param>
+		/// <param name="InlineSuffix">Suffix appended to the field name, if the type is
+		/// an inline type (i.e. not part of a type definition).</param>
+		/// <returns>C# type name.</returns>
+		internal string ToCSharpTypeName(CSharpExportState State, string InlineSuffix)
+		{
+			if (this.typeDef)
+				return ToCSharp(State, this, this.name);
+			else
+			{
+				// Inline types are generated as nested classes, named after the fields
+				// defining them, and are only referenced from the classes in which they
+				// are nested, or from the nested classes themselves. Field names are not
+				// references to definitions, and must not be qualified, even if they
+				// coincide with identifiers defined in other documents (for instance,
+				// when parameterized types defined in other documents are instantiated).
+
+				return ToCSharp(this.name) + InlineSuffix;
+			}
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{

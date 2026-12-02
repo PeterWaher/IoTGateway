@@ -201,10 +201,7 @@ namespace Waher.Content.Asn1.Model
 					Output.AppendLine();
 				}
 				else
-				{
-					Output.Append(ToCSharp(State, this, this.Name));
-					Output.Append("Enum");
-				}
+					Output.Append(this.ToCSharpTypeName(State, "Enum"));
 			}
 		}
 
@@ -386,9 +383,7 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(Tags.Value.ToString());
 
 			Output.Append('<');
-			Output.Append(ToCSharp(State, this, this.Name));
-			if (!this.TypeDefinition)
-				Output.Append("Enum");
+			Output.Append(this.ToCSharpTypeName(State, "Enum"));
 			Output.Append(">(Reader");
 
 			if (Tags.HasValue)
@@ -423,9 +418,7 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(Tags.Value.ToString());
 
 			Output.Append('<');
-			Output.Append(ToCSharp(State, this, this.Name));
-			if (!this.TypeDefinition)
-				Output.Append("Enum");
+			Output.Append(this.ToCSharpTypeName(State, "Enum"));
 			Output.Append(">(Reader");
 
 			if (Tags.HasValue)

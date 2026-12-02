@@ -43,7 +43,7 @@ namespace Waher.Content.Asn1.Model.Restrictions
 				Output.Append("Asn1.Construct.CheckSize(");
 			Output.Append(VariableName);
 			Output.Append(", ");
-			Output.Append(this.Set.GetSetName(VariableName));
+			Output.Append(this.Set.GetSetName(VariableName, State));
 			Output.Append(')');
 
 			return Task.CompletedTask;

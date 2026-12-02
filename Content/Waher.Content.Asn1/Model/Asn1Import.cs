@@ -73,6 +73,15 @@ namespace Waher.Content.Asn1.Model
 			if (!(this.importedDocument is null))
 				return this.importedDocument;
 
+			// The module may be defined by a document that is being parsed, or has already
+			// been parsed, even if its file is not named after the module.
+
+			if (this.Document.TryGetDocumentByModuleName(this.module, out Asn1Document Doc))
+			{
+				this.importedDocument = Doc;
+				return Doc;
+			}
+
 			string Folder = Path.GetDirectoryName(this.Document.Location);
 			string Extension = Path.GetExtension(this.Document.Location);
 			string FileName = Path.Combine(Folder, this.module) + Extension;
@@ -99,7 +108,7 @@ namespace Waher.Content.Asn1.Model
 			// when it has been parsed. If it has already been parsed, the parsed document
 			// is used.
 
-			if (this.Document.TryGetDocumentBeingParsed(FileName, out Asn1Document Doc))
+			if (this.Document.TryGetDocumentBeingParsed(FileName, out Doc))
 				this.importedDocument = Doc;
 			else
 			{

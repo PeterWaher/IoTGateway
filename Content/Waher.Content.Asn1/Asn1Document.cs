@@ -43,6 +43,7 @@ namespace Waher.Content.Asn1
 		private readonly int len;
 		private readonly int lenm1;
 		private Asn1Definitions root;
+		private string moduleName = null;
 		private Asn1Document importedBy = null;
 		private Dictionary<string, Asn1Document> documentsLoaded = null;
 		private ChunkedList<KeyValuePair<Asn1Document, Asn1Import>> circularImports = null;
@@ -306,6 +307,50 @@ namespace Waher.Content.Asn1
 				}
 
 				Loop = Loop.importedBy;
+			}
+
+			Document = null;
+			return false;
+		}
+
+		/// <summary>
+		/// Tries to get a document defining a module, among the documents being parsed
+		/// (the current document, or any of the documents importing it, directly or
+		/// indirectly), and the documents that have already been loaded. This makes it
+		/// possible to import modules defined in files not named after the modules, such
+		/// as the module that initiated the parsing, when imported by a module it imports
+		/// itself (circular imports).
+		/// </summary>
+		/// <param name="ModuleName">Name of module.</param>
+		/// <param name="Document">Document defining the module, if found.</param>
+		/// <returns>If a document defining the module was found.</returns>
+		internal bool TryGetDocumentByModuleName(string ModuleName, out Asn1Document Document)
+		{
+			Asn1Document Loop = this;
+
+			while (!(Loop is null))
+			{
+				if (Loop.moduleName == ModuleName)
+				{
+					Document = Loop;
+					return true;
+				}
+
+				Loop = Loop.importedBy;
+			}
+
+			Dictionary<string, Asn1Document> Loaded = this.GetFirstDocument().documentsLoaded;
+
+			if (!(Loaded is null))
+			{
+				foreach (Asn1Document Doc in Loaded.Values)
+				{
+					if (Doc.moduleName == ModuleName)
+					{
+						Document = Doc;
+						return true;
+					}
+				}
 			}
 
 			Document = null;
@@ -704,6 +749,7 @@ namespace Waher.Content.Asn1
 			}
 
 			this.pos += 11;
+			this.moduleName = Identifier;   // Known before imports are loaded.
 
 			Asn1Tags? Tags = null;
 			bool Abstract = false;
@@ -1287,9 +1333,8 @@ namespace Waher.Content.Asn1
 
 					return ValueDef;
 				}
-				else if ((this.TryGetNamedNode(s2, out Asn1ClassDefinition ClassDef) ||
-					this.TryGetPendingClass(s2, out ClassDef)) &&
-					this.PeekNextToken(s2.Length) == "::=")
+				else if (this.PeekNextToken(s2.Length) == "::=" &&
+					this.TryGetClass(s2, out Asn1ClassDefinition ClassDef))   // Classes may be defined later (forward references).
 				{
 					this.pos += s2.Length;
 
@@ -2803,9 +2848,18 @@ namespace Waher.Content.Asn1
 						this.PeekNextToken() == "::=" &&
 						this.IsClassDefinitionNext(3))
 					{
-						ClassDef = this.ParseAt(Pos, Row, RowPos, null,
-							() => this.ParseStatement(this.bodyDefaultTags, false, true)) as Asn1ClassDefinition;
+						Asn1Node Node = this.ParseAt(Pos, Row, RowPos, null,
+							() => this.ParseStatement(this.bodyDefaultTags, false, true));
 
+						if (Node is Asn1TypeDefinition Alias)
+						{
+							// Alias of another class, such as TYPE-IDENTIFIER (X.681, §9.1).
+							// The alias is registered when parsed.
+
+							return Alias.TryGetType(out ClassDef);
+						}
+
+						ClassDef = Node as Asn1ClassDefinition;
 						if (ClassDef is null)
 							return false;
 
@@ -2835,7 +2889,8 @@ namespace Waher.Content.Asn1
 
 		/// <summary>
 		/// Checks if the definition of a class follows, at a given offset from the
-		/// current position: Either CLASS, or an instantiation of a parameterized class.
+		/// current position: Either CLASS, an instantiation of a parameterized class, or
+		/// a reference to another class (alias).
 		/// </summary>
 		/// <param name="Offset">Offset from current position.</param>
 		/// <returns>If the definition of a class follows.</returns>
@@ -2859,9 +2914,13 @@ namespace Waher.Content.Asn1
 				this.PeekNextToken();
 				this.pos += s.Length;
 
-				return this.PeekNextToken() == "{" &&
-					this.TryGetParameterizedType(s, out ParameterizedType Parameterized) &&
-					Parameterized.Kind == DefinitionKind.Class;
+				if (this.PeekNextToken() == "{")
+				{
+					return this.TryGetParameterizedType(s, out ParameterizedType Parameterized) &&
+						Parameterized.Kind == DefinitionKind.Class;
+				}
+				else
+					return this.TryGetNamedNode(s, out Asn1ClassDefinition _);
 			}
 			finally
 			{

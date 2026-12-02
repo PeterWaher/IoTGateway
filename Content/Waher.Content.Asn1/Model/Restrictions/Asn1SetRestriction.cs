@@ -38,7 +38,7 @@ namespace Waher.Content.Asn1.Model.Restrictions
 		public override async Task ExportRestrictionVariables(StringBuilder Output,
 			CSharpExportState State, int Indent, string VariableName)
 		{
-			string Name = this.set.GetSetName(VariableName);
+			string Name = this.set.GetSetName(VariableName, State);
 
 			if (!State.RegisterVariable(Name, this.set))
 				return;     // Already exported

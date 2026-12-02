@@ -10,7 +10,7 @@ namespace Waher.Content.Asn1.Model
 	/// </summary>
 	public abstract class Asn1SetOfValues : Asn1Node
 	{
-		private Dictionary<string, string> setNamesPerVariable = null;
+		private Dictionary<Asn1Document, Dictionary<string, string>> setNamesPerDocument = null;
 
 		/// <summary>
 		/// Abstract base class for sets of values
@@ -24,12 +24,29 @@ namespace Waher.Content.Asn1.Model
 		/// <summary>
 		/// Name of set.
 		/// </summary>
+		/// <param name="VariableName">Name of variable being checked.</param>
 		public string GetSetName(string VariableName)
+		{
+			return this.GetSetName(VariableName, CSharpExportState.Current);
+		}
+
+		/// <summary>
+		/// Name of set.
+		/// </summary>
+		/// <param name="VariableName">Name of variable being checked.</param>
+		/// <param name="State">C# export state, if available.</param>
+		public string GetSetName(string VariableName, CSharpExportState State)
 		{
 			// Sets are defined as static variables of the defined values class, when
 			// restrictions are exported, and referenced from checks of member variables.
 			// The same name must be used in both cases, regardless of the order in which
 			// they are exported.
+			//
+			// Sets are exported as part of the document being exported, which may differ
+			// from the document defining the set (for instance, when the set constrains
+			// a type defined in another document, referenced from the document being
+			// exported). Names must therefore be unique within the document being
+			// exported.
 
 			string Prefix;
 
@@ -41,7 +58,18 @@ namespace Waher.Content.Asn1.Model
 			else
 				Prefix = string.Empty;
 
-			if (this.setNamesPerVariable?.TryGetValue(VariableName, out string Name) ?? false)
+			Asn1Document Document = State?.Document ?? this.Document;
+
+			if (this.setNamesPerDocument is null)
+				this.setNamesPerDocument = new Dictionary<Asn1Document, Dictionary<string, string>>();
+
+			if (!this.setNamesPerDocument.TryGetValue(Document, out Dictionary<string, string> SetNames))
+			{
+				SetNames = new Dictionary<string, string>();
+				this.setNamesPerDocument[Document] = SetNames;
+			}
+
+			if (SetNames.TryGetValue(VariableName, out string Name))
 				return Prefix + Name;
 
 			Asn1Node Loop = this.Parent;
@@ -67,7 +95,7 @@ namespace Waher.Content.Asn1.Model
 			int i = 1;
 			string Suffix = string.Empty;
 
-			while (this.Document.namedNodes.ContainsKey(Name + Suffix))
+			while (Document.namedNodes.ContainsKey(Name + Suffix))
 			{
 				i++;
 				Suffix = i.ToString();
@@ -75,15 +103,11 @@ namespace Waher.Content.Asn1.Model
 
 			Name += Suffix;
 
-			if (this.Document.namedNodes.ContainsKey(Name))
-				throw this.Document.SyntaxError("Identifier already defined: " + Name);
+			if (Document.namedNodes.ContainsKey(Name))
+				throw Document.SyntaxError("Identifier already defined: " + Name);
 
-			this.Document.namedNodes[Name] = this;
-
-			if (this.setNamesPerVariable is null)
-				this.setNamesPerVariable = new Dictionary<string, string>();
-
-			this.setNamesPerVariable[VariableName] = Name;
+			Document.namedNodes[Name] = this;
+			SetNames[VariableName] = Name;
 
 			return Prefix + Name;
 		}

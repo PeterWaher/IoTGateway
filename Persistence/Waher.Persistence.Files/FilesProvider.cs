@@ -19,7 +19,6 @@ using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.Profiling;
-using static Microsoft.CodeAnalysis.CSharp.SyntaxTokenParser;
 
 namespace Waher.Persistence.Files
 {

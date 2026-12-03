@@ -17,9 +17,9 @@ namespace Waher.Content.Asn1
 {
 	/// <summary>
 	/// Keeps track of types identified by Object Identifiers, when generating C# code:
-	/// SEQUENCE, SET and CHOICE types used in type fields of information objects, whose
-	/// classes have a UNIQUE OBJECT IDENTIFIER field, and fields of SEQUENCE and SET types
-	/// whose values are identified by such Object Identifiers.
+	/// Types used in type fields of information objects, whose classes have a UNIQUE
+	/// OBJECT IDENTIFIER field, and fields of SEQUENCE and SET types whose values are
+	/// identified by such Object Identifiers.
 	///
 	/// For each type field of such classes (or aliases of such classes), an interface
 	/// implementing <see cref="IIdentifiableType"/> and a corresponding partial abstract
@@ -27,6 +27,15 @@ namespace Waher.Content.Asn1
 	/// generated for types identified by Object Identifiers derive from these, and can be
 	/// found using the inventory of types maintained by
 	/// <see cref="Waher.Runtime.Inventory.Types"/>.
+	///
+	/// Classes generated for SEQUENCE, SET and CHOICE types identified by Object
+	/// Identifiers derive from these base classes directly. For other types (such as
+	/// SEQUENCE OF, SET OF, string, BIT STRING, OCTET STRING, INTEGER and NULL types),
+	/// value classes are generated, containing the value in a field named Value. Value
+	/// classes of named types are named after the types, with the suffix Value. Value
+	/// classes of types defined in the information objects themselves are nested in the
+	/// classes generated for the information objects, and are named after the type
+	/// fields, with the suffix Value.
 	/// </summary>
 	internal class CSharpIdentifiableTypes
 	{
@@ -41,6 +50,7 @@ namespace Waher.Content.Asn1
 			new Dictionary<Tuple<Asn1ClassInstance, Asn1Document, string>, bool>();
 		private readonly Dictionary<Asn1FieldDefinition, IdentifiedContent> contents =
 			new Dictionary<Asn1FieldDefinition, IdentifiedContent>();
+		private readonly Dictionary<Asn1Node, bool> valueTypes = new Dictionary<Asn1Node, bool>();
 
 		/// <summary>
 		/// Keeps track of types identified by Object Identifiers, when generating C# code.
@@ -210,6 +220,11 @@ namespace Waher.Content.Asn1
 
 					if (!(Construct is null))
 						this.AddIdentification(Construct, Interface, Oid, Instance.Name);
+					else if (TryGetValueType(TypeSetting.Type, out Asn1Node ValueType))
+					{
+						this.valueTypes[ValueType] = true;
+						this.AddIdentification(ValueType, Interface, Oid, Instance.Name);
+					}
 				}
 				else if (Properties.TryGetValue(Property.Name, out Asn1Node Setting) &&
 					Setting is Asn1PropertyValue Value &&
@@ -426,6 +441,63 @@ namespace Waher.Content.Asn1
 			return null;
 		}
 
+		/// <summary>
+		/// Tries to get the node identifying a type, that is not a SEQUENCE, SET or CHOICE
+		/// type, set in a type field of an information object. A value class is generated
+		/// for the type, if it is identified by Object Identifiers.
+		/// </summary>
+		/// <param name="Type">Type</param>
+		/// <param name="ValueType">Type definition, if the type is a reference to a named
+		/// type, or the type itself, if the type is defined in the information object.</param>
+		/// <returns>If a value class can be generated for the type.</returns>
+		private static bool TryGetValueType(Asn1Type Type, out Asn1Node ValueType)
+		{
+			ValueType = null;
+
+			if (!IsValueType(Type, 0))
+				return false;
+
+			if (Type is Asn1TypeReference Reference)
+			{
+				if (!Reference.Document.namedNodes.TryGetValue(Reference.Identifier, out ValueType))
+					return false;
+			}
+			else
+				ValueType = Type;
+
+			return true;
+		}
+
+		/// <summary>
+		/// Checks if values of a type can be read and written by a value class. Open types,
+		/// and types defined by references to fields of information object classes, are
+		/// not supported.
+		/// </summary>
+		/// <param name="Type">Type</param>
+		/// <param name="Depth">Recursion depth.</param>
+		/// <returns>If a value class can be generated for the type.</returns>
+		private static bool IsValueType(Asn1Type Type, int Depth)
+		{
+			if (Type is null || Depth > 16)
+				return false;
+			else if (Type is Asn1Any || Type is Model.Types.Asn1PropertyTypeReference)
+				return false;
+			else if (Type is Asn1TypeReference Reference)
+			{
+				return Reference.Document.namedNodes.TryGetValue(Reference.Identifier, out Asn1Node Node) &&
+					Node is Asn1TypeDefinition TypeDef &&
+					!TypeDef.Template &&
+					!TypeDef.TryGetType(out Asn1ClassDefinition _) &&
+					IsValueType(TypeDef.Definition, Depth + 1);
+			}
+			else if (Type is Asn1SequenceOf SequenceOf)
+				return IsValueType(SequenceOf.ElementType, Depth + 1);
+			else if (Type is Asn1SetOf SetOf)
+				return IsValueType(SetOf.Type, Depth + 1);
+			else
+				return true;
+		}
+
 		#endregion
 
 		#region Interfaces
@@ -612,7 +684,8 @@ namespace Waher.Content.Asn1
 		/// Checks if a class generated for a type implements the interface of a class
 		/// of identifiable types.
 		/// </summary>
-		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type, or node identifying the
+		/// type of a value class.</param>
 		/// <param name="Interface">Interface, or null, if any identifiable type is
 		/// accepted.</param>
 		/// <returns>If the class generated for the type implements the interface.</returns>
@@ -638,9 +711,10 @@ namespace Waher.Content.Asn1
 
 		/// <summary>
 		/// Gets the base class and interfaces of the class generated for a SEQUENCE, SET
-		/// or CHOICE type.
+		/// or CHOICE type, or of a value class.
 		/// </summary>
-		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type, or node identifying the
+		/// type of a value class.</param>
 		/// <param name="State">C# export state.</param>
 		/// <returns>C# base class and interfaces.</returns>
 		internal string GetBaseTypes(Asn1Node Construct, CSharpExportState State)
@@ -685,12 +759,13 @@ namespace Waher.Content.Asn1
 
 		/// <summary>
 		/// Exports members of identifiable types, to the class generated for a SEQUENCE,
-		/// SET or CHOICE type identified by Object Identifiers.
+		/// SET or CHOICE type identified by Object Identifiers, or to a value class.
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
-		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type, or node identifying the
+		/// type of a value class.</param>
 		internal void ExportMembers(StringBuilder Output, CSharpExportState State, int Indent,
 			Asn1Node Construct)
 		{
@@ -772,6 +847,223 @@ namespace Waher.Content.Asn1
 			Output.AppendLine("return Create(Reader);");
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
+		}
+
+		#endregion
+
+		#region Value classes
+
+		/// <summary>
+		/// Exports a value class for values of a named type, if the type is not a
+		/// SEQUENCE, SET or CHOICE type, and is identified by Object Identifiers. The class
+		/// is named after the type, with the suffix Value.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="TypeDef">Type definition.</param>
+		internal Task ExportValueClass(StringBuilder Output, CSharpExportState State,
+			int Indent, Asn1TypeDefinition TypeDef)
+		{
+			if (TypeDef.Document != State.Document || !this.valueTypes.ContainsKey(TypeDef))
+				return Task.CompletedTask;
+
+			return this.ExportValueClass(Output, State, Indent, TypeDef,
+				new Asn1TypeReference(TypeDef.Name, TypeDef.Document),
+				GetValueClassName(TypeDef.Name));
+		}
+
+		/// <summary>
+		/// Exports a value class for values of a type defined in a type field setting of
+		/// an information object, if the type is not a SEQUENCE, SET or CHOICE type, and is
+		/// identified by Object Identifiers. The class is nested in the class generated
+		/// for the information object, and is named after the type field, with the
+		/// suffix Value.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Setting">Type field setting.</param>
+		internal Task ExportValueClass(StringBuilder Output, CSharpExportState State,
+			int Indent, Model.Classes.Asn1PropertyTypeReference Setting)
+		{
+			if (Setting.Type is null || !this.valueTypes.ContainsKey(Setting.Type))
+				return Task.CompletedTask;
+
+			return this.ExportValueClass(Output, State, Indent, Setting.Type, Setting.Type,
+				GetValueClassName(Setting.Name));
+		}
+
+		/// <summary>
+		/// Gets the C# name of a value class.
+		/// </summary>
+		/// <param name="Name">Name of type, or type field.</param>
+		/// <returns>C# name of value class.</returns>
+		private static string GetValueClassName(string Name)
+		{
+			return Asn1Node.ToCSharp(Name) + "Value";
+		}
+
+		/// <summary>
+		/// Exports a value class.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Key">Node identifying the type of the value class.</param>
+		/// <param name="Type">Type of values.</param>
+		/// <param name="ClassName">C# name of value class.</param>
+		private async Task ExportValueClass(StringBuilder Output, CSharpExportState State,
+			int Indent, Asn1Node Key, Asn1Type Type, string ClassName)
+		{
+			State.ClosePending(Output);
+
+			// Class definition
+
+			JSON.Indent(Output, Indent);
+			Output.Append("public partial class ");
+			Output.Append(ClassName);
+			Output.Append(" : ");
+			Output.AppendLine(this.GetBaseTypes(Key, State));
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			Indent++;
+
+			JSON.Indent(Output, Indent);
+			Output.Append("public ");
+			Output.Append(await Asn1Value.GetCSharpTypeName(Type, State, Indent));
+			Output.AppendLine(" Value;");
+
+			// public static T Create(Reader)
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.Append("public static ");
+			Output.Append(ClassName);
+			Output.AppendLine(" Create(Asn1F.AsnReader Reader)");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			JSON.Indent(Output, Indent + 1);
+			Output.Append(ClassName);
+			Output.Append(" _Result = new ");
+			Output.Append(ClassName);
+			Output.AppendLine("();");
+
+			JSON.Indent(Output, Indent + 1);
+			Output.AppendLine("_Result.Read(Reader);");
+
+			JSON.Indent(Output, Indent + 1);
+			Output.AppendLine("return _Result;");
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			// public void Read(Reader)
+			//
+			// Values are read using the tags of their types. (Implicit tagging of values
+			// of value classes is not supported.)
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("public override void Read(Asn1F.AsnReader Reader)");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			JSON.Indent(Output, Indent + 1);
+			Output.Append("this.Value = ");
+			await Type.ExportReadCSharp(Output, State, Indent + 2, string.Empty, 0, null);
+			Output.AppendLine(";");
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			// public void Write(Writer)
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("public override void Write(Asn1F.AsnWriter Writer)");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			JSON.Indent(Output, Indent + 1);
+			await Type.ExportWriteCSharp(Output, State, Indent + 1, "this.Value", 0, null);
+			Output.AppendLine(";");
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			// public bool Equals(object)
+			//
+			// Values of NULL types carry no information, and are equal. (Decoded NULL
+			// values are represented by DBNull.Value. Values created by code may be null.)
+
+			bool Null = Asn1Value.GetDefinition(Type) is Asn1Null;
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("public override bool Equals(object Object)");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			if (Null)
+			{
+				JSON.Indent(Output, Indent + 1);
+				Output.Append("return Object is ");
+				Output.Append(ClassName);
+				Output.AppendLine(";");
+			}
+			else
+			{
+				JSON.Indent(Output, Indent + 1);
+				Output.Append("if (!(Object is ");
+				Output.Append(ClassName);
+				Output.AppendLine(" _Typed)) return false;");
+
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("if (!AreEqual(this.Value, _Typed.Value)) return false;");
+
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("return true;");
+			}
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			// public int GetHashCode()
+
+			Output.AppendLine();
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("public override int GetHashCode()");
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			JSON.Indent(Output, Indent + 1);
+			Output.AppendLine("int _Result = 0;");
+
+			if (!Null)
+			{
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("_Result ^= _Result << 5 ^ CalcHashCode(this.Value);");
+			}
+
+			JSON.Indent(Output, Indent + 1);
+			Output.AppendLine("return _Result;");
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+
+			// Types identified by Object Identifiers (IIdentifiableType)
+
+			this.ExportMembers(Output, State, Indent, Key);
+
+			Indent--;
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+			Output.AppendLine();
 		}
 
 		#endregion

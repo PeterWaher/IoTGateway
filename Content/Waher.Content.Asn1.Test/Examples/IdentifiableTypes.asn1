@@ -127,13 +127,16 @@ BEGIN
 
     Attribute ::= SEQUENCE {
         type        ATTRIBUTE.&id ({Attributes}),
-        values      SET OF ATTRIBUTE.&Type ({Attributes}{@type})
+        values      SET SIZE (1..MAX) OF ATTRIBUTE.&Type ({Attributes}{@type})
     }
 
     name ATTRIBUTE ::= { SYNTAX DirectoryName ID id-name }
     age ATTRIBUTE ::= { SYNTAX INTEGER ID id-age }
+    email ATTRIBUTE ::= { SYNTAX EmailAddress ID id-email }
 
-    Attributes ATTRIBUTE ::= { name | age, ... }
+    Attributes ATTRIBUTE ::= { name | age | email, ... }
+
+    EmailAddress ::= IA5String (SIZE (1..128))
 
     DirectoryName ::= CHOICE {
         printable   PrintableString,
@@ -158,12 +161,34 @@ BEGIN
 
     basicLimits EXTENSION ::= { SYNTAX BasicLimits IDENTIFIED BY id-basicLimits }
 
-    Extensions EXTENSION ::= { basicLimits, ... }
+    Extensions EXTENSION ::= {
+        basicLimits |
+        keyFlags |
+        altNames |
+        keyId |
+        taggedLimits,
+        ...
+    }
 
     BasicLimits ::= SEQUENCE {
         ca          BOOLEAN DEFAULT FALSE,
         depth       INTEGER OPTIONAL
     }
+
+    -- Values of other types than SEQUENCE, SET and CHOICE types are decoded into value
+    -- classes, containing the values in fields named Value. Value classes of named types
+    -- are named after the types. Value classes of types defined in information objects
+    -- are nested in the classes generated for the information objects, and are named
+    -- after the type fields. (The names of value classes end with Value.)
+
+    keyFlags EXTENSION ::= { SYNTAX KeyFlags IDENTIFIED BY id-keyFlags }
+    altNames EXTENSION ::= { SYNTAX Names IDENTIFIED BY id-altNames }
+    keyId EXTENSION ::= { SYNTAX OCTET STRING IDENTIFIED BY id-keyId }
+    taggedLimits EXTENSION ::= { SYNTAX TaggedLimits IDENTIFIED BY id-taggedLimits }
+
+    KeyFlags ::= BIT STRING { sign(0), encrypt(1), certify(2) }
+    Names ::= SEQUENCE SIZE (1..MAX) OF DirectoryName
+    TaggedLimits ::= [APPLICATION 1] BasicLimits
 
     der OBJECT IDENTIFIER ::=
         { joint-iso-itu-t asn1(1) ber-derived(2) distinguished-encoding(1) }
@@ -175,9 +200,9 @@ BEGIN
         value       ANY DEFINED BY type
     }
 
-    -- Values of open types (X.681, §14.6). Values of identifiable types are assigned to
-    -- the fields for decoded values. Other values are encoded, and assigned to the
-    -- fields for encoded values.
+    -- Values of open types (X.681, §14.6). Values of SEQUENCE, SET and CHOICE types
+    -- identified by Object Identifiers are assigned to the fields for decoded values.
+    -- Other values are encoded, and assigned to the fields for encoded values.
 
     pbeIdentifier AlgorithmIdentifier ::= {
         algorithm   id-pbeLike,
@@ -223,7 +248,12 @@ BEGIN
     id-at           OBJECT IDENTIFIER ::= { id-test 3 }
     id-name         OBJECT IDENTIFIER ::= { id-at 1 }
     id-age          OBJECT IDENTIFIER ::= { id-at 2 }
+    id-email        OBJECT IDENTIFIER ::= { id-at 3 }
     id-ce           OBJECT IDENTIFIER ::= { id-test 4 }
     id-extension    OBJECT IDENTIFIER ::= id-ce     -- Defined by reference to another value.
     id-basicLimits  OBJECT IDENTIFIER ::= { id-extension 1 }
+    id-keyFlags     OBJECT IDENTIFIER ::= { id-extension 2 }
+    id-altNames     OBJECT IDENTIFIER ::= { id-extension 3 }
+    id-keyId        OBJECT IDENTIFIER ::= { id-extension 4 }
+    id-taggedLimits OBJECT IDENTIFIER ::= { id-extension 5 }
 END

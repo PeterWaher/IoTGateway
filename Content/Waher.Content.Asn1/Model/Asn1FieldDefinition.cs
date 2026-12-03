@@ -339,20 +339,23 @@ namespace Waher.Content.Asn1.Model
 		{
 			StringBuilder Temp = new StringBuilder();
 			string Name = VariableName + "." + this.fieldNameCSharp;
+			bool Identified = State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+				out IdentifiedContent Content);
+			bool Conditional = Identified || (this.type.Optional ?? false);
 
-			if (this.type.Optional ?? false)
+			if (Conditional)
 				await this.type.ExportRestrictionCheck(Temp, State, Indent + 1, Name);
 			else
 				await this.type.ExportRestrictionCheck(Temp, State, Indent, Name);
 
 			string Check = Temp.ToString();
 
-			if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
-				out IdentifiedContent Content))
+			if (Identified)
 			{
 				// Constraints of content identified by an Object Identifier are checked
-				// on the encoded value. (Names of variables defining the constraints are
-				// derived from the name of the field.)
+				// on the encoded value, if available. (Names of variables defining the
+				// constraints are derived from the name of the field.) Values only
+				// available in decoded form are not checked.
 
 				string RawName = VariableName + "." + Content.RawName;
 
@@ -363,7 +366,7 @@ namespace Waher.Content.Asn1.Model
 
 			if (!string.IsNullOrWhiteSpace(Check))
 			{
-				if (this.type.Optional ?? false)
+				if (Conditional)
 				{
 					JSON.Indent(Output, Indent);
 					Output.Append("if (!(");

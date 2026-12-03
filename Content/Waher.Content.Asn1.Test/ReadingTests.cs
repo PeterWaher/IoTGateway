@@ -426,14 +426,18 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_13_OpenType_Null()
 		{
-			// NULL is not an identifiable type. NULL values of open types identified by
-			// Object Identifiers are available as encoded values.
+			// NULL values of open types identified by Object Identifiers are decoded into
+			// value classes. Encoded values are available also.
 
 			Construct Parsed = await Read("InformationObjects.asn1", "Test_13_InformationObjects",
 				"InformationObjects", "AlgorithmIdentifier",
 				Convert.FromHexString("300706038837010500"), AsnEncodingRules.DER);
 
-			Assert.IsNull(GetField(Parsed, "parameters"));
+			object Parameters = GetField(Parsed, "parameters");
+			Assert.IsNotNull(Parameters);
+			Assert.AreEqual("TypeValue", Parameters.GetType().Name);
+			Assert.AreEqual("nullAlgorithm", Parameters.GetType().DeclaringType?.Name);
+			Assert.AreEqual(DBNull.Value, GetField(Parameters, "Value"));
 			Assert.AreEqual("0500", Convert.ToHexString((byte[])GetField(Parsed, "_rawparameters")));
 
 			// Absent values.
@@ -1023,7 +1027,7 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("3011060A2B06010401868D1F01030C03616263", "ChoiceParameters", "0C03616263")]
 		[DataRow("3011060A2B06010401868D1F01043003020103", "ParamsSeq", "3003020103")]
 		[DataRow("3015060A2B06010401868D1F010531078001FF81027879", "UnlistedParameters", "31078001FF81027879")]
-		[DataRow("300E060A2B06010401868D1F01010500", null, "0500")]
+		[DataRow("300E060A2B06010401868D1F01010500", "ParamsValue", "0500")]
 		[DataRow("300E060A2B06010401868D1F01630500", null, "0500")]
 		[DataRow("300C060A2B06010401868D1F0102", null, null)]
 		public async Task Test_35_Identifiable_Values(string Encoded, string TypeName, string Raw)
@@ -1031,9 +1035,10 @@ namespace Waher.Content.Asn1.Test
 			// Values identified by Object Identifiers are decoded using the identifiable
 			// types supporting the Object Identifiers, also if the information objects
 			// identifying the types are not included in the object set constraining the
-			// values (UnlistedParameters). Values of types that are not identifiable
-			// (NULL), and values identified by Object Identifiers not supported by any
-			// identifiable type, are only available as encoded values.
+			// values (UnlistedParameters). Values of other types than SEQUENCE, SET and
+			// CHOICE types (NULL) are decoded into value classes (ParamsValue). Values
+			// identified by Object Identifiers that no identifiable type supports, are
+			// only available as encoded values.
 
 			Construct Parsed = await ReadIdentifiableType("AlgorithmIdentifier", Encoded);
 			object Parameters = GetField(Parsed, "parameters");
@@ -1081,7 +1086,9 @@ namespace Waher.Content.Asn1.Test
 			Assert.AreEqual("SignedContent", Content.GetType().Name);
 
 			object Inner = GetField(Content, "content");
-			Assert.IsNull(GetField(Inner, "content"));
+			object Data = GetField(Inner, "content");
+			Assert.AreEqual("TypeValue", Data.GetType().Name);
+			Assert.AreEqual("010203", Convert.ToHexString((byte[])GetField(Data, "Value")));
 			Assert.AreEqual("0403010203", Convert.ToHexString((byte[])GetField(Inner, "_rawcontent")));
 
 			// INSTANCE OF: Values are identified by type-id (X.681, Annex C).
@@ -1116,7 +1123,8 @@ namespace Waher.Content.Asn1.Test
 
 			Assert.AreEqual("1303426F62", Convert.ToHexString((byte[])Encodings.GetValue(1)));
 
-			// Values that are not values of identifiable types.
+			// Values of other types than SEQUENCE, SET and CHOICE types are decoded into
+			// value classes.
 
 			Parsed = await ReadIdentifiableType("Attribute",
 				"3011060A2B06010401868D1F0302310302012A");
@@ -1125,7 +1133,8 @@ namespace Waher.Content.Asn1.Test
 			Encodings = (Array)GetField(Parsed, "_rawvalues");
 
 			Assert.AreEqual(1, Values.Length);
-			Assert.IsNull(Values.GetValue(0));
+			Assert.AreEqual("TypeValue", Values.GetValue(0).GetType().Name);
+			Assert.AreEqual("42", GetField(Values.GetValue(0), "Value").ToString());
 			Assert.AreEqual("02012A", Convert.ToHexString((byte[])Encodings.GetValue(0)));
 		}
 
@@ -1291,6 +1300,82 @@ namespace Waher.Content.Asn1.Test
 			{
 				AppDomain.CurrentDomain.AssemblyResolve -= Resolver;
 			}
+		}
+
+		[TestMethod]
+		public async Task Test_41_Identifiable_Value_Classes()
+		{
+			// Values of other types than SEQUENCE, SET and CHOICE types, identified by
+			// Object Identifiers, are decoded into value classes, containing the values in
+			// fields named Value. Value classes of named types are named after the types.
+			// Value classes of types defined in information objects are nested in the
+			// classes generated for the information objects, and are named after the
+			// type fields.
+
+			Type BaseClass = await GetIdentifiableType("EXTENSION_ExtnType");
+			Type ValueClass = await GetIdentifiableType("KeyFlagsValue");
+
+			Assert.AreEqual(BaseClass, ValueClass.BaseType);
+			Assert.AreEqual(await GetIdentifiableType("KeyFlags"), ValueClass.GetField("Value").FieldType);
+
+			ValueClass = await GetIdentifiableType("keyId+ExtnTypeValue");
+
+			Assert.AreEqual(BaseClass, ValueClass.BaseType);
+			Assert.AreEqual(typeof(byte[]), ValueClass.GetField("Value").FieldType);
+
+			Assert.IsTrue((await GetIdentifiableType("IALGORITHM_Params")).IsAssignableFrom(
+				await GetIdentifiableType("rsaLike+ParamsValue")));
+			Assert.IsTrue((await GetIdentifiableType("IATTRIBUTE_Type")).IsAssignableFrom(
+				await GetIdentifiableType("EmailAddressValue")));
+
+			// BIT STRING types with named bits.
+
+			Construct Parsed = await ReadIdentifiableType("Extension",
+				"3012060A2B06010401868D1F04020404030205A0");
+
+			object Value = GetField(Parsed, "extnValue");
+			Assert.AreEqual("KeyFlagsValue", Value.GetType().Name);
+			Assert.AreEqual("sign, certify", GetField(Value, "Value").ToString());
+
+			// SEQUENCE OF types.
+
+			Parsed = await ReadIdentifiableType("Extension",
+				"301C060A2B06010401868D1F0403040E300C0C05416C6963651303426F62");
+
+			Value = GetField(Parsed, "extnValue");
+			Assert.AreEqual("NamesValue", Value.GetType().Name);
+
+			Array Names = (Array)GetField(Value, "Value");
+			Assert.AreEqual(2, Names.Length);
+			Assert.AreEqual("Alice", GetField(Names.GetValue(0), "utf8"));
+			Assert.AreEqual("Bob", GetField(Names.GetValue(1), "printable"));
+
+			// Types defined in information objects.
+
+			Parsed = await ReadIdentifiableType("Extension",
+				"3012060A2B06010401868D1F040404040402AABB");
+
+			Value = GetField(Parsed, "extnValue");
+			Assert.AreEqual(ValueClass, Value.GetType());
+			Assert.AreEqual("AABB", Convert.ToHexString((byte[])GetField(Value, "Value")));
+
+			// Tags of types are encoded by the value classes.
+
+			Parsed = await ReadIdentifiableType("Extension",
+				"3013060A2B06010401868D1F040504056103020105");
+
+			Value = GetField(Parsed, "extnValue");
+			Assert.AreEqual("TaggedLimitsValue", Value.GetType().Name);
+			Assert.AreEqual("5", GetField(GetField(Value, "Value"), "depth").ToString());
+
+			// Values in SET OF types.
+
+			Parsed = await ReadIdentifiableType("Attribute",
+				"301D060A2B06010401868D1F0303310F160D61406578616D706C652E6F7267");
+
+			Value = ((Array)GetField(Parsed, "values")).GetValue(0);
+			Assert.AreEqual("EmailAddressValue", Value.GetType().Name);
+			Assert.AreEqual("a@example.org", GetField(Value, "Value"));
 		}
 
 		internal static async Task<byte[][]> GetPkcs15TestVector(string Section)

@@ -100,7 +100,10 @@ namespace Waher.Content.Asn1.Model
 				}
 
 				if (FileName is null)
-					throw new FileNotFoundException("Unable to find import file for module " + this.module);
+				{
+					throw new FileNotFoundException("Unable to find import file for module " +
+						this.module + ", imported by " + this.Document.Location + ".");
+				}
 			}
 
 			// Circular imports: If the document to import is being parsed, it imports the

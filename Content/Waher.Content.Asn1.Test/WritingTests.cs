@@ -625,6 +625,11 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("Attribute", "3011060A2B06010401868D1F0302310302012A")]
 		[DataRow("Extension", "3019060A2B06010401868D1F04010101FF040830060101FF020102")]
 		[DataRow("Extension", "3013060A2B06010401868D1F040104053003020101")]
+		[DataRow("Extension", "3012060A2B06010401868D1F04020404030205A0")]
+		[DataRow("Extension", "301C060A2B06010401868D1F0403040E300C0C05416C6963651303426F62")]
+		[DataRow("Extension", "3012060A2B06010401868D1F040404040402AABB")]
+		[DataRow("Extension", "3013060A2B06010401868D1F040504056103020105")]
+		[DataRow("Attribute", "301D060A2B06010401868D1F0303310F160D61406578616D706C652E6F7267")]
 		[DataRow("Legacy", "3014060A2B06010401868D1F040130060101FF020102")]
 		[DataRow("Legacy", "300F060A2B06010401868D1F0163020105")]
 		public async Task Test_39_Identifiable_Types(string TypeName, string Encoded)
@@ -644,10 +649,10 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("caExtension", "3013060A2B06010401868D1F0401040530030101FF")]
 		public async Task Test_40_Identifiable_Type_Values(string ValueName, string Encoded)
 		{
-			// Values of open types (X.681, §14.6) of identifiable types are assigned to
-			// fields for decoded values. Other values, and values of OCTET STRING and BIT
-			// STRING types containing values, are assigned to the fields for encoded
-			// values.
+			// Values of open types (X.681, §14.6) of SEQUENCE, SET and CHOICE types
+			// identified by Object Identifiers are assigned to fields for decoded values.
+			// Other values, and values of OCTET STRING and BIT STRING types containing
+			// values, are assigned to the fields for encoded values.
 
 			await WriteValue("IdentifiableTypes.asn1", ReadingTests.IdentifiableTypesNamespace,
 				"IdentifiableTypes", ValueName, Encoded);
@@ -700,6 +705,57 @@ namespace Waher.Content.Asn1.Test
 			Assert.IsNull(ReadingTests.GetField(Parsed, "parameters"));
 			Assert.AreEqual("3080060A2B06010401868D1F0163308002010700000000",
 				Convert.ToHexString(Write(Parsed, AsnEncodingRules.CER)));
+		}
+
+		[TestMethod]
+		public async Task Test_42_Identifiable_Value_Class_Encoding()
+		{
+			// Values of value classes created by code are encoded using the types of the
+			// values. (Constraints are checked on encoded values. Constraints of values
+			// only available in decoded form are not checked.)
+
+			Type Attribute = await ReadingTests.GetIdentifiableType("Attribute");
+			Type EmailAddressValue = await ReadingTests.GetIdentifiableType("EmailAddressValue");
+			Array Values = Array.CreateInstance(await ReadingTests.GetIdentifiableType("IATTRIBUTE_Type"), 1);
+			Construct Value = (Construct)Activator.CreateInstance(Attribute);
+			object Email = Activator.CreateInstance(EmailAddressValue);
+
+			EmailAddressValue.GetField("Value").SetValue(Email, "a@example.org");
+			Values.SetValue(Email, 0);
+			Attribute.GetField("type").SetValue(Value, new ObjectId("1.3.6.1.4.1.99999.3.3"));
+			Attribute.GetField("values").SetValue(Value, Values);
+
+			Assert.AreEqual("301D060A2B06010401868D1F0303310F160D61406578616D706C652E6F7267",
+				Convert.ToHexString(Write(Value, AsnEncodingRules.DER)));
+
+			// Contained values are encoded using the encoding rules of the containing
+			// values (trailing zero bits of named bits are removed, X.690, §11.2.2).
+
+			Type Extension = await ReadingTests.GetIdentifiableType("Extension");
+			Type KeyFlagsValue = await ReadingTests.GetIdentifiableType("KeyFlagsValue");
+			Type KeyFlags = await ReadingTests.GetIdentifiableType("KeyFlags");
+			object Flags = Activator.CreateInstance(KeyFlagsValue);
+
+			KeyFlagsValue.GetField("Value").SetValue(Flags, Enum.Parse(KeyFlags, "sign, certify"));
+			Value = (Construct)Activator.CreateInstance(Extension);
+			Extension.GetField("extnId").SetValue(Value, new ObjectId("1.3.6.1.4.1.99999.4.2"));
+			Extension.GetField("extnValue").SetValue(Value, Flags);
+
+			Assert.AreEqual("3012060A2B06010401868D1F04020404030205A0",
+				Convert.ToHexString(Write(Value, AsnEncodingRules.DER)));
+
+			// Values of NULL types carry no information, and are equal. (Decoded values
+			// are represented by DBNull.Value.)
+
+			Type AlgorithmIdentifier = await ReadingTests.GetIdentifiableType("AlgorithmIdentifier");
+			Type ParamsValue = await ReadingTests.GetIdentifiableType("rsaLike+ParamsValue");
+
+			Value = (Construct)Activator.CreateInstance(AlgorithmIdentifier);
+			AlgorithmIdentifier.GetField("algorithm").SetValue(Value, new ObjectId("1.3.6.1.4.1.99999.1.1"));
+			AlgorithmIdentifier.GetField("parameters").SetValue(Value, Activator.CreateInstance(ParamsValue));
+
+			Assert.AreEqual("300E060A2B06010401868D1F01010500",
+				Convert.ToHexString(Write(Value, AsnEncodingRules.DER)));
 		}
 
 		internal static async Task WriteValue(string Definition, string Namespace,

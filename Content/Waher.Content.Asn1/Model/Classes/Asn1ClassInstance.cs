@@ -353,8 +353,18 @@ namespace Waher.Content.Asn1.Model.Classes
 
 					foreach (Asn1Node PropertyValue in Properties.Values)
 					{
-						if (PropertyValue is Asn1PropertyTypeReference)
+						if (PropertyValue is Asn1PropertyTypeReference TypeSetting)
+						{
 							await PropertyValue.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+
+							// Value class for values of the type, if identified by the
+							// Object Identifier of the instance, and no class identified by
+							// it is generated for the type (as for SEQUENCE, SET and CHOICE
+							// types).
+
+							await State.Settings.IdentifiableTypes.ExportValueClass(Output, State,
+								Indent, TypeSetting);
+						}
 					}
 
 					// Constructor

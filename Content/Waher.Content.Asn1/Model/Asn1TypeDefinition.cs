@@ -299,7 +299,7 @@ namespace Waher.Content.Asn1.Model
 				else if (this.definition is Asn1SetOf SetOf)
 					ElementType = SetOf.Type;
 				else
-					return;
+					ElementType = null;
 
 				if (ElementType is Asn1List)
 				{
@@ -308,14 +308,18 @@ namespace Waher.Content.Asn1.Model
 					else if (Pass == CSharpExportPass.Explicit)
 						await ElementType.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
 				}
-
-				return;
 			}
-			
-			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
+			else if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 				await this.definition.ExportCSharp(Output, State, Indent, Pass);
 			else if (Pass == CSharpExportPass.Explicit)
 				await this.definition.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+
+			// Value class for values of the type, if identified by Object Identifiers, and
+			// no class identified by them is generated for the type (as for SEQUENCE, SET
+			// and CHOICE types).
+
+			if (Pass == CSharpExportPass.Explicit)
+				await State.Settings.IdentifiableTypes.ExportValueClass(Output, State, Indent, this);
 		}
 
 		/// <summary>

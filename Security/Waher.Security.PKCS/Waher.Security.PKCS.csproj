@@ -52,10 +52,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Certificates\Asn1\PKCS#15\" />
-  </ItemGroup>
-
-  <ItemGroup>
     <None Update="Certificates\Asn1\PKCS#10\AttributeCertificateDefinitions.asn1">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </None>
@@ -676,10 +672,16 @@
     </None>
   </ItemGroup>
 
+	<!--
+		C# classes are generated from the PKCS #12 module (RFC 7292), and the modules it imports,
+		directly or indirectly: PKCS #1, #5, #7, #8, #9, #10 and #15, CMS, the PKIX modules of
+		RFC 5280, and the ITU-T X.500 and X.509 modules defining certificates, extensions,
+		attributes and algorithms. Generating all modules from a single root module ensures each
+		module is generated once, and that types identified by Object Identifiers support the
+		Object Identifiers of information objects defined in any of the modules.
+	-->
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
-		<!--
-		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PKCS.Certificates -o &quot;$(ProjectDir)Certificates&quot; -f &quot;$(ProjectDir)Certificates\Asn1\PKIX&quot; -r -i &quot;$(ProjectDir)Certificates\Asn1\*.asn1&quot;" />
-		-->
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PKCS.Certificates -o &quot;$(ProjectDir)Certificates&quot; -i &quot;$(ProjectDir)Certificates\Asn1\PKCS#12\RFC7292.asn1&quot;" />
 	</Target>
 
 </Project>

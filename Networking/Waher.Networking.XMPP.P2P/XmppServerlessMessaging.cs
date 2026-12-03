@@ -549,7 +549,7 @@ namespace Waher.Networking.XMPP.P2P
 			{
 				this.Information("Connecting to " + Ip + ":" + Port.ToString() + " (" + FullJID + ")");
 				Connection = await this.p2pNetwork.ConnectToPeer(new IPEndPoint(Addr, Port));
-				this.Information("Connected to to " + Ip + ":" + Port.ToString() + " (" + FullJID + ")");
+				this.Information("Connected to " + Ip + ":" + Port.ToString() + " (" + FullJID + ")");
 			}
 			else
 				Connection = null;

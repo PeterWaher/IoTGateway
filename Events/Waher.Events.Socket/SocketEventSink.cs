@@ -17,7 +17,7 @@ using Waher.Security;
 namespace Waher.Events.Socket
 {
 	/// <summary>
-	/// Writes logged events to to a socket.
+	/// Writes logged events to a socket.
 	/// </summary>
 	public class SocketEventSink : EventSink
 	{
@@ -29,7 +29,7 @@ namespace Waher.Events.Socket
 		private readonly bool tls;
 
 		/// <summary>
-		/// Writes logged events to to a socket.
+		/// Writes logged events to a socket.
 		/// </summary>
 		/// <param name="ObjectId">Object ID</param>
 		/// <param name="Host">Host name of server.</param>

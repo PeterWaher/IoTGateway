@@ -1,0 +1,46 @@
+﻿-- Source: RFC 3279, "Algorithms and Identifiers for the Internet X.509
+-- Public Key Infrastructure Certificate and Certificate Revocation List (CRL)
+-- Profile", April 2002, section 3 (ASN.1 module PKIX1Algorithms88).
+-- Copyright (C) The Internet Society (2002).
+--
+-- NOTE: Stand-in for the ASN.1 module of ANSI X9.42, which is not freely
+-- available. Contains the Diffie-Hellman definitions of RFC 3279, which uses
+-- them for keys defined in ANSI X9.42. DHPublicKey of RFC 3279 is named
+-- DiffieHellmanPublicNumber here, as in ANSI X9.42, since the PKCS-15 module
+-- imports it by that name.
+
+ANSI-X9-42 {iso(1) member-body(2) us(840) ansi-x942(10046) module(5) 1}
+
+DEFINITIONS EXPLICIT TAGS ::=
+
+BEGIN
+
+-- EXPORTS All;
+
+-- IMPORTS NONE;
+
+--
+--   Diffie-Hellman Keys
+--
+
+dhpublicnumber OBJECT IDENTIFIER ::= {
+     iso(1) member-body(2) us(840) ansi-x942(10046)
+     number-type(2) 1 }
+
+-- encoding for DSA public key
+
+DiffieHellmanPublicNumber ::= INTEGER  -- public key, y = g^x mod p
+                                       -- (DHPublicKey in RFC 3279)
+
+DomainParameters ::= SEQUENCE {
+   p       INTEGER,           -- odd prime, p=jq +1
+   g       INTEGER,           -- generator, g
+   q       INTEGER,           -- factor of p-1
+   j       INTEGER OPTIONAL,  -- subgroup factor, j>= 2
+   validationParms  ValidationParms OPTIONAL }
+
+ValidationParms ::= SEQUENCE {
+   seed             BIT STRING,
+   pgenCounter      INTEGER }
+
+END

@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 using Waher.Persistence.Serialization;
 
 namespace Waher.Persistence.MongoDB.Serialization
@@ -96,7 +98,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static bool? ReadNullableBoolean(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadBoolean(Reader, FieldDataType);
 		}
@@ -135,7 +140,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static byte? ReadNullableByte(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadByte(Reader, FieldDataType);
 		}
@@ -175,7 +183,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static sbyte? ReadNullableSByte(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadSByte(Reader, FieldDataType);
 		}
@@ -214,7 +225,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static short? ReadNullableInt16(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadInt16(Reader, FieldDataType);
 		}
@@ -253,7 +267,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static int? ReadNullableInt32(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadInt32(Reader, FieldDataType);
 		}
@@ -314,7 +331,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static long? ReadNullableInt64(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadInt64(Reader, FieldDataType);
 		}
@@ -354,7 +374,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static ushort? ReadNullableUInt16(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadUInt16(Reader, FieldDataType);
 		}
@@ -394,7 +417,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static uint? ReadNullableUInt32(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadUInt32(Reader, FieldDataType);
 		}
@@ -434,7 +460,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static ulong? ReadNullableUInt64(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadUInt64(Reader, FieldDataType);
 		}
@@ -474,7 +503,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static decimal? ReadNullableDecimal(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadDecimal(Reader, FieldDataType);
 		}
@@ -514,7 +546,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static double? ReadNullableDouble(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadDouble(Reader, FieldDataType);
 		}
@@ -554,7 +589,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static float? ReadNullableSingle(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadSingle(Reader, FieldDataType);
 		}
@@ -596,7 +634,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static char? ReadNullableChar(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadChar(Reader, FieldDataType);
 		}
@@ -633,7 +674,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static DateTime? ReadNullableDateTime(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadDateTime(Reader, FieldDataType);
 		}
@@ -673,12 +717,15 @@ namespace Waher.Persistence.MongoDB.Serialization
 							case "tz":
 								TZ = TimeSpan.Parse(Reader.ReadString());
 								break;
+							default:
+								Reader.SkipValue();
+								break;
 						}
 					}
 
 					Reader.ReadEndDocument();
 
-					return new DateTimeOffset(TP, TZ);
+					return new DateTimeOffset(DateTime.SpecifyKind(TP, DateTimeKind.Unspecified), TZ);
 
 				case BsonType.MinKey: Reader.ReadMinKey(); return DateTimeOffset.MinValue;
 				case BsonType.MaxKey: Reader.ReadMaxKey(); return DateTimeOffset.MaxValue;
@@ -699,7 +746,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static DateTimeOffset? ReadNullableDateTimeOffset(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadDateTimeOffset(Reader, FieldDataType);
 		}
@@ -735,7 +785,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static TimeSpan? ReadNullableTimeSpan(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadTimeSpan(Reader, FieldDataType);
 		}
@@ -751,6 +804,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 		{
 			switch (FieldDataType)
 			{
+				case BsonType.ObjectId: return ObjectIdToGuid(Reader.ReadObjectId());
 				case BsonType.String: return Guid.Parse(Reader.ReadString());
 
 				default:
@@ -769,7 +823,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public static Guid? ReadNullableGuid(IBsonReader Reader, BsonType FieldDataType)
 		{
 			if (FieldDataType == BsonType.Null)
+			{
+				Reader.ReadNull();
 				return null;
+			}
 			else
 				return ReadGuid(Reader, FieldDataType);
 		}
@@ -820,6 +877,26 @@ namespace Waher.Persistence.MongoDB.Serialization
 					throw new ArgumentException("Expected a byte array value, but was a " +
 						FieldDataType.ToString() + ".", nameof(FieldDataType));
 			}
+		}
+
+		/// <summary>Reads a member using its registered BSON serializer.</summary>
+		public static object ReadValue(MongoDBProvider Provider, Type Type, IBsonReader Reader, BsonType FieldType)
+		{
+			if (Type == typeof(object))
+				return Provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader)));
+			else
+				return Provider.GetObjectSerializer(Type).Deserialize(Reader, FieldType, true);
+		}
+
+		/// <summary>Writes a member using its registered BSON serializer.</summary>
+		public static void WriteValue(MongoDBProvider Provider, Type Type, IBsonWriter Writer, object Value)
+		{
+			if (Value is null)
+				Writer.WriteNull();
+			else if (Type == typeof(object))
+				BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), Provider.WriteDynamic(Value));
+			else
+				Provider.GetObjectSerializer(Type).Serialize(Writer, true, true, Value);
 		}
 
 		/// <summary>

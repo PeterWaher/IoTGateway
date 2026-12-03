@@ -56,7 +56,15 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			if (!DataType.HasValue)
 				DataType = Reader.ReadBsonType();
 
-			return ReadArray<T>(this.provider, Reader, DataType.Value);
+			if (typeof(T) != typeof(object) || DataType != BsonType.Array)
+				return ReadArray<T>(this.provider, Reader, DataType.Value);
+
+			List<object> Items = [];
+			Reader.ReadStartArray();
+			while (Reader.ReadBsonType() != BsonType.EndOfDocument)
+				Items.Add(this.provider.ReadDynamic(global::MongoDB.Bson.Serialization.Serializers.BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader))));
+			Reader.ReadEndArray();
+			return Items.ToArray();
 		}
 
 		/// <summary>
@@ -94,6 +102,8 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 						else
 							throw new Exception("Elements cannot be null.");
 					}
+					else if (typeof(T) == typeof(object))
+						global::MongoDB.Bson.Serialization.Serializers.BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), this.provider.WriteDynamic(Item));
 					else
 					{
 						ItemType = Item.GetType();

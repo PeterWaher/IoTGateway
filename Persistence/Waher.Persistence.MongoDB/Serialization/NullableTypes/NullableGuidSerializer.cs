@@ -45,6 +45,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 
 			switch (DataType.Value)
 			{
+				case BsonType.ObjectId: return GeneratedObjectSerializerBase.ObjectIdToGuid(Reader.ReadObjectId());
 				case BsonType.String: return Guid.Parse(Reader.ReadString());
 				case BsonType.Null: Reader.ReadNull(); return null;
 				default: throw new Exception("Expected a nullable Guid value.");

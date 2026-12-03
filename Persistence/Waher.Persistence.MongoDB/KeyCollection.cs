@@ -59,7 +59,7 @@ namespace Waher.Persistence.MongoDB
 
 		public bool Remove(string item)
 		{
-			return this.dictionary.Remove(item);
+			throw new NotSupportedException("Collection is read-only.");
 		}
 
 		IEnumerator IEnumerable.GetEnumerator()

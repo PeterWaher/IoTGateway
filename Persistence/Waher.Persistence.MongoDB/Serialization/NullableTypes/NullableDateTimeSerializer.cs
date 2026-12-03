@@ -66,7 +66,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 			DateTime? Value2 = (DateTime?)Value;
 
 			if (Value2.HasValue)
-				Writer.WriteDateTime((long)(Value2.Value - ObjectSerializer.UnixEpoch).TotalMilliseconds);
+				Writer.WriteDateTime(BsonUtils.ToMillisecondsSinceEpoch(Value2.Value));
 			else
 				Writer.WriteNull();
 		}

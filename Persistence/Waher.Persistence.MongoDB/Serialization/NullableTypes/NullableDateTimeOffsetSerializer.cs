@@ -69,12 +69,15 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 							case "tz":
 								TZ = TimeSpan.Parse(Reader.ReadString());
 								break;
+							default:
+								Reader.SkipValue();
+								break;
 						}
 					}
 
 					Reader.ReadEndDocument();
 
-					return (DateTimeOffset?)new DateTimeOffset(TP, TZ);
+					return (DateTimeOffset?)new DateTimeOffset(DateTime.SpecifyKind(TP, DateTimeKind.Unspecified), TZ);
 
 				case BsonType.MinKey: Reader.ReadMinKey(); return (DateTimeOffset?)DateTimeOffset.MinValue;
 				case BsonType.MaxKey: Reader.ReadMaxKey(); return (DateTimeOffset?)DateTimeOffset.MaxValue;

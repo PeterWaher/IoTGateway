@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Linq;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Waher.Persistence.Filters;
@@ -25,7 +26,29 @@ namespace Waher.Persistence.MongoDB
 		public StringDictionary(string CollectionName, MongoDBProvider Provider)
 		{
 			this.provider = Provider;
+			this.entries = Provider.GetCollection(DictionaryEntry.CollectionName);
 			this.collectionName = CollectionName;
+		}
+
+		private readonly IMongoCollection<BsonDocument> entries;
+		private static readonly FilterDefinitionBuilder<BsonDocument> filters = Builders<BsonDocument>.Filter;
+		private Filter ObjectsInDictionary => new FilterAnd(new FilterFieldEqualTo("Collection", this.collectionName), new FilterFieldNotEqualTo("Key", null));
+
+		private FilterDefinition<BsonDocument> KeyFilter(string Key)
+		{
+			ArgumentNullException.ThrowIfNull(Key);
+			return filters.Eq("c", this.collectionName) & filters.Eq("k", Key);
+		}
+
+		private Task EnsureIndex() => this.entries.Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(
+			new BsonDocument { { "c", 1 }, { "k", 1 } }, new CreateIndexOptions { Unique = true, Name = "dictionary_key" }));
+
+		internal async Task Open()
+		{
+			await this.EnsureIndex();
+			// A marker keeps an empty dictionary discoverable. Older entries use the same c/k/v layout.
+			await this.entries.UpdateOneAsync(filters.Eq("c", this.collectionName) & filters.Exists("k", false),
+				Builders<BsonDocument>.Update.SetOnInsert("c", this.collectionName), new UpdateOptions { IsUpsert = true });
 		}
 
 		/// <summary>
@@ -42,7 +65,7 @@ namespace Waher.Persistence.MongoDB
 		/// <returns>true if the System.Collections.Generic.IDictionary{string,object} contains an element with the key; otherwise, false.</returns>
 		public bool ContainsKey(string key)
 		{
-			return this.ContainsKeyAsync(key).Result;
+			return this.ContainsKeyAsync(key).GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -52,11 +75,7 @@ namespace Waher.Persistence.MongoDB
 		/// <returns>true if the System.Collections.Generic.IDictionary{string,object} contains an element with the key; otherwise, false.</returns>
 		public async Task<bool> ContainsKeyAsync(string key)
 		{
-			DictionaryEntry Entry = await Database.FindFirstIgnoreRest<DictionaryEntry>(new FilterAnd(
-				new FilterFieldEqualTo("Collection", this.collectionName),
-				new FilterFieldEqualTo("Key", key)));
-
-			return !(Entry is null);
+			return await this.entries.Find(this.KeyFilter(key)).AnyAsync();
 		}
 
 		/// <summary>
@@ -68,7 +87,7 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentException">An element with the same key already exists in the System.Collections.Generic.IDictionary{string,object}.</exception>
 		public void Add(string key, object value)
 		{
-			this.AddAsync(key, value, false).Wait();
+			this.AddAsync(key, value, false).GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -93,32 +112,25 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentException">An element with the same key already exists in the System.Collections.Generic.IDictionary{string,object}.</exception>
 		public async Task AddAsync(string key, object value, bool ReplaceIfExists)
 		{
-			if (key is null)
-				throw new ArgumentNullException("key is null.", nameof(key));
-
-			DictionaryEntry Entry = await Database.FindFirstIgnoreRest<DictionaryEntry>(new FilterAnd(
-				new FilterFieldEqualTo("Collection", this.collectionName),
-				new FilterFieldEqualTo("Key", key)));
-
-			if (Entry is null)
+			FilterDefinition<BsonDocument> Filter = this.KeyFilter(key);
+			BsonValue Stored = this.provider.WriteDynamic(value);
+			await this.EnsureIndex();
+			try
 			{
-				Entry = new DictionaryEntry()
+				if (ReplaceIfExists)
 				{
-					Collection = this.collectionName,
-					Key = key,
-					Value = value
-				};
-
-				await this.provider.Insert(Entry);
+					UpdateDefinition<BsonDocument> Update = Builders<BsonDocument>.Update.Set("v", Stored).SetOnInsert("_type", typeof(DictionaryEntry).FullName);
+					await this.entries.UpdateOneAsync(Filter, Update, new UpdateOptions { IsUpsert = true });
+				}
+				else
+					await this.entries.InsertOneAsync(new BsonDocument { { "c", this.collectionName }, { "k", key }, { "v", Stored }, { "_type", typeof(DictionaryEntry).FullName } });
 			}
-			else if (ReplaceIfExists)
+			catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
 			{
-				Entry.Value = value;
-
-				await this.provider.Update(Entry);
+				if (!ReplaceIfExists)
+					throw new ArgumentException("Key already exists.", nameof(key), ex);
+				await this.entries.UpdateOneAsync(Filter, Builders<BsonDocument>.Update.Set("v", Stored), new UpdateOptions { IsUpsert = true });
 			}
-			else
-				throw new ArgumentException("Key already exists.", nameof(key));
 		}
 
 		/// <summary>
@@ -129,7 +141,7 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentNullException">key is null.</exception>
 		public bool Remove(string key)
 		{
-			return this.RemoveAsync(key).Result;
+			return this.RemoveAsync(key).GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -140,16 +152,7 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentNullException">key is null.</exception>
 		public async Task<bool> RemoveAsync(string key)
 		{
-			DictionaryEntry Entry = await Database.FindFirstDeleteRest<DictionaryEntry>(new FilterAnd(
-				new FilterFieldEqualTo("Collection", this.collectionName),
-				new FilterFieldEqualTo("Key", key)));
-
-			if (Entry is null)
-				return false;
-
-			await this.provider.Delete(Entry);
-
-			return true;
+			return (await this.entries.DeleteOneAsync(this.KeyFilter(key))).DeletedCount != 0;
 		}
 
 		/// <summary>
@@ -163,7 +166,7 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentNullException">key is null.</exception>
 		public bool TryGetValue(string key, out object value)
 		{
-			KeyValuePair<bool, object> Result = this.TryGetValueAsync(key).Result;
+			KeyValuePair<bool, object> Result = this.TryGetValueAsync(key).GetAwaiter().GetResult();
 			value = Result.Value;
 			return Result.Key;
 		}
@@ -181,14 +184,8 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="ArgumentNullException">key is null.</exception>
 		public async Task<KeyValuePair<bool, object>> TryGetValueAsync(string key)
 		{
-			if (key is null)
-				throw new ArgumentNullException("key is null.", nameof(key));
-
-			DictionaryEntry Entry = await Database.FindFirstIgnoreRest<DictionaryEntry>(new FilterAnd(
-				new FilterFieldEqualTo("Collection", this.collectionName),
-				new FilterFieldEqualTo("Key", key)));
-
-			return new KeyValuePair<bool, object>(!(Entry is null), Entry?.Value);
+			BsonDocument Doc = await this.entries.Find(this.KeyFilter(key)).FirstOrDefaultAsync();
+			return new(Doc is not null, Doc is null ? null : this.provider.ReadDynamic(Doc.GetValue("v", BsonNull.Value)));
 		}
 
 		/// <summary>
@@ -205,28 +202,28 @@ namespace Waher.Persistence.MongoDB
 			{
 				if (ToKey is null)
 				{
-					Entries = await Database.Find<DictionaryEntry>(
-						new FilterFieldEqualTo("Collection", this.collectionName));
+					Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue,
+						this.ObjectsInDictionary, "Key");
 				}
 				else
 				{
-					Entries = await Database.Find<DictionaryEntry>(new FilterAnd(
-						new FilterFieldEqualTo("Collection", this.collectionName),
-						new FilterFieldLesserThan("Key", ToKey)));
+					Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterAnd(
+						this.ObjectsInDictionary,
+						new FilterFieldLesserThan("Key", ToKey)), "Key");
 				}
 			}
 			else if (ToKey is null)
 			{
-				Entries = await Database.Find<DictionaryEntry>(new FilterAnd(
+				Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterAnd(
 					new FilterFieldEqualTo("Collection", this.collectionName),
-					new FilterFieldGreaterOrEqualTo("Key", FromKey)));
+					new FilterFieldGreaterOrEqualTo("Key", FromKey)), "Key");
 			}
 			else
 			{
-				Entries = await Database.Find<DictionaryEntry>(new FilterAnd(
+				Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterAnd(
 					new FilterFieldEqualTo("Collection", this.collectionName),
 					new FilterFieldGreaterOrEqualTo("Key", FromKey),
-					new FilterFieldLesserThan("Key", ToKey)));
+					new FilterFieldLesserThan("Key", ToKey)), "Key");
 			}
 
 			List<KeyValuePair<string, object>> Result = new List<KeyValuePair<string, object>>();
@@ -246,17 +243,8 @@ namespace Waher.Persistence.MongoDB
 		/// <exception cref="KeyNotFoundException">If <paramref name="key"/> was not found.</exception>
 		public async Task<KeyValuePair<string, object>> GetValueAsync(string key)
 		{
-			if (key is null)
-				throw new ArgumentNullException("key is null.", nameof(key));
-
-			if (key is null)
-				throw new ArgumentNullException("key is null.", nameof(key));
-
-			DictionaryEntry Entry = await Database.FindFirstIgnoreRest<DictionaryEntry>(new FilterAnd(
-				new FilterFieldEqualTo("Collection", this.collectionName),
-				new FilterFieldEqualTo("Key", key)));
-
-			return new KeyValuePair<string, object>(key, Entry?.Value);
+			KeyValuePair<bool, object> Entry = await this.TryGetValueAsync(key);
+			return Entry.Key ? new(key, Entry.Value) : throw new KeyNotFoundException(key);
 		}
 
 		/// <summary>
@@ -272,7 +260,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public void Clear()
 		{
-			this.ClearAsync().Wait();
+			this.ClearAsync().GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -282,7 +270,7 @@ namespace Waher.Persistence.MongoDB
 		{
 			while (true)
 			{
-				IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, 1000, new FilterFieldEqualTo("Collection", this.collectionName));
+				IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, 1000, this.ObjectsInDictionary, "Key");
 				bool Empty = true;
 
 				foreach (DictionaryEntry Entry in Entries)
@@ -306,7 +294,7 @@ namespace Waher.Persistence.MongoDB
 			if (!this.TryGetValue(item.Key, out object Value))
 				return false;
 
-			return Value.Equals(item.Value);
+			return Equals(Value, item.Value);
 		}
 
 		/// <summary>
@@ -314,7 +302,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public void CopyTo(KeyValuePair<string, object>[] array, int arrayIndex)
 		{
-			IEnumerable<DictionaryEntry> Entries = this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterFieldEqualTo("Collection", this.collectionName)).Result;
+			IEnumerable<DictionaryEntry> Entries = this.provider.Find<DictionaryEntry>(0, int.MaxValue, this.ObjectsInDictionary, "Key").GetAwaiter().GetResult();
 
 			foreach (DictionaryEntry Entry in Entries)
 				array[arrayIndex++] = new KeyValuePair<string, object>(Entry.Key, Entry.Value);
@@ -326,7 +314,7 @@ namespace Waher.Persistence.MongoDB
 		/// <returns>Array of key-value pairs.</returns>
 		public KeyValuePair<string, object>[] ToArray()
 		{
-			return this.ToArrayAsync().Result;
+			return this.ToArrayAsync().GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -337,7 +325,7 @@ namespace Waher.Persistence.MongoDB
 		{
 			List<KeyValuePair<string, object>> Result = new List<KeyValuePair<string, object>>();
 
-			IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterFieldEqualTo("Collection", this.collectionName));
+			IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, this.ObjectsInDictionary, "Key");
 
 			foreach (DictionaryEntry Entry in Entries)
 				Result.Add(new KeyValuePair<string, object>(Entry.Key, Entry.Value));
@@ -350,10 +338,8 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public bool Remove(KeyValuePair<string, object> item)
 		{
-			if (!this.Contains(item))
-				return false;
-			else
-				return this.Remove(item.Key);
+			FilterDefinition<BsonDocument> Filter = this.KeyFilter(item.Key) & Builders<BsonDocument>.Filter.Eq("v", this.provider.WriteDynamic(item.Value));
+			return this.entries.DeleteOne(Filter).DeletedCount != 0;
 		}
 
 		/// <summary>
@@ -361,7 +347,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
 		{
-			return this.GetEnumeratorAsync().Result;
+			return this.GetEnumeratorAsync().GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -369,7 +355,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		IEnumerator IEnumerable.GetEnumerator()
 		{
-			return this.GetEnumeratorAsync().Result;
+			return this.GetEnumeratorAsync().GetAwaiter().GetResult();
 		}
 
 		/// <summary>
@@ -378,7 +364,7 @@ namespace Waher.Persistence.MongoDB
 		/// <returns>Enumerator</returns>
 		public async Task<IEnumerator<KeyValuePair<string, object>>> GetEnumeratorAsync()
 		{
-			IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, new FilterFieldEqualTo("Collection", this.collectionName));
+			IEnumerable<DictionaryEntry> Entries = await this.provider.Find<DictionaryEntry>(0, int.MaxValue, this.ObjectsInDictionary, "Key");
 			return new DictionaryEnumerator(Entries);
 		}
 
@@ -428,7 +414,7 @@ namespace Waher.Persistence.MongoDB
 			{
 				ObjectSerializer Serializer = this.provider.GetObjectSerializerEx(typeof(DictionaryEntry));
 				IMongoCollection<BsonDocument> Collection = this.provider.GetCollection(DictionaryEntry.CollectionName);
-				FilterDefinition<BsonDocument> BsonFilter = MongoDBProvider.Convert(new FilterFieldEqualTo("Collection", this.collectionName), Serializer);
+				FilterDefinition<BsonDocument> BsonFilter = MongoDBProvider.Convert(this.ObjectsInDictionary, Serializer);
 
 				long Result = Collection.CountDocuments(BsonFilter);
 
@@ -463,12 +449,12 @@ namespace Waher.Persistence.MongoDB
 		{
 			get
 			{
-				return this.GetValueAsync(key).Result;
+				return this.GetValueAsync(key).GetAwaiter().GetResult().Value;
 			}
 
 			set
 			{
-				this.AddAsync(key, value, true).Wait();
+				this.AddAsync(key, value, true).GetAwaiter().GetResult();
 			}
 		}
 
@@ -477,7 +463,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public void DeleteAndDispose()
 		{
-			this.Clear();
+			this.entries.DeleteMany(new BsonDocument("c", this.collectionName));
 			this.Dispose();
 		}
 
@@ -486,10 +472,9 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		/// <param name="Keys">Array to receive keys.</param>
 		/// <param name="Offset">Offset into array to start copying to.</param>
-		public Task CopyKeysToAsync(string[] Keys, int Offset)
+		public async Task CopyKeysToAsync(string[] Keys, int Offset)
 		{
-			((KeyCollection)this.Keys).CopyTo(Keys, Offset);    // TODO: Make asynchronous.
-			return Task.CompletedTask;
+			(await this.GetKeysAsync()).CopyTo(Keys, Offset);
 		}
 
 		/// <summary>
@@ -497,28 +482,29 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		/// <param name="Values">Array to receive values.</param>
 		/// <param name="Offset">Offset into array to start copying to.</param>
-		public Task CopyValuesToAsync(object[] Values, int Offset)
+		public async Task CopyValuesToAsync(object[] Values, int Offset)
 		{
-			((ValueCollection)this.Values).CopyTo(Values, Offset);    // TODO: Make asynchronous.
-			return Task.CompletedTask;
+			(await this.GetValuesAsync()).CopyTo(Values, Offset);
 		}
 
 		/// <summary>
 		/// Gets all keys.
 		/// </summary>
 		/// <returns>Array of keys.</returns>
-		public Task<string[]> GetKeysAsync()
+		public async Task<string[]> GetKeysAsync()
 		{
-			return Task.FromResult(((KeyCollection)this.Keys).GetAllKeys());
+			KeyValuePair<string, object>[] Entries = await this.ToArrayAsync();
+			return Array.ConvertAll(Entries, Entry => Entry.Key);
 		}
 
 		/// <summary>
 		/// Gets all values.
 		/// </summary>
 		/// <returns>Array of values.</returns>
-		public Task<object[]> GetValuesAsync()
+		public async Task<object[]> GetValuesAsync()
 		{
-			return Task.FromResult(((ValueCollection)this.Values).GetAllValues());
+			KeyValuePair<string, object>[] Entries = await this.ToArrayAsync();
+			return Array.ConvertAll(Entries, Entry => Entry.Value);
 		}
 	}
 }

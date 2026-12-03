@@ -9,6 +9,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using MongoDB.Bson.Serialization.Serializers;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text;
@@ -26,12 +28,16 @@ namespace Waher.Persistence.MongoDB.Serialization
 	/// </summary>
 	public class ObjectSerializer : IObjectSerializer, IBsonDocumentSerializer
 	{
+		private static readonly HashSet<Type> registeredTypes = [];
 		private static readonly Type[] obsoleteMethodTypes = [typeof(Dictionary<string, object>)];
 
 		private readonly Dictionary<string, string> shortNamesByFieldName = [];
 		private readonly Dictionary<string, object> defaultValues = [];
 		private readonly Dictionary<string, Type> memberTypes = [];
 		private readonly Dictionary<string, MemberInfo> members = [];
+		private readonly Dictionary<string, int> encryptedFields = [];
+		private readonly List<MemberInfo> created = [];
+		private readonly List<MemberInfo> updated = [];
 		private readonly MethodInfo obsoleteMethod;
 		private readonly string collectionName;
 		private readonly string typeFieldName;
@@ -41,6 +47,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 		private readonly PropertyInfo objectIdPropertyInfo = null;
 		private readonly bool isNullable;
 		private readonly Type type;
+		private volatile bool indicesInitialized;
 		private readonly System.Reflection.TypeInfo typeInfo;
 		private readonly bool backupCollection = true;
 		private readonly string noBackupReason = null;
@@ -72,7 +79,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <param name="Provider">MongoDB Provider object.</param>
 		public ObjectSerializer(Type Type, MongoDBProvider Provider)
 		{
-			string TypeName = Type.Name;
+			string TypeName = Type.Name.Split('`')[0];
+			string CodeTypeName = GenericParameterName(Type);
+			string SerializerNamespace = string.IsNullOrEmpty(Type.Namespace) ? "Bson" : Type.Namespace + ".Bson";
 
 			this.type = Type;
 			this.typeInfo = Type.GetTypeInfo();
@@ -117,7 +126,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				ParameterInfo[] Parameters = this.obsoleteMethod.GetParameters();
 				if (Parameters.Length != 1 || Parameters[0].ParameterType != typeof(Dictionary<string, object>))
-					throw new Exception("Obsolete method " + ObsoleteMethodAttribute.MethodName + " on " + this.type.FullName + " has invalid arguments.");
+					throw new Exception("Obsolete method " + ObsoleteMethodAttribute.MethodName + " on " + CodeTypeName + " has invalid arguments.");
 			}
 
 			ArchivingTimeAttribute ArchivingTimeAttribute = this.typeInfo.GetCustomAttribute<ArchivingTimeAttribute>(true);
@@ -206,7 +215,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 			CSharp.AppendLine("using Waher.Persistence.Serialization;");
 			CSharp.AppendLine("using Waher.Runtime.Inventory;");
 			CSharp.AppendLine();
-			CSharp.AppendLine("namespace " + this.type.Namespace + ".Bson");
+			CSharp.AppendLine("namespace " + SerializerNamespace);
 			CSharp.AppendLine("{");
 			CSharp.AppendLine("\tpublic class BsonSerializer" + TypeName + this.provider.Id + " : GeneratedObjectSerializerBase");
 			CSharp.AppendLine("\t{");
@@ -232,8 +241,6 @@ namespace Waher.Persistence.MongoDB.Serialization
 				else
 					continue;
 
-				this.memberTypes[Member.Name] = MemberType;
-				this.members[Member.Name] = Member;
 
 				MemberTypeInfo = MemberType.GetTypeInfo();
 				Ignore = false;
@@ -425,7 +432,22 @@ namespace Waher.Persistence.MongoDB.Serialization
 				if (Ignore)
 					continue;
 
+				this.memberTypes[Member.Name] = FI?.FieldType ?? PI.PropertyType;
+				this.members[Member.Name] = Member;
+				if (Member.GetCustomAttribute<EncryptedAttribute>(true) is EncryptedAttribute Encrypted)
+					this.encryptedFields[ShortName ?? Member.Name] = Encrypted.MinLength;
+				if (Member.IsDefined(typeof(CreatedAttribute), true) || Member.IsDefined(typeof(UpdatedAttribute), true))
+				{
+					if (MemberType != typeof(DateTime) && MemberType != typeof(DateTimeOffset))
+						throw new SerializationException("Timestamp members must be DateTime or DateTimeOffset.", Type);
+					if (Member.IsDefined(typeof(CreatedAttribute), true))
+						this.created.Add(Member);
+					if (Member.IsDefined(typeof(UpdatedAttribute), true))
+						this.updated.Add(Member);
+				}
+
 				if (Type.GetTypeCode(MemberType) == TypeCode.Object &&
+					!UsesValueSerializer(MemberType) &&
 					!MemberType.IsArray &&
 					!ByReference &&
 					MemberType != typeof(TimeSpan) &&
@@ -433,7 +455,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					MemberType != typeof(DateTimeOffset) &&
 					MemberType != typeof(CaseInsensitiveString))
 				{
-					CSharp.Append("\t\tprivate readonly IObjectSerializer serializer");
+					CSharp.Append("\t\tprivate readonly Lazy<IObjectSerializer> serializer");
 					CSharp.Append(Member.Name);
 					CSharp.AppendLine(";");
 				}
@@ -501,6 +523,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					continue;
 
 				if (Type.GetTypeCode(MemberType) == TypeCode.Object &&
+					!UsesValueSerializer(MemberType) &&
 					!MemberType.IsArray &&
 					!ByReference &&
 					MemberType != typeof(TimeSpan) &&
@@ -510,15 +533,15 @@ namespace Waher.Persistence.MongoDB.Serialization
 				{
 					CSharp.Append("\t\t\tthis.serializer");
 					CSharp.Append(Member.Name);
-					CSharp.Append(" = this.provider.GetObjectSerializer(typeof(");
-					CSharp.Append(MemberType.FullName);
-					CSharp.AppendLine("));");
+					CSharp.Append(" = new Lazy<IObjectSerializer>(() => this.provider.GetObjectSerializer(typeof(");
+					CSharp.Append(GenericParameterName(MemberType));
+					CSharp.AppendLine(")));");
 				}
 			}
 
 			CSharp.AppendLine("\t\t}");
 			CSharp.AppendLine();
-			CSharp.AppendLine("\t\tpublic override Type ValueType { get { return typeof(" + this.type.FullName + "); } }");
+			CSharp.AppendLine("\t\tpublic override Type ValueType { get { return typeof(" + CodeTypeName + "); } }");
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\tpublic override bool IsNullable { get { return " + (this.isNullable ? "true" : "false") + "; } }");
 			CSharp.AppendLine();
@@ -526,20 +549,19 @@ namespace Waher.Persistence.MongoDB.Serialization
 			CSharp.AppendLine("\t\t{");
 			CSharp.AppendLine("\t\t\tstring FieldName;");
 			CSharp.AppendLine("\t\t\tBsonType FieldType;");
-			CSharp.AppendLine("\t\t\t" + TypeName + " Result;");
+			CSharp.AppendLine("\t\t\t" + CodeTypeName + " Result;");
 			CSharp.AppendLine("\t\t\tBsonReaderBookmark Bookmark = Reader.GetBookmark();");
 			CSharp.AppendLine("\t\t\tBsonType? DataTypeBak = DataType;");
 			CSharp.AppendLine("\t\t\tDictionary<string, object> Obsolete = null;");
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\t\tif (!DataType.HasValue)");
+			CSharp.AppendLine("\t\t\t\tDataType = Reader.GetCurrentBsonType();");
+			CSharp.AppendLine();
+			CSharp.AppendLine("\t\t\tswitch (DataType.Value)");
 			CSharp.AppendLine("\t\t\t{");
-			CSharp.AppendLine("\t\t\t\tDataType = Reader.ReadBsonType();");
-			CSharp.AppendLine("\t\t\t\tswitch (DataType.Value)");
-			CSharp.AppendLine("\t\t\t\t{");
-			CSharp.AppendLine("\t\t\t\t\tcase BsonType.Null: Reader.ReadNull(); return null;");
-			CSharp.AppendLine("\t\t\t\t\tcase BsonType.Document: break;");
-			CSharp.AppendLine("\t\t\t\t\tdefault: throw new Exception(\"Expected object document or null.\");");
-			CSharp.AppendLine("\t\t\t\t}");
+			CSharp.AppendLine("\t\t\t\tcase BsonType.Null: Reader.ReadNull(); return null;");
+			CSharp.AppendLine("\t\t\t\tcase BsonType.Document: break;");
+			CSharp.AppendLine("\t\t\t\tdefault: throw new Exception(\"Expected object document or null.\");");
 			CSharp.AppendLine("\t\t\t}");
 
 			if (this.typeNameSerialization != TypeNameSerialization.None)
@@ -547,14 +569,17 @@ namespace Waher.Persistence.MongoDB.Serialization
 				CSharp.AppendLine();
 				CSharp.AppendLine("\t\t\tReader.ReadStartDocument();");
 				CSharp.AppendLine("\t\t\tif (!Reader.FindElement(\"" + Escape(this.typeFieldName) + "\"))");
-				CSharp.AppendLine("\t\t\t\tthrow new Exception(\"Type name not available.\");");
+				CSharp.AppendLine("\t\t\t{");
+				CSharp.AppendLine("\t\t\t\tReader.ReturnToBookmark(Bookmark);");
+				CSharp.AppendLine("\t\t\t\treturn this.provider.GetObjectSerializer(typeof(GenericObject)).Deserialize(Reader, DataTypeBak, Embedded);");
+				CSharp.AppendLine("\t\t\t}");
 				CSharp.AppendLine();
 				CSharp.AppendLine("\t\t\tstring TypeName = Reader.ReadString();");
 
 				if (this.typeNameSerialization == TypeNameSerialization.LocalName)
 				{
 					CSharp.AppendLine("\t\t\tif (TypeName.IndexOf('.') < 0)");
-					CSharp.AppendLine("\t\t\t\tTypeName = \"" + this.type.Namespace + ".\" + TypeName;");
+					CSharp.AppendLine("\t\t\t\tTypeName = \"" + (this.type.DeclaringType is null ? this.type.Namespace + "." : this.type.DeclaringType.FullName + "+") + "\" + TypeName;");
 				}
 
 				CSharp.AppendLine();
@@ -564,7 +589,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 				CSharp.AppendLine();
 				CSharp.AppendLine("\t\t\tReader.ReturnToBookmark(Bookmark);");
 				CSharp.AppendLine();
-				CSharp.AppendLine("\t\t\tif (DesiredType != typeof(" + this.type.FullName + "))");
+				CSharp.AppendLine("\t\t\tif (DesiredType != typeof(" + CodeTypeName + "))");
 				CSharp.AppendLine("\t\t\t{");
 				CSharp.AppendLine("\t\t\t\tIObjectSerializer Serializer2 = this.provider.GetObjectSerializer(DesiredType);");
 				CSharp.AppendLine("\t\t\t\treturn Serializer2.Deserialize(Reader, DataTypeBak, Embedded);");
@@ -577,7 +602,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 			{
 				CSharp.AppendLine();
 				CSharp.AppendLine("\t\t\tReader.ReadStartDocument();");
-				CSharp.AppendLine("\t\t\tResult = new " + this.type.FullName + "();");
+				CSharp.AppendLine("\t\t\tResult = new " + CodeTypeName + "();");
 				CSharp.AppendLine();
 				CSharp.AppendLine("\t\t\twhile (Reader.State == BsonReaderState.Type)");
 				CSharp.AppendLine("\t\t\t{");
@@ -685,28 +710,39 @@ namespace Waher.Persistence.MongoDB.Serialization
 						if (!string.IsNullOrEmpty(ShortName) && ShortName != MemberName)
 							CSharp.AppendLine("\t\t\t\t\tcase \"" + ShortName + "\":");
 
-						if (MemberTypeInfo.IsEnum)
+						if (UsesValueSerializer(MemberType) && !ByReference)
+						{
+							string MemberCode = GenericParameterName(this.memberTypes[MemberName]);
+							CSharp.AppendLine("\t\t\t\t\t\tResult." + MemberName + " = (" + MemberCode + ")ReadValue(this.provider, typeof(" + MemberCode + "), Reader, FieldType);");
+						}
+						else if (MemberTypeInfo.IsEnum)
 						{
 							CSharp.AppendLine("\t\t\t\t\t\tswitch (FieldType)");
 							CSharp.AppendLine("\t\t\t\t\t\t{");
 							CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Boolean:");
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")(Reader.ReadBoolean() ? 1 : 0);");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")(Reader.ReadBoolean() ? 1 : 0);");
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 							CSharp.AppendLine();
 							CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Double:");
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")(int)Reader.ReadDouble();");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")(int)Reader.ReadDouble();");
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 							CSharp.AppendLine();
 							CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Int32:");
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")Reader.ReadInt32();");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")Reader.ReadInt32();");
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 							CSharp.AppendLine();
 							CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Int64:");
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")Reader.ReadInt64();");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")Reader.ReadInt64();");
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 							CSharp.AppendLine();
+							if (Enum.GetUnderlyingType(MemberType) == typeof(ulong))
+							{
+								CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Decimal128:");
+								CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")(ulong)Reader.ReadDecimal128();");
+								CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
+							}
 							CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.String:");
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")Enum.Parse(typeof(" + MemberType.FullName + "), Reader.ReadString());");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")Enum.Parse(typeof(" + GenericParameterName(MemberType) + "), Reader.ReadString());");
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 							if (Nullable)
 							{
@@ -860,6 +896,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 									CSharp.AppendLine("\t\t\t\t\t\t{");
 									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Boolean:");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = Reader.ReadBoolean() ? 1 : 0;");
+									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
+									CSharp.AppendLine();
+									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Decimal128:");
+									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (decimal)Reader.ReadDecimal128();");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 									CSharp.AppendLine();
 									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Double:");
@@ -1219,6 +1259,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = Reader.ReadBoolean() ? (ulong)1 : (ulong)0;");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 									CSharp.AppendLine();
+									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Decimal128:");
+									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (ulong)Reader.ReadDecimal128();");
+									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
+									CSharp.AppendLine();
 									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Double:");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (ulong)Reader.ReadDouble();");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
@@ -1261,7 +1305,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 										CSharp.AppendLine("\t\t\t\t\t\t{");
 										CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Array:");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tList<" + GenericParameterName(ElementType) + "> Elements" + MemberName + " = new List<" + GenericParameterName(ElementType) + ">();");
-										CSharp.AppendLine("\t\t\t\t\t\t\t\tIObjectSerializer S = this.provider.GetObjectSerializer(typeof(" + ElementType.FullName + "));");
+										CSharp.AppendLine("\t\t\t\t\t\t\t\tIObjectSerializer S = this.provider.GetObjectSerializer(typeof(" + GenericParameterName(ElementType) + "));");
 										CSharp.AppendLine();
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tReader.ReadStartArray();");
 										CSharp.AppendLine();
@@ -1275,7 +1319,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 										CSharp.AppendLine("\t\t\t\t\t\t\t\t\t\t\tbreak;");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\t\t}");
 										CSharp.AppendLine();
-										CSharp.AppendLine("\t\t\t\t\t\t\t\t\tElements" + MemberName + ".Add((" + ElementType.FullName + ")S.Deserialize(Reader, ElementType, Embedded));");
+										CSharp.AppendLine("\t\t\t\t\t\t\t\t\tElements" + MemberName + ".Add((" + GenericParameterName(ElementType) + ")S.Deserialize(Reader, ElementType, Embedded));");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\t}");
 										CSharp.AppendLine();
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tReader.ReadEndArray();");
@@ -1437,7 +1481,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 										CSharp.AppendLine("\t\t\t\t\t\tswitch (FieldType)");
 										CSharp.AppendLine("\t\t\t\t\t\t{");
 										CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Document:");
-										CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + MemberType.FullName + ")this.serializer" + MemberName + ".Deserialize(Reader, DataType, Embedded);");
+										CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = (" + GenericParameterName(MemberType) + ")this.serializer" + MemberName + ".Value.Deserialize(Reader, FieldType, true);");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 										CSharp.AppendLine();
 										CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Null:");
@@ -1584,13 +1628,13 @@ namespace Waher.Persistence.MongoDB.Serialization
 				{
 					CSharp.AppendLine("\t\t\tif (!(Obsolete is null))");
 
-					if (this.obsoleteMethod.ReturnType == typeof(Task))
-						CSharp.Append("\t\t\t\tawait Result.");
-					else
-						CSharp.Append("\t\t\t\tResult.");
+					CSharp.Append("\t\t\t\tResult.");
 
 					CSharp.Append(this.obsoleteMethod.Name);
-					CSharp.AppendLine("(Obsolete);");
+					if (this.obsoleteMethod.ReturnType == typeof(Task))
+						CSharp.AppendLine("(Obsolete).GetAwaiter().GetResult();");
+					else
+						CSharp.AppendLine("(Obsolete);");
 					CSharp.AppendLine();
 				}
 
@@ -1601,15 +1645,20 @@ namespace Waher.Persistence.MongoDB.Serialization
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\tpublic override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object UntypedValue)");
 			CSharp.AppendLine("\t\t{");
-			CSharp.AppendLine("\t\t\tType T = UntypedValue?.GetType();");
-			CSharp.AppendLine("\t\t\tif (!(T is null) && T != typeof(" + this.type.FullName + "))");
+			CSharp.AppendLine("\t\t\tif (UntypedValue is null)");
+			CSharp.AppendLine("\t\t\t{");
+			CSharp.AppendLine("\t\t\t\tWriter.WriteNull();");
+			CSharp.AppendLine("\t\t\t\treturn;");
+			CSharp.AppendLine("\t\t\t}");
+			CSharp.AppendLine("\t\t\tType T = UntypedValue.GetType();");
+			CSharp.AppendLine("\t\t\tif (!(T is null) && T != typeof(" + CodeTypeName + "))");
 			CSharp.AppendLine("\t\t\t{");
 			CSharp.AppendLine("\t\t\t\tIObjectSerializer Serializer = this.provider.GetObjectSerializer(T);");
 			CSharp.AppendLine("\t\t\t\tSerializer.Serialize(Writer, WriteTypeCode, Embedded, UntypedValue);");
 			CSharp.AppendLine("\t\t\t\treturn;");
 			CSharp.AppendLine("\t\t\t}");
 			CSharp.AppendLine();
-			CSharp.AppendLine("\t\t\t" + TypeName + " Value = (" + TypeName + ")UntypedValue;");
+			CSharp.AppendLine("\t\t\t" + CodeTypeName + " Value = (" + CodeTypeName + ")UntypedValue;");
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\t\tWriter.WriteStartDocument();");
 
@@ -1723,13 +1772,13 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				if (ObjectIdField)
 				{
-					CSharp.Append(MemberType.FullName);
+					CSharp.Append(GenericParameterName(MemberType));
 					CSharp.Append(" ObjectId = Value.");
 					CSharp.Append(Member.Name);
 					CSharp.AppendLine(";");
 
 					CSharp.Append(Indent);
-					CSharp.AppendLine("if (!(ObjectId is null))");
+					CSharp.AppendLine(MemberType == typeof(ObjectId) ? "if (ObjectId != global::MongoDB.Bson.ObjectId.Empty)" : MemberType == typeof(Guid) ? "if (ObjectId != Guid.Empty)" : MemberType == typeof(string) ? "if (!string.IsNullOrEmpty(ObjectId))" : "if (ObjectId is not null && ObjectId.Length != 0)");
 
 					CSharp.Append(Indent);
 					CSharp.AppendLine("{");
@@ -1786,10 +1835,21 @@ namespace Waher.Persistence.MongoDB.Serialization
 					else
 						Indent2 = Indent;
 
-					if (MemberTypeInfo.IsEnum)
+					if (UsesValueSerializer(MemberType) && !ByReference)
 					{
 						CSharp.Append(Indent2);
-						CSharp.Append("Writer.WriteInt32((int)Value.");
+						CSharp.AppendLine("WriteValue(this.provider, typeof(" + GenericParameterName(this.memberTypes[Member.Name]) + "), Writer, Value." + Member.Name + ");");
+					}
+					else if (MemberTypeInfo.IsEnum)
+					{
+						CSharp.Append(Indent2);
+						Type UnderlyingType = Enum.GetUnderlyingType(MemberType);
+						if (UnderlyingType == typeof(ulong))
+							CSharp.Append("Writer.WriteDecimal128((ulong)Value.");
+						else if (UnderlyingType == typeof(long) || UnderlyingType == typeof(uint))
+							CSharp.Append("Writer.WriteInt64((long)Value.");
+						else
+							CSharp.Append("Writer.WriteInt32((int)Value.");
 						CSharp.Append(Member.Name);
 						if (Nullable)
 							CSharp.Append(".Value");
@@ -1828,18 +1888,16 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 							case TypeCode.DateTime:
 								CSharp.Append(Indent2);
-								CSharp.Append("Writer.WriteDateTime((long)((Value.");
+								CSharp.Append("Writer.WriteDateTime(BsonUtils.ToMillisecondsSinceEpoch(Value.");
 								CSharp.Append(Member.Name);
 								if (Nullable)
 									CSharp.Append(".Value");
-								CSharp.Append(".ToUniversalTime() - ");
-								CSharp.Append(typeof(ObjectSerializer).FullName);
-								CSharp.AppendLine(".UnixEpoch).TotalMilliseconds + 0.5));");
+								CSharp.AppendLine("));");
 								break;
 
 							case TypeCode.Decimal:
 								CSharp.Append(Indent2);
-								CSharp.Append("Writer.WriteDouble((double)Value.");
+								CSharp.Append("Writer.WriteDecimal128(Value.");
 								CSharp.Append(Member.Name);
 								if (Nullable)
 									CSharp.Append(".Value");
@@ -1895,7 +1953,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 							case TypeCode.UInt64:
 								CSharp.Append(Indent2);
-								CSharp.Append("Writer.WriteInt64((long)Value.");
+								CSharp.Append("Writer.WriteDecimal128(Value.");
 								CSharp.Append(Member.Name);
 								if (Nullable)
 									CSharp.Append(".Value");
@@ -1973,7 +2031,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 									CSharp.Append(Indent2);
 									CSharp.AppendLine("{");
 									CSharp.Append(Indent2);
-									CSharp.AppendLine("\tObjectSerializer Serializer" + Member.Name + " = this.provider.GetObjectSerializerEx(typeof(" + MemberType.FullName + "));");
+									CSharp.AppendLine("\tObjectSerializer Serializer" + Member.Name + " = this.provider.GetObjectSerializerEx(typeof(" + GenericParameterName(MemberType) + "));");
 									CSharp.Append(Indent2);
 									CSharp.AppendLine("\tWriter.WriteObjectId(Serializer" + Member.Name + ".GetObjectId(Value." + Member.Name + ", true).Result);");
 									CSharp.Append(Indent2);
@@ -2057,7 +2115,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 									CSharp.Append(Indent2);
 									CSharp.Append("this.serializer");
 									CSharp.Append(Member.Name);
-									CSharp.Append(".Serialize(Writer, true, true, Value.");
+									CSharp.Append(".Value.Serialize(Writer, true, true, Value.");
 									CSharp.Append(Member.Name);
 									if (Nullable)
 										CSharp.Append(".Value");
@@ -2085,7 +2143,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\tpublic override bool TryGetFieldValue(string FieldName, object UntypedObject, out object Value)");
 			CSharp.AppendLine("\t\t{");
-			CSharp.AppendLine("\t\t\t" + TypeName + " Object = (" + TypeName + ")UntypedObject;");
+			CSharp.AppendLine("\t\t\t" + CodeTypeName + " Object = (" + CodeTypeName + ")UntypedObject;");
 			CSharp.AppendLine();
 			CSharp.AppendLine("\t\t\tswitch (FieldName)");
 			CSharp.AppendLine("\t\t\t{");
@@ -2139,6 +2197,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Task))), "System.Threading.Tasks.dll"),
 				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Dictionary<string, object>))), "System.Collections.dll"),
 				GetLocation(typeof(Types)),
+				GetLocation(typeof(SortedDictionary<,>)),
+				GetLocation(typeof(System.Text.RegularExpressions.Regex)),
 				GetLocation(typeof(Database)),
 				GetLocation(typeof(ObjectSerializer)),
 				GetLocation(typeof(MultiReadSingleWriteObject)),
@@ -2188,7 +2248,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					References.Add(MetadataReference.CreateFromFile(Location));
 			}
 
-			CSharpCompilation Compilation = CSharpCompilation.Create("WPMA." + this.type.FullName,
+			CSharpCompilation Compilation = CSharpCompilation.Create("WPMA." + this.type.FullName + "." + this.provider.Id,
 				[CSharpSyntaxTree.ParseText(CSharpCode)],
 				References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
@@ -2241,28 +2301,55 @@ namespace Waher.Persistence.MongoDB.Serialization
 			Assembly A;
 
 			A = AssemblyLoadContext.Default.LoadFromStream(Output, PdbOutput);
-			Type T = A.GetType(Type.Namespace + ".Bson.BsonSerializer" + TypeName + this.provider.Id);
+			Type T = A.GetType(SerializerNamespace + ".BsonSerializer" + TypeName + this.provider.Id);
 			this.customSerializer = (IObjectSerializer)Activator.CreateInstance(T, this.provider);
 
-			BsonSerializer.RegisterSerializer(Type, this);
-
-			IMongoCollection<BsonDocument> Collection = null;
-			List<BsonDocument> Indices = null;
-
-			foreach (IndexAttribute CompoundIndexAttribute in this.typeInfo.GetCustomAttributes<IndexAttribute>(true))
+			lock (registeredTypes)
 			{
-				if (Collection is null)
+				if (!registeredTypes.Contains(Type))
 				{
-					if (string.IsNullOrEmpty(this.collectionName))
-						Collection = this.provider.DefaultCollection;
-					else
-						Collection = this.provider.GetCollection(this.collectionName);
-
-					IAsyncCursor<BsonDocument> Cursor = Collection.Indexes.List();
-					Indices = Cursor.ToList<BsonDocument>();
+					BsonSerializer.RegisterSerializer(Type, this);
+					registeredTypes.Add(Type);
 				}
+			}
 
-				Task T2 = CheckIndexExists(Collection, Indices, CompoundIndexAttribute.FieldNames, this);
+			this.EnsureIndices();
+		}
+
+		internal void InvalidateIndices()
+		{
+			this.indicesInitialized = false;
+		}
+
+		internal void EnsureIndices()
+		{
+			if (this.indicesInitialized)
+				return;
+
+			lock (this.members)
+			{
+				if (this.indicesInitialized)
+					return;
+
+				IMongoCollection<BsonDocument> Collection = null;
+				List<BsonDocument> Indices = null;
+
+				foreach (IndexAttribute CompoundIndexAttribute in this.typeInfo.GetCustomAttributes<IndexAttribute>(true))
+				{
+					if (Collection is null)
+					{
+						if (string.IsNullOrEmpty(this.collectionName))
+							Collection = this.provider.DefaultCollection;
+						else
+							Collection = this.provider.GetCollection(this.collectionName);
+
+						using IAsyncCursor<BsonDocument> Cursor = Collection.Indexes.List();
+						Indices = Cursor.ToList<BsonDocument>();
+					}
+
+					CheckIndexExists(Collection, Indices, CompoundIndexAttribute.FieldNames, this).GetAwaiter().GetResult();
+				}
+				this.indicesInitialized = true;
 			}
 		}
 
@@ -2282,7 +2369,11 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				while (e1.MoveNext() && e2.MoveNext())
 				{
-					if (e1.Current.Name != (string)e2.Current)
+					string Field = (string)e2.Current;
+					bool Descending = Field.StartsWith('-');
+					string Name = Descending ? Field[1..] : Field;
+					if (e1.Current.Name != (Serializer?.SortField(Name) ?? Name) || !e1.Current.Value.IsNumeric ||
+						(e1.Current.Value.ToDouble() < 0) != Descending)
 					{
 						Found = false;
 						break;
@@ -2300,20 +2391,20 @@ namespace Waher.Persistence.MongoDB.Serialization
 				if (NewIndex is null)
 				{
 					if (FieldName.StartsWith('-'))
-						NewIndex = Builders<BsonDocument>.IndexKeys.Descending(Serializer?.ToShortName(FieldName[1..]) ?? FieldName[1..]);
+						NewIndex = Builders<BsonDocument>.IndexKeys.Descending(Serializer?.SortField(FieldName[1..]) ?? FieldName[1..]);
 					else
-						NewIndex = Builders<BsonDocument>.IndexKeys.Ascending(Serializer?.ToShortName(FieldName) ?? FieldName);
+						NewIndex = Builders<BsonDocument>.IndexKeys.Ascending(Serializer?.SortField(FieldName) ?? FieldName);
 				}
 				else
 				{
 					if (FieldName.StartsWith('-'))
-						NewIndex = NewIndex.Descending(Serializer?.ToShortName(FieldName[1..]) ?? FieldName[1..]);
+						NewIndex = NewIndex.Descending(Serializer?.SortField(FieldName[1..]) ?? FieldName[1..]);
 					else
-						NewIndex = NewIndex.Ascending(Serializer?.ToShortName(FieldName) ?? FieldName);
+						NewIndex = NewIndex.Ascending(Serializer?.SortField(FieldName) ?? FieldName);
 				}
 			}
 
-			await Collection.Indexes.CreateOneAsync(NewIndex);
+			await Collection.Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(NewIndex)).ConfigureAwait(false);
 		}
 
 		internal static Task RemoveIndex(IMongoCollection<BsonDocument> Collection, List<BsonDocument> Indices, string[] FieldNames)
@@ -2334,7 +2425,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				while (e1.MoveNext() && e2.MoveNext())
 				{
-					if (e1.Current.Name != (string)e2.Current)
+					string Field = (string)e2.Current;
+					bool Descending = Field.StartsWith('-');
+					if (e1.Current.Name != (Descending ? Field[1..] : Field) || !e1.Current.Value.IsNumeric ||
+						(e1.Current.Value.ToDouble() < 0) != Descending)
 					{
 						Found = false;
 						break;
@@ -2424,6 +2518,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// </summary>
 		protected MongoDBProvider Provider => this.provider;
 
+		internal MongoDBProvider ProviderInstance => this.provider;
+
 		/// <summary>
 		/// Deserializes a value.
 		/// </summary>
@@ -2455,7 +2551,20 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <returns>Deserialized object.</returns>
 		public virtual object Deserialize(IBsonReader Reader, BsonType? DataType, bool Embedded)
 		{
-			return this.customSerializer.Deserialize(Reader, DataType, Embedded);
+			if (this.encryptedFields.Count > 0 && (DataType ?? Reader.GetCurrentBsonType()) == BsonType.Document)
+			{
+				BsonDocument Doc = BsonDocumentSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader));
+				foreach (string Name in this.encryptedFields.Keys)
+				{
+					if (Doc.TryGetValue(Name, out BsonValue Field))
+						Doc[Name] = this.provider.DecryptField(Field, this.type, Name, this.HasObjectIdField ? Doc.GetValue("_id", BsonNull.Value) : BsonNull.Value);
+				}
+
+				using BsonDocumentReader Plain = new(Doc);
+				return this.customSerializer.Deserialize(Plain, BsonType.Document, Embedded);
+			}
+			else
+				return this.customSerializer.Deserialize(Reader, DataType, Embedded);
 		}
 
 		/// <summary>
@@ -2467,7 +2576,25 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <param name="Value">The actual object to serialize.</param>
 		public virtual void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
-			this.customSerializer.Serialize(Writer, WriteTypeCode, Embedded, Value);
+			if (this.encryptedFields.Count == 0 || Value is null || Value.GetType() != this.type)
+				this.customSerializer.Serialize(Writer, WriteTypeCode, Embedded, Value);
+			else
+			{
+				BsonDocument Doc = new();
+				using (BsonDocumentWriter Plain = new(Doc))
+					this.customSerializer.Serialize(Plain, WriteTypeCode, Embedded, Value);
+
+				foreach (KeyValuePair<string, int> Field in this.encryptedFields)
+				{
+					if (Doc.TryGetValue(Field.Key, out BsonValue Clear))
+					{
+						Doc[Field.Key] = this.provider.EncryptField(Clear, this.type, Field.Key, Doc.GetValue("_id", BsonNull.Value), Field.Value);
+						Doc.Remove(Field.Key + "_L");
+					}
+				}
+
+				BsonDocumentSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), Doc);
+			}
 		}
 
 		/// <summary>
@@ -2500,12 +2627,12 @@ namespace Waher.Persistence.MongoDB.Serialization
 			else
 				Name = FieldName[..i];
 
-			if (this.shortNamesByFieldName.TryGetValue(FieldName, out string s))
+			if (this.shortNamesByFieldName.TryGetValue(Name, out string s) && Name != this.ObjectIdMemberName)
 				Result = s;
-			else if (FieldName == this.ObjectIdMemberName)
+			else if (Name == this.ObjectIdMemberName || Name == "_id")
 			{
-				if (Value is string s2)
-					Value = new ObjectId(s2);
+				if (Value is not null)
+					Value = ToObjectId(Value);
 
 				Result = "_id";
 			}
@@ -2586,6 +2713,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 			if (OID is null)
 				return false;
 
+			if (OID is byte[] Bytes)
+				return Bytes.Length > 0;
 			if (OID is string s)
 				return !string.IsNullOrEmpty(s);
 			else if (OID is Guid Guid)
@@ -2655,8 +2784,17 @@ namespace Waher.Persistence.MongoDB.Serialization
 				else
 					this.objectIdPropertyInfo.SetValue(Value, Obj);
 
-				BsonDocument Doc = Value.ToBsonDocument(ValueType, Serializer);
-				await Collection.InsertOneAsync(Doc);
+				try
+				{
+					Serializer.SetTimestamps(Value, true);
+					BsonDocument Doc = Value.ToBsonDocument(ValueType, Serializer);
+					await Collection.InsertOneAsync(Doc).ConfigureAwait(false);
+				}
+				catch
+				{
+					this.ClearObjectId(Value);
+					throw;
+				}
 
 				return ObjectId;
 			}
@@ -2749,7 +2887,15 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <returns>true if the serialization info exists; otherwise false.</returns>
 		public virtual bool TryGetMemberSerializationInfo(string memberName, out BsonSerializationInfo serializationInfo)
 		{
-			throw new NotImplementedException();
+			if (!this.memberTypes.TryGetValue(memberName, out Type MemberType))
+			{
+				serializationInfo = null;
+				return false;
+			}
+
+			IBsonSerializer Serializer = (IBsonSerializer)Activator.CreateInstance(typeof(MemberSerializer<>).MakeGenericType(MemberType), this.provider, memberName == this.ObjectIdMemberName);
+			serializationInfo = new BsonSerializationInfo(this.ToShortName(memberName), Serializer, MemberType);
+			return true;
 		}
 
 		/// <summary>
@@ -2788,19 +2934,84 @@ namespace Waher.Persistence.MongoDB.Serialization
 				return this.customSerializer.TryGetFieldType(FieldName, Object, out FieldType);
 		}
 
+		internal void SetTimestamps(object Value, bool Inserting)
+		{
+			if (this.updated.Count == 0 && (!Inserting || this.created.Count == 0))
+				return;
+
+			DateTime Now = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).UtcDateTime;
+			foreach (MemberInfo Member in Inserting ? this.created.Concat(this.updated) : this.updated)
+				SetMember(Member, Value, this.memberTypes[Member.Name] == typeof(DateTime) ? (object)Now : new DateTimeOffset(Now));
+		}
+
+		internal string SortField(string Name)
+		{
+			string ShortName = this.ToShortName(Name);
+			return this.TryGetFieldType(Name, null, out Type T) && T == typeof(CaseInsensitiveString) ? ShortName + "_L" : ShortName;
+		}
+
+		private static void SetMember(MemberInfo Member, object Object, object Value)
+		{
+			if (Member is FieldInfo Field)
+				Field.SetValue(Object, Value);
+			else
+				((PropertyInfo)Member).SetValue(Object, Value);
+		}
+
+		internal virtual void SetObjectId(object Value, ObjectId Id)
+		{
+			MemberInfo Member = this.objectIdFieldInfo ?? (MemberInfo)this.objectIdPropertyInfo;
+			if (Member is not null)
+				SetMember(Member, Value, IdValue(this.memberTypes[Member.Name], Id));
+		}
+
+		internal static object IdValue(Type T, ObjectId Id)
+		{
+			if (T == typeof(string))
+				return Id.ToString();
+			else if (T == typeof(Guid))
+				return GeneratedObjectSerializerBase.ObjectIdToGuid(Id);
+			else if (T == typeof(byte[]))
+				return Id.ToByteArray();
+			else
+				return Id;
+		}
+
+		internal static ObjectId ToObjectId(object Value) => Value switch
+		{
+			ObjectId Id => Id,
+			Guid Guid => GeneratedObjectSerializerBase.GuidToObjectId(Guid),
+			string Text => ObjectId.Parse(Text),
+			byte[] Bytes => new ObjectId(Bytes),
+			_ => throw new ArgumentException("Expected an ObjectId, GUID, string or byte array.", nameof(Value))
+		};
+
+		internal bool TryGetDefault(string Field, out object Value) => this.defaultValues.TryGetValue(Field, out Value);
+
+		internal virtual void ClearObjectId(object Value)
+		{
+			MemberInfo Member = this.objectIdFieldInfo ?? (MemberInfo)this.objectIdPropertyInfo;
+			if (Member is not null)
+				SetMember(Member, Value, null);
+		}
+
+		private static bool UsesValueSerializer(Type Type)
+		{
+			return Type == typeof(object) || Type == typeof(DateTimeOffset) || Type == typeof(Guid) ||
+				Type.IsArray || Type.IsGenericType || typeof(BsonValue).IsAssignableFrom(Type) ||
+				Type == typeof(System.Text.RegularExpressions.Regex) || Type == typeof(SkiaSharp.SKImage) || Type == typeof(SkiaSharp.SKBitmap);
+		}
+
 		private static string GenericParameterName(Type Type)
 		{
+			if (Type.IsArray)
+				return GenericParameterName(Type.GetElementType()) + "[]";
+			if (Nullable.GetUnderlyingType(Type) is Type Underlying)
+				return GenericParameterName(Underlying) + "?";
 			if (Type.IsGenericType)
-			{
-				Type GT = Type.GetGenericTypeDefinition();
-				if (GT == typeof(Nullable<>))
-				{
-					Type = Type.GenericTypeArguments[0];
-					return Type.FullName + "?";
-				}
-			}
+				return "global::" + Type.FullName.Split('`')[0].Replace('+', '.') + "<" + string.Join(", ", Type.GenericTypeArguments.Select(GenericParameterName)) + ">";
 
-			return Type.FullName;
+			return "global::" + Type.FullName.Replace('+', '.');
 		}
 
 		/// <summary>

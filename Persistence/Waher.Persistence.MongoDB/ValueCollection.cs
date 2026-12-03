@@ -28,7 +28,12 @@ namespace Waher.Persistence.MongoDB
 
 		public bool Contains(object item)
 		{
-			throw new NotSupportedException("Dictionary only sorted on keys.");
+			foreach (object Value in this)
+			{
+				if (Equals(Value, item))
+					return true;
+			}
+			return false;
 		}
 
 		public void CopyTo(object[] array, int arrayIndex)

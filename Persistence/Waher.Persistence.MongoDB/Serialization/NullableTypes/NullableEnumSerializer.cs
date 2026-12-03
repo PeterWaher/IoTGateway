@@ -13,7 +13,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 		private readonly Type enumType;
 		private readonly Type genericType;
 		private readonly ConstructorInfo constructor;
-		private readonly PropertyInfo valueProperty;
+		private readonly ValueTypes.EnumSerializer serializer;
 
 		/// <summary>
 		/// Serializes a nullable enumerated value.
@@ -37,9 +37,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 			if (this.constructor is null)
 				throw new ArgumentException("Generic nullable type lacks required constructor.", nameof(EnumType));
 
-			this.valueProperty = this.genericType.GetRuntimeProperty("Value");
-			if (this.valueProperty is null)
-				throw new ArgumentException("Generic nullable type lacks required Value property.", nameof(EnumType));
+			this.serializer = new ValueTypes.EnumSerializer(EnumType);
 		}
 
 		/// <summary>
@@ -68,8 +66,8 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 			switch (DataType.Value)
 			{
 				case BsonType.Boolean: return this.ToNullable(Enum.ToObject(this.enumType, Reader.ReadBoolean() ? 1 : 0));
-				case BsonType.Decimal128: return this.ToNullable(Enum.ToObject(this.enumType, (int)Reader.ReadDecimal128()));
-				case BsonType.Double: return this.ToNullable(Enum.ToObject(this.enumType, Reader.ReadDouble()));
+				case BsonType.Decimal128: return this.ToNullable(Enum.ToObject(this.enumType, Convert.ChangeType((decimal)Reader.ReadDecimal128(), Enum.GetUnderlyingType(this.enumType))));
+				case BsonType.Double: return this.ToNullable(Enum.ToObject(this.enumType, (long)Reader.ReadDouble()));
 				case BsonType.Int32: return this.ToNullable(Enum.ToObject(this.enumType, Reader.ReadInt32()));
 				case BsonType.Int64: return this.ToNullable(Enum.ToObject(this.enumType, Reader.ReadInt64()));
 				case BsonType.String: return this.ToNullable(Enum.Parse(this.enumType, Reader.ReadString()));
@@ -95,7 +93,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 			if (Value is null)
 				Writer.WriteNull();
 			else
-				Writer.WriteString(((Enum)this.valueProperty.GetMethod.Invoke(Value, null)).ToString());
+				this.serializer.Serialize(Writer, WriteTypeCode, Embedded, Value);
 		}
 
 	}

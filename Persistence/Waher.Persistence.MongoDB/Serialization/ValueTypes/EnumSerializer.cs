@@ -55,8 +55,8 @@ namespace Waher.Persistence.MongoDB.Serialization.ValueTypes
 			switch (DataType.Value)
 			{
 				case BsonType.Boolean: return Enum.ToObject(this.enumType, Reader.ReadBoolean() ? 1 : 0);
-				case BsonType.Decimal128: return Enum.ToObject(this.enumType, (int)Reader.ReadDecimal128());
-				case BsonType.Double: return Enum.ToObject(this.enumType, Reader.ReadDouble());
+				case BsonType.Decimal128: return Enum.ToObject(this.enumType, Convert.ChangeType((decimal)Reader.ReadDecimal128(), Enum.GetUnderlyingType(this.enumType)));
+				case BsonType.Double: return Enum.ToObject(this.enumType, (long)Reader.ReadDouble());
 				case BsonType.Int32: return Enum.ToObject(this.enumType, Reader.ReadInt32());
 				case BsonType.Int64: return Enum.ToObject(this.enumType, Reader.ReadInt64());
 				case BsonType.String: return Enum.Parse(this.enumType, Reader.ReadString());
@@ -75,7 +75,12 @@ namespace Waher.Persistence.MongoDB.Serialization.ValueTypes
 		public override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
 			if (this.asInt)
-				Writer.WriteInt32((int)Value);
+			{
+				if (Enum.GetUnderlyingType(this.enumType) == typeof(ulong))
+					Writer.WriteDecimal128(Convert.ToUInt64(Value));
+				else
+					Writer.WriteInt64(Convert.ToInt64(Value));
+			}
 			else
 				Writer.WriteString(Value.ToString());
 		}

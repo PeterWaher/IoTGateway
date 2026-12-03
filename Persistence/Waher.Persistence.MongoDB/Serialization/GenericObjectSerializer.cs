@@ -5,6 +5,8 @@ using Waher.Persistence.Serialization;
 using Waher.Runtime.Inventory;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 
 namespace Waher.Persistence.MongoDB.Serialization
 {
@@ -30,7 +32,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <param name="Provider">Database provider.</param>
 		/// <param name="ReturnTypedObjects">If typed objects are to be returned.</param>
 		public GenericObjectSerializer(MongoDBProvider Provider, bool ReturnTypedObjects)
-			: base(typeof(GenericObject), Provider, true)
+			: base(ReturnTypedObjects ? typeof(object) : typeof(GenericObject), Provider, true)
 		{
 			this.returnTypedObjects = ReturnTypedObjects;
 		}
@@ -74,20 +76,27 @@ namespace Waher.Persistence.MongoDB.Serialization
 					return ObjectSerializer.UnixEpoch.AddMilliseconds(Reader.ReadDateTime());
 
 				case BsonType.String:
-				case BsonType.Symbol:
-				case BsonType.JavaScript:
-				case BsonType.JavaScriptWithScope:
 					return Reader.ReadString();
 
+				case BsonType.Symbol:
+					return Reader.ReadSymbol();
+
+				case BsonType.Array:
+					return GeneratedObjectSerializerBase.ReadArray(null, this.Provider, Reader, DataType.Value);
+
+				case BsonType.ObjectId:
+					return Reader.ReadObjectId();
+
 				case BsonType.Binary:
-					return Reader.ReadBytes();
+					BsonBinaryData Data = Reader.ReadBinaryData();
+					return Data.SubType == BsonBinarySubType.Binary ? Data.Bytes : Data;
 
 				case BsonType.Null:
 					Reader.ReadNull();
 					return null;
 
 				default:
-					throw new Exception("Object or value expected.");
+					return BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader));
 			}
 
 			LinkedList<KeyValuePair<string, object>> Properties = new LinkedList<KeyValuePair<string, object>>();
@@ -116,7 +125,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 						break;
 
 					case BsonType.Binary:
-						Value = Reader.ReadBytes();
+						BsonBinaryData Binary = Reader.ReadBinaryData();
+						Value = Binary.SubType == BsonBinarySubType.Binary ? Binary.Bytes : Binary;
 						break;
 
 					case BsonType.Boolean:
@@ -148,11 +158,11 @@ namespace Waher.Persistence.MongoDB.Serialization
 						break;
 
 					case BsonType.JavaScript:
-						Value = Reader.ReadJavaScript();
+						Value = new BsonJavaScript(Reader.ReadJavaScript());
 						break;
 
 					case BsonType.JavaScriptWithScope:
-						Value = Reader.ReadJavaScriptWithScope();
+						Value = BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader));
 						break;
 
 					case BsonType.Null:
@@ -173,7 +183,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 						break;
 
 					default:
-						throw new Exception("Unrecognized data type: " + ValueType.ToString());
+						Value = BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader));
+						break;
 				}
 
 				switch (FieldName)
@@ -182,9 +193,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 						if (Value is Guid Guid)
 							ObjectId = Guid;
 						else if (Value is string s)
-							ObjectId = new Guid(s);
+							ObjectId = global::MongoDB.Bson.ObjectId.TryParse(s, out ObjectId Id) ? GeneratedObjectSerializerBase.ObjectIdToGuid(Id) : new Guid(s);
 						else if (Value is byte[] A)
-							ObjectId = new Guid(A);
+							ObjectId = A.Length == 12 ? GeneratedObjectSerializerBase.ObjectIdToGuid(new ObjectId(A)) : new Guid(A);
 						else if (Value is ObjectId ObjId)
 							ObjectId = GeneratedObjectSerializerBase.ObjectIdToGuid(ObjId);
 						else
@@ -216,24 +227,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 						if (FieldName.EndsWith("_L"))
 						{
 							string s = FieldName.Substring(0, FieldName.Length - 2);
-							bool Ignore = false;
-
-							foreach (KeyValuePair<string, object> P in Properties)
-							{
-								if (P.Key == s)
-								{
-									Ignore = true;
-									break;
-								}
-							}
-
-							if (!Ignore)
-							{
-								if (LowerCase is null)
-									LowerCase = new LinkedList<KeyValuePair<string, object>>();
-
-								LowerCase.AddLast(new KeyValuePair<string, object>(s, Value));
-							}
+							if (LowerCase is null)
+								LowerCase = new LinkedList<KeyValuePair<string, object>>();
+							LowerCase.AddLast(new KeyValuePair<string, object>(s, Value));
 						}
 						else
 							Properties.AddLast(new KeyValuePair<string, object>(FieldName, Value));
@@ -247,10 +243,12 @@ namespace Waher.Persistence.MongoDB.Serialization
 				{
 					bool Ignore = false;
 
-					foreach (KeyValuePair<string, object> P2 in Properties)
+					for (LinkedListNode<KeyValuePair<string, object>> Node = Properties.First; Node is not null; Node = Node.Next)
 					{
-						if (P2.Key == P.Key)
+						KeyValuePair<string, object> P2 = Node.Value;
+						if (P2.Key == P.Key && P2.Value is string Text && P.Value is string Lower && ((CaseInsensitiveString)Text).LowerCase == Lower)
 						{
+							Node.Value = new KeyValuePair<string, object>(P.Key, (CaseInsensitiveString)Text);
 							Ignore = true;
 							break;
 						}
@@ -282,6 +280,11 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				Writer.WriteNull();
 			}
+			else if (Value.GetType() == typeof(object))
+			{
+				Writer.WriteStartDocument();
+				Writer.WriteEndDocument();
+			}
 			else if (Value is GenericObject TypedValue)
 			{
 				IObjectSerializer Serializer;
@@ -289,7 +292,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				Writer.WriteStartDocument();
 
-				if (!Embedded && TypedValue.ObjectId != Guid.Empty)
+				if (TypedValue.ObjectId != Guid.Empty)
 				{
 					Writer.WriteName("_id");
 					Writer.WriteObjectId(GeneratedObjectSerializerBase.GuidToObjectId(TypedValue.ObjectId));
@@ -316,7 +319,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 						Writer.WriteNull();
 					else
 					{
-						if (Obj is GenericObject)
+						if (Obj is object[] Array)
+							this.WriteArray(Writer, Array);
+						else if (Obj is GenericObject)
 							this.Serialize(Writer, true, true, Obj);
 						else if (Obj is CaseInsensitiveString cis)
 						{
@@ -341,6 +346,21 @@ namespace Waher.Persistence.MongoDB.Serialization
 			}
 		}
 
+		private void WriteArray(IBsonWriter Writer, object[] Values)
+		{
+			Writer.WriteStartArray();
+			foreach (object Item in Values)
+			{
+				if (Item is object[] Nested)
+					this.WriteArray(Writer, Nested);
+				else if (Item is null)
+					Writer.WriteNull();
+				else
+					this.Provider.GetObjectSerializer(Item.GetType()).Serialize(Writer, true, true, Item);
+			}
+			Writer.WriteEndArray();
+		}
+
 		/// <summary>
 		/// Gets the value of a field or property of an object, given its name.
 		/// </summary>
@@ -350,8 +370,11 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <returns>If the corresponding field or property was found.</returns>
 		public override bool TryGetFieldValue(string FieldName, object Object, out object Value)
 		{
-			GenericObject Obj = (GenericObject)Object;
-			return Obj.TryGetFieldValue(FieldName, out Value);
+			if (Object is GenericObject Obj)
+				return Obj.TryGetFieldValue(FieldName, out Value);
+
+			Value = null;
+			return false;
 		}
 
 		/// <summary>
@@ -406,20 +429,41 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <returns>Object ID for <paramref name="Value"/>.</returns>
 		/// <exception cref="NotSupportedException">Thrown, if the corresponding class does not have an Object ID property, 
 		/// or if the corresponding property type is not supported.</exception>
-		public override Task<ObjectId> GetObjectId(object Value, bool InsertIfNotFound)
+		public override async Task<ObjectId> GetObjectId(object Value, bool InsertIfNotFound)
 		{
 			if (Value is GenericObject Obj)
 			{
 				if (!Obj.ObjectId.Equals(Guid.Empty))
-					return Task.FromResult<ObjectId>(GeneratedObjectSerializerBase.GuidToObjectId(Obj.ObjectId));
+					return GeneratedObjectSerializerBase.GuidToObjectId(Obj.ObjectId);
 
 				if (!InsertIfNotFound)
 					throw new Exception("Object has no Object ID defined.");
 
-				return this.GetObjectId(Value, true);
+				ObjectId Id = ObjectId.GenerateNewId();
+				this.SetObjectId(Obj, Id);
+				try
+				{
+					await this.provider.GetCollection(Obj.CollectionName).InsertOneAsync(Obj.ToBsonDocument(typeof(GenericObject), this)).ConfigureAwait(false);
+					return Id;
+				}
+				catch
+				{
+					this.ClearObjectId(Obj);
+					throw;
+				}
 			}
 			else
 				throw new NotSupportedException("Objects of type " + Value.GetType().FullName + " not supported.");
+		}
+
+		internal override void SetObjectId(object Value, ObjectId Id)
+		{
+			((GenericObject)Value).ObjectId = GeneratedObjectSerializerBase.ObjectIdToGuid(Id);
+		}
+
+		internal override void ClearObjectId(object Value)
+		{
+			((GenericObject)Value).ObjectId = Guid.Empty;
 		}
 
 		/// <summary>

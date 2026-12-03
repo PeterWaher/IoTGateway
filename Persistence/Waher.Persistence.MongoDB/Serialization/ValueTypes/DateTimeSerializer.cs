@@ -63,7 +63,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ValueTypes
 		/// <param name="Value">The actual object to serialize.</param>
 		public override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
-			Writer.WriteDateTime((long)(((DateTime)Value) - ObjectSerializer.UnixEpoch).TotalMilliseconds);
+			Writer.WriteDateTime(BsonUtils.ToMillisecondsSinceEpoch((DateTime)Value));
 		}
 
 	}

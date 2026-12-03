@@ -328,15 +328,15 @@ namespace Waher.Content.Asn1.Test
 		public async Task Test_05_X509(string ModuleName, string TypeName,
 			string Encoded, string ExpectedError)
 		{
-			await Read("X509\\PKIXCRMF.asn1", "Test_05_X509", ModuleName, TypeName,
+			await Read("X.509\\PKIXCRMF.asn1", "Test_05_X509", ModuleName, TypeName,
 				Encoded, ExpectedError);
 		}
 
 		[TestMethod]
 		public async Task Test_06_X509_Certificate()
 		{
-			await Read("X509\\PKIXCRMF.asn1", "Test_05_X509", "PKIX1Explicit88",
-				"Certificate", "Binaries\\X509\\Certificate.der", AsnEncodingRules.DER);
+			await Read("X.509\\PKIXCRMF.asn1", "Test_05_X509", "PKIX1Explicit88",
+				"Certificate", "Binaries\\X.509\\Certificate.der", AsnEncodingRules.DER);
 		}
 
 		[TestMethod]

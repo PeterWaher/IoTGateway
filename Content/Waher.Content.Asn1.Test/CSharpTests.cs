@@ -299,7 +299,7 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_17_X509_CertificateRequest()
 		{
-			await GenerateCSharp("X509\\PKIXCRMF.asn1");
+			await GenerateCSharp("X.509\\PKIXCRMF.asn1");
 		}
 
 		[TestMethod]

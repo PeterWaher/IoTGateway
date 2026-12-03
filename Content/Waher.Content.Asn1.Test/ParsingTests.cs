@@ -118,7 +118,7 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_17_X509_CertificateRequest()
 		{
-			await ParseAsn1Document("X509\\PKIXCRMF.asn1");
+			await ParseAsn1Document("X.509\\PKIXCRMF.asn1");
 		}
 
 		[TestMethod]

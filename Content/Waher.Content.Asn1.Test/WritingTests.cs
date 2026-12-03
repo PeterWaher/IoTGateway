@@ -164,7 +164,7 @@ namespace Waher.Content.Asn1.Test
 		[DataRow("PKIX1Implicit88", "PolicyInformation", "300606042A030405")]
 		public async Task Test_05_X509(string ModuleName, string TypeName, string Encoded)
 		{
-			await Write("X509\\PKIXCRMF.asn1", "Test_05_X509", ModuleName, TypeName,
+			await Write("X.509\\PKIXCRMF.asn1", "Test_05_X509", ModuleName, TypeName,
 				Encoded);
 		}
 

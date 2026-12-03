@@ -142,6 +142,9 @@ namespace Waher.Content.Asn1.Model.Values
 			if (Depth > 16)
 				return false;
 
+			int? Root = null;
+			int i, c = this.values.Length;
+
 			for (i = 0; i < c; i++)
 			{
 				Asn1Node Node = this.values[i];

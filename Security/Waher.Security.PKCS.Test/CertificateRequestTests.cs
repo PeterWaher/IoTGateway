@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -54,19 +55,18 @@ namespace Waher.Security.PKCS.Test
 				OrganizationalUnit = "R&D",
 				Title = "Bit",
 				Description = "Request made for test purposes",
-				PostalAddress = "Somewhere",
+				PostalAddress = "Street 1\r\n12345 Somewhere",
 				PostalCode = "12345",
 				PostOfficeBox = "P.O. Box 123",
 				PhysicalDeliveryOfficeName = "Of. 1",
 				TelephoneNumber = "+12345678",
-				RegisteredAddress = "Street 2",
-				PresentationAddress = "Street 3",
+				RegisteredAddress = "Street 2\n\nSomewhere",
 				Name = "Unit Test",
 				GivenName = "Unit",
 				Initials = "U.T.",
-				DistinguishedName = "UNIT",
+				DnQualifier = "UNIT",
 				HouseIdentifier = "Bld A",
-				SubjectAlternativeNames = ["Test_01_EncodeDecode"],
+				SubjectAlternativeNames = ["unit.example.org"],
 				EMailAddress = "unit.test@example.org"
 			};
 
@@ -101,17 +101,33 @@ namespace Waher.Security.PKCS.Test
 			Assert.AreEqual("XX", GetString(Subject, "2.5.4.6"));
 			Assert.AreEqual("+12345678", GetString(Subject, "2.5.4.20"));
 			Assert.AreEqual("unit.test@example.org", GetString(Subject, "1.2.840.113549.1.9.1"));
+			Assert.AreEqual("UNIT", GetString(Subject, "2.5.4.46"));
+			Assert.AreEqual("R&D", GetString(Subject, "2.5.4.11"));
 
-			// Values not conforming to the types identified by the attribute types are
-			// available in encoded form: IA5String is not a valid directory string, and
-			// postal addresses, presentation addresses and distinguished names are not
-			// strings.
+			// Postal addresses are sequences of lines.
 
-			AssertEncoded(Subject, "2.5.4.11", "1603522644");
-			AssertEncoded(Subject, "2.5.4.16", "1309536F6D657768657265");
-			AssertEncoded(Subject, "2.5.4.26", "13085374726565742032");
-			AssertEncoded(Subject, "2.5.4.29", "13085374726565742033");
-			AssertEncoded(Subject, "2.5.4.49", "1304554E4954");
+			Assert.AreEqual("Street 1|12345 Somewhere", string.Join("|", GetLines(Subject, "2.5.4.16")));
+			Assert.AreEqual("Street 2|Somewhere", string.Join("|", GetLines(Subject, "2.5.4.26")));
+
+			// Directory strings are encoded as PrintableString, if possible, or UTF8String.
+
+			Assert.AreEqual(UnboundedDirectoryString._Options.printableString,
+				((UnboundedDirectoryString)GetAttribute(Subject, "2.5.4.3").@value)._choice);
+			Assert.AreEqual(UnboundedDirectoryString._Options.uTF8String,
+				((UnboundedDirectoryString)GetAttribute(Subject, "2.5.4.11").@value)._choice);
+
+			// Relative distinguished names are ordered from the most general to the most
+			// specific, each one containing one attribute. All attribute values conform
+			// to the types identified by the attribute types.
+
+			Assert.AreEqual(
+				"2.5.4.6, 2.5.4.8, 2.5.4.7, 2.5.4.17, 2.5.4.9, 2.5.4.51, 2.5.4.18, 2.5.4.19, " +
+				"2.5.4.10, 2.5.4.11, 2.5.4.12, 2.5.4.3, 2.5.4.41, 2.5.4.4, 2.5.4.42, 2.5.4.43, " +
+				"2.5.4.5, 2.5.4.46, 2.5.4.13, 2.5.4.20, 2.5.4.16, 2.5.4.26, 1.2.840.113549.1.9.1",
+				string.Join(", ", GetTypes(Subject)));
+
+			foreach (AttributeTypeAndValue[] RelativeName in Subject.rdnSequence)
+				Assert.IsNotNull(RelativeName[0].@value, "Value of " + RelativeName[0].type.Oid + " not decoded.");
 
 			// Public key
 
@@ -135,7 +151,7 @@ namespace Waher.Security.PKCS.Test
 			Assert.IsNotNull(AltNames);
 			Assert.AreEqual(1, AltNames.Value.Length);
 			Assert.AreEqual(GeneralName._Options.dNSName, AltNames.Value[0]._choice);
-			Assert.AreEqual("Test_01_EncodeDecode", AltNames.Value[0].dNSName);
+			Assert.AreEqual("unit.example.org", AltNames.Value[0].dNSName);
 
 			// Signature
 
@@ -453,6 +469,190 @@ namespace Waher.Security.PKCS.Test
 			Assert.AreEqual(Request, Decode(Encoded));
 		}
 
+		[TestMethod]
+		public void Test_05_Load_DotNet()
+		{
+			// Certificate request created by the CertificateRequest class, loaded by .NET,
+			// which validates the signature of the request when loading it.
+
+			using RSA RSA = RSA.Create(2048);
+			CertificateRequest Csr = new(new RsaSha256(RSA))
+			{
+				CommonName = "Åsa Öberg",
+				OrganizationalUnit = "R&D",
+				Organization = "Bücher & Co",
+				Locality = "Täby",
+				StateOrProvince = "Stockholm",
+				Country = "se",
+				EMailAddress = "asa@example.org",
+				SubjectAlternativeNames = ["example.org", "*.example.org", "bücher.example", "192.168.0.1",
+					"2001:db8::1"]
+			};
+
+			byte[] Encoded = Csr.BuildCSR();
+
+			System.Security.Cryptography.X509Certificates.CertificateRequest DotNetRequest =
+				System.Security.Cryptography.X509Certificates.CertificateRequest.LoadSigningRequest(
+				Encoded, HashAlgorithmName.SHA256,
+				CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions,
+				RSASignaturePadding.Pkcs1);
+
+			// Relative distinguished names are ordered from the most general to the most
+			// specific. Country codes are upper case.
+
+			Assert.AreEqual(
+				"2.5.4.6=SE, 2.5.4.8=Stockholm, 2.5.4.7=Täby, 2.5.4.10=Bücher & Co, 2.5.4.11=R&D, " +
+				"2.5.4.3=Åsa Öberg, 1.2.840.113549.1.9.1=asa@example.org",
+				string.Join(", ", GetNames(DotNetRequest.SubjectName)));
+
+			using (RSA PublicKey = DotNetRequest.PublicKey.GetRSAPublicKey())
+			{
+				Assert.AreEqual(Convert.ToHexString(RSA.ExportParameters(false).Modulus),
+					Convert.ToHexString(PublicKey.ExportParameters(false).Modulus));
+			}
+
+			// Internationalized domain names are converted to their ASCII form.
+
+			Assert.AreEqual(1, DotNetRequest.CertificateExtensions.Count);
+			Assert.IsFalse(DotNetRequest.CertificateExtensions[0].Critical);
+
+			X509SubjectAlternativeNameExtension AltNames = new(
+				DotNetRequest.CertificateExtensions[0].RawData);
+
+			Assert.AreEqual("example.org, *.example.org, xn--bcher-kva.example",
+				string.Join(", ", AltNames.EnumerateDnsNames()));
+			Assert.AreEqual("192.168.0.1, 2001:db8::1",
+				string.Join(", ", AltNames.EnumerateIPAddresses()));
+		}
+
+		[TestMethod]
+		public void Test_06_Alternative_Names()
+		{
+			using RSA RSA = RSA.Create(2048);
+			CertificateRequest Csr = new(new RsaSha256(RSA))
+			{
+				CommonName = "example.org",
+				SubjectAlternativeNames = ["example.org", "*.example.org", "Bücher.example.", "192.168.0.1",
+					"2001:db8::1", "[::1]", "unit.test@bücher.example", "https://example.org/unit-test",
+					"urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6", null, string.Empty]
+			};
+
+			// Names are encoded in accordance with their form. Empty names are ignored.
+
+			GeneralName[] AltNames = GetAlternativeNames(Decode(Csr.BuildCSR()), out bool? Critical);
+
+			Assert.AreEqual(false, Critical);
+			Assert.AreEqual(9, AltNames.Length);
+
+			Assert.AreEqual(GeneralName._Options.dNSName, AltNames[0]._choice);
+			Assert.AreEqual("example.org", AltNames[0].dNSName);
+			Assert.AreEqual(GeneralName._Options.dNSName, AltNames[1]._choice);
+			Assert.AreEqual("*.example.org", AltNames[1].dNSName);
+			Assert.AreEqual(GeneralName._Options.dNSName, AltNames[2]._choice);
+			Assert.AreEqual("xn--bcher-kva.example", AltNames[2].dNSName);
+			Assert.AreEqual(GeneralName._Options.iPAddress, AltNames[3]._choice);
+			Assert.AreEqual("C0A80001", Convert.ToHexString(AltNames[3].iPAddress));
+			Assert.AreEqual(GeneralName._Options.iPAddress, AltNames[4]._choice);
+			Assert.AreEqual("20010DB8000000000000000000000001", Convert.ToHexString(AltNames[4].iPAddress));
+			Assert.AreEqual(GeneralName._Options.iPAddress, AltNames[5]._choice);
+			Assert.AreEqual("00000000000000000000000000000001", Convert.ToHexString(AltNames[5].iPAddress));
+			Assert.AreEqual(GeneralName._Options.rfc822Name, AltNames[6]._choice);
+			Assert.AreEqual("unit.test@xn--bcher-kva.example", AltNames[6].rfc822Name);
+			Assert.AreEqual(GeneralName._Options.uniformResourceIdentifier, AltNames[7]._choice);
+			Assert.AreEqual("https://example.org/unit-test", AltNames[7].uniformResourceIdentifier);
+			Assert.AreEqual(GeneralName._Options.uniformResourceIdentifier, AltNames[8]._choice);
+			Assert.AreEqual("urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6", AltNames[8].uniformResourceIdentifier);
+		}
+
+		[TestMethod]
+		public void Test_07_Empty_Subject()
+		{
+			using RSA RSA = RSA.Create(2048);
+			CertificateRequest Csr = new(new RsaSha256(RSA))
+			{
+				CommonName = string.Empty,
+				SubjectAlternativeNames = ["example.org"]
+			};
+
+			// Empty values are not included. If the subject is empty, the subject
+			// alternative names extension is critical.
+
+			CertificationRequest Request = Decode(Csr.BuildCSR());
+			Assert.AreEqual(0, Request.certificationRequestInfo.subject.rdnSequence.Length);
+
+			GeneralName[] AltNames = GetAlternativeNames(Request, out bool? Critical);
+
+			Assert.AreEqual(true, Critical);
+			Assert.AreEqual(1, AltNames.Length);
+			Assert.AreEqual("example.org", AltNames[0].dNSName);
+		}
+
+		[TestMethod]
+		public void Test_08_No_Alternative_Names()
+		{
+			using RSA RSA = RSA.Create(2048);
+			CertificateRequest Csr = new(new RsaSha256(RSA))
+			{
+				CommonName = "Unit Test"
+			};
+
+			// Without subject alternative names, the request has no attributes.
+
+			CertificationRequestInfo Info = Decode(Csr.BuildCSR()).certificationRequestInfo;
+
+			Assert.AreEqual("Unit Test", GetString(Info.subject, "2.5.4.3"));
+			Assert.AreEqual(0, Info.attributes.Length);
+		}
+
+		[TestMethod]
+		public void Test_09_Invalid_Values()
+		{
+			using RSA RSA = RSA.Create(2048);
+			RsaSha256 Algorithm = new(RSA);
+
+			AssertInvalid(Algorithm, nameof(CertificateRequest.Country), Csr => Csr.Country = "Sweden");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.Country), Csr => Csr.Country = "S1");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.SerialNumber), Csr => Csr.SerialNumber = "#1234");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.SerialNumber), Csr => Csr.SerialNumber = new string('1', 65));
+			AssertInvalid(Algorithm, nameof(CertificateRequest.DnQualifier), Csr => Csr.DnQualifier = "Ünit");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.TelephoneNumber), Csr => Csr.TelephoneNumber = "+46 8 123 456 78 90 12 34 56 78 90");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.CommonName), Csr => Csr.CommonName = new string('a', 65));
+			AssertInvalid(Algorithm, nameof(CertificateRequest.Organization), Csr => Csr.Organization = new string('å', 65));
+			AssertInvalid(Algorithm, nameof(CertificateRequest.Locality), Csr => Csr.Locality = new string('a', 129));
+			AssertInvalid(Algorithm, nameof(CertificateRequest.EMailAddress), Csr => Csr.EMailAddress = "unit.test");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.EMailAddress), Csr => Csr.EMailAddress = "ünit@example.org");
+			AssertInvalid(Algorithm, nameof(CertificateRequest.EMailAddress), Csr => Csr.EMailAddress = "unit@example_org");
+
+			foreach (string AltName in new string[] { "unit_test.example.org", "-unit.example.org",
+				"unit..example.org", "unit.*.example.org", "unit example.org", "256.1.1.1", "1unit:test",
+				"unit:", "unit.test@", "@example.org" })
+			{
+				AssertInvalid(Algorithm, nameof(CertificateRequest.SubjectAlternativeNames),
+					Csr => Csr.SubjectAlternativeNames = [AltName]);
+			}
+		}
+
+		[TestMethod]
+		public void Test_10_Obsolete_Properties()
+		{
+			using RSA RSA = RSA.Create(2048);
+#pragma warning disable CS0618 // Type or member is obsolete
+			CertificateRequest Csr = new(new RsaSha256(RSA))
+			{
+				CommonName = "Unit Test",
+				PresentationAddress = "Street 3",
+				DistinguishedName = "UNIT"
+			};
+#pragma warning restore CS0618 // Type or member is obsolete
+
+			// Presentation addresses and distinguished names are not strings, and are not
+			// included in requests.
+
+			Name Subject = Decode(Csr.BuildCSR()).certificationRequestInfo.subject;
+
+			Assert.AreEqual("2.5.4.3", string.Join(", ", GetTypes(Subject)));
+		}
+
 		private static CertificationRequest Decode(byte[] Encoded)
 		{
 			AsnReader Reader = new(Encoded, AsnEncodingRules.DER);
@@ -536,6 +736,7 @@ namespace Waher.Security.PKCS.Test
 				},
 				CountryNameValue s => s.Value,
 				serialNumber.TypeValue s => s.Value,
+				dnQualifier.TypeValue s => s.Value,
 				TelephoneNumberValue s => s.Value,
 				emailAddress.TypeValue s => s.Value,
 				null => throw new AssertFailedException("Value of " + Oid + " not decoded."),
@@ -544,12 +745,72 @@ namespace Waher.Security.PKCS.Test
 			};
 		}
 
-		private static void AssertEncoded(Name Name, string Oid, string Encoded)
+		private static string[] GetLines(Name Name, string Oid)
 		{
 			AttributeTypeAndValue Attribute = GetAttribute(Name, Oid);
+			PostalAddressValue Address = Attribute.@value as PostalAddressValue;
+			Assert.IsNotNull(Address, "Value of " + Oid + " not decoded.");
 
-			Assert.IsNull(Attribute.@value);
-			Assert.AreEqual(Encoded, Convert.ToHexString(Attribute._rawvalue));
+			string[] Lines = new string[Address.Value.Length];
+			int i = 0;
+
+			foreach (UnboundedDirectoryString Line in Address.Value)
+				Lines[i++] = Line.printableString ?? Line.uTF8String;
+
+			return Lines;
+		}
+
+		private static string[] GetTypes(Name Name)
+		{
+			string[] Types = new string[Name.rdnSequence.Length];
+			int i = 0;
+
+			foreach (AttributeTypeAndValue[] RelativeName in Name.rdnSequence)
+			{
+				Assert.AreEqual(1, RelativeName.Length);
+				Types[i++] = RelativeName[0].type.Oid;
+			}
+
+			return Types;
+		}
+
+		private static string[] GetNames(X500DistinguishedName Name)
+		{
+			List<string> Names = [];
+
+			foreach (X500RelativeDistinguishedName RelativeName in Name.EnumerateRelativeDistinguishedNames(false))
+				Names.Add(RelativeName.GetSingleElementType().Value + "=" + RelativeName.GetSingleElementValue());
+
+			return [.. Names];
+		}
+
+		private static GeneralName[] GetAlternativeNames(CertificationRequest Request, out bool? Critical)
+		{
+			Certificates.PKCS_10.Attribute Attribute = GetAttribute(Request.certificationRequestInfo.attributes,
+				Certificates.PKCS_9._DefinedValues.pkcs_9_at_extensionRequest);
+
+			ExtensionRequestValue ExtensionRequest = Attribute.values[0] as ExtensionRequestValue;
+			Assert.IsNotNull(ExtensionRequest);
+
+			Extension Extension = GetExtension(ExtensionRequest.Value,
+				Certificates.CertificateExtensions._DefinedValues.id_ce_subjectAltName);
+
+			GeneralNamesValue AltNames = Extension.extnValue as GeneralNamesValue;
+			Assert.IsNotNull(AltNames);
+
+			Critical = Extension.critical;
+
+			return AltNames.Value;
+		}
+
+		private static void AssertInvalid(SignatureAlgorithm Algorithm, string PropertyName,
+			Action<CertificateRequest> Init)
+		{
+			CertificateRequest Csr = new(Algorithm);
+			Init(Csr);
+
+			ArgumentException Exception = Assert.ThrowsExactly<ArgumentException>(() => Csr.BuildCSR());
+			Assert.AreEqual(PropertyName, Exception.ParamName);
 		}
 
 		private static void AssertPublicKey(RSA RSA, Certificates.PKCS_10.SubjectPublicKeyInfo PublicKey)

@@ -448,7 +448,7 @@ namespace Waher.Security.PKCS
 			return PrintableString.IsMatch(Value);
 		}
 
-		private static readonly Regex PrintableString = new Regex("^[A-Za-z0-9 '()+,-./:=?]*$", RegexOptions.Singleline | RegexOptions.Compiled);
+		private static readonly Regex PrintableString = new Regex(@"^[A-Za-z0-9 '()+,-./:=?]*\z", RegexOptions.Singleline | RegexOptions.Compiled);
 
 		/// <summary>
 		/// Encodes an UTF-8 STRING value.

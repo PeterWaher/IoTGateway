@@ -912,6 +912,376 @@ namespace Waher.Content.Asn1
 
 		#endregion
 
+		#region Identifiable Types
+
+		// Values of types identified by Object Identifiers (open types constrained by
+		// information object sets, ANY DEFINED BY, and contents of OCTET STRING and BIT
+		// STRING values constrained by CONTAINING) are read as encoded values. They are
+		// then decoded into identifiable types (see IIdentifiableType) found in the
+		// inventory of types, if available. When written, decoded values are encoded
+		// again, if available. Otherwise, their original encodings are written.
+
+		/// <summary>
+		/// Reads the encoding of a value of an open type.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <returns>Encoding of value, including tag and length, or null, if there is no
+		/// value to read.</returns>
+		public static byte[] ReadEncoded(AsnReader Reader)
+		{
+			if (TryReadEncoded(Reader, null, out byte[] Result))
+				return Result;
+			else
+				return null;
+		}
+
+		/// <summary>
+		/// Reads the encoding of an explicitly tagged value of an open type.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Item index.</param>
+		/// <returns>Encoding of value, including tag and length, or null, if there is no
+		/// value to read.</returns>
+		public static byte[] ReadEncodedExplicit(AsnReader Reader, int Index)
+		{
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+
+			return CheckComplete(ReadEncoded(Inner), Inner);
+		}
+
+		/// <summary>
+		/// Tries to read the encoding of a value of an open type.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Encoding of value, including tag and length, if
+		/// successful.</param>
+		/// <returns>If able to read item.</returns>
+		public static bool TryReadEncoded(AsnReader Reader, byte[] Default, out byte[] Result)
+		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
+			Result = Reader.ReadEncodedValue().ToArray();
+			return true;
+		}
+
+		/// <summary>
+		/// Tries to read the encoding of an explicitly tagged value of an open type.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Default">Default value.</param>
+		/// <param name="Result">Encoding of value, including tag and length, if
+		/// successful.</param>
+		/// <returns>If able to read item.</returns>
+		public static bool TryReadEncodedExplicit(AsnReader Reader, int Index,
+			byte[] Default, out byte[] Result)
+		{
+			if (!Reader.HasData)
+			{
+				Result = Default;
+				return false;
+			}
+
+			Asn1Tag Tag = Reader.PeekTag();
+			if (!Tag.HasSameClassAndValue(ToTag(Index)) ||
+				!Tag.IsConstructed)
+			{
+				Result = Default;
+				return false;
+			}
+
+			AsnReader Inner = Reader.ReadSequence(ToTag(Index, true));
+
+			return CheckComplete(TryReadEncoded(Inner, Default, out Result), Inner);
+		}
+
+		/// <summary>
+		/// Writes the encoding of a value of an open type. The lengths of the encoding
+		/// are adapted to the encoding rules of the writer. If no encoding is available,
+		/// a NULL value is written.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Encoded">Encoding of value, including tag and length.</param>
+		public static void WriteEncoded(AsnWriter Writer, byte[] Encoded)
+		{
+			if (Encoded is null)
+				WriteNull(Writer, null);
+			else
+				WriteEncodedValue(Writer, null, Encoded);
+		}
+
+		/// <summary>
+		/// Writes the encoding of an explicitly tagged value of an open type. The lengths
+		/// of the encoding are adapted to the encoding rules of the writer. If no encoding
+		/// is available, a NULL value is written.
+		/// </summary>
+		/// <param name="Writer">ASN.1 writer</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Encoded">Encoding of value, including tag and length.</param>
+		public static void WriteEncodedExplicit(AsnWriter Writer, int Index, byte[] Encoded)
+		{
+			using (Writer.PushSequence(ToTag(Index, true)))
+			{
+				WriteEncoded(Writer, Encoded);
+			}
+		}
+
+		/// <summary>
+		/// Decodes the encoding of a value of a type identified by an Object Identifier.
+		/// The type best supporting the Object Identifier is selected, among the types
+		/// implementing <typeparamref name="T"/>, in the inventory of types maintained by
+		/// <see cref="Waher.Runtime.Inventory.Types"/>. Types are not required to be
+		/// defined by the ASN.1 definitions used to generate the code decoding the value.
+		/// </summary>
+		/// <typeparam name="T">Interface of the class of identifiable types expected.</typeparam>
+		/// <param name="Oid">Object Identifier identifying the type of the value.</param>
+		/// <param name="Encoded">Encoding of value, including tag and length.</param>
+		/// <param name="Rules">Encoding rules used to encode the value.</param>
+		/// <returns>Decoded value, or null, if no type supporting the Object Identifier
+		/// was found, or if the encoding could not be decoded by the type found.</returns>
+		public static T DecodeIdentifiable<T>(ObjectId Oid, byte[] Encoded, AsnEncodingRules Rules)
+			where T : class, IIdentifiableType
+		{
+			if (Oid is null || Encoded is null)
+				return null;
+
+			try
+			{
+				AsnReader Reader = new AsnReader(Encoded, Rules,
+					new AsnReaderOptions()
+					{
+						SkipSetSortOrderVerification = true
+					});
+
+				T Result = IdentifiableType.Create<T>(Oid, Reader);
+
+				if (Reader.HasData)
+					return null;
+
+				return Result;
+			}
+			catch (Exception ex) when (IsDecodingError(ex))
+			{
+				return null;   // Encoding available through the parallel raw field.
+			}
+		}
+
+		private static bool IsDecodingError(Exception ex)
+		{
+			return ex is AsnContentException ||
+				ex is ArgumentException ||
+				ex is FormatException ||
+				ex is OverflowException;
+		}
+
+		/// <summary>
+		/// Decodes the encodings of a set of values of types identified by the same Object
+		/// Identifier. (See <see cref="DecodeIdentifiable{T}"/>.)
+		/// </summary>
+		/// <typeparam name="T">Interface of the class of identifiable types expected.</typeparam>
+		/// <param name="Oid">Object Identifier identifying the type of the values.</param>
+		/// <param name="Encoded">Encodings of values, including tags and lengths.</param>
+		/// <param name="Rules">Encoding rules used to encode the values.</param>
+		/// <returns>Decoded values, or null if no encodings are available. Values that
+		/// cannot be decoded are represented by null.</returns>
+		public static T[] DecodeIdentifiables<T>(ObjectId Oid, byte[][] Encoded, AsnEncodingRules Rules)
+			where T : class, IIdentifiableType
+		{
+			if (Encoded is null)
+				return null;
+
+			int i, c = Encoded.Length;
+			T[] Result = new T[c];
+
+			for (i = 0; i < c; i++)
+				Result[i] = DecodeIdentifiable<T>(Oid, Encoded[i], Rules);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Encodes a value of a type identified by an Object Identifier. If the decoded
+		/// value is not available, its original encoding is returned.
+		/// </summary>
+		/// <param name="Value">Decoded value, if available.</param>
+		/// <param name="Encoded">Original encoding of value, including tag and length, if
+		/// available.</param>
+		/// <param name="Rules">Encoding rules to use when encoding the value.</param>
+		/// <returns>Encoding of value, or null, if neither the value nor an encoding of
+		/// the value is available.</returns>
+		public static byte[] EncodeIdentifiable(IIdentifiableType Value, byte[] Encoded,
+			AsnEncodingRules Rules)
+		{
+			if (Value is null)
+				return Encoded;
+			else if (Value is Construct Construct)
+			{
+				AsnWriter Writer = new AsnWriter(Rules);
+				Construct.Write(Writer);
+				return Writer.Encode();
+			}
+			else
+			{
+				throw new ArgumentException("Unable to encode values of type " +
+					Value.GetType().FullName + ".", nameof(Value));
+			}
+		}
+
+		/// <summary>
+		/// Encodes a set of values of types identified by Object Identifiers. If decoded
+		/// values are not available, original encodings are used.
+		/// </summary>
+		/// <param name="Values">Decoded values, if available. If available, the number of
+		/// decoded values determines the number of values encoded.</param>
+		/// <param name="Encoded">Original encodings of values, including tags and lengths,
+		/// if available.</param>
+		/// <param name="Rules">Encoding rules to use when encoding the values.</param>
+		/// <returns>Encodings of values, or null, if neither values nor encodings of
+		/// values are available.</returns>
+		public static byte[][] EncodeIdentifiables(IIdentifiableType[] Values,
+			byte[][] Encoded, AsnEncodingRules Rules)
+		{
+			if (Values is null)
+				return Encoded;
+
+			int i, c = Values.Length;
+			byte[][] Result = new byte[c][];
+
+			for (i = 0; i < c; i++)
+				Result[i] = EncodeIdentifiable(Values[i], GetItem(Encoded, i), Rules);
+
+			return Result;
+		}
+
+		private static T GetItem<T>(T[] Array, int Index)
+			where T : class
+		{
+			return !(Array is null) && Index < Array.Length ? Array[Index] : null;
+		}
+
+		/// <summary>
+		/// Encodes any value, using the Distinguished Encoding Rules (DER). The ASN.1 type
+		/// used to encode the value is chosen from the type of the value, as when values
+		/// of open types are written using <see cref="WriteAny(AsnWriter, object)"/>.
+		/// </summary>
+		/// <param name="Value">Value to encode.</param>
+		/// <returns>Encoding of value, including tag and length.</returns>
+		public static byte[] EncodeAny(object Value)
+		{
+			AsnWriter Writer = new AsnWriter(AsnEncodingRules.DER);
+			WriteAny(Writer, Value);
+			return Writer.Encode();
+		}
+
+		/// <summary>
+		/// Checks if two values of types identified by Object Identifiers are equal.
+		/// Decoded values are compared, if available. Otherwise, encodings of the values
+		/// are compared. (If only one of the values has been decoded, it is encoded using
+		/// the Distinguished Encoding Rules, and compared to the encoding of the other
+		/// value.)
+		/// </summary>
+		/// <param name="Value1">Decoded value 1, if available.</param>
+		/// <param name="Encoded1">Encoding of value 1, if available.</param>
+		/// <param name="Value2">Decoded value 2, if available.</param>
+		/// <param name="Encoded2">Encoding of value 2, if available.</param>
+		/// <returns>If the values are equal.</returns>
+		public static bool AreEqualIdentifiable(IIdentifiableType Value1, byte[] Encoded1,
+			IIdentifiableType Value2, byte[] Encoded2)
+		{
+			if (Value1 is null)
+			{
+				if (Value2 is null)
+					return AreEqualEncoded(Encoded1, Encoded2);
+				else
+					return !(Encoded1 is null) && AreEqualEncoded(Encoded1, TryEncode(Value2));
+			}
+			else if (Value2 is null)
+				return !(Encoded2 is null) && AreEqualEncoded(TryEncode(Value1), Encoded2);
+			else
+				return AreEqual(Value1, Value2);
+		}
+
+		private static byte[] TryEncode(IIdentifiableType Value)
+		{
+			try
+			{
+				return EncodeIdentifiable(Value, null, AsnEncodingRules.DER);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Checks if two sets of values of types identified by Object Identifiers are
+		/// equal. (See <see cref="AreEqualIdentifiable(IIdentifiableType, byte[], IIdentifiableType, byte[])"/>.)
+		/// </summary>
+		/// <param name="Values1">Decoded values 1, if available.</param>
+		/// <param name="Encoded1">Encodings of values 1, if available.</param>
+		/// <param name="Values2">Decoded values 2, if available.</param>
+		/// <param name="Encoded2">Encodings of values 2, if available.</param>
+		/// <returns>If the sets of values are equal.</returns>
+		public static bool AreEqualIdentifiables(IIdentifiableType[] Values1,
+			byte[][] Encoded1, IIdentifiableType[] Values2, byte[][] Encoded2)
+		{
+			int c = Values1?.Length ?? Encoded1?.Length ?? -1;
+			if ((Values2?.Length ?? Encoded2?.Length ?? -1) != c)
+				return false;
+
+			int i;
+
+			for (i = 0; i < c; i++)
+			{
+				if (!AreEqualIdentifiable(GetItem(Values1, i), GetItem(Encoded1, i),
+					GetItem(Values2, i), GetItem(Encoded2, i)))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Checks if two encodings represent the same value. Encodings using different
+		/// length forms (definite or indefinite, as used by different encoding rules) are
+		/// considered equal.
+		/// </summary>
+		/// <param name="Encoded1">Encoding 1.</param>
+		/// <param name="Encoded2">Encoding 2.</param>
+		/// <returns>If the encodings represent the same value.</returns>
+		public static bool AreEqualEncoded(byte[] Encoded1, byte[] Encoded2)
+		{
+			if (Encoded1 is null || Encoded2 is null)
+				return Encoded1 is null && Encoded2 is null;
+
+			if (AreEqual(Encoded1, Encoded2))
+				return true;
+
+			try
+			{
+				List<byte> Normalized1 = new List<byte>();
+				List<byte> Normalized2 = new List<byte>();
+
+				ConvertLengths(Encoded1, false, Normalized1);
+				ConvertLengths(Encoded2, false, Normalized2);
+
+				return AreEqual(Normalized1.ToArray(), Normalized2.ToArray());
+			}
+			catch (AsnContentException)
+			{
+				return false;
+			}
+		}
+
+		#endregion
+
 		#region Bit String
 
 		private static readonly ConditionalWeakTable<byte[], UnusedBitsInfo> unusedBits =

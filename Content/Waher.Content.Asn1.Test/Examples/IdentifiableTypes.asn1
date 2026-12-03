@@ -1,0 +1,229 @@
+﻿IdentifiableTypes DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Types identified by Object Identifiers, in information objects of classes having
+    -- a UNIQUE OBJECT IDENTIFIER field, are generated as identifiable types, deriving
+    -- from Waher.Content.Asn1.IdentifiableType. Values identified by such Object
+    -- Identifiers are decoded using the types found in the inventory of types
+    -- (Waher.Runtime.Inventory.Types), also if they are not listed in the object sets
+    -- constraining the values.
+
+    -- Class with multiple type fields. An interface and a partial abstract base class
+    -- are generated for each type field.
+
+    ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL,
+        &Key        OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] [KEY &Key] }
+
+    AlgorithmIdentifier ::= SEQUENCE {
+        algorithm   ALGORITHM.&id ({Algorithms}),
+        parameters  ALGORITHM.&Params ({Algorithms}{@algorithm}) OPTIONAL
+    }
+
+    -- The component identifying a value can be a component of another component
+    -- (X.682, §10.7). Values contained in BIT STRING values are decoded (X.682, §11).
+
+    PublicKeyInfo ::= SEQUENCE {
+        algorithm   AlgorithmIdentifier,
+        publicKey   BIT STRING (CONTAINING ALGORITHM.&Key ({Algorithms}{@algorithm.algorithm}))
+    }
+
+    rsaLike ALGORITHM ::= {
+        IDENTIFIER  id-rsaLike
+        PARAMS      NULL
+        KEY         RsaLikeKey
+    }
+
+    pbeLike ALGORITHM ::= {
+        IDENTIFIER  id-pbeLike
+        PARAMS      PbeParameters
+    }
+
+    choiceLike ALGORITHM ::= {
+        IDENTIFIER  id-choiceLike
+        PARAMS      ChoiceParameters
+    }
+
+    -- Algorithm not included in the extensible object set constraining
+    -- AlgorithmIdentifier.
+
+    unlisted ALGORITHM ::= {
+        IDENTIFIER  id-unlisted
+        PARAMS      UnlistedParameters
+    }
+
+    Algorithms ALGORITHM ::= {
+        rsaLike |
+        pbeLike |
+        choiceLike |
+        { IDENTIFIER id-inline PARAMS SEQUENCE { level INTEGER } },
+        ...
+    }
+
+    RsaLikeKey ::= SEQUENCE {
+        modulus     INTEGER,
+        exponent    INTEGER
+    }
+
+    PbeParameters ::= SEQUENCE {
+        salt        OCTET STRING,
+        iterations  INTEGER
+    }
+
+    ChoiceParameters ::= CHOICE {
+        number      INTEGER,
+        text        UTF8String
+    }
+
+    UnlistedParameters ::= SET {
+        flag        [0] BOOLEAN,
+        name        [1] UTF8String
+    }
+
+    -- Alias of TYPE-IDENTIFIER (X.681, §9.1, Annex A). Defines a class of identifiable
+    -- types of its own, deriving from the class of TYPE-IDENTIFIER.
+
+    CONTENT-TYPE ::= TYPE-IDENTIFIER
+
+    ContentInfo ::= SEQUENCE {
+        contentType CONTENT-TYPE.&id ({Contents}),
+        content     [0] EXPLICIT CONTENT-TYPE.&Type ({Contents}{@contentType})
+    }
+
+    data CONTENT-TYPE ::= { OCTET STRING IDENTIFIED BY id-data }
+    signed CONTENT-TYPE ::= { SignedContent IDENTIFIED BY id-signed }
+
+    -- The same Object Identifier can identify different types, in different classes.
+
+    pbeContent CONTENT-TYPE ::= { PbeContent IDENTIFIED BY id-pbeLike }
+
+    Contents CONTENT-TYPE ::= { data | signed | pbeContent, ... }
+
+    SignedContent ::= SEQUENCE {
+        content     ContentInfo,
+        signature   BIT STRING
+    }
+
+    PbeContent ::= SEQUENCE {
+        algorithm   AlgorithmIdentifier,
+        encrypted   OCTET STRING
+    }
+
+    -- INSTANCE OF (X.681, Annex C): The value is identified by type-id.
+
+    Wrapper ::= SEQUENCE {
+        instance    [0] INSTANCE OF CONTENT-TYPE
+    }
+
+    -- Values in SET OF types.
+
+    ATTRIBUTE ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Type
+    }
+    WITH SYNTAX { SYNTAX &Type ID &id }
+
+    Attribute ::= SEQUENCE {
+        type        ATTRIBUTE.&id ({Attributes}),
+        values      SET OF ATTRIBUTE.&Type ({Attributes}{@type})
+    }
+
+    name ATTRIBUTE ::= { SYNTAX DirectoryName ID id-name }
+    age ATTRIBUTE ::= { SYNTAX INTEGER ID id-age }
+
+    Attributes ATTRIBUTE ::= { name | age, ... }
+
+    DirectoryName ::= CHOICE {
+        printable   PrintableString,
+        utf8        UTF8String
+    }
+
+    -- Values contained in OCTET STRING values, encoded using the Distinguished
+    -- Encoding Rules (X.682, §11).
+
+    EXTENSION ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &ExtnType
+    }
+    WITH SYNTAX { SYNTAX &ExtnType IDENTIFIED BY &id }
+
+    Extension ::= SEQUENCE {
+        extnId      EXTENSION.&id ({Extensions}),
+        critical    BOOLEAN DEFAULT FALSE,
+        extnValue   OCTET STRING
+            (CONTAINING EXTENSION.&ExtnType ({Extensions}{@extnId}) ENCODED BY der)
+    }
+
+    basicLimits EXTENSION ::= { SYNTAX BasicLimits IDENTIFIED BY id-basicLimits }
+
+    Extensions EXTENSION ::= { basicLimits, ... }
+
+    BasicLimits ::= SEQUENCE {
+        ca          BOOLEAN DEFAULT FALSE,
+        depth       INTEGER OPTIONAL
+    }
+
+    der OBJECT IDENTIFIER ::=
+        { joint-iso-itu-t asn1(1) ber-derived(2) distinguished-encoding(1) }
+
+    -- ANY DEFINED BY (X.208): Values of any identifiable type.
+
+    Legacy ::= SEQUENCE {
+        type        OBJECT IDENTIFIER,
+        value       ANY DEFINED BY type
+    }
+
+    -- Values of open types (X.681, §14.6). Values of identifiable types are assigned to
+    -- the fields for decoded values. Other values are encoded, and assigned to the
+    -- fields for encoded values.
+
+    pbeIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-pbeLike,
+        parameters  PbeParameters : { salt '0102'H, iterations 1000 }
+    }
+
+    rsaIdentifier AlgorithmIdentifier ::= {
+        algorithm   id-rsaLike,
+        parameters  NULL : NULL
+    }
+
+    nameAttribute Attribute ::= {
+        type        id-name,
+        values      { DirectoryName : utf8 : "Alice", DirectoryName : printable : "Bob" }
+    }
+
+    ageAttribute Attribute ::= {
+        type        id-age,
+        values      { INTEGER : 42 }
+    }
+
+    -- Values of OCTET STRING and BIT STRING types are assigned to the fields for
+    -- encoded values.
+
+    caExtension Extension ::= {
+        extnId      id-basicLimits,
+        extnValue   '30030101FF'H
+    }
+
+    -- Object identifiers.
+
+    id-test         OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                            internet(1) private(4) enterprise(1) 99999 }
+    id-alg          OBJECT IDENTIFIER ::= { id-test 1 }
+    id-rsaLike      OBJECT IDENTIFIER ::= { id-alg 1 }
+    id-pbeLike      OBJECT IDENTIFIER ::= { id-alg 2 }
+    id-choiceLike   OBJECT IDENTIFIER ::= { id-alg 3 }
+    id-inline       OBJECT IDENTIFIER ::= { id-alg 4 }
+    id-unlisted     OBJECT IDENTIFIER ::= { id-alg 5 }
+    id-ct           OBJECT IDENTIFIER ::= { id-test 2 }
+    id-data         OBJECT IDENTIFIER ::= { id-ct 1 }
+    id-signed       OBJECT IDENTIFIER ::= { id-ct 2 }
+    id-at           OBJECT IDENTIFIER ::= { id-test 3 }
+    id-name         OBJECT IDENTIFIER ::= { id-at 1 }
+    id-age          OBJECT IDENTIFIER ::= { id-at 2 }
+    id-ce           OBJECT IDENTIFIER ::= { id-test 4 }
+    id-extension    OBJECT IDENTIFIER ::= id-ce     -- Defined by reference to another value.
+    id-basicLimits  OBJECT IDENTIFIER ::= { id-extension 1 }
+END

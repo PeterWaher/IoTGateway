@@ -168,7 +168,8 @@ namespace Waher.Content.Asn1.Model
 					Output.Append(ToCSharp(this.Name));
 					if (!this.TypeDefinition)
 						Output.Append("Choice");
-					Output.AppendLine(" : Asn1.Construct");
+					Output.Append(" : ");
+					Output.AppendLine(State.Settings.IdentifiableTypes.GetBaseTypes(this, State));
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -663,6 +664,10 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
+
+					// Types identified by Object Identifiers (IIdentifiableType)
+
+					State.Settings.IdentifiableTypes.ExportMembers(Output, State, Indent, this);
 
 					Indent--;
 

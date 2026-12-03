@@ -80,13 +80,33 @@ namespace Waher.Content.Asn1.Model.Values
 					Output.Append(',');
 
 				Output.Append(' ');
-				Output.Append(ToCSharp(Identifiers[i]));
-				Output.Append(" = ");
 
 				if (TryGetField(List, Identifiers[i], out Asn1FieldDefinition Field))
-					await Values[i].ExportValueCSharp(Output, State, Indent, Field.Type);
+				{
+					if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(Field,
+						out IdentifiedContent Content))
+					{
+						// Content identified by an Object Identifier: Decoded value, or
+						// encoded value.
+
+						await State.Settings.IdentifiableTypes.ExportValueCSharp(Output,
+							State, Indent, Content, Values[i]);
+					}
+					else
+					{
+						Output.Append(ToCSharp(Identifiers[i]));
+						Output.Append(" = ");
+
+						await Values[i].ExportValueCSharp(Output, State, Indent, Field.Type);
+					}
+				}
 				else
+				{
+					Output.Append(ToCSharp(Identifiers[i]));
+					Output.Append(" = ");
+
 					await Values[i].ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+				}
 			}
 
 			Output.Append(" }");

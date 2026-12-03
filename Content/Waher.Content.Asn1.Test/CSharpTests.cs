@@ -54,34 +54,8 @@ namespace Waher.Content.Asn1.Test
 				File.WriteAllText(CSharpFileName2, CSharp2);
 			}
 
-			HashSet<string> Dependencies =
-			[
-				GetLocation(typeof(object)),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(object))), "System.Runtime.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Encoding))), "System.Text.Encoding.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(MemoryStream))), "System.IO.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(MemoryStream))), "System.Runtime.Extensions.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Task))), "System.Threading.Tasks.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(AsnReader))), "System.Formats.Asn1.dll"),
-				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(BigInteger))), "System.Runtime.Numerics.dll"),
-				GetLocation(typeof(Asn1Document)),
-				GetLocation(typeof(Duration))
-			];
-
-			string s = Path.Combine(Path.GetDirectoryName(GetLocation(typeof(object))), "netstandard.dll");
-			if (File.Exists(s))
-				Dependencies.Add(s);
-
-			List<MetadataReference> References = [];
-
-			foreach (string Location in Dependencies)
-			{
-				if (!string.IsNullOrEmpty(Location))
-					References.Add(MetadataReference.CreateFromFile(Location));
-			}
-
 			CSharpCompilation Compilation = CSharpCompilation.Create(
-				BaseNamespace, [.. Modules], References,
+				BaseNamespace, [.. Modules], GetReferences(),
 				new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
 			MemoryStream Output = new();
@@ -152,6 +126,67 @@ namespace Waher.Content.Asn1.Test
 				Dll = Output.ToArray(),
 				Pdb = PdbOutput.ToArray()
 			};
+		}
+
+		public static byte[] Compile(string AssemblyName, string Code, params byte[][] References)
+		{
+			// Compiles C# code, for instance extending generated code. References are
+			// images of assemblies referenced by the code.
+			List<MetadataReference> AllReferences = GetReferences();
+
+			foreach (byte[] Reference in References)
+				AllReferences.Add(MetadataReference.CreateFromImage(Reference));
+
+			CSharpCompilation Compilation = CSharpCompilation.Create(AssemblyName,
+				[CSharpSyntaxTree.ParseText(Code, encoding: Encoding.UTF8)], AllReferences,
+				new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+			MemoryStream Output = new();
+			EmitResult CompilerResults = Compilation.Emit(Output);
+
+			if (!CompilerResults.Success)
+			{
+				StringBuilder sb = new();
+
+				foreach (Diagnostic Error in CompilerResults.Diagnostics)
+					sb.AppendLine(Error.ToString());
+
+				throw new Exception(sb.ToString());
+			}
+
+			return Output.ToArray();
+		}
+
+		private static List<MetadataReference> GetReferences()
+		{
+			HashSet<string> Dependencies =
+			[
+				GetLocation(typeof(object)),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(object))), "System.Runtime.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Encoding))), "System.Text.Encoding.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(MemoryStream))), "System.IO.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(MemoryStream))), "System.Runtime.Extensions.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(Task))), "System.Threading.Tasks.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(AsnReader))), "System.Formats.Asn1.dll"),
+				Path.Combine(Path.GetDirectoryName(GetLocation(typeof(BigInteger))), "System.Runtime.Numerics.dll"),
+				GetLocation(typeof(Asn1Document)),
+				GetLocation(typeof(Duration)),
+				GetLocation(typeof(Waher.Runtime.Inventory.Types))
+			];
+
+			string s = Path.Combine(Path.GetDirectoryName(GetLocation(typeof(object))), "netstandard.dll");
+			if (File.Exists(s))
+				Dependencies.Add(s);
+
+			List<MetadataReference> References = [];
+
+			foreach (string Location in Dependencies)
+			{
+				if (!string.IsNullOrEmpty(Location))
+					References.Add(MetadataReference.CreateFromFile(Location));
+			}
+
+			return References;
 		}
 
 		private static string GetLocation(Type T)
@@ -541,6 +576,12 @@ namespace Waher.Content.Asn1.Test
 		public async Task Test_63_Object_Set_Imports()
 		{
 			await GenerateCSharp("ObjectSetImports.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_64_Identifiable_Types()
+		{
+			await GenerateCSharp("IdentifiableTypes.asn1");
 		}
 
 	}

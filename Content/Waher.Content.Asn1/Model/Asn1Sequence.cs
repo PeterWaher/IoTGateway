@@ -106,7 +106,8 @@ namespace Waher.Content.Asn1.Model
 					Output.Append(ToCSharp(this.Name));
 					if (!this.TypeDefinition)
 						Output.Append("Seq");
-					Output.AppendLine(" : Asn1.Construct");
+					Output.Append(" : ");
+					Output.AppendLine(State.Settings.IdentifiableTypes.GetBaseTypes(this, State));
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
@@ -222,6 +223,10 @@ namespace Waher.Content.Asn1.Model
 						JSON.Indent(Output, Indent);
 						Output.AppendLine("Reader.ThrowIfNotEmpty();");
 					}
+
+					// Values identified by Object Identifiers in other components.
+
+					State.Settings.IdentifiableTypes.ExportDecodeCSharp(Output, State, Indent, this);
 
 					Indent--;
 
@@ -384,11 +389,22 @@ namespace Waher.Content.Asn1.Model
 							continue;
 
 						JSON.Indent(Output, Indent);
-						Output.Append("if (!AreEqual(this.");
-						Output.Append(ToCSharp(FieldDef.Name));
-						Output.Append(", _Typed.");
-						Output.Append(ToCSharp(FieldDef.Name));
-						Output.AppendLine(")) return false;");
+
+						if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(FieldDef,
+							out IdentifiedContent Content))
+						{
+							Output.Append("if (!");
+							Output.Append(Content.GetEqualsExpression("this", "_Typed"));
+							Output.AppendLine(") return false;");
+						}
+						else
+						{
+							Output.Append("if (!AreEqual(this.");
+							Output.Append(ToCSharp(FieldDef.Name));
+							Output.Append(", _Typed.");
+							Output.Append(ToCSharp(FieldDef.Name));
+							Output.AppendLine(")) return false;");
+						}
 					}
 
 					JSON.Indent(Output, Indent);
@@ -414,8 +430,14 @@ namespace Waher.Content.Asn1.Model
 
 					foreach (Asn1Node Node in this.Nodes)
 					{
-						if (!(Node is Asn1FieldDefinition FieldDef))
+						// Values identified by Object Identifiers are equal if their decoded
+						// values or encodings are equal. They are not included in hash codes.
+
+						if (!(Node is Asn1FieldDefinition FieldDef) ||
+							State.Settings.IdentifiableTypes.TryGetIdentifiedContent(FieldDef, out _))
+						{
 							continue;
+						}
 
 						JSON.Indent(Output, Indent);
 						Output.Append("_Result ^= _Result << 5 ^ CalcHashCode(this.");
@@ -430,6 +452,10 @@ namespace Waher.Content.Asn1.Model
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("}");
+
+					// Types identified by Object Identifiers (IIdentifiableType)
+
+					State.Settings.IdentifiableTypes.ExportMembers(Output, State, Indent, this);
 
 					Indent--;
 

@@ -51,7 +51,16 @@ namespace Waher.Content.Asn1.Model.Types
 		/// <summary>
 		/// Corresponding C# type.
 		/// </summary>
-		public override string CSharpType => "object";
+		public override string CSharpType
+		{
+			get
+			{
+				if (CSharpExportState.Current?.EncodedOpenTypes ?? false)
+					return "byte[]";    // Encoded value, decoded separately.
+				else
+					return "object";
+			}
+		}
 
 		/// <summary>
 		/// If the node represents an untagged CHOICE type or an untagged open type. Tags
@@ -89,7 +98,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
-			Output.Append("ReadAny");
+			Output.Append(State.EncodedOpenTypes ? "ReadEncoded" : "ReadAny");
 
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
@@ -125,7 +134,7 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.
 
-			Output.Append("TryReadAny");
+			Output.Append(State.EncodedOpenTypes ? "TryReadEncoded" : "TryReadAny");
 
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
@@ -164,7 +173,7 @@ namespace Waher.Content.Asn1.Model.Types
 		public override Task ExportWriteCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			Output.Append("WriteAny");
+			Output.Append(State.EncodedOpenTypes ? "WriteEncoded" : "WriteAny");
 
 			if (Tags.HasValue)
 				Tags = Asn1Tags.Explicit;   // Tagged open types are always explicitly tagged.

@@ -1379,10 +1379,20 @@ namespace Waher.Content.Asn1
 						Asn1ClassInstanceElement[] Elements = this.ParseObjectSet(ClassDef,
 							DefaultTags, out bool Extensible);
 
-						return new Asn1ClassSet(s, ClassDef, Elements, Extensible, this);
+						return new Asn1ClassSet(s, ClassDef, Elements, Extensible, this)
+						{
+							ClassReference = s2
+						};
 					}
 					else
-						return this.ParseObjectDefinition(s, ClassDef, DefaultTags);
+					{
+						Asn1ClassInstance Instance = this.ParseObjectDefinition(s, ClassDef,
+							DefaultTags);
+
+						Instance.ClassReference = s2;
+
+						return Instance;
+					}
 				}
 				else if (char.IsUpper(ch) && this.IsValueSetType(s2))
 				{
@@ -1412,7 +1422,10 @@ namespace Waher.Content.Asn1
 							this.AssertNextToken("}");
 
 							return new Asn1ClassSet(s, s2,
-								Array.Empty<Asn1ClassInstanceElement>(), true, this);
+								Array.Empty<Asn1ClassInstanceElement>(), true, this)
+							{
+								ClassReference = s2
+							};
 
 						default:
 							this.pos = PosBak;
@@ -4171,6 +4184,8 @@ namespace Waher.Content.Asn1
 		///
 		/// SEQUENCE { type-id CLASS.&amp;id, value [0] CLASS.&amp;Type }
 		///
+		/// The type of the value is identified by the type-id component (X.681, §C.7).
+		///
 		/// Note: The [UNIVERSAL 8] tag of the INSTANCE OF type is not used. Untagged
 		/// and explicitly tagged INSTANCE OF types are encoded using the SEQUENCE tag.
 		/// </summary>
@@ -4190,7 +4205,7 @@ namespace Waher.Content.Asn1
 					new Model.Types.Asn1PropertyTypeReference(ClassName, null, "id", null, this),
 					this),
 				new Asn1FieldDefinition("value", new Asn1Tag(TagClass.ContextSpecific, 0),
-					new Model.Types.Asn1PropertyTypeReference(ClassName, null, "Type", null, this),
+					new Model.Types.Asn1PropertyTypeReference(ClassName, null, "Type", "type-id", this),
 					this)
 			};
 
@@ -5579,6 +5594,12 @@ namespace Waher.Content.Asn1
 			};
 
 			CSharpExportState.Current = State;
+
+			// Types identified by Object Identifiers in information objects defined in
+			// any of the documents for which code is generated.
+
+			await Settings.IdentifiableTypes.Include(this);
+
 			Output.AppendLine("using Asn1 = Waher.Content.Asn1;");
 			Output.AppendLine("using Asn1F = System.Formats.Asn1;");
 

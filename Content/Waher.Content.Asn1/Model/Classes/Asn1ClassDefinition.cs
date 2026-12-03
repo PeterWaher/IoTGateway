@@ -454,6 +454,11 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.AppendLine();
 
 					State.MemberNames = MemberNamesBak;
+
+					// Interfaces and abstract base classes of types identified by Object
+					// Identifiers, in type fields of information objects of the class.
+
+					State.Settings.IdentifiableTypes.ExportInterfaces(Output, State, Indent, this);
 				}
 			}
 		}

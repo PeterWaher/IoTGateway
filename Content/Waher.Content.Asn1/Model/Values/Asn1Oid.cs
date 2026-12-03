@@ -163,12 +163,14 @@ namespace Waher.Content.Asn1.Model.Values
 				{
 					if (this.Document.TryGetNamedNode(Ref.Identifier, out Asn1FieldValueDefinition Definition))
 					{
-						if (Definition.Value is Asn1Oid Oid)
+						Asn1Value Value = ResolveReferences(Definition.Value, Depth);
+
+						if (Value is Asn1Oid Oid)
 						{
 							if (!Oid.TryGetArcs(Arcs, Depth + 1))
 								return false;
 						}
-						else if (Definition.Value is Asn1IntegerValue Integer3)
+						else if (Value is Asn1IntegerValue Integer3)
 							Arcs.Add(Integer3.Value);
 						else
 							return false;
@@ -186,6 +188,27 @@ namespace Waher.Content.Asn1.Model.Values
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Resolves values defined as references to other values, for instance
+		/// id-ce ID ::= certificateExtension.
+		/// </summary>
+		/// <param name="Value">Value.</param>
+		/// <param name="Depth">Recursion depth.</param>
+		/// <returns>Value referenced, or the value itself, if not a reference.</returns>
+		private static Asn1Value ResolveReferences(Asn1Value Value, int Depth)
+		{
+			while (Value is Asn1ValueReference Ref &&
+				!(Ref is Asn1NamedValue) &&
+				!(Ref is Asn1RestrictedValueReference) &&
+				Depth++ <= 16 &&
+				Ref.Document.TryGetNamedNode(Ref.Identifier, out Asn1FieldValueDefinition Definition))
+			{
+				Value = Definition.Value;
+			}
+
+			return Value;
 		}
 
 		/// <summary>

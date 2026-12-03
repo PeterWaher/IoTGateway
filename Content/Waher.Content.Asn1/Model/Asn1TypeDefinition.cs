@@ -273,6 +273,20 @@ namespace Waher.Content.Asn1.Model
 			if (this.template)
 				return;     // Instantiated where referenced.
 
+			if (this.definition is Asn1TypeReference &&
+				!this.tag.HasValue &&
+				this.TryGetType(out Asn1ClassDefinition _))
+			{
+				// Class alias (X.681, §9.1): Interfaces and abstract base classes of types
+				// identified by Object Identifiers, in type fields of information objects
+				// defined using the alias.
+
+				if (Pass == CSharpExportPass.Explicit)
+					State.Settings.IdentifiableTypes.ExportInterfaces(Output, State, Indent, this);
+
+				return;
+			}
+
 			if (!this.definition.ConstructedType && !(this.definition is Asn1Enumeration))
 			{
 				// Types defined inside SEQUENCE OF and SET OF type definitions are

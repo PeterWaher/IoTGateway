@@ -14,6 +14,7 @@ namespace Waher.Content.Asn1
 		private readonly Dictionary<string, Dictionary<string, bool>> fullyQualifiedNames = new Dictionary<string, Dictionary<string, bool>>();
 		private readonly Dictionary<string, bool> exporting = new Dictionary<string, bool>();
 		private readonly Dictionary<string, bool> predefinedExported = new Dictionary<string, bool>();
+		private readonly CSharpIdentifiableTypes identifiableTypes = new CSharpIdentifiableTypes();
 		private readonly string baseNamespace;
 
 		/// <summary>
@@ -29,6 +30,12 @@ namespace Waher.Content.Asn1
 		/// Base Namespace
 		/// </summary>
 		public string BaseNamespace => this.baseNamespace;
+
+		/// <summary>
+		/// Types identified by Object Identifiers, in the documents for which code is
+		/// generated.
+		/// </summary>
+		internal CSharpIdentifiableTypes IdentifiableTypes => this.identifiableTypes;
 
 		/// <summary>
 		/// Namespace for a given identifier.

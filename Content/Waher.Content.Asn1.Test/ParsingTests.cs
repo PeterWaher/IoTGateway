@@ -413,5 +413,11 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("ObjectSetImports.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_65_Identifiable_Types()
+		{
+			await ParseAsn1Document("IdentifiableTypes.asn1");
+		}
+
 	}
 }

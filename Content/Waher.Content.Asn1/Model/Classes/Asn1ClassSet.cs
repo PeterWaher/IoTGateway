@@ -14,6 +14,7 @@ namespace Waher.Content.Asn1.Model.Classes
 		private readonly string className;
 		private readonly string name;
 		private readonly bool extensible;
+		private string classReference = null;
 		private bool template = false;
 
 		/// <summary>
@@ -88,6 +89,17 @@ namespace Waher.Content.Asn1.Model.Classes
 		{
 			get => this.template;
 			internal set => this.template = value;
+		}
+
+		/// <summary>
+		/// Reference to the class used when defining the information object set, if
+		/// available. It may be an alias of the class (X.681, §9.1), naming a class of
+		/// information objects of its own.
+		/// </summary>
+		public string ClassReference
+		{
+			get => this.classReference;
+			internal set => this.classReference = value;
 		}
 
 		/// <inheritdoc/>

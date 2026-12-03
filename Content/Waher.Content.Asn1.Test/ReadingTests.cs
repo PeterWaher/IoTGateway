@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Waher.Events;
+using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
 
 namespace Waher.Content.Asn1.Test
@@ -425,19 +426,24 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_13_OpenType_Null()
 		{
+			// NULL is not an identifiable type. NULL values of open types identified by
+			// Object Identifiers are available as encoded values.
+
 			Construct Parsed = await Read("InformationObjects.asn1", "Test_13_InformationObjects",
 				"InformationObjects", "AlgorithmIdentifier",
 				Convert.FromHexString("300706038837010500"), AsnEncodingRules.DER);
 
-			object Parameters = Parsed.GetType().GetField("parameters").GetValue(Parsed);
-			Assert.AreEqual(DBNull.Value, Parameters);
+			Assert.IsNull(GetField(Parsed, "parameters"));
+			Assert.AreEqual("0500", Convert.ToHexString((byte[])GetField(Parsed, "_rawparameters")));
+
+			// Absent values.
 
 			Parsed = await Read("InformationObjects.asn1", "Test_13_InformationObjects",
 				"InformationObjects", "AlgorithmIdentifier",
 				Convert.FromHexString("300606042A864802"), AsnEncodingRules.DER);
 
-			Parameters = Parsed.GetType().GetField("parameters").GetValue(Parsed);
-			Assert.IsNull(Parameters);
+			Assert.IsNull(GetField(Parsed, "parameters"));
+			Assert.IsNull(GetField(Parsed, "_rawparameters"));
 		}
 
 		[TestMethod]
@@ -934,6 +940,359 @@ namespace Waher.Content.Asn1.Test
 			return GetField(Reference, "url");
 		}
 
+		internal const string IdentifiableTypesNamespace = "Test_34_IdentifiableTypes";
+		private const string IdPbeLike = "1.3.6.1.4.1.99999.1.2";
+		private const string IdRsaLike = "1.3.6.1.4.1.99999.1.1";
+
+		internal static Task<Type> GetIdentifiableType(string TypeName)
+		{
+			return GetCompiledType("IdentifiableTypes.asn1", IdentifiableTypesNamespace,
+				"IdentifiableTypes", TypeName);
+		}
+
+		internal static Task<Construct> ReadIdentifiableType(string TypeName, string Encoded)
+		{
+			return Read("IdentifiableTypes.asn1", IdentifiableTypesNamespace,
+				"IdentifiableTypes", TypeName, Convert.FromHexString(Encoded),
+				AsnEncodingRules.DER);
+		}
+
+		[TestMethod]
+		public async Task Test_34_Identifiable_Types()
+		{
+			// Types identified by Object Identifiers, in information objects of classes
+			// having UNIQUE OBJECT IDENTIFIER fields, derive from partial abstract base
+			// classes generated for the type fields of the classes, implementing
+			// corresponding interfaces.
+
+			Type PbeParameters = await GetIdentifiableType("PbeParameters");
+			Type BaseClass = await GetIdentifiableType("ALGORITHM_Params");
+			Type Interface = await GetIdentifiableType("IALGORITHM_Params");
+
+			Assert.IsTrue(BaseClass.IsAbstract);
+			Assert.IsTrue(Interface.IsInterface);
+			Assert.AreEqual(BaseClass, PbeParameters.BaseType);
+			Assert.AreEqual(typeof(IdentifiableType), BaseClass.BaseType);
+			Assert.IsTrue(Interface.IsAssignableFrom(PbeParameters));
+			Assert.IsTrue(typeof(IIdentifiableType).IsAssignableFrom(Interface));
+
+			// SEQUENCE, SET and CHOICE types, also when defined in information objects.
+			// Classes with multiple type fields define one class of identifiable types
+			// for each type field.
+
+			Assert.IsTrue(Interface.IsAssignableFrom(await GetIdentifiableType("ChoiceParameters")));
+			Assert.IsTrue(Interface.IsAssignableFrom(await GetIdentifiableType("UnlistedParameters")));
+			Assert.IsTrue(Interface.IsAssignableFrom(await GetIdentifiableType("unnamed1+ParamsSeq")));
+			Assert.IsFalse(Interface.IsAssignableFrom(await GetIdentifiableType("RsaLikeKey")));
+			Assert.IsTrue((await GetIdentifiableType("IALGORITHM_Key")).IsAssignableFrom(
+				await GetIdentifiableType("RsaLikeKey")));
+
+			// Types not identified by Object Identifiers are not identifiable types.
+
+			Assert.AreEqual(typeof(Construct), (await GetIdentifiableType("AlgorithmIdentifier")).BaseType);
+
+			// Aliases of classes define classes of identifiable types of their own,
+			// deriving from the classes of identifiable types of the aliased classes.
+
+			Type ContentType = await GetIdentifiableType("ICONTENT_TYPE_Type");
+			Type TypeIdentifier = ContentType.Assembly.GetType(IdentifiableTypesNamespace +
+				".ITYPE_IDENTIFIER_Type");
+
+			Assert.IsNotNull(TypeIdentifier);
+			Assert.IsTrue(TypeIdentifier.IsAssignableFrom(ContentType));
+			Assert.IsTrue(ContentType.IsAssignableFrom(await GetIdentifiableType("SignedContent")));
+			Assert.IsFalse(ContentType.IsAssignableFrom(PbeParameters));
+
+			// Identifiable types report how well they support Object Identifiers, and
+			// create instances of themselves.
+
+			IIdentifiableType Instance = (IIdentifiableType)Activator.CreateInstance(PbeParameters);
+			Assert.AreEqual(Grade.Ok, Instance.Supports(new ObjectId(IdPbeLike)));
+			Assert.AreEqual(Grade.NotAtAll, Instance.Supports(new ObjectId(IdRsaLike)));
+
+			IIdentifiableType Decoded = Instance.CreateInstance(new AsnReader(
+				Convert.FromHexString("300804020102020203E8"), AsnEncodingRules.DER));
+
+			Assert.IsInstanceOfType(Decoded, PbeParameters);
+			Assert.AreEqual("1000", GetField(Decoded, "iterations").ToString());
+		}
+
+		[TestMethod]
+		[DataRow("3016060A2B06010401868D1F0102300804020102020203E8", "PbeParameters", "300804020102020203E8")]
+		[DataRow("300F060A2B06010401868D1F0103020105", "ChoiceParameters", "020105")]
+		[DataRow("3011060A2B06010401868D1F01030C03616263", "ChoiceParameters", "0C03616263")]
+		[DataRow("3011060A2B06010401868D1F01043003020103", "ParamsSeq", "3003020103")]
+		[DataRow("3015060A2B06010401868D1F010531078001FF81027879", "UnlistedParameters", "31078001FF81027879")]
+		[DataRow("300E060A2B06010401868D1F01010500", null, "0500")]
+		[DataRow("300E060A2B06010401868D1F01630500", null, "0500")]
+		[DataRow("300C060A2B06010401868D1F0102", null, null)]
+		public async Task Test_35_Identifiable_Values(string Encoded, string TypeName, string Raw)
+		{
+			// Values identified by Object Identifiers are decoded using the identifiable
+			// types supporting the Object Identifiers, also if the information objects
+			// identifying the types are not included in the object set constraining the
+			// values (UnlistedParameters). Values of types that are not identifiable
+			// (NULL), and values identified by Object Identifiers not supported by any
+			// identifiable type, are only available as encoded values.
+
+			Construct Parsed = await ReadIdentifiableType("AlgorithmIdentifier", Encoded);
+			object Parameters = GetField(Parsed, "parameters");
+			byte[] Encoding = (byte[])GetField(Parsed, "_rawparameters");
+
+			if (TypeName is null)
+				Assert.IsNull(Parameters);
+			else
+			{
+				Assert.IsNotNull(Parameters);
+				Assert.AreEqual(TypeName, Parameters.GetType().Name);
+			}
+
+			if (Raw is null)
+				Assert.IsNull(Encoding);
+			else
+				Assert.AreEqual(Raw, Convert.ToHexString(Encoding));
+		}
+
+		[TestMethod]
+		public async Task Test_36_Identifiable_Classes()
+		{
+			// The same Object Identifier can identify different types in different
+			// classes. Only types of the class of identifiable types expected are used.
+
+			Construct Parsed = await ReadIdentifiableType("AlgorithmIdentifier",
+				"3016060A2B06010401868D1F0102300804020102020203E8");
+
+			Assert.AreEqual("PbeParameters", GetField(Parsed, "parameters").GetType().Name);
+
+			Parsed = await ReadIdentifiableType("ContentInfo",
+				"302C060A2B06010401868D1F0102A01E301C3016060A2B06010401868D1F0102300804020102020203E80402AABB");
+
+			object Content = GetField(Parsed, "content");
+			Assert.AreEqual("PbeContent", Content.GetType().Name);
+			Assert.AreEqual("PbeParameters", GetField(GetField(Content, "algorithm"), "parameters").GetType().Name);
+
+			// Values of identifiable types containing values identified by Object
+			// Identifiers.
+
+			Parsed = await ReadIdentifiableType("ContentInfo",
+				"3029060A2B06010401868D1F0202A01B30193013060A2B06010401868D1F0201A005040301020303020055");
+
+			Content = GetField(Parsed, "content");
+			Assert.AreEqual("SignedContent", Content.GetType().Name);
+
+			object Inner = GetField(Content, "content");
+			Assert.IsNull(GetField(Inner, "content"));
+			Assert.AreEqual("0403010203", Convert.ToHexString((byte[])GetField(Inner, "_rawcontent")));
+
+			// INSTANCE OF: Values are identified by type-id (X.681, Annex C).
+
+			Parsed = await ReadIdentifiableType("Wrapper",
+				"3029A027060A2B06010401868D1F0202A01930173011060A2B06010401868D1F0201A00304010103020055");
+
+			Assert.AreEqual("SignedContent", GetField(GetField(Parsed, "instance"), "value").GetType().Name);
+		}
+
+		[TestMethod]
+		public async Task Test_37_Identifiable_Value_Sets()
+		{
+			// Values in SET OF and SEQUENCE OF types, identified by Object Identifiers.
+
+			Construct Parsed = await ReadIdentifiableType("Attribute",
+				"301A060A2B06010401868D1F0301310C0C05416C6963651303426F62");
+
+			Array Values = (Array)GetField(Parsed, "values");
+			Array Encodings = (Array)GetField(Parsed, "_rawvalues");
+
+			Assert.AreEqual(2, Values.Length);
+			Assert.AreEqual(2, Encodings.Length);
+
+			object Value = Values.GetValue(0);
+			Assert.AreEqual("DirectoryName", Value.GetType().Name);
+			Assert.AreEqual("Alice", GetField(Value, "utf8"));
+
+			Value = Values.GetValue(1);
+			Assert.AreEqual("DirectoryName", Value.GetType().Name);
+			Assert.AreEqual("Bob", GetField(Value, "printable"));
+
+			Assert.AreEqual("1303426F62", Convert.ToHexString((byte[])Encodings.GetValue(1)));
+
+			// Values that are not values of identifiable types.
+
+			Parsed = await ReadIdentifiableType("Attribute",
+				"3011060A2B06010401868D1F0302310302012A");
+
+			Values = (Array)GetField(Parsed, "values");
+			Encodings = (Array)GetField(Parsed, "_rawvalues");
+
+			Assert.AreEqual(1, Values.Length);
+			Assert.IsNull(Values.GetValue(0));
+			Assert.AreEqual("02012A", Convert.ToHexString((byte[])Encodings.GetValue(0)));
+		}
+
+		[TestMethod]
+		public async Task Test_38_Identifiable_Contained_Values()
+		{
+			// Values contained in OCTET STRING and BIT STRING values (X.682, §11).
+
+			Construct Parsed = await ReadIdentifiableType("Extension",
+				"3019060A2B06010401868D1F04010101FF040830060101FF020102");
+
+			object Value = GetField(Parsed, "extnValue");
+			Assert.AreEqual("BasicLimits", Value.GetType().Name);
+			Assert.AreEqual(true, GetField(Value, "ca"));
+			Assert.AreEqual("2", GetField(Value, "depth").ToString());
+			Assert.AreEqual("30060101FF020102", Convert.ToHexString((byte[])GetField(Parsed, "_rawextnValue")));
+
+			// Values identified by Object Identifiers in components of other components
+			// (X.682, §10.7).
+
+			Parsed = await ReadIdentifiableType("PublicKeyInfo",
+				"301E300E060A2B06010401868D1F01010500030C003009020200C50203010001");
+
+			Value = GetField(Parsed, "publicKey");
+			Assert.AreEqual("RsaLikeKey", Value.GetType().Name);
+			Assert.AreEqual("197", GetField(Value, "modulus").ToString());
+			Assert.AreEqual("65537", GetField(Value, "exponent").ToString());
+		}
+
+		[TestMethod]
+		public async Task Test_39_Identifiable_Any_Defined_By()
+		{
+			// Values of ANY DEFINED BY types can be values of any identifiable type.
+
+			Construct Parsed = await ReadIdentifiableType("Legacy",
+				"3014060A2B06010401868D1F040130060101FF020102");
+
+			Assert.AreEqual("BasicLimits", GetField(Parsed, "value").GetType().Name);
+
+			Parsed = await ReadIdentifiableType("Legacy",
+				"300F060A2B06010401868D1F0163020105");
+
+			Assert.IsNull(GetField(Parsed, "value"));
+			Assert.AreEqual("020105", Convert.ToHexString((byte[])GetField(Parsed, "_rawvalue")));
+		}
+
+		[TestMethod]
+		public async Task Test_40_Identifiable_Extension_Types()
+		{
+			// Identifiable types can be defined in other assemblies, for instance to
+			// support Object Identifiers not known when the ASN.1 definitions were made, or
+			// to provide newer implementations of types (by reporting a higher grade of
+			// support). Identifiable types are found using the inventory of types.
+
+			const string Namespace = "Test_40_IdentifiableTypes";
+
+			CSharpTests.CSharpResults Compiled = await CSharpTests.GenerateCSharp(
+				"IdentifiableTypes.asn1", Namespace);
+			Assembly Generated = Assembly.Load(Compiled.Dll, Compiled.Pdb);
+
+			byte[] Extension = CSharpTests.Compile("Test_40_Extensions", """
+				using System.Formats.Asn1;
+				using System.Numerics;
+				using Waher.Content.Asn1;
+				using Waher.Runtime.Inventory;
+				using Test_40_IdentifiableTypes.IdentifiableTypes;
+
+				namespace Test_40_Extensions
+				{
+					public class NewParameters : ALGORITHM_Params
+					{
+						public BigInteger level;
+
+						public override Grade Supports(ObjectId Oid)
+						{
+							return Oid?.Oid == "1.3.6.1.4.1.99999.1.99" ? Grade.Ok : Grade.NotAtAll;
+						}
+
+						public override IIdentifiableType CreateInstance(AsnReader Reader)
+						{
+							NewParameters Result = new NewParameters();
+							Result.Read(Reader);
+							return Result;
+						}
+
+						public override void Read(AsnReader Reader)
+						{
+							AsnReader Inner = Reader.ReadSequence();
+							this.level = Inner.ReadInteger();
+							Inner.ThrowIfNotEmpty();
+						}
+
+						public override void Write(AsnWriter Writer)
+						{
+							using (Writer.PushSequence())
+							{
+								Writer.WriteInteger(this.level);
+							}
+						}
+					}
+
+					public class NewPbeParameters : PbeParameters
+					{
+						public override Grade Supports(ObjectId Oid)
+						{
+							return base.Supports(Oid) == Grade.Ok ? Grade.Excellent : Grade.NotAtAll;
+						}
+
+						public override IIdentifiableType CreateInstance(AsnReader Reader)
+						{
+							NewPbeParameters Result = new NewPbeParameters();
+							Result.Read(Reader);
+							return Result;
+						}
+					}
+				}
+				""", Compiled.Dll);
+
+			// The extension assembly references the generated assembly, which is not
+			// loaded from a file.
+
+			ResolveEventHandler Resolver = (Sender, e) =>
+				new AssemblyName(e.Name).Name == Namespace ? Generated : null;
+
+			AppDomain.CurrentDomain.AssemblyResolve += Resolver;
+			try
+			{
+				Assembly Extensions = Assembly.Load(Extension);
+				Types.Initialize(Generated, Extensions);
+
+				Type AlgorithmIdentifier = Generated.GetType(Namespace + ".IdentifiableTypes.AlgorithmIdentifier");
+				Assert.IsNotNull(AlgorithmIdentifier);
+
+				// Object Identifier not defined in the ASN.1 definitions.
+
+				Construct Parsed = (Construct)Create(AlgorithmIdentifier,
+					Convert.FromHexString("3011060A2B06010401868D1F01633003020107"),
+					AsnEncodingRules.DER);
+
+				object Parameters = GetField(Parsed, "parameters");
+				Assert.AreEqual("NewParameters", Parameters.GetType().Name);
+				Assert.AreEqual("7", GetField(Parameters, "level").ToString());
+
+				// Newer implementation of a type defined in the ASN.1 definitions.
+
+				Parsed = (Construct)Create(AlgorithmIdentifier,
+					Convert.FromHexString("3016060A2B06010401868D1F0102300804020102020203E8"),
+					AsnEncodingRules.DER);
+
+				Parameters = GetField(Parsed, "parameters");
+				Assert.AreEqual("NewPbeParameters", Parameters.GetType().Name);
+				Assert.AreEqual("1000", GetField(Parameters, "iterations").ToString());
+
+				// Values are encoded using their types.
+
+				AsnWriter Writer = new(AsnEncodingRules.DER);
+				Parsed.Write(Writer);
+
+				Assert.AreEqual("3016060A2B06010401868D1F0102300804020102020203E8",
+					Convert.ToHexString(Writer.Encode()));
+			}
+			finally
+			{
+				AppDomain.CurrentDomain.AssemblyResolve -= Resolver;
+			}
+		}
+
 		internal static async Task<byte[][]> GetPkcs15TestVector(string Section)
 		{
 			// DER encodings in the test vectors of PKCS #15 v1.1 (testvectors.txt, RSA
@@ -1019,6 +1378,11 @@ namespace Waher.Content.Asn1.Test
 
 				A = Assembly.Load(Compiled.Dll, Compiled.Pdb);
 				assemblies[Namespace] = A;
+
+				// Types identified by Object Identifiers are found using the inventory
+				// of types, when decoding values identified by Object Identifiers.
+
+				Types.Initialize(A);
 			}
 
 			Type T = A.GetType(Namespace + "." + ModuleName + "." + TypeName);

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Formats.Asn1;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
 using Waher.Runtime.Collections;
@@ -189,6 +190,29 @@ namespace Waher.Content.Asn1.Model
 		{
 			if (Pass == CSharpExportPass.Explicit)
 			{
+				if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+					out IdentifiedContent Content))
+				{
+					// Content identified by an Object Identifier: Decoded value, and
+					// encoded value (used if no decoded value is available).
+
+					JSON.Indent(Output, Indent);
+					Output.Append("public ");
+					Output.Append(Content.GetTypedType(State));
+					Output.Append(' ');
+					Output.Append(Content.TypedName);
+					Output.AppendLine(";");
+
+					JSON.Indent(Output, Indent);
+					Output.Append("public ");
+					Output.Append(Content.RawType);
+					Output.Append(' ');
+					Output.Append(Content.RawName);
+					Output.AppendLine(";");
+
+					return;
+				}
+
 				JSON.Indent(Output, Indent);
 				Output.Append("public ");
 
@@ -244,8 +268,45 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportReadCSharp(StringBuilder Output,
 			CSharpExportState State, int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			string Name = MemberOf + "." + this.fieldNameCSharp;
+			if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+				out IdentifiedContent Content))
+			{
+				// Content identified by an Object Identifier is read as an encoded value,
+				// and decoded when all components have been read.
 
+				bool EncodedBak = State.EncodedOpenTypes;
+				State.EncodedOpenTypes = Content.EncodedOpenTypes;
+
+				try
+				{
+					await this.ExportFieldReadCSharp(Output, State, Indent,
+						MemberOf + "." + Content.RawName, Index, Tags);
+				}
+				finally
+				{
+					State.EncodedOpenTypes = EncodedBak;
+				}
+			}
+			else
+			{
+				await this.ExportFieldReadCSharp(Output, State, Indent,
+					MemberOf + "." + this.fieldNameCSharp, Index, Tags);
+			}
+		}
+
+		/// <summary>
+		/// Exports read logic to C#
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Name">C# reference to the field being read.</param>
+		/// <param name="Index">Item index.</param>
+		/// <param name="Tags">How to encode tags. Only <see cref="Asn1Tags.Automatic"/>
+		/// is used, to tell the field automatic tagging is applied.</param>
+		private async Task ExportFieldReadCSharp(StringBuilder Output, CSharpExportState State,
+			int Indent, string Name, int Index, Asn1Tags? Tags)
+		{
 			if (this.type.Optional ?? false)
 			{
 				await this.ExportTryReadCSharp(Output, State, Indent, string.Empty,
@@ -285,6 +346,20 @@ namespace Waher.Content.Asn1.Model
 				await this.type.ExportRestrictionCheck(Temp, State, Indent, Name);
 
 			string Check = Temp.ToString();
+
+			if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+				out IdentifiedContent Content))
+			{
+				// Constraints of content identified by an Object Identifier are checked
+				// on the encoded value. (Names of variables defining the constraints are
+				// derived from the name of the field.)
+
+				string RawName = VariableName + "." + Content.RawName;
+
+				Check = Regex.Replace(Check, @"(?<![\w.@])" + Regex.Escape(Name) + @"(?![\w])",
+					RawName.Replace("$", "$$"));
+				Name = RawName;
+			}
 
 			if (!string.IsNullOrWhiteSpace(Check))
 			{
@@ -376,6 +451,45 @@ namespace Waher.Content.Asn1.Model
 			string Name = MemberOf + "." + this.fieldNameCSharp;
 
 			Tags = this.GetTags(Tags == Asn1Tags.Automatic ? Index : (int?)null, out Index);
+
+			if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+				out IdentifiedContent Content))
+			{
+				// Content identified by an Object Identifier: The decoded value is encoded,
+				// if available. Otherwise, the encoded value is written.
+
+				string Raw = MemberOf + "." + Content.RawName;
+				bool EncodedBak = State.EncodedOpenTypes;
+
+				JSON.Indent(Output, Indent);
+
+				if (this.Optional ?? this.type.Optional ?? false)
+				{
+					Output.Append("if (!(");
+					Output.Append(Name);
+					Output.Append(" is null) || !(");
+					Output.Append(Raw);
+					Output.AppendLine(" is null))");
+
+					Indent++;
+					JSON.Indent(Output, Indent);
+				}
+
+				State.EncodedOpenTypes = Content.EncodedOpenTypes;
+
+				try
+				{
+					await this.type.ExportWriteCSharp(Output, State, Indent,
+						Content.GetEncodeExpression(MemberOf, "Writer.RuleSet"), Index, Tags);
+				}
+				finally
+				{
+					State.EncodedOpenTypes = EncodedBak;
+				}
+
+				Output.AppendLine(";");
+				return;
+			}
 
 			// Selected NULL alternatives of CHOICE types are written regardless of the
 			// value of the member, as NULL values carry no information.

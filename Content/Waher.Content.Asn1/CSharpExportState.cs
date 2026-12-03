@@ -61,6 +61,13 @@ namespace Waher.Content.Asn1
 		internal int ExportingValuesIndent = 0;
 		internal bool ExportingValues = false;
 
+		/// <summary>
+		/// If values of open types are read and written as encoded values (byte arrays),
+		/// for instance when the values are identified by Object Identifiers, and decoded
+		/// separately.
+		/// </summary>
+		internal bool EncodedOpenTypes = false;
+
 		private readonly Dictionary<string, Asn1Node> variables = new Dictionary<string, Asn1Node>();
 
 		/// <summary>

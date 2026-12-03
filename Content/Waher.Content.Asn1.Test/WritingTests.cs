@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -315,18 +316,13 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_16_OpenTypeValue_Sequence()
 		{
-			// Values of open types are decoded generically, and cannot be compared with
-			// the original value.
+			// Values of open types identified by Object Identifiers are decoded using the
+			// identifiable types supporting the Object Identifiers, and can be compared
+			// with the original values.
 
-			Type T = await ReadingTests.GetCompiledType("InformationObjects.asn1",
-				"Test_15_InformationObjects", "InformationObjects", "_DefinedValues");
-
-			Construct Value = (Construct)T.GetField("parametersIdentifier").GetValue(null);
-			AsnWriter Writer = new(AsnEncodingRules.DER);
-			Value.Write(Writer);
-
-			Assert.AreEqual("301006042A864802300804020102020203E8",
-				Convert.ToHexString(Writer.Encode()));
+			await WriteValue("InformationObjects.asn1", "Test_15_InformationObjects",
+				"InformationObjects", "parametersIdentifier",
+				"301006042A864802300804020102020203E8");
 		}
 
 		[TestMethod]
@@ -519,8 +515,7 @@ namespace Waher.Content.Asn1.Test
 		[TestMethod]
 		public async Task Test_32_EncodedValues()
 		{
-			// Values of open types that cannot be decoded are written using the encoding
-			// rules of the writer.
+			// Values of open types are written using the encoding rules of the writer.
 
 			Construct Parsed = await ReadingTests.Read("InformationObjects.asn1",
 				"Test_15_InformationObjects", "InformationObjects", "AlgorithmIdentifier",
@@ -610,6 +605,101 @@ namespace Waher.Content.Asn1.Test
 				await Write("PKCS\\PKCS#15\\PKCS-15.asn1", "Test_30_PKCS_15", "PKCS_15",
 					TypeName, Convert.ToHexString(Record));
 			}
+		}
+
+		[TestMethod]
+		[DataRow("AlgorithmIdentifier", "3016060A2B06010401868D1F0102300804020102020203E8")]
+		[DataRow("AlgorithmIdentifier", "300F060A2B06010401868D1F0103020105")]
+		[DataRow("AlgorithmIdentifier", "3011060A2B06010401868D1F01030C03616263")]
+		[DataRow("AlgorithmIdentifier", "3011060A2B06010401868D1F01043003020103")]
+		[DataRow("AlgorithmIdentifier", "3015060A2B06010401868D1F010531078001FF81027879")]
+		[DataRow("AlgorithmIdentifier", "300E060A2B06010401868D1F01010500")]
+		[DataRow("AlgorithmIdentifier", "300E060A2B06010401868D1F01630500")]
+		[DataRow("AlgorithmIdentifier", "3011060A2B06010401868D1F01633003020107")]
+		[DataRow("AlgorithmIdentifier", "300C060A2B06010401868D1F0102")]
+		[DataRow("PublicKeyInfo", "301E300E060A2B06010401868D1F01010500030C003009020200C50203010001")]
+		[DataRow("ContentInfo", "302C060A2B06010401868D1F0102A01E301C3016060A2B06010401868D1F0102300804020102020203E80402AABB")]
+		[DataRow("ContentInfo", "3029060A2B06010401868D1F0202A01B30193013060A2B06010401868D1F0201A005040301020303020055")]
+		[DataRow("Wrapper", "3029A027060A2B06010401868D1F0202A01930173011060A2B06010401868D1F0201A00304010103020055")]
+		[DataRow("Attribute", "301A060A2B06010401868D1F0301310C0C05416C6963651303426F62")]
+		[DataRow("Attribute", "3011060A2B06010401868D1F0302310302012A")]
+		[DataRow("Extension", "3019060A2B06010401868D1F04010101FF040830060101FF020102")]
+		[DataRow("Extension", "3013060A2B06010401868D1F040104053003020101")]
+		[DataRow("Legacy", "3014060A2B06010401868D1F040130060101FF020102")]
+		[DataRow("Legacy", "300F060A2B06010401868D1F0163020105")]
+		public async Task Test_39_Identifiable_Types(string TypeName, string Encoded)
+		{
+			// Decoded values identified by Object Identifiers are encoded using their
+			// identifiable types. Other values are written using their encodings.
+
+			await Write("IdentifiableTypes.asn1", ReadingTests.IdentifiableTypesNamespace,
+				"IdentifiableTypes", TypeName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("pbeIdentifier", "3016060A2B06010401868D1F0102300804020102020203E8")]
+		[DataRow("rsaIdentifier", "300E060A2B06010401868D1F01010500")]
+		[DataRow("nameAttribute", "301A060A2B06010401868D1F0301310C0C05416C6963651303426F62")]
+		[DataRow("ageAttribute", "3011060A2B06010401868D1F0302310302012A")]
+		[DataRow("caExtension", "3013060A2B06010401868D1F0401040530030101FF")]
+		public async Task Test_40_Identifiable_Type_Values(string ValueName, string Encoded)
+		{
+			// Values of open types (X.681, §14.6) of identifiable types are assigned to
+			// fields for decoded values. Other values, and values of OCTET STRING and BIT
+			// STRING types containing values, are assigned to the fields for encoded
+			// values.
+
+			await WriteValue("IdentifiableTypes.asn1", ReadingTests.IdentifiableTypesNamespace,
+				"IdentifiableTypes", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		public async Task Test_41_Identifiable_Type_Encoding()
+		{
+			// Decoded values are encoded, if available. Changes made to decoded values
+			// are therefore encoded.
+
+			Construct Parsed = await ReadingTests.ReadIdentifiableType("AlgorithmIdentifier",
+				"3016060A2B06010401868D1F0102300804020102020203E8");
+
+			object Parameters = ReadingTests.GetField(Parsed, "parameters");
+			Parameters.GetType().GetField("iterations").SetValue(Parameters, new BigInteger(2000));
+
+			Assert.AreEqual("3016060A2B06010401868D1F0102300804020102020207D0",
+				Convert.ToHexString(Write(Parsed, AsnEncodingRules.DER)));
+
+			// If decoded values are not available, encoded values are written.
+
+			Parsed.GetType().GetField("parameters").SetValue(Parsed, null);
+
+			Assert.AreEqual("3016060A2B06010401868D1F0102300804020102020203E8",
+				Convert.ToHexString(Write(Parsed, AsnEncodingRules.DER)));
+
+			// Values created by code are encoded.
+
+			Type AlgorithmIdentifier = await ReadingTests.GetIdentifiableType("AlgorithmIdentifier");
+			Type ChoiceParameters = await ReadingTests.GetIdentifiableType("ChoiceParameters");
+			Construct Value = (Construct)Activator.CreateInstance(AlgorithmIdentifier);
+			object Choice = Activator.CreateInstance(ChoiceParameters);
+			FieldInfo ChoiceField = ChoiceParameters.GetField("_choice");
+
+			ChoiceField.SetValue(Choice, Enum.Parse(ChoiceField.FieldType, "number"));
+			ChoiceParameters.GetField("number").SetValue(Choice, new BigInteger(7));
+			AlgorithmIdentifier.GetField("algorithm").SetValue(Value, new ObjectId("1.3.6.1.4.1.99999.1.3"));
+			AlgorithmIdentifier.GetField("parameters").SetValue(Value, Choice);
+
+			Assert.AreEqual("300F060A2B06010401868D1F0103020107",
+				Convert.ToHexString(Write(Value, AsnEncodingRules.DER)));
+
+			// Encoded values are written using the length forms of the encoding rules
+			// used.
+
+			Parsed = await ReadingTests.ReadIdentifiableType("AlgorithmIdentifier",
+				"3011060A2B06010401868D1F01633003020107");
+
+			Assert.IsNull(ReadingTests.GetField(Parsed, "parameters"));
+			Assert.AreEqual("3080060A2B06010401868D1F0163308002010700000000",
+				Convert.ToHexString(Write(Parsed, AsnEncodingRules.CER)));
 		}
 
 		internal static async Task WriteValue(string Definition, string Namespace,

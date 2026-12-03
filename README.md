@@ -321,6 +321,8 @@ using A.I. agents.
 | **Waher.Mcp.Events**           | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Events/)   | The [Waher.Mcp.Events](Mcp/Waher.Mcp.Events) project provides an MCP Server for the Event Log. It contains tools for logging and searching for events, as well as prompts to identify sensitive information in the log. |
 | **Waher.Mcp.Files**            | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Files/)    | The [Waher.Mcp.Files](Mcp/Waher.Mcp.Files) project provides an MCP Server that allows agents to store and manipulate files in a account-specific folder on the gateway. |
 | **Waher.Mcp.Identity**         | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Identity/) | The [Waher.Mcp.Identity](Mcp/Waher.Mcp.Identity) project provides an MCP Server that allows agents to apply for digital identities and use them to sign information. |
+| **Waher.Mcp.Publish**          | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Publish/)  | The [Waher.Mcp.Publish](Mcp/Waher.Mcp.Publish) project provides an MCP Server that allows agents to publish web content and web services. |
+| **Waher.Mcp.Script**           | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Script/)   | The [Waher.Mcp.Script](Mcp/Waher.Mcp.Script) project provides an MCP Server that allows agents to parse, validate, test and execute script, provided user has sufficient privileges. |
 | **Waher.Mcp.Xmpp**             | .NET Std 2.1 | [NuGet](https://www.nuget.org/packages/Waher.Mcp.Xmpp/)     | The [Waher.Mcp.Xmpp](Mcp/Waher.Mcp.Xmpp) project provides an MCP Server that allows agents to communicate using the XMPP protocol. |
 
 Mocks

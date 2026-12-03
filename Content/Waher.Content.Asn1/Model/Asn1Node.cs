@@ -464,8 +464,9 @@ namespace Waher.Content.Asn1.Model
 		/// <summary>
 		/// Gets the C# name of a type defined in a module. If the type is not accessible
 		/// by name in the document being exported (for instance, when exporting types
-		/// instantiated from parameterized types defined in other modules), the name is
-		/// qualified using the namespace of the module defining the type.
+		/// instantiated from parameterized types defined in other modules), or if types
+		/// with the same name are defined in multiple modules, the name is qualified
+		/// using the namespace of the module defining the type.
 		/// </summary>
 		/// <param name="Name">Name of type.</param>
 		/// <returns>C# name of type.</returns>
@@ -474,10 +475,15 @@ namespace Waher.Content.Asn1.Model
 			string s = ToCSharp(Name);
 			CSharpExportState State = CSharpExportState.Current;
 
-			if (State?.Document is null ||
-				this.Document is null ||
-				this.Document == State.Document ||
-				this.Document.RefersToSameNode(Name, State.Document))
+			if (State?.Document is null || this.Document is null)
+				return s;
+
+			// Types defined in multiple modules, whose namespaces are all referenced
+			// by the code being generated, are ambiguous if not qualified.
+
+			if (!State.Settings.ContainsMultipleDefinitions(Name) &&
+				(this.Document == State.Document ||
+				this.Document.RefersToSameNode(Name, State.Document)))
 			{
 				return s;
 			}

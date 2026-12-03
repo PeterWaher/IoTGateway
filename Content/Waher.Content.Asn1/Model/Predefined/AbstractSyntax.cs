@@ -23,7 +23,7 @@ namespace Waher.Content.Asn1.Model.Predefined
 				Array.Empty<Asn1TypeDeclaration>(), null,
 				new Asn1PropertyDefinition[]
 				{
-					new Asn1PropertyDefinition("id", new Asn1ObjectIdentifier(false, Document), Document),
+					new Asn1PropertyDefinition("id", new Asn1ObjectIdentifier(false, Document) { Unique = true }, Document),
 					new Asn1PropertyDefinition("Type", new Asn1Any(Document), Document),
 					new Asn1PropertyDefinition("property", new Asn1BitString(Document), Document)
 				}, Document)

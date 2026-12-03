@@ -1,0 +1,24 @@
+﻿ObjectSetImportsExtra DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    IMPORTS
+        ALGORITHM FROM ObjectSetImportsAlgorithms;
+
+    -- Objects defined inline, generated with the same names as the objects defined
+    -- inline in ObjectSetImportsAlgorithms.
+
+    ExtraAlgorithms ALGORITHM ::= {
+        {INTEGER IDENTIFIED BY { iso member-body 840 6 1 }} |
+        {BOOLEAN IDENTIFIED BY { iso member-body 840 6 2 }} |
+        {NULL IDENTIFIED BY { iso member-body 840 6 3 }}
+    }
+
+    -- Type with the same name as a type defined in ObjectSetImportsAlgorithms.
+
+    Parameter ::= SEQUENCE {
+        name  UTF8String
+    }
+
+    Extra ::= SEQUENCE {
+        parameter  Parameter OPTIONAL
+    }
+END

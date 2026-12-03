@@ -67,7 +67,7 @@ namespace Waher.Content.Asn1.Model.Classes
 			// Information objects are exported as classes.
 
 			Output.Append("new ");
-			Output.Append(ToCSharp(State, this.instance, this.instance.Name));
+			Output.Append(this.instance.ToCSharpReference(State));
 			Output.Append("()");
 
 			return Task.CompletedTask;

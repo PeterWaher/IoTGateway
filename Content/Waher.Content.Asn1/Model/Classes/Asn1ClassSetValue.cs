@@ -101,7 +101,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				Output.Append(" new ");
 
 				if (Element is Asn1ClassInstance Instance)
-					Output.Append(ToCSharp(State, Instance, Instance.Name));
+					Output.Append(Instance.ToCSharpReference(State));
 				else if (Element is Asn1ClassInstanceReference Reference2)
 					Output.Append(ToCSharp(State, Reference2, Reference2.Name));
 

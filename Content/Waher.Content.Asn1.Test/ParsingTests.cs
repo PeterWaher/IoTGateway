@@ -407,5 +407,11 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("InlineTypeNames.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_64_Object_Set_Imports()
+		{
+			await ParseAsn1Document("ObjectSetImports.asn1");
+		}
+
 	}
 }

@@ -1,0 +1,45 @@
+﻿ObjectSetImports DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Information object sets constructed from object sets defined in other modules.
+    -- Objects defined inline in other modules are generated in the namespaces of
+    -- those modules, with names that are only unique within each module.
+
+    IMPORTS
+        ALGORITHM, SupportedAlgorithms, Parameter, id-alg1, id-alg2
+            FROM ObjectSetImportsAlgorithms
+        Extra
+            FROM ObjectSetImportsExtra;
+
+    -- The excluded object is identified by the value of its UNIQUE field (&id of
+    -- TYPE-IDENTIFIER), as it is defined in another place than the object it refers to.
+
+    EncryptionAlgorithms ALGORITHM ::= {
+        SupportedAlgorithms EXCEPT {NULL IDENTIFIED BY id-alg1},
+        ...
+    }
+
+    AlgorithmIdentifier ::= SEQUENCE {
+        algorithm   ALGORITHM.&id ({EncryptionAlgorithms}),
+        parameters  ALGORITHM.&Type ({EncryptionAlgorithms}{@algorithm}) OPTIONAL
+    }
+
+    -- Parameter is also defined in ObjectSetImportsExtra, whose types are referenced
+    -- from this module.
+
+    Record ::= SEQUENCE {
+        parameter   Parameter,
+        parameters  SEQUENCE OF Parameter,
+        extra       Extra
+    }
+
+    algorithm AlgorithmIdentifier ::= {
+        algorithm   id-alg2,
+        parameters  OCTET STRING : '0102030405060708'H
+    }
+
+    record Record ::= {
+        parameter   { rounds 7 },
+        parameters  { { rounds 8 }, { rounds 9 } },
+        extra       { parameter { name "x" } }
+    }
+END

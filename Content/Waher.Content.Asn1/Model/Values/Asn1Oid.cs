@@ -1,6 +1,8 @@
 ﻿using System.Formats.Asn1;
+using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model.Values
 {
@@ -126,6 +128,61 @@ namespace Waher.Content.Asn1.Model.Values
 			}
 			else
 				return base.ExportValueCSharp(Output, State, Indent, Type);
+		}
+
+		/// <summary>
+		/// Tries to evaluate the arcs of the object identifier, resolving references
+		/// to other object identifier values, and names of well-known arcs.
+		/// </summary>
+		/// <param name="Arcs">Arcs are added to this list.</param>
+		/// <param name="Depth">Recursion depth.</param>
+		/// <returns>If the arcs could be evaluated.</returns>
+		internal bool TryGetArcs(ChunkedList<BigInteger> Arcs, int Depth)
+		{
+			if (Depth > 16)
+				return false;
+
+			for (i = 0; i < c; i++)
+			{
+				Asn1Node Node = this.values[i];
+
+				if (Node is Asn1IntegerValue Integer)
+					Arcs.Add(Integer.Value);
+				else if (Node is Asn1NamedValue Named)
+				{
+					if (Named.Value is Asn1IntegerValue Integer2)
+						Arcs.Add(Integer2.Value);
+					else
+						return false;
+				}
+				else if (Node is Asn1ValueReference Ref &&
+					!(Ref is Asn1RestrictedValueReference))
+				{
+					if (this.Document.TryGetNamedNode(Ref.Identifier, out Asn1FieldValueDefinition Definition))
+					{
+						if (Definition.Value is Asn1Oid Oid)
+						{
+							if (!Oid.TryGetArcs(Arcs, Depth + 1))
+								return false;
+						}
+						else if (Definition.Value is Asn1IntegerValue Integer3)
+							Arcs.Add(Integer3.Value);
+						else
+							return false;
+					}
+					else if (i < 2 && TryGetWellKnownArc(i, Ref.Identifier, Root, out int Arc))
+						Arcs.Add(Arc);
+					else
+						return false;
+				}
+				else
+					return false;
+
+				if (i == 0 && Arcs.Count > 0 && Arcs[0] <= 2)
+					Root = (int)Arcs[0];
+			}
+
+			return true;
 		}
 
 		/// <summary>

@@ -826,6 +826,146 @@ namespace Waher.Content.Asn1.Test
 			Assert.AreEqual("2", GetField(Attribute, "id").ToString());
 		}
 
+		[TestMethod]
+		public async Task Test_30_Object_Set_Exclusion()
+		{
+			// Objects excluded from an object set defined in another module are identified
+			// by the values of their UNIQUE fields.
+
+			Type T = await GetCompiledType("ObjectSetImports.asn1", "Test_37_ObjectSetImports",
+				"ObjectSetImports", "_DefinedValues");
+
+			Array Algorithms = (Array)T.GetField("EncryptionAlgorithms").GetValue(null);
+			Assert.AreEqual(2, Algorithms.Length);
+
+			Assert.AreEqual("1.2.840.5.2", GetField(Algorithms.GetValue(0), "id").ToString());
+			Assert.AreEqual("1.2.840.5.3", GetField(Algorithms.GetValue(1), "id").ToString());
+		}
+
+		[TestMethod]
+		[DataRow("1.1.3", "DIRRecord")]
+		[DataRow("1.2.3", "TokenInfo")]
+		[DataRow("1.3.3", "PKCS15Objects")]
+		[DataRow("1.4.3", "PrivateKeyType")]
+		[DataRow("1.5.3", "CertificateType")]
+		[DataRow("1.6.3", "AuthenticationType")]
+		[DataRow("1.7.3", "DataType")]
+		[DataRow("2.1.3", "DIRRecord")]
+		[DataRow("2.2.3", "TokenInfo")]
+		[DataRow("2.3.3", "PKCS15Objects")]
+		[DataRow("2.4.3", "PrivateKeyType")]
+		[DataRow("2.5.3", "PublicKeyType")]
+		[DataRow("2.6.3", "CertificateType")]
+		[DataRow("2.7.3", "AuthenticationType")]
+		[DataRow("2.8.3", "DataType")]
+		[DataRow("3.3", "PKCS15Token")]
+		public async Task Test_31_PKCS_15(string Section, string TypeName)
+		{
+			// Test vectors of PKCS #15 v1.1 (testvectors.txt, RSA Laboratories).
+
+			foreach (byte[] Record in await GetPkcs15TestVector(Section))
+			{
+				await Read("PKCS\\PKCS#15\\PKCS-15.asn1", "Test_30_PKCS_15", "PKCS_15",
+					TypeName, Record, AsnEncodingRules.DER);
+			}
+		}
+
+		[TestMethod]
+		public async Task Test_32_PKCS_15_TokenInfo()
+		{
+			// AlgorithmInfo, as corrected by PKCS #15 v1.1 Technical Corrigendum 2.
+
+			Construct Parsed = await Read("PKCS\\PKCS#15\\PKCS-15.asn1", "Test_30_PKCS_15",
+				"PKCS_15", "TokenInfo", (await GetPkcs15TestVector("2.2.3"))[0],
+				AsnEncodingRules.DER);
+
+			Assert.AreEqual("XY, Inc.", GetField(Parsed, "manufacturerID"));
+			Assert.AreEqual("Digital signature card", GetField(Parsed, "label"));
+
+			Array Algorithms = (Array)GetField(Parsed, "supportedAlgorithms");
+			Assert.AreEqual(4, Algorithms.Length);
+
+			object Algorithm = Algorithms.GetValue(0);
+			Assert.AreEqual("1", GetField(Algorithm, "reference").ToString());
+			Assert.AreEqual("1.3.14.3.2.26", GetField(Algorithm, "algId").ToString());
+
+			Algorithm = Algorithms.GetValue(3);
+			Assert.AreEqual("4", GetField(Algorithm, "reference").ToString());
+			Assert.AreEqual("1.2.840.113549.3.7", GetField(Algorithm, "algId").ToString());
+			Assert.AreEqual("encipher, decipher", GetField(Algorithm, "supportedOperations").ToString());
+		}
+
+		[TestMethod]
+		public async Task Test_33_PKCS_15_URL()
+		{
+			// URL, as corrected by PKCS #15 v1.1 Technical Corrigendum 1.
+
+			Construct Token = await Read("PKCS\\PKCS#15\\PKCS-15.asn1", "Test_30_PKCS_15",
+				"PKCS_15", "PKCS15Token", (await GetPkcs15TestVector("3.3"))[0],
+				AsnEncodingRules.DER);
+
+			Array Objects = (Array)GetField(Token, "pkcs15Objects");
+			object Certificates = GetField(Objects.GetValue(0), "certificates");
+			Array Certs = (Array)GetField(Certificates, "objects");
+			Assert.AreEqual(3, Certs.Length);
+
+			object Url = GetCertificateUrl(Certs.GetValue(0));
+			Assert.AreEqual("url", GetField(Url, "_choice").ToString());
+
+			object Url2 = GetField(Url, "url");
+			Assert.AreEqual("printable", GetField(Url2, "_choice").ToString());
+			Assert.AreEqual("http://www.certs-r-us.com/cert1.crt", GetField(Url2, "printable"));
+
+			Url = GetCertificateUrl(Certs.GetValue(2));
+			Assert.AreEqual("urlWithDigest", GetField(Url, "_choice").ToString());
+			Assert.AreEqual("http://www.certs-r-us.com/ca-cert.crt",
+				GetField(GetField(Url, "urlWithDigest"), "url"));
+		}
+
+		private static object GetCertificateUrl(object Certificate)
+		{
+			object Attributes = GetField(GetField(Certificate, "x509Certificate"), "typeAttributes");
+			object Value = GetField(Attributes, "value");
+			Assert.AreEqual("indirect", GetField(Value, "_choice").ToString());
+
+			object Reference = GetField(Value, "indirect");
+			Assert.AreEqual("url", GetField(Reference, "_choice").ToString());
+
+			return GetField(Reference, "url");
+		}
+
+		internal static async Task<byte[][]> GetPkcs15TestVector(string Section)
+		{
+			// DER encodings in the test vectors of PKCS #15 v1.1 (testvectors.txt, RSA
+			// Laboratories). The contents of elementary files may consist of multiple
+			// records.
+
+			string Text = await Files.ReadAllTextAsync("Examples\\PKCS\\PKCS#15\\testvectors.txt");
+			string[] Rows = Text.Split('\n');
+			int i = Array.FindIndex(Rows, Row => Row.Trim() == Section + " DER encoding");
+			Assert.IsTrue(i >= 0, "Test vector not found: " + Section);
+
+			List<string> Hex = [];
+
+			while (++i < Rows.Length)
+			{
+				string Row = Rows[i].Replace(" ", string.Empty).Trim();
+
+				if (!string.IsNullOrEmpty(Row))
+					Hex.Add(Row);
+				else if (Hex.Count > 0)
+					break;
+			}
+
+			AsnReader Reader = new(Convert.FromHexString(string.Concat(Hex)), AsnEncodingRules.DER);
+			List<byte[]> Records = [];
+
+			while (Reader.HasData)
+				Records.Add(Reader.ReadEncodedValue().ToArray());
+
+			return [.. Records];
+		}
+
 		internal static async Task Read(string Definition, string Namespace,
 			string ModuleName, string TypeName, string Encoded, string ExpectedError)
 		{

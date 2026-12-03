@@ -537,5 +537,11 @@ namespace Waher.Content.Asn1.Test
 			await GenerateCSharp("InlineTypeNames.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_63_Object_Set_Imports()
+		{
+			await GenerateCSharp("ObjectSetImports.asn1");
+		}
+
 	}
 }

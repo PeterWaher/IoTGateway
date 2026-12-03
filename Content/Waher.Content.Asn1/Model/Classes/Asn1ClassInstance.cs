@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content.Asn1.Exceptions;
+using Waher.Content.Asn1.Model.Values;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Asn1.Model.Classes
@@ -162,6 +164,124 @@ namespace Waher.Content.Asn1.Model.Classes
 
 			if (this.TryGetAncestor(out INamedNode Container))
 				Container.GetFullyQualifiedName(Fqn);
+		}
+
+		/// <summary>
+		/// Gets a C# reference to the class generated for the information object.
+		/// </summary>
+		/// <param name="State">C# export state.</param>
+		/// <returns>C# reference.</returns>
+		internal string ToCSharpReference(CSharpExportState State)
+		{
+			// Information objects defined inline in information object sets are not
+			// named in their modules. Their classes are generated in the namespaces of
+			// the modules defining them, using names that are only unique within each
+			// module. References from other modules must therefore be qualified.
+
+			if (!(State?.Document is null) &&
+				!(this.Document?.Root is null) &&
+				this.Document != State.Document &&
+				!(this.Document.namedNodes.TryGetValue(this.name, out Asn1Node Node) && Node == this))
+			{
+				return State.Settings.Namespace(this.Document.Root.Identifier) + "." +
+					ToCSharp(this.name);
+			}
+			else
+				return ToCSharp(State, this, this.name);
+		}
+
+		/// <summary>
+		/// Tries to get a key identifying the information object, from the values of
+		/// the fields of its class that are marked UNIQUE. Information objects defined
+		/// in different places (for instance, inline in different information object
+		/// sets) represent the same information object, if they have the same values
+		/// for their UNIQUE fields.
+		/// </summary>
+		/// <param name="Key">Key, if available.</param>
+		/// <returns>If a key could be computed.</returns>
+		internal bool TryGetUniqueKey(out string Key)
+		{
+			Asn1ClassDefinition Class = this.Class;
+			Dictionary<string, Asn1Node> Properties = this.Properties;
+			StringBuilder sb = null;
+
+			Key = null;
+
+			if (Class?.Properties is null || Properties is null)
+				return false;
+
+			foreach (Asn1PropertyDefinition Property in Class.Properties)
+			{
+				if (!(Property.Type?.Unique ?? false))
+					continue;
+
+				if (!Properties.TryGetValue(Property.Name, out Asn1Node Node) ||
+					!(Node is Asn1PropertyValue PropertyValue) ||
+					!TryGetConstantKey(PropertyValue.Value, 0, out string s))
+				{
+					return false;
+				}
+
+				if (sb is null)
+					sb = new StringBuilder();
+
+				sb.Append(Property.Name);
+				sb.Append('=');
+				sb.Append(s);
+				sb.Append(';');
+			}
+
+			if (sb is null)
+				return false;
+
+			Key = sb.ToString();
+			return true;
+		}
+
+		private static bool TryGetConstantKey(Asn1Value Value, int Depth, out string Key)
+		{
+			Key = null;
+
+			if (Depth > 16)
+				return false;
+
+			if (Value is Asn1IntegerValue Integer)
+			{
+				Key = "INTEGER:" + Integer.Value.ToString();
+				return true;
+			}
+			else if (Value is Asn1Oid Oid)
+			{
+				ChunkedList<BigInteger> Arcs = new ChunkedList<BigInteger>();
+
+				if (!Oid.TryGetArcs(Arcs, 0))
+					return false;
+
+				StringBuilder sb = new StringBuilder("OID:");
+				bool First = true;
+
+				foreach (BigInteger Arc in Arcs)
+				{
+					if (First)
+						First = false;
+					else
+						sb.Append('.');
+
+					sb.Append(Arc.ToString());
+				}
+
+				Key = sb.ToString();
+				return true;
+			}
+			else if (Value is Asn1ValueReference Ref &&
+				!(Ref is Asn1NamedValue) &&
+				!(Ref is Asn1RestrictedValueReference) &&
+				Ref.Document.TryGetNamedNode(Ref.Identifier, out Asn1FieldValueDefinition Definition))
+			{
+				return TryGetConstantKey(Definition.Value, Depth + 1, out Key);
+			}
+			else
+				return false;
 		}
 
 		/// <summary>

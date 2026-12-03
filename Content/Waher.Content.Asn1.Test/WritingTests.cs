@@ -575,6 +575,43 @@ namespace Waher.Content.Asn1.Test
 				"InlineTypeNames", ValueName, Encoded);
 		}
 
+		[TestMethod]
+		[DataRow("algorithm", "301106052A8648050204080102030405060708")]
+		[DataRow("record", "30183003020107300A30030201083003020109300530030C0178")]
+		public async Task Test_37_ObjectSetImports(string ValueName, string Encoded)
+		{
+			await WriteValue("ObjectSetImports.asn1", "Test_37_ObjectSetImports",
+				"ObjectSetImports", ValueName, Encoded);
+		}
+
+		[TestMethod]
+		[DataRow("1.1.3", "DIRRecord")]
+		[DataRow("1.2.3", "TokenInfo")]
+		[DataRow("1.3.3", "PKCS15Objects")]
+		[DataRow("1.4.3", "PrivateKeyType")]
+		[DataRow("1.5.3", "CertificateType")]
+		[DataRow("1.6.3", "AuthenticationType")]
+		[DataRow("1.7.3", "DataType")]
+		[DataRow("2.1.3", "DIRRecord")]
+		[DataRow("2.2.3", "TokenInfo")]
+		[DataRow("2.3.3", "PKCS15Objects")]
+		[DataRow("2.4.3", "PrivateKeyType")]
+		[DataRow("2.5.3", "PublicKeyType")]
+		[DataRow("2.6.3", "CertificateType")]
+		[DataRow("2.7.3", "AuthenticationType")]
+		[DataRow("2.8.3", "DataType")]
+		[DataRow("3.3", "PKCS15Token")]
+		public async Task Test_38_PKCS_15(string Section, string TypeName)
+		{
+			// Test vectors of PKCS #15 v1.1 (testvectors.txt, RSA Laboratories).
+
+			foreach (byte[] Record in await ReadingTests.GetPkcs15TestVector(Section))
+			{
+				await Write("PKCS\\PKCS#15\\PKCS-15.asn1", "Test_30_PKCS_15", "PKCS_15",
+					TypeName, Convert.ToHexString(Record));
+			}
+		}
+
 		internal static async Task WriteValue(string Definition, string Namespace,
 			string ModuleName, string ValueName, string Encoded)
 		{

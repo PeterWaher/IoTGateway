@@ -1,0 +1,19 @@
+﻿ObjectSetImportsAlgorithms DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    ALGORITHM ::= TYPE-IDENTIFIER
+
+    SupportedAlgorithms ALGORITHM ::= {
+        {NULL IDENTIFIED BY id-alg1} |
+        {OCTET STRING (SIZE (8)) IDENTIFIED BY id-alg2} |
+        {Parameter IDENTIFIED BY id-alg3},
+        ...
+    }
+
+    id-alg1  OBJECT IDENTIFIER ::= { iso member-body 840 5 1 }
+    id-alg2  OBJECT IDENTIFIER ::= { iso member-body 840 5 2 }
+    id-alg3  OBJECT IDENTIFIER ::= { iso member-body 840 5 3 }
+
+    Parameter ::= SEQUENCE {
+        rounds  INTEGER
+    }
+END

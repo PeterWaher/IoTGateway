@@ -136,18 +136,25 @@ namespace Waher.Content.Asn1.Model.Classes
 
 		/// <summary>
 		/// Gets an object identifying the information object an element refers to.
+		/// Information objects are identified by the values of the fields of their
+		/// class that are marked UNIQUE, if available, as the same information object
+		/// may be defined in different places (for instance, inline in different
+		/// information object sets).
 		/// </summary>
 		/// <param name="Element">Information object set element.</param>
-		/// <returns>Information object, or name of information object, if not found.</returns>
+		/// <returns>Key or information object, or name of information object, if not found.</returns>
 		private static object GetIdentity(Asn1ClassInstanceElement Element)
 		{
 			if (Element is Asn1ClassInstanceReference Reference)
 			{
 				if (Reference.Document.TryGetNamedNode(Reference.Name, out Asn1ClassInstance Instance))
-					return Instance;
+					Element = Instance;
 				else
 					return Reference.Name;
 			}
+
+			if (Element is Asn1ClassInstance Instance2 && Instance2.TryGetUniqueKey(out string Key))
+				return Key;
 			else
 				return Element;
 		}

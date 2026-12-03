@@ -221,7 +221,7 @@ namespace Waher.Content.Asn1.Model.Classes
 				if (Element is Asn1ClassInstance Instance)
 				{
 					Output.Append("new ");
-					Output.Append(ToCSharp(State, Instance, Instance.Name));
+					Output.Append(Instance.ToCSharpReference(State));
 					Output.Append("()");
 				}
 				else

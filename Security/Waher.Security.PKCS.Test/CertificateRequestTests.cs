@@ -5,7 +5,6 @@ using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Threading.Tasks;
 using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
 using Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers;

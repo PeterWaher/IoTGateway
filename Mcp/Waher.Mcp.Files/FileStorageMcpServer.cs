@@ -513,7 +513,7 @@ namespace Waher.Mcp.Files
 			"with a Byte-Order-Mark (BOM).",   // Description
 			"",     // IconsMethod, use default icons
 			true,   // CanModifyEnvironment
-			false,  // CanDestroyEnvironment
+			true,   // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
 		[RequiredPrivilege(CreatePrivilege)]
@@ -571,7 +571,7 @@ namespace Waher.Mcp.Files
 			"same name exists, it is replaced.",   // Description
 			"",     // IconsMethod, use default icons
 			true,   // CanModifyEnvironment
-			false,  // CanDestroyEnvironment
+			true,   // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
 		[RequiredPrivilege(CreatePrivilege)]

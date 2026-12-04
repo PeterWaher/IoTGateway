@@ -2607,13 +2607,8 @@ namespace Waher.IoTGateway
 					certificate = new X509Certificate2(Configuration.PFX, Configuration.Password);
 				else
 				{
-					RSACryptoServiceProvider RSA = new RSACryptoServiceProvider();
-					RSA.ImportCspBlob(Configuration.PrivateKey);
-
-					certificate = new X509Certificate2(Configuration.Certificate)
-					{
-						PrivateKey = RSA
-					};
+					Log.Error("No PFX container available for the server certificate.");
+					return false;
 				}
 
 				try

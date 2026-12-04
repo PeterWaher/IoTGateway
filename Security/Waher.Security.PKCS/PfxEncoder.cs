@@ -1,30 +1,114 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Waher.Content.Asn1;
+using Waher.Security.PKCS.Certificates.PKCS_12;
 using Waher.Security.PKCS.Passwords;
 
 namespace Waher.Security.PKCS
 {
 	/// <summary>
-	/// Encodes certificates and keys into PKCS#12 or PFX files.
+	/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in RFC 7292.
+	/// The file is encoded in memory: Private keys are never written to disk.
 	/// </summary>
+	/// <remarks>
+	/// Certificates are placed in an encrypted SafeContents, and private keys in
+	/// pkcs8ShroudedKeyBag bags, each encrypted using the password-based encryption scheme
+	/// selected by <see cref="PfxEncryption"/>. The integrity of the file is protected using
+	/// a password-based message authentication code (§5.1, RFC 7292). A private key and its
+	/// certificate are linked by setting the same local key identifier on both.
+	/// </remarks>
 	public class PfxEncoder
 	{
-		private const string bagTypes = "1.2.840.113549.1.12.10.1";
-		private static readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
-
-		private LinkedList<DerEncoder> stack = null;
-		private DerEncoder der = null;
-		private byte[] macSalt = null;
+		/// <summary>
+		/// Default number of iterations used when deriving keys from the password (2048).
+		/// </summary>
+		public const int DefaultIterations = 2048;
 
 		/// <summary>
-		/// Encodes certificates and keys into PKCS#12 or PFX files.
+		/// Size of generated salts used when computing the message authentication code, in
+		/// bytes.
 		/// </summary>
-		public PfxEncoder()
+		public const int MacSaltSize = 20;
+
+		/// <summary>
+		/// Purpose ID (§B.3, RFC 7292) used when deriving key material for encryption or
+		/// decryption.
+		/// </summary>
+		public const byte KeyMaterial = 1;
+
+		/// <summary>
+		/// Purpose ID (§B.3, RFC 7292) used when deriving initialization vectors for
+		/// encryption or decryption.
+		/// </summary>
+		public const byte InitializationVector = 2;
+
+		/// <summary>
+		/// Purpose ID (§B.3, RFC 7292) used when deriving integrity keys for message
+		/// authentication codes.
+		/// </summary>
+		public const byte IntegrityKey = 3;
+
+		internal static readonly byte[] Asn1Null = Construct.EncodeAny(DBNull.Value);
+		private static readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
+
+		private readonly List<SafeBag> certificateBags = new List<SafeBag>();
+		private readonly List<SafeBag> keyBags = new List<SafeBag>();
+		private readonly string password;
+		private readonly PfxEncryption encryption;
+		private readonly int iterations;
+
+		/// <summary>
+		/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in
+		/// RFC 7292. Contents are protected using <see cref="PfxEncryption.Aes256Sha256"/>.
+		/// </summary>
+		/// <param name="Password">Password protecting the contents of the file.</param>
+		public PfxEncoder(string Password)
+			: this(Password, PfxEncryption.Aes256Sha256)
 		{
 		}
+
+		/// <summary>
+		/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in
+		/// RFC 7292.
+		/// </summary>
+		/// <param name="Password">Password protecting the contents of the file.</param>
+		/// <param name="Encryption">Algorithms used to protect the contents of the file.</param>
+		public PfxEncoder(string Password, PfxEncryption Encryption)
+			: this(Password, Encryption, DefaultIterations)
+		{
+		}
+
+		/// <summary>
+		/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in
+		/// RFC 7292.
+		/// </summary>
+		/// <param name="Password">Password protecting the contents of the file.</param>
+		/// <param name="Encryption">Algorithms used to protect the contents of the file.</param>
+		/// <param name="Iterations">Number of iterations used when deriving keys from the
+		/// password.</param>
+		public PfxEncoder(string Password, PfxEncryption Encryption, int Iterations)
+		{
+			if (Iterations <= 0)
+				throw new ArgumentException("Must be positive.", nameof(Iterations));
+
+			this.password = Password ?? throw new ArgumentNullException(nameof(Password));
+			this.encryption = Encryption;
+			this.iterations = Iterations;
+		}
+
+		/// <summary>
+		/// Algorithms used to protect the contents of the file.
+		/// </summary>
+		public PfxEncryption Encryption => this.encryption;
+
+		/// <summary>
+		/// Number of iterations used when deriving keys from the password.
+		/// </summary>
+		public int Iterations => this.iterations;
 
 		/// <summary>
 		/// Gets a number of random bytes.
@@ -43,388 +127,601 @@ namespace Waher.Security.PKCS
 		}
 
 		/// <summary>
-		/// Begins PKCS#12 encoding.
+		/// Creates the password-based encryption algorithm used to encrypt the contents of
+		/// the file.
 		/// </summary>
-		public void Begin()
+		/// <returns>Password-based encryption algorithm.</returns>
+		public PasswordEncryption CreatePasswordEncryption()
 		{
-			this.der = new DerEncoder();
-			this.macSalt = GetRandomBytes(8);
+			switch (this.encryption)
+			{
+				case PfxEncryption.Aes256Sha256:
+					return new Pbes2Aes256Cbc(this.password, this.iterations);
 
-			this.der.StartSEQUENCE();   // PFX (RFC 7292, §4)
-			this.der.INTEGER(3);        // version
-		}
+				case PfxEncryption.TripleDesSha1:
+					return new PbeWithShaAnd3KeyTripleDesCbc(this.password, this.iterations);
 
-		private void Push()
-		{
-			if (this.stack is null)
-				this.stack = new LinkedList<DerEncoder>();
-
-			this.stack.AddLast(this.der);
-			this.der = new DerEncoder();
-		}
-
-		private byte[] Pop()
-		{
-			if (this.stack is null || this.stack.Last is null)
-				throw new InvalidOperationException("Stack empty.");
-
-			byte[] Result = this.der.ToArray();
-
-			this.der = this.stack.Last.Value;
-			this.stack.RemoveLast();
-
-			return Result;
+				default:
+					throw new NotSupportedException("Encryption not supported: " + this.encryption.ToString());
+			}
 		}
 
 		/// <summary>
-		/// Starts a block of safe content, in accordance with §5 of RFC 7292.
+		/// Hash function used to compute the message authentication code of the file.
 		/// </summary>
-		public void StartSafeContent()
+		public HashFunction MacHashFunction
 		{
-			this.der.StartSEQUENCE();   // authSafe:ContentInfo, §4.1 RFC 7292
-			this.der.OBJECT_IDENTIFIER("1.2.840.113549.1.7.1");     // PKCS#7 data
-			this.der.StartContent(Asn1TypeClass.ContextSpecific);
+			get
+			{
+				switch (this.encryption)
+				{
+					case PfxEncryption.TripleDesSha1:
+						return HashFunction.SHA1;
+
+					case PfxEncryption.Aes256Sha256:
+					default:
+						return HashFunction.SHA256;
+				}
+			}
 		}
 
 		/// <summary>
-		/// Ends a block of safe content, in accordance with §5 of RFC 7292.
+		/// Adds a certificate (certBag, §4.2.3 RFC 7292) that is not linked to a private key.
 		/// </summary>
-		public void EndSafeContent()
+		/// <param name="Certificate">Certificate.</param>
+		public void AddCertificate(X509Certificate2 Certificate)
 		{
-			this.der.EndContent(Asn1TypeClass.ContextSpecific);    // End of PKCS#7 data
-			this.der.EndSEQUENCE();   // End of authSafe:ContentInfo
+			this.AddCertificate(Certificate, null, null);
 		}
 
 		/// <summary>
-		/// Starts a block of encrypted safe content, in accordance with §5 of RFC 7292.
+		/// Adds a certificate (certBag, §4.2.3 RFC 7292).
 		/// </summary>
-		public void StartEncryptedSafeContent()
+		/// <param name="Certificate">Certificate.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the certificate to its
+		/// private key, or null if the certificate is not linked to a private key in the
+		/// file.</param>
+		/// <param name="FriendlyName">Optional friendly name of the certificate.</param>
+		public void AddCertificate(X509Certificate2 Certificate, byte[] LocalKeyId, string FriendlyName)
 		{
-			this.der.StartSEQUENCE();   // EncryptedData, §13 RFC 2315 (PKCS#7)
-			this.der.INTEGER(0);		// version
+			if (Certificate is null)
+				throw new ArgumentNullException(nameof(Certificate));
 
-			this.der.OBJECT_IDENTIFIER("1.2.840.113549.1.7.1");     // PKCS#7 data
-			this.der.StartContent(Asn1TypeClass.ContextSpecific);
+			this.AddCertificate(Certificate.Export(X509ContentType.Cert), LocalKeyId, FriendlyName);
 		}
 
 		/// <summary>
-		/// Ends a block of encrypted safe content, in accordance with §5 of RFC 7292.
+		/// Adds a certificate (certBag, §4.2.3 RFC 7292) that is not linked to a private key.
 		/// </summary>
-		public void EndEncryptedSafeContent()
+		/// <param name="Certificate">DER-encoded X.509 certificate.</param>
+		public void AddCertificate(byte[] Certificate)
 		{
-			this.der.EndContent(Asn1TypeClass.ContextSpecific);    // End of PKCS#7 data
-			this.der.EndSEQUENCE();   // End of authSafe:ContentInfo
+			this.AddCertificate(Certificate, null, null);
 		}
 
 		/// <summary>
-		/// Ends PKCS#12 encoding and returns the encoded result.
+		/// Adds a certificate (certBag, §4.2.3 RFC 7292).
 		/// </summary>
-		/// <returns>PKCS#12 encoded data.</returns>
-		public byte[] End()
+		/// <param name="Certificate">DER-encoded X.509 certificate.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the certificate to its
+		/// private key, or null if the certificate is not linked to a private key in the
+		/// file.</param>
+		/// <param name="FriendlyName">Optional friendly name of the certificate.</param>
+		public void AddCertificate(byte[] Certificate, byte[] LocalKeyId, string FriendlyName)
 		{
-			this.AssertBegun();
+			if (Certificate is null)
+				throw new ArgumentNullException(nameof(Certificate));
 
-			if (!(this.stack is null) && !(this.stack.First is null))
-				throw new InvalidOperationException("Stack not empty.");
-
-			this.der.StartSEQUENCE();   // macData:MacData
-			this.der.StartSEQUENCE();   // mac:DigestInfo
-										// TODO
-			this.der.EndSEQUENCE();     // End of mac:DigestInfo
-
-			this.der.OCTET_STRING(this.macSalt);    // macSalt
-			this.der.INTEGER(2048);     // iterations
-			this.der.EndSEQUENCE();     // End of macData:MacData
-			this.der.EndSEQUENCE();
-
-			byte[] Result = this.der.ToArray();
-			this.der = null;
-
-			return Result;
-		}
-
-		private void AssertBegun()
-		{
-			if (this.der is null)
-				throw new InvalidOperationException("Encoding not begun.");
+			this.certificateBags.Add(new SafeBag()
+			{
+				bagId = new ObjectId(_DefinedValues.bagtypes, 3),   // certBag
+				bagValue = new CertBag()
+				{
+					certId = new ObjectId(Certificates.PKCS_9._DefinedValues.certTypes, 1),   // x509Certificate
+					certValue = new x509Certificate.TypeValue()
+					{
+						Value = Certificate
+					}
+				},
+				bagAttributes = GetAttributes(LocalKeyId, FriendlyName)
+			});
 		}
 
 		/// <summary>
-		/// Starts a PKCS12BagSet
+		/// Adds a private key, protected by the password (pkcs8ShroudedKeyBag, §4.2.2 RFC 7292).
 		/// </summary>
-		public void StartBagSet()
+		/// <param name="PrivateKey">Algorithm containing the private key.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
+		/// certificate.</param>
+		public void AddPrivateKey(SignatureAlgorithm PrivateKey, byte[] LocalKeyId)
 		{
-			this.AssertBegun();
-			this.der.StartSEQUENCE();
+			this.AddPrivateKey(PrivateKey, LocalKeyId, null);
 		}
 
 		/// <summary>
-		/// Ends a PKCS12BagSet
+		/// Adds a private key, protected by the password (pkcs8ShroudedKeyBag, §4.2.2 RFC 7292).
 		/// </summary>
-		public void EndBagSet()
+		/// <param name="PrivateKey">Algorithm containing the private key.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
+		/// certificate.</param>
+		/// <param name="FriendlyName">Optional friendly name of the private key.</param>
+		public void AddPrivateKey(SignatureAlgorithm PrivateKey, byte[] LocalKeyId, string FriendlyName)
 		{
-			this.AssertBegun();
-			this.der.EndSEQUENCE();
-		}
+			if (PrivateKey is null)
+				throw new ArgumentNullException(nameof(PrivateKey));
 
-		private void StartSafeBag(string OID)
-		{
-			this.AssertBegun();
+			byte[] PrivateKeyInfo = EncodePrivateKeyInfo(PrivateKey);
 
-			this.der.StartSEQUENCE();   // SafeBag
-			this.der.OBJECT_IDENTIFIER(OID);
-			this.der.StartContent(Asn1TypeClass.ContextSpecific);
-		}
+			try
+			{
+				PasswordEncryption Protection = this.CreatePasswordEncryption();
+				byte[] Encrypted = Protection.Encrypt(PrivateKeyInfo, out byte[] Parameters);
 
-		private void EndSafeBag()
-		{
-			this.der.EndContent(Asn1TypeClass.ContextSpecific);
-			// TODO: Attributes
-			this.der.EndSEQUENCE();
+				this.keyBags.Add(new SafeBag()
+				{
+					bagId = new ObjectId(_DefinedValues.bagtypes, 2),   // pkcs8ShroudedKeyBag
+					bagValue = new Certificates.PKCS_8.EncryptedPrivateKeyInfo()
+					{
+						encryptionAlgorithm = new Certificates.PKCS5v2_1.AlgorithmIdentifier()
+						{
+							algorithm = new ObjectId(Protection.AlgorithmOID),
+							_rawparameters = Parameters
+						},
+						encryptedData = Encrypted
+					},
+					bagAttributes = GetAttributes(LocalKeyId, FriendlyName)
+				});
+			}
+			finally
+			{
+				Array.Clear(PrivateKeyInfo, 0, PrivateKeyInfo.Length);
+			}
 		}
 
 		/// <summary>
-		/// Encodes a KeyBag (§4.2.1 RFC 7292, §5, RFC 5208)
+		/// Encodes a private key as a PrivateKeyInfo (§5, RFC 5208).
 		/// </summary>
-		/// <param name="Algorithm">Algorithm containing private key.</param>
-		public void KeyBag(SignatureAlgorithm Algorithm)
+		/// <param name="PrivateKey">Algorithm containing the private key.</param>
+		/// <returns>DER encoding of the PrivateKeyInfo.</returns>
+		public static byte[] EncodePrivateKeyInfo(SignatureAlgorithm PrivateKey)
 		{
-			this.StartSafeBag(bagTypes + ".1");
-			EncodePrivateKeyInfo(this.der, Algorithm);
-			this.EndSafeBag();
+			if (PrivateKey is null)
+				throw new ArgumentNullException(nameof(PrivateKey));
+
+			byte[] Key;
+			byte[] AlgorithmParameters;
+
+			using (DerEncoder Der = new DerEncoder())
+			{
+				PrivateKey.ExportPrivateKey(Der);
+				Key = Der.ToArray();
+			}
+
+			using (DerEncoder Der = new DerEncoder())
+			{
+				PrivateKey.ExportPkiAlgorithmParameters(Der);
+				AlgorithmParameters = Der.ToArray();
+			}
+
+			try
+			{
+				return Encode(new Certificates.PKCS_8.PrivateKeyInfo()
+				{
+					version = Certificates.PKCS_8.Version.v1,
+					privateKeyAlgorithm = new Certificates.PKCS5v2_1.AlgorithmIdentifier()
+					{
+						algorithm = new ObjectId(PrivateKey.PkiAlgorithmOID),
+						_rawparameters = AlgorithmParameters.Length == 0 ? null : AlgorithmParameters
+					},
+					privateKey = Key
+				});
+			}
+			finally
+			{
+				Array.Clear(Key, 0, Key.Length);
+			}
 		}
 
-		private static void EncodePrivateKeyInfo(DerEncoder Der, SignatureAlgorithm Algorithm)
+		private static PKCS12Attribute[] GetAttributes(byte[] LocalKeyId, string FriendlyName)
 		{
-			Der.StartSEQUENCE();                               // PrivateKeyInfo
-			Der.INTEGER(0);                                    // version
-			Der.OBJECT_IDENTIFIER(Algorithm.PkiAlgorithmOID);  // privateKeyAlgorithm
-			Der.StartOCTET_STRING();
-			Algorithm.ExportPrivateKey(Der);                   // privateKey
-			Der.EndOCTET_STRING();
-			Der.NULL();                                        // Attributes
-			Der.EndSEQUENCE();                                 // End of PrivateKeyInfo
+			List<PKCS12Attribute> Result = null;
+
+			if (!string.IsNullOrEmpty(FriendlyName))
+			{
+				Result = new List<PKCS12Attribute>()
+				{
+					new PKCS12Attribute()
+					{
+						attrId = Certificates.PKCS_9._DefinedValues.pkcs_9_at_friendlyName,
+						attrValues = new Certificates.UsefulDefinitions.IATTRIBUTE_Type[]
+						{
+							new Certificates.PKCS_9.friendlyName.TypeValue()
+							{
+								Value = FriendlyName
+							}
+						}
+					}
+				};
+			}
+
+			if (!(LocalKeyId is null))
+			{
+				if (Result is null)
+					Result = new List<PKCS12Attribute>();
+
+				Result.Add(new PKCS12Attribute()
+				{
+					attrId = Certificates.PKCS_9._DefinedValues.pkcs_9_at_localKeyId,
+					attrValues = new Certificates.UsefulDefinitions.IATTRIBUTE_Type[]
+					{
+						new Certificates.PKCS_9.localKeyId.TypeValue()
+						{
+							Value = LocalKeyId
+						}
+					}
+				});
+			}
+
+			return Result?.ToArray();
 		}
 
 		/// <summary>
-		/// Encodes a ShroudedKeyBag (§4.2.2 RFC 7292, §6, RFC 5208)
+		/// Encodes the PFX (§4, RFC 7292), containing the certificates and private keys added.
 		/// </summary>
-		/// <param name="Password">Password used to protect the key.</param>
-		/// <param name="Algorithm">Algorithm containing private key.</param>
-		public void ShroudedKeyBag(string Password, SignatureAlgorithm Algorithm)
+		/// <returns>DER-encoded PKCS#12 file.</returns>
+		public byte[] Encode()
 		{
-			this.ShroudedKeyBag(new PbeWithShaAnd3KeyTripleDesCbc(Password, 4096), Algorithm);
+			List<Certificates.PKCS_7.ContentInfo> AuthenticatedSafe = new List<Certificates.PKCS_7.ContentInfo>();
+
+			if (this.certificateBags.Count > 0)
+			{
+				PasswordEncryption Protection = this.CreatePasswordEncryption();
+				byte[] SafeContents = Encode(new SafeContentsValue()
+				{
+					Value = this.certificateBags.ToArray()
+				});
+				byte[] Encrypted = Protection.Encrypt(SafeContents, out byte[] Parameters);
+
+				AuthenticatedSafe.Add(new Certificates.PKCS_7.ContentInfo()
+				{
+					contentType = Certificates.PKCS_7._DefinedValues.encryptedData,
+					_rawcontent = Encode(new Certificates.PKCS_7.EncryptedData()
+					{
+						version = 0,
+						encryptedContentInfo = new Certificates.PKCS_7.EncryptedContentInfo()
+						{
+							contentType = Certificates.PKCS_7._DefinedValues.data,
+							contentEncryptionAlgorithm = new Certificates.AuthenticationFramework.AlgorithmIdentifier()
+							{
+								algorithm = new ObjectId(Protection.AlgorithmOID),
+								_rawparameters = Parameters
+							},
+							encryptedContent = Encrypted
+						}
+					})
+				});
+			}
+
+			if (this.keyBags.Count > 0)
+			{
+				// Private keys are already encrypted, in their pkcs8ShroudedKeyBag bags.
+
+				AuthenticatedSafe.Add(new Certificates.PKCS_7.ContentInfo()
+				{
+					contentType = Certificates.PKCS_7._DefinedValues.data,
+					_rawcontent = EncodeOctetString(Encode(new SafeContentsValue()
+					{
+						Value = this.keyBags.ToArray()
+					}))
+				});
+			}
+
+			AsnWriter Writer = new AsnWriter(AsnEncodingRules.DER);
+
+			using (Writer.PushSequence())   // AuthenticatedSafe ::= SEQUENCE OF ContentInfo
+			{
+				foreach (Certificates.PKCS_7.ContentInfo Info in AuthenticatedSafe)
+					Info.Write(Writer);
+			}
+
+			byte[] AuthSafe = Writer.Encode();
+			byte[] MacSalt = GetRandomBytes(MacSaltSize);
+			HashFunction MacFunction = this.MacHashFunction;
+
+			PFX Pfx = new PFX()
+			{
+				version = PFX.versionEnum.v3,
+				authSafe = new Certificates.PKCS_7.ContentInfo()
+				{
+					contentType = Certificates.PKCS_7._DefinedValues.data,
+					_rawcontent = EncodeOctetString(AuthSafe)
+				},
+				macData = new MacData()
+				{
+					mac = new Certificates.PKCS_7.DigestInfo()
+					{
+						digestAlgorithm = new Certificates.AuthenticationFramework.AlgorithmIdentifier()
+						{
+							algorithm = GetHashAlgorithmOID(MacFunction),
+							_rawparameters = Asn1Null
+						},
+						digest = ComputeMac(MacFunction, this.password, MacSalt, this.iterations, AuthSafe)
+					},
+					macSalt = MacSalt,
+					iterations = this.iterations
+				}
+			};
+
+			return Encode(Pfx);
 		}
 
 		/// <summary>
-		/// Encodes a ShroudedKeyBag (§4.2.2 RFC 7292, §6, RFC 5208)
+		/// Computes the message authentication code of a PKCS#12 file (§5.1, RFC 7292).
 		/// </summary>
-		/// <param name="Encryption">Encryption algorithm.</param>
-		/// <param name="Algorithm">Algorithm containing private key.</param>
-		public void ShroudedKeyBag(PasswordEncryption Encryption, SignatureAlgorithm Algorithm)
+		/// <param name="HashFunction">Hash function used by the HMAC algorithm, and when
+		/// deriving the integrity key.</param>
+		/// <param name="Password">Password.</param>
+		/// <param name="Salt">Salt used when deriving the integrity key.</param>
+		/// <param name="Iterations">Number of iterations used when deriving the integrity
+		/// key.</param>
+		/// <param name="AuthenticatedSafe">DER encoding of the AuthenticatedSafe, i.e. the
+		/// contents of the authSafe of the file.</param>
+		/// <returns>Message authentication code.</returns>
+		public static byte[] ComputeMac(HashFunction HashFunction, string Password, byte[] Salt,
+			int Iterations, byte[] AuthenticatedSafe)
 		{
-			this.StartSafeBag(bagTypes + ".2");
+			byte[] FormattedPassword = FormatPassword(Password);
+			byte[] Key = null;
 
-			DerEncoder Key = new DerEncoder();
-			EncodePrivateKeyInfo(Key, Algorithm);
-			byte[] PrivateKey = Key.ToArray();
+			try
+			{
+				Key = DeriveKey(HashFunction, FormattedPassword, Salt, Iterations, IntegrityKey,
+					GetHashSize(HashFunction));
 
-			this.der.StartSEQUENCE();                                   // EncryptedPrivateKeyInfo
-			Encryption.EncodePkcs5AlgorithmIdentifier(this.der);
-			this.der.OCTET_STRING(Encryption.Encrypt(PrivateKey));
-			this.der.NULL();                                        // Attributes
+				return Hashes.ComputeHMACHash(HashFunction, Key, AuthenticatedSafe);
+			}
+			finally
+			{
+				Array.Clear(FormattedPassword, 0, FormattedPassword.Length);
 
-			this.der.EndSEQUENCE();                                 // End of EncryptedPrivateKeyInfo
+				if (!(Key is null))
+					Array.Clear(Key, 0, Key.Length);
+			}
+		}
 
-			this.EndSafeBag();  // TODO: attributes
+		private static ObjectId GetHashAlgorithmOID(HashFunction HashFunction)
+		{
+			switch (HashFunction)
+			{
+				case HashFunction.SHA1:
+					return Certificates.AlgorithmObjectIdentifiers._DefinedValues.id_sha1;
+
+				case HashFunction.SHA256:
+					return Certificates.AlgorithmObjectIdentifiers._DefinedValues.id_sha256;
+
+				default:
+					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
+			}
 		}
 
 		/// <summary>
-		/// Formats a password, in accordance with RFC 7292, §B.1.
+		/// Formats a password as a BMPString with a two-byte zero terminator, as defined in
+		/// §B.1, RFC 7292.
 		/// </summary>
 		/// <param name="Password">Password</param>
 		/// <returns>Formatted password</returns>
-		internal static byte[] FormatPassword(string Password)
+		public static byte[] FormatPassword(string Password)
 		{
-			return Primitives.CONCAT(Encoding.BigEndianUnicode.GetBytes(Password), new byte[] { 0, 0 });
+			if (Password is null)
+				throw new ArgumentNullException(nameof(Password));
+
+			byte[] Bin = Encoding.BigEndianUnicode.GetBytes(Password);
+			byte[] Result = new byte[Bin.Length + 2];
+
+			Buffer.BlockCopy(Bin, 0, Result, 0, Bin.Length);
+			Array.Clear(Bin, 0, Bin.Length);
+
+			return Result;
 		}
 
 		/// <summary>
-		/// Generates a seed, in accordance with RFC 7292, §B.2
+		/// Derives keys, initialization vectors or integrity keys from a password, using the
+		/// key derivation function defined in §B.2, RFC 7292.
 		/// </summary>
-		/// <param name="H">Hash function</param>
-		/// <param name="r">Iteration count</param>
-		/// <param name="P">Formatted password.</param>
-		/// <param name="S">Salt.</param>
-		/// <param name="n">Number of pseudo-random bits to generate.</param>
-		/// <param name="ID">Purpose of key:
-		/// 
-		/// If ID=1, then the pseudorandom bits being produced are to be used
-		/// as key material for performing encryption or decryption.
-		/// 
-		/// 2.  If ID=2, then the pseudorandom bits being produced are to be used
-		/// as an IV (Initial Value) for encryption or decryption.
-		/// 
-		/// 3.  If ID=3, then the pseudorandom bits being produced are to be used
-		/// as an integrity key for MACing.
+		/// <param name="HashFunction">Hash function.</param>
+		/// <param name="Password">Password, formatted as defined in §B.1, RFC 7292. (See
+		/// <see cref="FormatPassword(string)"/>.)</param>
+		/// <param name="Salt">Salt.</param>
+		/// <param name="Iterations">Iteration count.</param>
+		/// <param name="Purpose">Purpose of the derived bytes:
+		///
+		/// <see cref="KeyMaterial"/> (1): Key material for encryption or decryption.
+		///
+		/// <see cref="InitializationVector"/> (2): Initialization vector for encryption or
+		/// decryption.
+		///
+		/// <see cref="IntegrityKey"/> (3): Integrity key for message authentication codes.
 		/// </param>
-		internal static byte[] PRF(HashFunction H, int r, byte[] P, byte[] S, int n, byte ID)
+		/// <param name="NrBytes">Number of bytes to derive.</param>
+		/// <returns>Derived bytes.</returns>
+		public static byte[] DeriveKey(HashFunction HashFunction, byte[] Password, byte[] Salt,
+			int Iterations, byte Purpose, int NrBytes)
 		{
-			int u, v;
+			if (Password is null)
+				throw new ArgumentNullException(nameof(Password));
 
-			if ((n & 7) != 0)
-				throw new ArgumentException("Must be a factor of 8.", nameof(n));
+			if (Salt is null)
+				throw new ArgumentNullException(nameof(Salt));
 
-			switch (H)
-			{
-				case HashFunction.MD5:
-					u = 128;
-					v = 512;
-					break;
+			if (Iterations <= 0)
+				throw new ArgumentException("Must be positive.", nameof(Iterations));
 
-				case HashFunction.SHA1:
-					u = 160;
-					v = 512;
-					break;
+			if (NrBytes < 0)
+				throw new ArgumentException("Must be non-negative.", nameof(NrBytes));
 
-				case HashFunction.SHA256:
-					u = 256;
-					v = 512;
-					break;
-
-				case HashFunction.SHA384:
-					u = 384;
-					v = 1024;
-					break;
-
-				case HashFunction.SHA512:
-					u = 512;
-					v = 1024;
-					break;
-
-				default:
-					throw new ArgumentException("Hash function not supported.", nameof(H));
-			}
-
-			int v8 = v / 8;
-			int u8 = u / 8;
-
-			byte[] D = new byte[v8];
-			int i, j, c;
-
-			for (i = 0; i < v8; i++)
-				D[i] = ID;
-
-			S = Extend(S, v);
-			P = Extend(P, v);
-
-			byte[] I = Primitives.CONCAT(S, P);
-			int i8 = I.Length;
-
-			c = (n + u - 1) / u;
-
-			byte[][] As = new byte[c][];
-
-			for (i = 0; i < c; i++)
-			{
-				As[i] = Primitives.CONCAT(D, I);
-
-				for (j = 0; j < r; j++)
-					As[i] = Hashes.ComputeHash(H, As[i]);
-
-				byte[] B = Extend(As[i], v);
-
-				for (j = 0; j < i8; j += v8)
-					AddTo(I, j, B, true);
-			}
-
-			byte[] A = Primitives.CONCAT(As);
-
-			if (A.Length != n)
-				Array.Resize(ref A, n);
-
-			return A;
-		}
-
-		private static void AddTo(byte[] Dest, int Offset, byte[] Term, bool Carry)
-		{
-			int i = Term.Length;
-			bool Carry2;
-			byte b, b2;
-
-			Offset += i;
-
-			while (--i >= 0)
-			{
-				b = Dest[--Offset];
-				b2 = b = Term[i];
-				b += b2;
-				Carry2 = b < b2;
-				if (Carry)
-				{
-					b++;
-					Carry2 |= b == 0;
-				}
-				Dest[Offset] = b;
-				Carry = Carry2;
-			}
-		}
-
-		private static byte[] Extend(byte[] Bin, int v)
-		{
-			int Len = Bin.Length;
-			int c = (v / 8) * ((Len + v - 1) / v);
-			byte[] Result = new byte[c];
+			int u = GetHashSize(HashFunction);   // Output size of hash function, in bytes.
+			int v = GetBlockSize(HashFunction);   // Block size of hash function, in bytes.
+			byte[] D = new byte[v];
+			byte[] S = Extend(Salt, v);
+			byte[] P = Extend(Password, v);
+			byte[] I = new byte[S.Length + P.Length];
+			byte[] DI = new byte[v + I.Length];
+			byte[] Result = new byte[NrBytes];
+			int Pos = 0;
 			int i, j;
 
-			for (i = 0; i < c; i += Len)
+			for (i = 0; i < v; i++)
+				D[i] = Purpose;
+
+			Buffer.BlockCopy(S, 0, I, 0, S.Length);
+			Buffer.BlockCopy(P, 0, I, S.Length, P.Length);
+			Buffer.BlockCopy(D, 0, DI, 0, v);
+
+			try
 			{
-				j = c - i;
-				if (j < Len)
-					Buffer.BlockCopy(Bin, 0, Result, i, j);
-				else
-					Buffer.BlockCopy(Bin, 0, Result, i, Len);
+				while (Pos < NrBytes)
+				{
+					Buffer.BlockCopy(I, 0, DI, v, I.Length);
+
+					byte[] A = Hashes.ComputeHash(HashFunction, DI);
+
+					for (i = 1; i < Iterations; i++)
+						A = Hashes.ComputeHash(HashFunction, A);
+
+					j = Math.Min(u, NrBytes - Pos);
+					Buffer.BlockCopy(A, 0, Result, Pos, j);
+					Pos += j;
+
+					if (Pos < NrBytes)
+					{
+						byte[] B = Extend(A, v);
+
+						for (i = 0; i < I.Length; i += v)
+							AddPlusOne(I, i, B);   // I_j = (I_j + B + 1) mod 2^v
+					}
+
+					Array.Clear(A, 0, A.Length);
+				}
+			}
+			finally
+			{
+				Array.Clear(P, 0, P.Length);
+				Array.Clear(I, 0, I.Length);
+				Array.Clear(DI, 0, DI.Length);
 			}
 
 			return Result;
 		}
 
 		/// <summary>
-		/// Encodes a CertBag (§4.2.3 RFC 7292, §6, RFC 5208)
+		/// Concatenates copies of a binary string, to create a string of length v*ceiling(s/v),
+		/// where s is the length of the binary string (§B.2, RFC 7292). If the binary string
+		/// is empty, so is the result.
 		/// </summary>
-		/// <param name="Certificate">Certificate</param>
-		public void CertificateBag(X509Certificate2 Certificate)
+		private static byte[] Extend(byte[] Bin, int v)
 		{
-			this.StartSafeBag(bagTypes + ".3");
-			this.der.StartSEQUENCE();                               // CertBag
-			this.der.OBJECT_IDENTIFIER("1.2.840.113549.1.9.22.1");  // x509Certificate
-			this.der.OCTET_STRING(Certificate.Export(X509ContentType.Pkcs7));
-			this.der.EndSEQUENCE();                                 // End of CertBag
-			this.EndSafeBag();
+			int Len = Bin.Length;
+			int c = v * ((Len + v - 1) / v);
+			byte[] Result = new byte[c];
+			int i;
+
+			for (i = 0; i < c; i += Len)
+				Buffer.BlockCopy(Bin, 0, Result, i, Math.Min(Len, c - i));
+
+			return Result;
 		}
 
-		/*/// <summary>
-		/// Encodes a Certificate Revocation List (CRL) (§4.2.4 RFC 7292, §6, RFC 5208)
+		/// <summary>
+		/// Computes Block = (Block + B + 1) mod 2^v, where Block is the v-byte block of Dest
+		/// starting at Offset, and v is the length of B.
 		/// </summary>
-		public void CrlBag()
+		private static void AddPlusOne(byte[] Dest, int Offset, byte[] B)
 		{
-			this.StartSafeBag(bagTypes + ".4");
-		}*/
+			int i = B.Length;
+			int Sum = 1;
 
-		/*public void SecretBag()
-		{
-			this.StartSafeBag(bagTypes + ".5");
-		}*/
-
-		/*public void StartContentsBag()
-		{
-			this.StartSafeBag(bagTypes + ".6");
+			while (--i >= 0)
+			{
+				Sum += Dest[Offset + i] + B[i];
+				Dest[Offset + i] = (byte)Sum;
+				Sum >>= 8;
+			}
 		}
 
-		public void EndContentsBag()
+		/// <summary>
+		/// Gets the output size of a hash function, in bytes.
+		/// </summary>
+		/// <param name="HashFunction">Hash function.</param>
+		/// <returns>Output size, in bytes.</returns>
+		public static int GetHashSize(HashFunction HashFunction)
 		{
-			this.EndSafeBag();
-		}*/
+			switch (HashFunction)
+			{
+				case HashFunction.MD5:
+					return 16;
 
+				case HashFunction.SHA1:
+					return 20;
+
+				case HashFunction.SHA256:
+					return 32;
+
+				case HashFunction.SHA384:
+					return 48;
+
+				case HashFunction.SHA512:
+					return 64;
+
+				default:
+					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
+			}
+		}
+
+		/// <summary>
+		/// Gets the block size of a hash function, in bytes.
+		/// </summary>
+		/// <param name="HashFunction">Hash function.</param>
+		/// <returns>Block size, in bytes.</returns>
+		public static int GetBlockSize(HashFunction HashFunction)
+		{
+			switch (HashFunction)
+			{
+				case HashFunction.MD5:
+				case HashFunction.SHA1:
+				case HashFunction.SHA256:
+					return 64;
+
+				case HashFunction.SHA384:
+				case HashFunction.SHA512:
+					return 128;
+
+				default:
+					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
+			}
+		}
+
+		/// <summary>
+		/// Encodes an ASN.1 value using the Distinguished Encoding Rules (DER).
+		/// </summary>
+		/// <param name="Value">Value to encode.</param>
+		/// <returns>DER encoding.</returns>
+		internal static byte[] Encode(Construct Value)
+		{
+			AsnWriter Writer = new AsnWriter(AsnEncodingRules.DER);
+			Value.Write(Writer);
+			return Writer.Encode();
+		}
+
+		/// <summary>
+		/// Encodes an OCTET STRING using the Distinguished Encoding Rules (DER).
+		/// </summary>
+		/// <param name="Value">Contents of the OCTET STRING.</param>
+		/// <returns>DER encoding.</returns>
+		internal static byte[] EncodeOctetString(byte[] Value)
+		{
+			AsnWriter Writer = new AsnWriter(AsnEncodingRules.DER);
+			Writer.WriteOctetString(Value);
+			return Writer.Encode();
+		}
 	}
 }

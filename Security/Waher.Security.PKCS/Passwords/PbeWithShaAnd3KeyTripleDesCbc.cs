@@ -1,51 +1,37 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
+using Waher.Security.PKCS.Certificates.PKCS_12;
 
 namespace Waher.Security.PKCS.Passwords
 {
 	/// <summary>
-	/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC
+	/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC (§C, RFC 7292): Three-key Triple DES in CBC
+	/// mode, using a 192-bit key and a 64-bit initialization vector derived from the password
+	/// using SHA-1.
 	/// </summary>
 	public class PbeWithShaAnd3KeyTripleDesCbc : PbePkcs12
 	{
 		/// <summary>
-		/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC
+		/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC (§C, RFC 7292).
 		/// </summary>
 		/// <param name="Password">Password</param>
 		/// <param name="Iterations">Number of iterations</param>
 		public PbeWithShaAnd3KeyTripleDesCbc(string Password, int Iterations)
-			: base(Password, Iterations, 168, HashFunction.SHA1)
+			: base(Password, Iterations, 24, 8, HashFunction.SHA1)
 		{
 		}
 
 		/// <summary>
 		/// Object Identity for the algorithm.
 		/// </summary>
-		public override string AlgorithmOID => "1.2.840.113549.1.12.1.3";
+		public override string AlgorithmOID => _DefinedValues.pbeWithSHAAnd3_KeyTripleDES_CBC.Oid;
 
 		/// <summary>
-		/// Encrypts data.
+		/// Creates the symmetric cipher used to encrypt and decrypt data.
 		/// </summary>
-		/// <param name="PlainText">Data to encrypt.</param>
-		/// <returns>Encrypted data.</returns>
-		public override byte[] Encrypt(byte[] PlainText)
+		/// <returns>Symmetric cipher.</returns>
+		protected override SymmetricAlgorithm CreateCipher()
 		{
-			using (TripleDES C = TripleDES.Create())
-			{
-				C.Key = this.Key;
-				C.Mode = CipherMode.CBC;
-				C.Padding = PaddingMode.PKCS7;
-
-				using (ICryptoTransform E = C.CreateEncryptor())
-				{
-					C.IV = PfxEncoder.PRF(HashFunction.SHA1, this.Iterations,
-						PfxEncoder.FormatPassword(Password), this.Salt, 64, 2);
-
-					return E.TransformFinalBlock(PlainText, 0, PlainText.Length);
-				}
-			}
+			return TripleDES.Create();
 		}
-
 	}
 }

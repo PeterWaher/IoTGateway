@@ -1,70 +1,145 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Formats.Asn1;
+using System.Numerics;
+using System.Security.Cryptography;
+using Waher.Security.PKCS.Certificates.PKCS5v2_1;
 
 namespace Waher.Security.PKCS.Passwords
 {
 	/// <summary>
 	/// Implements a password-based encryption algorithm, as defined in §C, RFC 7292 (PKCS#12).
+	/// Keys and initialization vectors are derived from the password using the key derivation
+	/// function defined in §B.2, RFC 7292.
 	/// </summary>
 	public abstract class PbePkcs12 : PasswordEncryption
 	{
-		private readonly byte[] salt;
-		private readonly byte[] key;
-		private readonly int iterations;
+		/// <summary>
+		/// Size of generated salts, in bytes.
+		/// </summary>
+		public const int SaltSize = 8;
+
+		private readonly HashFunction hashFunction;
+		private readonly int keySize;
+		private readonly int ivSize;
 
 		/// <summary>
 		/// Implements a password-based encryption algorithm, as defined in §C, RFC 7292 (PKCS#12).
 		/// </summary>
 		/// <param name="Password">Password</param>
 		/// <param name="Iterations">Number of iterations</param>
-		/// <param name="KeyLength">Length of generated keys.</param>
-		/// <param name="HashFunction">Hash function.</param>
-		public PbePkcs12(string Password, int Iterations, int KeyLength, HashFunction HashFunction)
-			: base(Password)
+		/// <param name="KeySize">Size of derived keys, in bytes.</param>
+		/// <param name="IvSize">Size of derived initialization vectors, in bytes.</param>
+		/// <param name="HashFunction">Hash function used when deriving keys and initialization
+		/// vectors.</param>
+		public PbePkcs12(string Password, int Iterations, int KeySize, int IvSize, HashFunction HashFunction)
+			: base(Password, Iterations)
 		{
-			if (Iterations <= 0)
-				throw new ArgumentException("Must be postitive.", nameof(Iterations));
+			if (KeySize <= 0)
+				throw new ArgumentException("Must be positive.", nameof(KeySize));
 
-			if (KeyLength <= 0)
-				throw new ArgumentException("Must be postitive.", nameof(Iterations));
+			if (IvSize <= 0)
+				throw new ArgumentException("Must be positive.", nameof(IvSize));
 
-			this.iterations = Iterations;
-			this.salt = PfxEncoder.GetRandomBytes(8);
-
-			this.key = PfxEncoder.PRF(HashFunction, Iterations,
-				PfxEncoder.FormatPassword(Password), this.salt, KeyLength, 1);
+			this.keySize = KeySize;
+			this.ivSize = IvSize;
+			this.hashFunction = HashFunction;
 		}
 
 		/// <summary>
-		/// Generated key.
+		/// Size of derived keys, in bytes.
 		/// </summary>
-		protected byte[] Key => this.key;
+		public int KeySize => this.keySize;
 
 		/// <summary>
-		/// Number of iterations.
+		/// Size of derived initialization vectors, in bytes.
 		/// </summary>
-		protected int Iterations => this.iterations;
+		public int IvSize => this.ivSize;
 
 		/// <summary>
-		/// Salt
+		/// Hash function used when deriving keys and initialization vectors.
 		/// </summary>
-		protected byte[] Salt => this.salt;
+		public HashFunction HashFunction => this.hashFunction;
 
 		/// <summary>
-		/// Encodes the AlgorithmIdentifier, as defined in PKCS#5 (RFC 2898).
+		/// Creates the symmetric cipher used to encrypt and decrypt data.
 		/// </summary>
-		/// <param name="Der">DER output.</param>
-		public override void EncodePkcs5AlgorithmIdentifier(DerEncoder Der)
+		/// <returns>Symmetric cipher.</returns>
+		protected abstract SymmetricAlgorithm CreateCipher();
+
+		/// <summary>
+		/// Encrypts data. A new random salt is generated for each call.
+		/// </summary>
+		/// <param name="PlainText">Data to encrypt.</param>
+		/// <param name="Parameters">DER encoding of the algorithm parameters, to be used in
+		/// the AlgorithmIdentifier identifying the encryption algorithm.</param>
+		/// <returns>Encrypted data.</returns>
+		public override byte[] Encrypt(byte[] PlainText, out byte[] Parameters)
 		{
-			Der.StartSEQUENCE();
-			Der.OBJECT_IDENTIFIER(this.AlgorithmOID);
-			Der.StartSEQUENCE();            // pkcs-12PbeParams
-			Der.OCTET_STRING(this.salt);
-			Der.INTEGER(this.iterations);
-			Der.EndSEQUENCE();              // End of pkcs-12PbeParams
-			Der.EndSEQUENCE();
+			byte[] Salt = PfxEncoder.GetRandomBytes(SaltSize);
+
+			Parameters = PfxEncoder.Encode(new PBEParameter()   // Same encoding as pkcs-12PbeParams (§C, RFC 7292).
+			{
+				salt = Salt,
+				iterationCount = this.Iterations
+			});
+
+			return this.Transform(PlainText, Salt, this.Iterations, true);
 		}
 
+		/// <summary>
+		/// Decrypts data.
+		/// </summary>
+		/// <param name="CipherText">Encrypted data.</param>
+		/// <param name="Parameters">DER encoding of the algorithm parameters, as available in
+		/// the AlgorithmIdentifier identifying the encryption algorithm.</param>
+		/// <returns>Decrypted data.</returns>
+		/// <exception cref="CryptographicException">If data could not be decrypted, for
+		/// instance, if the password is incorrect.</exception>
+		public override byte[] Decrypt(byte[] CipherText, byte[] Parameters)
+		{
+			// pkcs-12PbeParams ::= SEQUENCE { salt OCTET STRING, iterations INTEGER }
+			// Salts of any size are accepted when decrypting.
+
+			AsnReader Reader = new AsnReader(Parameters, AsnEncodingRules.BER).ReadSequence();
+			byte[] Salt = Reader.ReadOctetString();
+			BigInteger Iterations = Reader.ReadInteger();
+			Reader.ThrowIfNotEmpty();
+
+			return this.Transform(CipherText, Salt, GetIterations(Iterations), false);
+		}
+
+		private byte[] Transform(byte[] Data, byte[] Salt, int Iterations, bool Encrypt)
+		{
+			byte[] FormattedPassword = PfxEncoder.FormatPassword(this.Password);
+			byte[] Key = null;
+			byte[] IV = null;
+
+			try
+			{
+				Key = PfxEncoder.DeriveKey(this.hashFunction, FormattedPassword, Salt, Iterations,
+					PfxEncoder.KeyMaterial, this.keySize);
+				IV = PfxEncoder.DeriveKey(this.hashFunction, FormattedPassword, Salt, Iterations,
+					PfxEncoder.InitializationVector, this.ivSize);
+
+				using (SymmetricAlgorithm Cipher = this.CreateCipher())
+				{
+					Cipher.Mode = CipherMode.CBC;
+					Cipher.Padding = PaddingMode.PKCS7;
+
+					using (ICryptoTransform Transform = Encrypt ?
+						Cipher.CreateEncryptor(Key, IV) : Cipher.CreateDecryptor(Key, IV))
+					{
+						return Transform.TransformFinalBlock(Data, 0, Data.Length);
+					}
+				}
+			}
+			finally
+			{
+				Array.Clear(FormattedPassword, 0, FormattedPassword.Length);
+
+				if (!(Key is null))
+					Array.Clear(Key, 0, Key.Length);
+			}
+		}
 	}
 }

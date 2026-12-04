@@ -178,6 +178,8 @@ namespace Waher.Security.PKCS
 					Buffer.BlockCopy(Value, 0, Value2, 1, Value.Length);
 					Value = Value2;
 				}
+				else
+					Value = RemoveRedundantOctets(Value, 0xff);
 			}
 			else
 			{
@@ -191,9 +193,39 @@ namespace Waher.Security.PKCS
 					Buffer.BlockCopy(Value, 0, Value2, 1, Value.Length);
 					Value = Value2;
 				}
+				else
+					Value = RemoveRedundantOctets(Value, 0);
 			}
 
 			this.EncodeBinary(Value);
+		}
+
+		/// <summary>
+		/// Removes redundant leading octets from the two's complement representation of an
+		/// integer. DER requires integers to be encoded using the minimum number of octets
+		/// (§8.3.2, X.690): The first nine bits of the encoding must not all be zero, or all
+		/// be one.
+		/// </summary>
+		/// <param name="Value">Two's complement representation of integer.</param>
+		/// <param name="SignOctet">Sign extension octet (0x00 for non-negative integers, 0xff for
+		/// negative integers).</param>
+		/// <returns>Minimal representation.</returns>
+		private static byte[] RemoveRedundantOctets(byte[] Value, byte SignOctet)
+		{
+			int c = Value.Length - 1;
+			int i = 0;
+			byte SignBit = (byte)(SignOctet & 0x80);
+
+			while (i < c && Value[i] == SignOctet && (Value[i + 1] & 0x80) == SignBit)
+				i++;
+
+			if (i == 0)
+				return Value;
+
+			byte[] Result = new byte[Value.Length - i];
+			Buffer.BlockCopy(Value, i, Result, 0, Result.Length);
+
+			return Result;
 		}
 
 		private void EncodeBinary(byte[] Bin)

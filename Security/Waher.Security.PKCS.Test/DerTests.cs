@@ -748,6 +748,61 @@ namespace Waher.Security.PKCS.Test
 			this.PrintCSR(CSR);
 		}
 
+		[TestMethod]
+		public void DER_Test_25_INTEGER_6_Redundant_Zeros()
+		{
+			this.derOutput.INTEGER(new byte[] { 0, 0, 5 }, false);
+			this.AssertEqualTo(new byte[] { 2, 1, 5 });
+		}
+
+		[TestMethod]
+		public void DER_Test_26_INTEGER_7_Sign_Octet()
+		{
+			this.derOutput.INTEGER(new byte[] { 0, 0, 0x9f, 1 }, false);
+			this.AssertEqualTo(new byte[] { 2, 3, 0, 0x9f, 1 });
+		}
+
+		[TestMethod]
+		public void DER_Test_27_INTEGER_8_Zero()
+		{
+			this.derOutput.INTEGER(new byte[] { 0, 0, 0 }, false);
+			this.AssertEqualTo(new byte[] { 2, 1, 0 });
+		}
+
+		[TestMethod]
+		public void DER_Test_28_INTEGER_9_Redundant_Ones()
+		{
+			this.derOutput.INTEGER(new byte[] { 0xff, 0xff, 0x80 }, true);
+			this.AssertEqualTo(new byte[] { 2, 1, 0x80 });
+		}
+
+		[TestMethod]
+		public void DER_Test_29_RSA_Private_Key_Leading_Zero()
+		{
+			// The private exponent of this key is one octet shorter than the modulus. .NET
+			// pads the exponent with a leading zero octet when exporting the key parameters.
+			// The padding must not be included in the DER encoding of the private key.
+
+			byte[] Expected = Convert.FromBase64String(
+				"MIICWgIBAAKBgQCVNDdsHcmpK7tHenSuc3AuAJW0DCt+pokVxHAapkRnpKciJtsrSM4NHSyywixP3/dbRZvGLcI/Ydw7BTGP" +
+				"Augg0OYwbESv4sctHptDZRqM8mVaht/7bBEKYCMnpRTNuke+KxUXXg0tWmw3Nng4q2KtOynKet3A8bJYBI/PFHLtBQIDAQAB" +
+				"An9k0+SgK4Eb0XG93AL94QTuEXcZNSAvdlstWpJnb/TKFXrcmWWC2rBkLFMIei93yuJdy6x5QHMEYh1xxRC4lD5I5rVoYP97" +
+				"BtqXNlDM/YnsVfHAa1bRvhaHEmRWBatcX4amiR0RGs3NI5vgC+LP9bWnfUG3uy2j7hIN2zhAt7ThAkEAxl/50+fMVp65vusJ" +
+				"yt0+9IKX0wKMrFe+2HFHQe2FFEjq3RCH0QIjtGRewrmMVPzOTD051snY1bA6Hz2uRnwPaQJBAMCLrNjfUQOGPgEfMEVj6BLM" +
+				"b0wllpTymzN3j933XU1gdIIoqd0kVTN7PxD0J2LxikrNLv5/YUpPFprtV6YSGT0CQDdLsXvb9R2ACQ6qvYQKv+2wKVnsMAIq" +
+				"Q0xZ5x79ckcBPFZ6sSEVk5ZJFBD7X56hCXA+8MxqX0LRaKIks1t6YWECQQC2u5hV1lJ3is6LmALix/c26Af0d3PadghvJthF" +
+				"qv5EcfcAlADpnBK0IhJvT5eVonBBn0srQs6djEOC0x8sv95tAkAunZmyofTRJCSOtlaGo4bVr7dYdB5KQ/CsXzK/9FB8j1ej" +
+				"5W+sol2fKieCh3LW3zuBZkytc0r0dW6fSr3TMnQg");
+
+			using RSA Key = RSA.Create();
+			Key.ImportRSAPrivateKey(Expected, out _);
+
+			Assert.AreEqual((byte)0, Key.ExportParameters(true).D[0]);
+
+			new RsaSha256(Key).ExportPrivateKey(this.derOutput);
+			this.AssertEqualTo(Expected);
+		}
+
 		private void PrintCSR(byte[] CSR)
 		{
 			ConsoleOut.WriteLine("-----BEGIN CERTIFICATE REQUEST-----");

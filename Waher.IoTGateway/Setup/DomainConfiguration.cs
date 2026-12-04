@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -44,6 +42,7 @@ namespace Waher.IoTGateway.Setup
 		private string[] alternativeDomains = null;
 		private byte[] certificate = null;
 		private byte[] privateKey = null;
+		private byte[] encryptedPrivateKey = null;
 		private byte[] pfx = null;
 		private string humanReadableName = string.Empty;
 		private string humanReadableNameLanguage = string.Empty;
@@ -54,7 +53,6 @@ namespace Waher.IoTGateway.Setup
 		private string contactEMail = string.Empty;
 		private string urlToS = string.Empty;
 		private string password = string.Empty;
-		private string openSslPath = string.Empty;
 		private string dynDnsTemplate = string.Empty;
 		private string checkIpScript = string.Empty;
 		private string updateIpScript = string.Empty;
@@ -198,13 +196,27 @@ namespace Waher.IoTGateway.Setup
 		}
 
 		/// <summary>
-		/// Private Key
+		/// Unencrypted private key, as stored by older versions. New private keys are stored
+		/// in <see cref="EncryptedPrivateKey"/>, and this property is then cleared. Use
+		/// <see cref="GetPrivateKey"/> to get the current private key.
 		/// </summary>
 		[DefaultValueNull]
 		public byte[] PrivateKey
 		{
 			get => this.privateKey;
 			set => this.privateKey = value;
+		}
+
+		/// <summary>
+		/// Private key, encrypted when persisted. Use <see cref="GetPrivateKey"/> to get the
+		/// current private key, and <see cref="SetPrivateKey"/> to set a new private key.
+		/// </summary>
+		[DefaultValueNull]
+		[Encrypted]
+		public byte[] EncryptedPrivateKey
+		{
+			get => this.encryptedPrivateKey;
+			set => this.encryptedPrivateKey = value;
 		}
 
 		/// <summary>
@@ -230,16 +242,33 @@ namespace Waher.IoTGateway.Setup
 		/// <summary>
 		/// Array of properties that are encrypted.
 		/// </summary>
-		public string[] EncryptedProperties => new string[] { nameof(this.Password) };
+		public string[] EncryptedProperties => new string[]
+		{
+			nameof(this.Password),
+			nameof(this.EncryptedPrivateKey)
+		};
 
 		/// <summary>
-		/// Path to OpenSSL
+		/// Gets the current private key, as an RSA CSP key blob. If no encrypted private key
+		/// is available, the unencrypted private key stored by older versions is returned,
+		/// if available.
 		/// </summary>
-		[DefaultValueStringEmpty]
-		public string OpenSslPath
+		/// <returns>Private key, or null if no private key is available.</returns>
+		internal byte[] GetPrivateKey()
 		{
-			get => this.openSslPath;
-			set => this.openSslPath = value;
+			return this.encryptedPrivateKey ?? this.privateKey;
+		}
+
+		/// <summary>
+		/// Sets a new private key, as an RSA CSP key blob. The key is stored in
+		/// <see cref="EncryptedPrivateKey"/>, and the unencrypted <see cref="PrivateKey"/>
+		/// property used by older versions is cleared.
+		/// </summary>
+		/// <param name="Key">Private key.</param>
+		internal void SetPrivateKey(byte[] Key)
+		{
+			this.encryptedPrivateKey = Key;
+			this.privateKey = null;
 		}
 
 		/// <summary>
@@ -371,7 +400,7 @@ namespace Waher.IoTGateway.Setup
 		/// If the configuration has a certificate.
 		/// </summary>
 		public bool HasCertificate =>
-			(!(this.certificate is null) && !(this.privateKey is null)) ||
+			(!(this.certificate is null) && !(this.GetPrivateKey() is null)) ||
 			(!(this.pfx is null) && !(this.password is null));
 
 		/// <summary>
@@ -397,9 +426,10 @@ namespace Waher.IoTGateway.Setup
 		/// <summary>
 		/// Is called during startup to configure the system.
 		/// </summary>
-		public override Task ConfigureSystem()
+		public override async Task ConfigureSystem()
 		{
-			return Gateway.ConfigureDomain(this);
+			await this.CreatePfxIfMissing();
+			await Gateway.ConfigureDomain(this);
 		}
 
 		/// <summary>
@@ -1440,165 +1470,27 @@ namespace Waher.IoTGateway.Setup
 					X509Certificate2[] Certificates = await Order.DownloadCertificate();
 					X509Certificate2 Certificate = Certificates[0];
 
-					await Status.Raise(this, "Exporting certificate.");
+					await Status.Raise(this, "Creating PFX container.");
+
+					string Password = Hashes.BinaryToString(Gateway.NextBytes(32));
+					byte[] Pfx = await this.CreatePfx(SignAlg, Certificates, Password, Status);
+
+					if (Pfx is null)
+					{
+						string Msg = "Unable to create a PFX container that can be loaded on this machine.";
+
+						if (EnvironmentSetup)
+							this.LogEnvironmentError(Msg, GATEWAY_ENCRYPTION, this.useEncryption);
+
+						return Msg;
+					}
 
 					this.certificate = Certificate.Export(X509ContentType.Cert);
-					this.privateKey = RSA.ExportCspBlob(true);
-					this.pfx = null;
-					this.password = string.Empty;
+					this.SetPrivateKey(RSA.ExportCspBlob(true));
+					this.pfx = Pfx;
+					this.password = Password;
 
-					await Status.Raise(this, "Adding private key.");
-
-					try
-					{
-						Certificate.PrivateKey = RSA;
-					}
-					catch (PlatformNotSupportedException)
-					{
-						await Status.Raise(this, "Platform does not support adding of private key.");
-						await Status.Raise(this, "Searching for OpenSSL on machine.");
-
-						string[] Files;
-						string Password = Hashes.BinaryToString(Gateway.NextBytes(32));
-						string CertFileName = null;
-						string CertFileName2 = null;
-						string KeyFileName = null;
-
-						if (string.IsNullOrEmpty(this.openSslPath) || !File.Exists(this.openSslPath))
-						{
-							string[] Folders = Gateway.GetFolders(new Environment.SpecialFolder[]
-								{
-										Environment.SpecialFolder.ProgramFiles,
-										Environment.SpecialFolder.ProgramFilesX86
-								},
-								Path.DirectorySeparatorChar + "OpenSSL-Win32",
-								Path.DirectorySeparatorChar + "OpenSSL-Win64");
-
-							Files = Gateway.FindFiles(Folders, "openssl.exe", 2, int.MaxValue);
-						}
-						else
-							Files = new string[] { this.openSslPath };
-
-						try
-						{
-							if (Files.Length == 0)
-							{
-								string Msg = "Unable to join certificate with private key. Try installing <a target=\"_blank\" href=\"https://wiki.openssl.org/index.php/Binaries\">OpenSSL</a> and try again.";
-
-								if (EnvironmentSetup)
-									this.LogEnvironmentError(Msg, GATEWAY_ENCRYPTION, this.useEncryption);
-
-								return Msg;
-							}
-							else
-							{
-								foreach (string OpenSslFile in Files)
-								{
-									if (CertFileName is null)
-									{
-										await Status.Raise(this, "Generating temporary certificate file.");
-
-										StringBuilder PemOutput = new StringBuilder();
-										byte[] Bin = Certificate.Export(X509ContentType.Cert);
-
-										PemOutput.AppendLine("-----BEGIN CERTIFICATE-----");
-										PemOutput.AppendLine(Convert.ToBase64String(Bin, Base64FormattingOptions.InsertLineBreaks));
-										PemOutput.AppendLine("-----END CERTIFICATE-----");
-
-										CertFileName = Path.Combine(Gateway.AppDataFolder, "Certificate.pem");
-										await Runtime.IO.Files.WriteAllTextAsync(CertFileName, PemOutput.ToString(), System.Text.Encoding.ASCII);
-
-										await Status.Raise(this, "Generating temporary key file.");
-
-										DerEncoder KeyOutput = new DerEncoder();
-										SignAlg.ExportPrivateKey(KeyOutput);
-
-										PemOutput.Clear();
-										PemOutput.AppendLine("-----BEGIN RSA PRIVATE KEY-----");
-										PemOutput.AppendLine(Convert.ToBase64String(KeyOutput.ToArray(), Base64FormattingOptions.InsertLineBreaks));
-										PemOutput.AppendLine("-----END RSA PRIVATE KEY-----");
-
-										KeyFileName = Path.Combine(Gateway.AppDataFolder, "Certificate.key");
-
-										await Runtime.IO.Files.WriteAllTextAsync(KeyFileName, PemOutput.ToString(), System.Text.Encoding.ASCII);
-									}
-
-									await Status.Raise(this, "Converting to PFX using " + OpenSslFile);
-
-									Process P = new Process()
-									{
-										StartInfo = new ProcessStartInfo()
-										{
-											FileName = OpenSslFile,
-											Arguments = "pkcs12 -nodes -export -out Certificate.pfx -inkey Certificate.key -in Certificate.pem -password pass:" + Password,
-											UseShellExecute = false,
-											RedirectStandardError = true,
-											RedirectStandardOutput = true,
-											WorkingDirectory = Gateway.AppDataFolder,
-											CreateNoWindow = true,
-											WindowStyle = ProcessWindowStyle.Hidden
-										}
-									};
-
-									P.Start();
-
-									if (!P.WaitForExit(60000) || P.ExitCode != 0)
-									{
-										if (!P.StandardOutput.EndOfStream)
-											await Status.Raise(this, "Output: " + P.StandardOutput.ReadToEnd());
-
-										if (!P.StandardError.EndOfStream)
-											await Status.Raise(this, "Error: " + P.StandardError.ReadToEnd());
-
-										continue;
-									}
-
-									await Status.Raise(this, "Loading PFX.");
-
-									CertFileName2 = Path.Combine(Gateway.AppDataFolder, "Certificate.pfx");
-									this.pfx = await Runtime.IO.Files.ReadAllBytesAsync(CertFileName2);
-									this.password = Password;
-									this.openSslPath = OpenSslFile;
-
-									await Status.Raise(this, "PFX successfully generated using OpenSSL.");
-									break;
-								}
-
-								if (this.pfx is null)
-								{
-									this.openSslPath = string.Empty;
-
-									string Msg = "Unable to convert to PFX using OpenSSL.";
-
-									if (EnvironmentSetup)
-										this.LogEnvironmentError(Msg, GATEWAY_ENCRYPTION, this.useEncryption);
-
-									return Msg;
-								}
-							}
-						}
-						finally
-						{
-							if (!(CertFileName is null) && File.Exists(CertFileName))
-							{
-								await Status.Raise(this, "Deleting temporary certificate file.");
-								File.Delete(CertFileName);
-							}
-
-							if (!(KeyFileName is null) && File.Exists(KeyFileName))
-							{
-								await Status.Raise(this, "Deleting temporary key file.");
-								File.Delete(KeyFileName);
-							}
-
-							if (!(CertFileName2 is null) && File.Exists(CertFileName2))
-							{
-								await Status.Raise(this, "Deleting temporary pfx file.");
-								File.Delete(CertFileName2);
-							}
-						}
-					}
-
+					await Status.Raise(this, "PFX container created.");
 
 					if (this.Step < 2)
 						this.Step = 2;
@@ -1625,6 +1517,123 @@ namespace Waher.IoTGateway.Setup
 			finally
 			{
 				this.inProgress = false;
+			}
+		}
+
+		/// <summary>
+		/// Creates a PFX container in memory, containing a certificate, its private key and
+		/// the certificates of its issuers. Contents are protected using AES-256 and SHA-256.
+		/// If such a container cannot be loaded on the machine (as is the case on older
+		/// versions of Windows), contents are protected using TripleDES and SHA-1 instead.
+		/// </summary>
+		/// <param name="Key">Private key of certificate.</param>
+		/// <param name="Certificates">Certificate, followed by the certificates of its
+		/// issuers, if any.</param>
+		/// <param name="Password">Password protecting the contents of the container.</param>
+		/// <param name="Status">Status is reported to this event handler, if provided.</param>
+		/// <returns>PFX container, or null, if a container that can be loaded on the machine
+		/// could not be created.</returns>
+		private async Task<byte[]> CreatePfx(SignatureAlgorithm Key, X509Certificate2[] Certificates,
+			string Password, EventHandlerAsync<string> Status)
+		{
+			byte[] LocalKeyId = Certificates[0].GetCertHash();
+			int i, c = Certificates.Length;
+
+			foreach (PfxEncryption Encryption in new PfxEncryption[]
+			{
+				PfxEncryption.Aes256Sha256,
+				PfxEncryption.TripleDesSha1
+			})
+			{
+				PfxEncoder Encoder = new PfxEncoder(Password, Encryption);
+
+				Encoder.AddPrivateKey(Key, LocalKeyId, this.domain);
+				Encoder.AddCertificate(Certificates[0], LocalKeyId, this.domain);
+
+				for (i = 1; i < c; i++)
+					Encoder.AddCertificate(Certificates[i]);
+
+				byte[] Pfx = Encoder.Encode();
+
+				if (CanLoadPfx(Pfx, Password))
+					return Pfx;
+
+				await Status.Raise(this, "PFX container protected using " + Encryption.ToString() +
+					" cannot be loaded on this machine.");
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Checks if a PFX container can be loaded on the machine, including the private key.
+		/// </summary>
+		/// <param name="Pfx">PFX container.</param>
+		/// <param name="Password">Password protecting the contents of the container.</param>
+		/// <returns>If the container could be loaded, including the private key.</returns>
+		private static bool CanLoadPfx(byte[] Pfx, string Password)
+		{
+			try
+			{
+				X509Certificate2 Certificate;
+
+				try
+				{
+					Certificate = new X509Certificate2(Pfx, Password, X509KeyStorageFlags.EphemeralKeySet);   // Private key only kept in memory.
+				}
+				catch (PlatformNotSupportedException)
+				{
+					Certificate = new X509Certificate2(Pfx, Password);
+				}
+
+				using (Certificate)
+				{
+					return Certificate.HasPrivateKey;
+				}
+			}
+			catch (CryptographicException)
+			{
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Creates a PFX container in memory, if the configuration contains a certificate and
+		/// its private key, but no PFX container, as is the case for configurations created by
+		/// older versions. The container is not persisted.
+		/// </summary>
+		private async Task CreatePfxIfMissing()
+		{
+			if (!(this.pfx is null) || this.certificate is null)
+				return;
+
+			byte[] Key = this.GetPrivateKey();
+			if (Key is null)
+				return;
+
+			try
+			{
+				using (RSACryptoServiceProvider RSA = new RSACryptoServiceProvider())
+				{
+					RSA.ImportCspBlob(Key);
+
+					using (X509Certificate2 Certificate = new X509Certificate2(this.certificate))
+					{
+						string Password = Hashes.BinaryToString(Gateway.NextBytes(32));
+						byte[] Pfx = await this.CreatePfx(new RsaSha256(RSA), new X509Certificate2[] { Certificate },
+							Password, null);
+
+						if (!(Pfx is null))
+						{
+							this.pfx = Pfx;
+							this.password = Password;
+						}
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
 			}
 		}
 

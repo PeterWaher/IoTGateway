@@ -72,13 +72,22 @@ namespace Waher.Security.PKCS.Test
 			Assert.IsTrue(Certificate.HasPrivateKey);
 			Assert.AreEqual(leaf.Thumbprint, Certificate.Thumbprint);
 
-			using RSA PrivateKey = Certificate.GetRSAPrivateKey();
+			AssertPrivateKey(Certificate, leaf);
+		}
+
+		private static void AssertPrivateKey(X509Certificate2 Loaded, X509Certificate2 Original)
+		{
+			// Private keys loaded from PFX files cannot be exported on Windows, unless the
+			// X509KeyStorageFlags.Exportable flag is used. The private key is checked by
+			// signing data, and validating the signature using the original public key.
+
+			using RSA PrivateKey = Loaded.GetRSAPrivateKey();
 			Assert.IsNotNull(PrivateKey);
 
 			byte[] Data = Encoding.UTF8.GetBytes("Hello World.");
 			byte[] Signature = PrivateKey.SignData(Data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 
-			using RSA PublicKey = leaf.GetRSAPublicKey();
+			using RSA PublicKey = Original.GetRSAPublicKey();
 			Assert.IsTrue(PublicKey.VerifyData(Data, Signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
 		}
 
@@ -445,8 +454,7 @@ namespace Waher.Security.PKCS.Test
 			Assert.IsTrue(Loaded.HasPrivateKey);
 			Assert.AreEqual(Certificate.Thumbprint, Loaded.Thumbprint);
 
-			using RSA PrivateKey = Loaded.GetRSAPrivateKey();
-			AssertSameKey(Key, PrivateKey);
+			AssertPrivateKey(Loaded, Certificate);
 		}
 
 		[TestMethod]

@@ -78,9 +78,9 @@ namespace Waher.Mcp.Script
 		/// <param name="WebSiteUri">Website URI of server.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public ScriptMcpServer(string ResourceName, Icon[] Icons, Uri? WebSiteUri,
+		public ScriptMcpServer(string ResourceName, Icon[] Icons, Uri? WebSiteUri, 
 			ISnifferSet? SnifferSet)
-			: this(ResourceName,
+			: this(ResourceName, 
 				  "Script",   // Name
 				  "Script",  // Title
 				  typeof(ScriptMcpServer).Assembly.GetName().Version.ToString(),
@@ -114,9 +114,9 @@ namespace Waher.Mcp.Script
 		/// <param name="Instructions">Instructions for server.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public ScriptMcpServer(string ResourceName, string Name, string Title, string Version,
-			string Description, Icon[] Icons, Uri? WebSiteUri, string Instructions,
-			ISnifferSet? SnifferSet)
+		public ScriptMcpServer(string ResourceName, string Name, string Title, 
+			string Version, string Description, Icon[] Icons, Uri? WebSiteUri,
+			string Instructions, ISnifferSet? SnifferSet)
 			: base(ResourceName, Name, Title, Version, Description, Icons, WebSiteUri,
 				Instructions, SnifferSet)
 		{
@@ -129,6 +129,7 @@ namespace Waher.Mcp.Script
 		{
 			if (!this.disposed)
 			{
+				variables.Clear();
 				this.disposed = true;
 			}
 		}

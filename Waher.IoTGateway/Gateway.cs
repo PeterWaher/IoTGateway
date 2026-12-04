@@ -1489,6 +1489,10 @@ namespace Waher.IoTGateway
 				webServer.Register(new Mcp.Events.EventLogMcpServer("/MCP/EventLog", Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Files.FileStorageMcpServer("/MCP/Files",
 					Path.Combine(appDataFolder, "MCP", "Files"), Icons, null, mcpSniffers));
+				webServer.Register(new Mcp.Script.ScriptMcpServer("/MCP/Script", 
+					Icons, null, mcpSniffers));
+				webServer.Register(new Mcp.Publish.PublishMcpServer("/MCP/Publish",
+					rootFolder, Icons, null, mcpSniffers));
 				webServer.Register(XmppMcpServer = new XmppMcpServer("/MCP/XMPP", Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Identity.IdentityMcpServer("/MCP/Identity",
 					Icons, null, XmppMcpServer, mcpSniffers));

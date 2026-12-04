@@ -398,6 +398,12 @@
 	<Assembly fileName="Waher.Mcp.Identity.dll" />
 	<Assembly fileName="Waher.Mcp.Identity.pdb" />
 	<Assembly fileName="Waher.Mcp.Identity.xml" />
+	<Assembly fileName="Waher.Mcp.Publish.dll" />
+	<Assembly fileName="Waher.Mcp.Publish.pdb" />
+	<Assembly fileName="Waher.Mcp.Publish.xml" />
+	<Assembly fileName="Waher.Mcp.Script.dll" />
+	<Assembly fileName="Waher.Mcp.Script.pdb" />
+	<Assembly fileName="Waher.Mcp.Script.xml" />
 	<Assembly fileName="Waher.Mcp.Xmpp.dll" />
 	<Assembly fileName="Waher.Mcp.Xmpp.pdb" />
 	<Assembly fileName="Waher.Mcp.Xmpp.xml" />

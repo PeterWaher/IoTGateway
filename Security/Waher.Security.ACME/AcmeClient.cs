@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -20,6 +21,7 @@ namespace Waher.Security.ACME
 	public class AcmeClient : IDisposable
 	{
 		private const int KeySize = 4096;
+		private const int MaxNonceAttempts = 5;
 
 		private readonly Uri directoryEndpoint;
 		private HttpClient httpClient;
@@ -34,26 +36,45 @@ namespace Waher.Security.ACME
 		/// <param name="DirectoryEndpoint">HTTP endpoint for the ACME directory resource.</param>
 		/// <param name="Parameters">RSA key parameters.</param>
 		public AcmeClient(Uri DirectoryEndpoint, RSAParameters Parameters)
+			: this(DirectoryEndpoint, Parameters, null)
+		{
+		}
+
+		/// <summary>
+		/// Implements an ACME client for the generation of certificates using ACME-compliant certificate servers.
+		/// </summary>
+		/// <param name="DirectoryEndpoint">HTTP endpoint for the ACME directory resource.</param>
+		/// <param name="Parameters">RSA key parameters.</param>
+		/// <param name="HttpMessageHandler">HTTP message handler to use when communicating with the
+		/// ACME server, for instance to validate server certificates issued by a test certificate
+		/// authority. If null, a default handler is used. The handler is disposed when the client
+		/// is disposed.</param>
+		public AcmeClient(Uri DirectoryEndpoint, RSAParameters Parameters, HttpMessageHandler HttpMessageHandler)
 		{
 			this.directoryEndpoint = DirectoryEndpoint;
 			this.jws = new RsaSsaPkcsSha256(Parameters);
 
-			try
+			if (!(HttpMessageHandler is null))
+				this.httpClient = new HttpClient(HttpMessageHandler, true);
+			else
 			{
-				this.httpClient = new HttpClient(new HttpClientHandler()
+				try
 				{
-					AllowAutoRedirect = true,
-					AutomaticDecompression = (DecompressionMethods)(-1),     // All
-					CheckCertificateRevocationList = true,
-					SslProtocols = Crypto.SecureTls
-				}, true);
-			}
-			catch (PlatformNotSupportedException)
-			{
-				this.httpClient = new HttpClient(new HttpClientHandler()
+					this.httpClient = new HttpClient(new HttpClientHandler()
+					{
+						AllowAutoRedirect = true,
+						AutomaticDecompression = (DecompressionMethods)(-1),     // All
+						CheckCertificateRevocationList = true,
+						SslProtocols = Crypto.SecureTls
+					}, true);
+				}
+				catch (PlatformNotSupportedException)
 				{
-					AllowAutoRedirect = true
-				}, true);
+					this.httpClient = new HttpClient(new HttpClientHandler()
+					{
+						AllowAutoRedirect = true
+					}, true);
+				}
 			}
 
 			Type T = typeof(AcmeClient);
@@ -199,6 +220,50 @@ namespace Waher.Security.ACME
 
 		private async Task<HttpResponseMessage> HttpPost(Uri URL, Uri KeyID, string Accept, params KeyValuePair<string, object>[] Payload)
 		{
+			int NrAttempts = 0;
+
+			while (true)
+			{
+				HttpResponseMessage Response = await this.HttpPostOnce(URL, KeyID, Accept, Payload);
+
+				if (++NrAttempts >= MaxNonceAttempts || !await IsBadNonce(Response))
+					return Response;
+
+				// The server did not accept the nonce. The error response contains a new nonce,
+				// that is used when the request is retried (RFC 8555, §6.5).
+
+				Response.Dispose();
+			}
+		}
+
+		private static async Task<bool> IsBadNonce(HttpResponseMessage Response)
+		{
+			if (Response.StatusCode != HttpStatusCode.BadRequest)
+				return false;
+
+			try
+			{
+				string Json = await Response.Content.ReadAsStringAsync();
+
+				if (JSON.Parse(Json) is IEnumerable<KeyValuePair<string, object>> Obj)
+				{
+					foreach (KeyValuePair<string, object> P in Obj)
+					{
+						if (P.Key == "type")
+							return P.Value is string Type && Type == "urn:ietf:params:acme:error:badNonce";
+					}
+				}
+			}
+			catch (Exception)
+			{
+				// Not a problem document.
+			}
+
+			return false;
+		}
+
+		private async Task<HttpResponseMessage> HttpPostOnce(Uri URL, Uri KeyID, string Accept, KeyValuePair<string, object>[] Payload)
+		{
 			string HeaderString;
 			string PayloadString;
 			string Signature;
@@ -306,7 +371,9 @@ namespace Waher.Security.ACME
 						break;
 
 					case "status":
-						if (int.TryParse(P.Value as string, out int i))
+						if (P.Value is int i)
+							Status = i;
+						else if (int.TryParse(P.Value as string, out i))
 							Status = i;
 						break;
 
@@ -327,13 +394,15 @@ namespace Waher.Security.ACME
 				}
 			}
 
-			if (Type.StartsWith("urn:ietf:params:acme:error:"))
+			if (!(Type is null) && Type.StartsWith("urn:ietf:params:acme:error:"))
 			{
 				switch (Type.Substring(27))
 				{
 					case "accountDoesNotExist": return new AcmeAccountDoesNotExistException(Type, Detail, Status, Subproblems);
+					case "alreadyRevoked": return new AcmeAlreadyRevokedException(Type, Detail, Status, Subproblems);
 					case "badCSR": return new AcmeBadCsrException(Type, Detail, Status, Subproblems);
 					case "badNonce": return new AcmeBadNonceException(Type, Detail, Status, Subproblems);
+					case "badPublicKey": return new AcmeBadPublicKeyException(Type, Detail, Status, Subproblems);
 					case "badRevocationReason": return new AcmeBadRevocationReasonException(Type, Detail, Status, Subproblems);
 					case "badSignatureAlgorithm": return new AcmeBadSignatureAlgorithmException(Type, Detail, Status, Subproblems);
 					case "caa": return new AcmeCaaException(Type, Detail, Status, Subproblems);
@@ -344,6 +413,7 @@ namespace Waher.Security.ACME
 					case "incorrectResponse": return new AcmeIncorrectResponseException(Type, Detail, Status, Subproblems);
 					case "invalidContact": return new AcmeInvalidContactException(Type, Detail, Status, Subproblems);
 					case "malformed": return new AcmeMalformedException(Type, Detail, Status, Subproblems);
+					case "orderNotReady": return new AcmeOrderNotReadyException(Type, Detail, Status, Subproblems);
 					case "rateLimited": return new AcmeRateLimitedException(Type, Detail, Status, Subproblems);
 					case "rejectedIdentifier": return new AcmeRejectedIdentifierException(Type, Detail, Status, Subproblems);
 					case "serverInternal": return new AcmeServerInternalException(Type, Detail, Status, Subproblems);
@@ -351,7 +421,10 @@ namespace Waher.Security.ACME
 					case "unauthorized": return new AcmeUnauthorizedException(Type, Detail, Status, Subproblems);
 					case "unsupportedContact": return new AcmeUnsupportedContactException(Type, Detail, Status, Subproblems);
 					case "unsupportedIdentifier": return new AcmeUnsupportedIdentifierException(Type, Detail, Status, Subproblems);
-					case "userActionRequired": return new AcmeUserActionRequiredException(Type, Detail, Status, Subproblems, new Uri(instance), GetLink(Response, "terms-of-service"));
+					case "userActionRequired":
+						Uri.TryCreate(instance, UriKind.Absolute, out Uri Link);
+						return new AcmeUserActionRequiredException(Type, Detail, Status, Subproblems, Link, GetLink(Response, "terms-of-service"));
+
 					default: return new AcmeException(Type, Detail, Status, Subproblems);
 				}
 			}
@@ -377,6 +450,26 @@ namespace Waher.Security.ACME
 			}
 
 			return null;
+		}
+
+		/// <summary>
+		/// Gets the point in time (in UTC) after which the server has requested the client to retry
+		/// a request, using the Retry-After header field.
+		/// </summary>
+		/// <param name="Response">HTTP response.</param>
+		/// <returns>Point in time, if available, null otherwise.</returns>
+		internal static DateTime? GetRetryAfter(HttpResponseMessage Response)
+		{
+			RetryConditionHeaderValue RetryAfter = Response?.Headers.RetryAfter;
+
+			if (RetryAfter is null)
+				return null;
+			else if (RetryAfter.Delta.HasValue)
+				return DateTime.UtcNow + RetryAfter.Delta.Value;
+			else if (RetryAfter.Date.HasValue)
+				return RetryAfter.Date.Value.UtcDateTime;
+			else
+				return null;
 		}
 
 		private void GetNextNonce(HttpResponseMessage Response)
@@ -410,13 +503,13 @@ namespace Waher.Security.ACME
 
 			if (Response.Payload is null)
 			{
-				Response = await this.POST(Response.Location, Response.Location);
+				Response = await this.POST_as_GET(Response.Location, Response.Location);
 				Account = new AcmeAccount(this, Response.Location, Response.Payload);
 
 				bool ContactsDifferent = false;
 				int i, c = ContactURLs.Length;
 
-				if (c != Account.Contact.Length)
+				if (c != (Account.Contact?.Length ?? 0))
 					ContactsDifferent = true;
 				else
 				{
@@ -452,7 +545,7 @@ namespace Waher.Security.ACME
 				new KeyValuePair<string, object>("onlyReturnExisting", true));
 
 			if (Response.Payload is null)
-				Response = await this.POST(Response.Location, Response.Location);
+				Response = await this.POST_as_GET(Response.Location, Response.Location);
 
 			return new AcmeAccount(this, Response.Location, Response.Payload);
 		}
@@ -519,7 +612,7 @@ namespace Waher.Security.ACME
 					}, new KeyValuePair<string, object>[]
 					{
 						new KeyValuePair<string, object>("account", AccountLocation.ToString()),
-						new KeyValuePair<string, object>("oldkey", this.jws.PublicWebKey),
+						new KeyValuePair<string, object>("oldKey", this.jws.PublicWebKey),
 					}, out string Header, out string Payload, out string Signature);
 
 				AcmeResponse Response = await this.POST(this.directory.KeyChange, AccountLocation,
@@ -530,7 +623,13 @@ namespace Waher.Security.ACME
 				this.jwkThumbprint = null;
 				this.jws.ImportKey(NewKey);
 
-				return new AcmeAccount(this, Response.Location, Response.Payload);
+				// The response to a key change request does not necessarily contain the
+				// account object (RFC 8555, §7.3.5).
+
+				if (Response.Payload is null)
+					Response = await this.POST_as_GET(AccountLocation, AccountLocation);
+
+				return new AcmeAccount(this, AccountLocation, Response.Payload);
 			}
 			finally
 			{
@@ -613,7 +712,7 @@ namespace Waher.Security.ACME
 		public async Task<AcmeAuthorization> GetAuthorization(Uri AccountLocation, Uri AuthorizationLocation)
 		{
 			AcmeResponse Response = await this.POST_as_GET(AuthorizationLocation, AccountLocation);
-			return new AcmeAuthorization(this, AccountLocation, AuthorizationLocation, Response.Payload);
+			return new AcmeAuthorization(this, AccountLocation, AuthorizationLocation, Response.Payload, Response.ResponseMessage);
 		}
 
 		/// <summary>
@@ -627,7 +726,7 @@ namespace Waher.Security.ACME
 			AcmeResponse Response = await this.POST(AuthorizationLocation, AccountLocation,
 				new KeyValuePair<string, object>("status", "deactivated"));
 
-			return new AcmeAuthorization(this, AccountLocation, Response.Location, Response.Payload);
+			return new AcmeAuthorization(this, AccountLocation, Response.Location, Response.Payload, Response.ResponseMessage);
 		}
 
 		/// <summary>
@@ -705,14 +804,33 @@ namespace Waher.Security.ACME
 		/// <param name="FinalizeLocation">Finalize location.</param>
 		/// <param name="CertificateRequest">Certificate request.</param>
 		/// <returns>New order object.</returns>
-		public async Task<AcmeOrder> FinalizeOrder(Uri AccountLocation, 
+		public Task<AcmeOrder> FinalizeOrder(Uri AccountLocation, 
+			Uri FinalizeLocation, PKCS.CertificateRequest CertificateRequest)
+		{
+			return this.FinalizeOrder(AccountLocation, null, FinalizeLocation, CertificateRequest);
+		}
+
+		/// <summary>
+		/// Finalize order.
+		/// </summary>
+		/// <param name="AccountLocation">Account location.</param>
+		/// <param name="OrderLocation">Order location. Used as location of the returned order object,
+		/// if the server does not return the location of the order.</param>
+		/// <param name="FinalizeLocation">Finalize location.</param>
+		/// <param name="CertificateRequest">Certificate request.</param>
+		/// <returns>New order object. If the status of the order is <see cref="AcmeOrderStatus.processing"/>,
+		/// the certificate is being issued, and the order needs to be polled until it becomes
+		/// <see cref="AcmeOrderStatus.valid"/>.</returns>
+		public async Task<AcmeOrder> FinalizeOrder(Uri AccountLocation, Uri OrderLocation,
 			Uri FinalizeLocation, PKCS.CertificateRequest CertificateRequest)
 		{
 			byte[] CSR = CertificateRequest.BuildCSR();
 			AcmeResponse Response = await this.POST(FinalizeLocation, AccountLocation,
 				new KeyValuePair<string, object>("csr", Base64Url.Encode(CSR)));
 
-			return new AcmeOrder(this, AccountLocation, Response.Location, Response.Payload, Response.ResponseMessage);
+			Uri Location = Response.ResponseMessage.Headers.Location ?? OrderLocation ?? Response.Location;
+
+			return new AcmeOrder(this, AccountLocation, Location, Response.Payload, Response.ResponseMessage);
 		}
 
 		/// <summary>

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Xml;
@@ -53,10 +54,14 @@ namespace Waher.Security.ACME
 		private readonly string type = null;
 		private readonly string value = null;
 		private readonly bool? wildcard = null;
+		private readonly DateTime? retryAfter = null;
 
-		internal AcmeAuthorization(AcmeClient Client, Uri AccountLocation, Uri Location, IEnumerable<KeyValuePair<string, object>> Obj)
+		internal AcmeAuthorization(AcmeClient Client, Uri AccountLocation, Uri Location, 
+			IEnumerable<KeyValuePair<string, object>> Obj, HttpResponseMessage Response)
 			: base(Client, AccountLocation, Location)
 		{
+			this.retryAfter = AcmeClient.GetRetryAfter(Response);
+
 			foreach (KeyValuePair<string, object> P in Obj)
 			{
 				switch (P.Key)
@@ -108,7 +113,9 @@ namespace Waher.Security.ACME
 						break;
 
 					case "wildcard":
-						if (CommonTypes.TryParse(P.Value as string, out bool b))
+						if (P.Value is bool b)
+							this.wildcard = b;
+						else if (P.Value is string s && CommonTypes.TryParse(s, out b))
 							this.wildcard = b;
 						else
 							throw new ArgumentException("Invalid boolean value.", "wildcard");
@@ -150,12 +157,39 @@ namespace Waher.Security.ACME
 		public bool? Wildcard => this.wildcard;
 
 		/// <summary>
+		/// Point in time (in UTC) before which the server has requested the client not to poll
+		/// the authorization, if available.
+		/// </summary>
+		public DateTime? RetryAfter => this.retryAfter;
+
+		/// <summary>
 		/// Gets the current state of the order.
 		/// </summary>
 		/// <returns>Current state of the order.</returns>
 		public Task<AcmeAuthorization> Poll()
 		{
 			return this.Client.GetAuthorization(this.AccountLocation, this.Location);
+		}
+
+		/// <summary>
+		/// Polls the authorization, as long as it has a given status. This can be used, for
+		/// instance, to wait for the server to validate a challenge that has been acknowledged,
+		/// as long as the authorization has the status <see cref="AcmeAuthorizationStatus.pending"/>.
+		/// Any delay requested by the server using the Retry-After header is respected.
+		/// </summary>
+		/// <param name="Status">Polling continues as long as the authorization has this status.</param>
+		/// <param name="Timeout">Maximum amount of time to poll the authorization.</param>
+		/// <returns>Latest state of the authorization. If the authorization still has the
+		/// status <paramref name="Status"/>, the timeout was reached.</returns>
+		public async Task<AcmeAuthorization> PollWhile(AcmeAuthorizationStatus Status, TimeSpan Timeout)
+		{
+			DateTime Deadline = DateTime.UtcNow + Timeout;
+			AcmeAuthorization Authorization = this;
+
+			while (Authorization.status == Status && await WaitBeforePolling(Authorization.retryAfter, Deadline))
+				Authorization = await Authorization.Poll();
+
+			return Authorization;
 		}
 
 		/// <summary>

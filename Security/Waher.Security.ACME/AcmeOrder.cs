@@ -58,11 +58,14 @@ namespace Waher.Security.ACME
 		private readonly AcmeException error = null; // TODO: Problem document
 		private readonly Uri finalize = null;
 		private readonly Uri certificate = null;
+		private readonly DateTime? retryAfter = null;
 
 		internal AcmeOrder(AcmeClient Client, Uri AccountLocation, Uri Location,
 			IEnumerable<KeyValuePair<string, object>> Obj, HttpResponseMessage Response)
 			: base(Client, AccountLocation, Location)
 		{
+			this.retryAfter = AcmeClient.GetRetryAfter(Response);
+
 			foreach (KeyValuePair<string, object> P in Obj)
 			{
 				switch (P.Key)
@@ -186,12 +189,39 @@ namespace Waher.Security.ACME
 		public AcmeException Error => this.error;
 
 		/// <summary>
+		/// Point in time (in UTC) before which the server has requested the client not to poll
+		/// the order, if available.
+		/// </summary>
+		public DateTime? RetryAfter => this.retryAfter;
+
+		/// <summary>
 		/// Gets the current state of the order.
 		/// </summary>
 		/// <returns>Current state of the order.</returns>
 		public Task<AcmeOrder> Poll()
 		{
 			return this.Client.GetOrder(this.AccountLocation, this.Location);
+		}
+
+		/// <summary>
+		/// Polls the order, as long as it has a given status. This can be used, for instance,
+		/// to wait for the certificate to be issued, after the order has been finalized, as long
+		/// as the order has the status <see cref="AcmeOrderStatus.processing"/>. Any delay
+		/// requested by the server using the Retry-After header is respected.
+		/// </summary>
+		/// <param name="Status">Polling continues as long as the order has this status.</param>
+		/// <param name="Timeout">Maximum amount of time to poll the order.</param>
+		/// <returns>Latest state of the order. If the order still has the status
+		/// <paramref name="Status"/>, the timeout was reached.</returns>
+		public async Task<AcmeOrder> PollWhile(AcmeOrderStatus Status, TimeSpan Timeout)
+		{
+			DateTime Deadline = DateTime.UtcNow + Timeout;
+			AcmeOrder Order = this;
+
+			while (Order.status == Status && await WaitBeforePolling(Order.retryAfter, Deadline))
+				Order = await Order.Poll();
+
+			return Order;
 		}
 
 		/// <summary>
@@ -208,8 +238,10 @@ namespace Waher.Security.ACME
 				for (i = 0; i < c; i++)
 				{
 					Uri Location = this.authorizationUris[i];
+					AcmeClient.AcmeResponse Response = await this.Client.POST_as_GET(Location, this.AccountLocation);
+
 					Result[i] = new AcmeAuthorization(this.Client, this.AccountLocation, Location, 
-						(await this.Client.POST_as_GET(Location, this.AccountLocation)).Payload);
+						Response.Payload, Response.ResponseMessage);
 				}
 
 				this.authorizations = Result;
@@ -230,10 +262,12 @@ namespace Waher.Security.ACME
 		/// Finalize order.
 		/// </summary>
 		/// <param name="CertificateRequest">Certificate request.</param>
-		/// <returns>New order object.</returns>
+		/// <returns>New order object. If the status of the order is <see cref="AcmeOrderStatus.processing"/>,
+		/// the certificate is being issued, and the order needs to be polled until it becomes
+		/// <see cref="AcmeOrderStatus.valid"/>. (See <see cref="PollWhile(AcmeOrderStatus, TimeSpan)"/>.)</returns>
 		public Task<AcmeOrder> FinalizeOrder(PKCS.CertificateRequest CertificateRequest)
 		{
-			return this.Client.FinalizeOrder(this.AccountLocation, this.finalize, CertificateRequest);
+			return this.Client.FinalizeOrder(this.AccountLocation, this.Location, this.finalize, CertificateRequest);
 		}
 
 		/// <summary>

@@ -67,7 +67,9 @@ namespace Waher.Security.ACME
 						break;
 
 					case "termsOfServiceAgreed":
-						if (CommonTypes.TryParse(P.Value as string, out bool b))
+						if (P.Value is bool b)
+							this.termsOfServiceAgreed = b;
+						else if (P.Value is string s && CommonTypes.TryParse(s, out b))
 							this.termsOfServiceAgreed = b;
 						else
 							throw new ArgumentException("Invalid boolean value.", "termsOfServiceAgreed");

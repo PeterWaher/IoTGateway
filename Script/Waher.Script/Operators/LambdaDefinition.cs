@@ -603,12 +603,24 @@ namespace Waher.Script.Operators
 		/// <returns>String representation.</returns>
 		public static string ToString(ILambdaExpression Expression)
 		{
+			return ToString("λ", Expression);
+		}
+
+		/// <summary>
+		/// Creates a displayable string for a lambda expression.
+		/// </summary>
+		/// <param name="FunctionName">Lambda function name</param>
+		/// <param name="Expression">Lambda expression.</param>
+		/// <returns>String representation.</returns>
+		public static string ToString(string FunctionName, ILambdaExpression Expression)
+		{
 			string[] ArgumentNames = Expression.ArgumentNames;
 			ArgumentType[] ArgumentTypes = Expression.ArgumentTypes;
 			StringBuilder Result = new StringBuilder();
 			int i;
 
-			Result.Append("λ(");
+			Result.Append(FunctionName);
+			Result.Append('(');
 
 			for (i = 0; i < Expression.NrArguments; i++)
 			{

@@ -6003,6 +6003,133 @@ namespace Waher.Script
 			return Exp.EvaluateAsync(Variables);
 		}
 
+		/// <summary>
+		/// Searches for function names containing <paramref name="SearchFor"/>
+		/// </summary>
+		/// <param name="SearchFor">Search string.</param>
+		/// <returns>Function names containing <paramref name="SearchFor"/>.</returns>
+		public static string[] SearchFunctionNames(string SearchFor)
+		{
+			Dictionary<string, FunctionRef> Functions = functions;
+			if (Functions is null)
+			{
+				Search();
+				Functions = functions;
+			}
+
+			SearchFor = SearchFor.ToLower();
+
+			ChunkedList<string> Result = new ChunkedList<string>();
+
+			foreach (string Name in Functions.Keys)
+			{
+				if (Name.ToLower().Contains(SearchFor))
+					Result.Add(Name);
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Searches for constant names containing <paramref name="SearchFor"/>
+		/// </summary>
+		/// <param name="SearchFor">Search string.</param>
+		/// <returns>Constant names containing <paramref name="SearchFor"/>.</returns>
+		public static string[] SearchConstantNames(string SearchFor)
+		{
+			Dictionary<string, IConstant> Constants = constants;
+			if (Constants is null)
+			{
+				Search();
+				Constants = constants;
+			}
+
+			SearchFor = SearchFor.ToLower();
+
+			ChunkedList<string> Result = new ChunkedList<string>();
+
+			foreach (string Name in Constants.Keys)
+			{
+				if (Name.ToLower().Contains(SearchFor))
+					Result.Add(Name);
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Searches for function names containing <paramref name="SearchFor"/>
+		/// </summary>
+		/// <param name="SearchFor">Search string.</param>
+		/// <returns>Function names containing <paramref name="SearchFor"/>.</returns>
+		public static string[] SearchKeywordNames(string SearchFor)
+		{
+			Dictionary<string, bool> Keywords = keywords;
+			if (Keywords is null)
+			{
+				Search();
+				Keywords = keywords;
+			}
+
+			SearchFor = SearchFor.ToLower();
+
+			ChunkedList<string> Result = new ChunkedList<string>();
+
+			foreach (string Name in Keywords.Keys)
+			{
+				if (Name.ToLower().Contains(SearchFor))
+					Result.Add(Name);
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Gets available function overloads available for a named function.
+		/// </summary>
+		/// <param name="FunctionName">Function name.</param>
+		/// <returns>Available overloads, if function exists, null if function does
+		/// not exist.</returns>
+		public static string[] GetOverloads(string FunctionName)
+		{
+			Dictionary<string, FunctionRef> Functions = functions;
+			if (Functions is null)
+			{
+				Search();
+				Functions = functions;
+			}
+
+			IElement E = GetFunctionLambdaDefinition(FunctionName, 0, 0, null);
+			if (E is null)
+				return null;
+
+			ChunkedList<LambdaDefinition> Lambdas = new ChunkedList<LambdaDefinition>();
+
+			if (E is LambdaDefinition Lambda)
+				Lambdas.Add(Lambda);
+			else if (E is ObjectVector V)
+			{
+				foreach (IElement Item in V.Elements)
+				{
+					if (Item is LambdaDefinition Lambda2)
+						Lambdas.Add(Lambda2);
+				}
+			}
+			else
+				return null;
+
+			if (!Lambdas.HasFirstItem)
+				return null;
+
+			int i, c = Lambdas.Count;
+			string[] Overloads = new string[c];
+
+			for (i = 0; i < c; i++)
+				Overloads[i] = LambdaDefinition.ToString(FunctionName, Lambdas[i]);
+
+			return Overloads;
+		}
+
 		// TODO: Optimize constants
 		// TODO: Integers (0d, 0x, 0o, 0b), Big Integers (0D, 0X, 0O, 0B)
 		// TODO: Matrix*Vector = Vector

@@ -14,7 +14,6 @@ using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
-using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Script;
 using Waher.Script.Exceptions;
@@ -278,7 +277,7 @@ namespace Waher.Mcp.Script
 			{
 				new FileResource("Script.md", "Script documentation",
 					"Markdown document containing the script reference documentation.",
-					this.GetScriptDocumentationUri(), "Script.md")
+					this.GetScriptDocumentationUri(), FileName)
 			});
 		}
 
@@ -290,7 +289,7 @@ namespace Waher.Mcp.Script
 		/// <param name="Uri">URI of resource.</param>
 		/// <param name="Session">MCP Session, if available.</param>
 		/// <returns>Resource, if found (and user has access rights to it), null otherwise.</returns>
-		public override Task<Resource?> TryGetResource(IJsonRpcCall Call, IUser? User, 
+		public override Task<Resource?> TryGetResource(IJsonRpcCall Call, IUser? User,
 			Uri Uri, Session? Session)
 		{
 			if (Uri == this.GetScriptDocumentationUri())
@@ -525,11 +524,40 @@ namespace Waher.Mcp.Script
 		}
 
 		/// <summary>
-		/// Finds script functions
+		/// Finds script functions, constants or keywords
 		/// </summary>
-		/// <param name="Call">JSON-RPC Call object.</param>
-		/// <param name="SearchFor">Searches for script functions containing this value in its name.</param>
-		/// <returns>Array of script function names containing the string.</returns>
+		/// <param name="SearchFor">Searches for script functions, constants or keywords
+		/// containing this value in their names. The empty string will return all names. 
+		/// Search is case-insensitive</param>
+		/// <returns>Script functions, constants or keywords containing the search string.</returns>
+		[McpServerTool(
+			"Find",  // Title
+			"Finds script functions, constants or keywords.",   // Description
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(FindPrivilege)]
+		[return: McpParameter("Result", "Script functions, constants or keywords containing the search string.")]
+		public FindResponse Find(
+			[McpStringParameter("Search For", "Searches for script functions, constants " +
+			"or keywords containing this value in their names. The empty string will " +
+			"return all names. Search is case-insensitive.")]
+			string SearchFor)
+		{
+			return new FindResponse(
+				Expression.SearchFunctionNames(SearchFor),
+				Expression.SearchConstantNames(SearchFor),
+				Expression.SearchKeywordNames(SearchFor));
+		}
+
+		/// <summary>
+		/// Finds script function overloads
+		/// </summary>
+		/// <param name="FunctionName">Name of function whose overloads (different function 
+		/// arguments) are to be returned. Name is case-insensitive.</param>
+		/// <returns>Script function overloads.</returns>
 		[McpServerTool(
 			"Find",  // Title
 			"Finds script functions.",   // Description
@@ -538,21 +566,50 @@ namespace Waher.Mcp.Script
 			false,  // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(FindPrivilege)]
-		[return: McpParameter("Result", "Array of script function names containing the string.")]
-		public async Task<NamesResponse> Find(
-			IJsonRpcCall Call,
-
-			[McpStringParameter("Search For", "Searches for script functions containing this value in its name.")]
-			string SearchFor)
+		[RequiredPrivilege(OverloadsPrivilege)]
+		[return: McpParameter("Result", "Script function overloads.")]
+		public OverloadsResponse Overloads(
+			[McpStringParameter("FunctionName", "Name of function whose overloads " +
+			"(different function arguments) are to be returned. Name is case-insensitive.")]
+			string FunctionName)
 		{
-			ChunkedList<string> Result = new ChunkedList<string>();
+			string[]? Overloads = Expression.GetOverloads(FunctionName);
 
-			foreach (Type T in Types.GetTypesImplementingInterface(typeof(IFunction)))
+			if (Overloads is null)
+				return new OverloadsResponse(false, "Function not found.");
+			else
+				return new OverloadsResponse(Overloads);
+		}
+
+		/// <summary>
+		/// Clears the variables collection for the user.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <returns>Response indicating success or failure.</returns>
+		[McpServerTool(
+			"Clear",  // Title
+			"Clears the variables collection for the user.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ClearPrivilege)]
+		[return: McpParameter("Result", "Response indicating success or failure.")]
+		public GenericResponse Clear(
+			IJsonRpcCall Call)
+		{
+			string? UserName = Call.User?.UserName;
+			if (string.IsNullOrEmpty(UserName))
+				throw new ForbiddenException("User not authenticated.");
+
+			if (!variables.TryGetValue(UserName, out Variables Variables))
+				return new GenericResponse(false, "No variables available to clear.");
+			else
 			{
+				Variables.Clear();
+				return new GenericResponse(true, "Variables cleared.");
 			}
-
-			return new NamesResponse(Result.ToArray());
 		}
 
 	}

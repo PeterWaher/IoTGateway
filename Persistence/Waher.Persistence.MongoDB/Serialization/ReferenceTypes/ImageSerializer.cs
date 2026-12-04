@@ -17,9 +17,13 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			this.type = Type;
 		}
 
+		/// <inheritdoc/>
 		public override Type ValueType => this.type;
+
+		/// <inheritdoc/>
 		public override bool IsNullable => true;
 
+		/// <inheritdoc/>
 		public override object Deserialize(IBsonReader Reader, BsonType? DataType, bool Embedded)
 		{
 			if ((DataType ?? Reader.GetCurrentBsonType()) == BsonType.Null)
@@ -31,6 +35,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			return this.type == typeof(SKBitmap) ? SKBitmap.Decode(Bytes) : SKImage.FromEncodedData(Bytes);
 		}
 
+		/// <inheritdoc/>
 		public override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
 			if (Value is null)
@@ -42,12 +47,15 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			using SKData Encoded = (Owned ?? (SKImage)Value).Encode(SKEncodedImageFormat.Png, 100);
 			Writer.WriteBytes(Encoded.ToArray());
 		}
+
+		/// <inheritdoc/>
 		public override bool TryGetFieldValue(string FieldName, object Object, out object Value)
 		{
 			Value = null;
 			return false;
 		}
 
+		/// <inheritdoc/>
 		public override bool TryGetFieldType(string FieldName, object Object, out Type FieldType)
 		{
 			FieldType = null;

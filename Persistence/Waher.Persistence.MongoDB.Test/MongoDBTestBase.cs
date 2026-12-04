@@ -1,15 +1,9 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MongoDB.Bson;
 using MongoDB.Driver;
 using Waher.Persistence.Attributes;
-using Waher.Persistence.Filters;
-using Waher.Persistence.Processors;
-using Waher.Persistence.Serialization;
 
 namespace Waher.Persistence.MongoDB.Test
 {

@@ -3,16 +3,13 @@ using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
 using System;
-using System.Collections.Generic;
 using System.Buffers.Binary;
-using System.Security.Cryptography;
-using System.Text;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Waher.Persistence.Attributes;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
-using System.Threading;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -36,7 +33,6 @@ namespace Waher.Persistence.MongoDB
 	{
 		private readonly Dictionary<string, IMongoCollection<BsonDocument>> collections = [];
 		private readonly Dictionary<Type, IObjectSerializer> serializers = [];
-		private readonly AutoResetEvent serializerAdded = new(false);
 		private readonly Dictionary<string, MongoQueue> queues = [];
 		private MongoDBProviderOptions options;
 		private byte[] encryptionKey;
@@ -105,7 +101,13 @@ namespace Waher.Persistence.MongoDB
 			this.Init(Settings, DatabaseName, DefaultCollectionName);
 		}
 
-		/// <summary>Creates a provider with reference-cache settings and an optional field encryption key.</summary>
+		/// <summary>
+		/// MongoDB database provider with configurable reference caching and field encryption.
+		/// </summary>
+		/// <param name="Settings">Connection settings.</param>
+		/// <param name="DatabaseName">Name of database.</param>
+		/// <param name="DefaultCollectionName">Name of default collection.</param>
+		/// <param name="Options">Reference cache settings and an optional encryption key.</param>
 		public MongoDBProvider(MongoClientSettings Settings, string DatabaseName, string DefaultCollectionName, MongoDBProviderOptions Options)
 		{
 			this.Init(Settings, DatabaseName, DefaultCollectionName, Options);
@@ -115,9 +117,9 @@ namespace Waher.Persistence.MongoDB
 		{
 			this.options = Options ?? new MongoDBProviderOptions();
 			ArgumentOutOfRangeException.ThrowIfNegative(this.options.ReferenceCacheCapacity);
-			if (this.options.EncryptionKey is not null && this.options.EncryptionKey.Length != 32)
+			this.encryptionKey = this.options.EncryptionKey;
+			if (this.encryptionKey is not null && this.encryptionKey.Length != 32)
 				throw new ArgumentException("The field encryption key must be 32 bytes.", nameof(Options));
-			this.encryptionKey = this.options.EncryptionKey?.ToArray();
 			if (this.options.ReferenceCacheCapacity > 0)
 				this.loadCache = new Cache<string, object>(this.options.ReferenceCacheCapacity, this.options.ReferenceCacheLifetime, this.options.ReferenceCacheIdleTime, true);
 			this.settings = Settings;
@@ -272,37 +274,18 @@ namespace Waher.Persistence.MongoDB
 				if (Result is not null)
 				{
 					this.serializers[Type] = Result;
-					this.serializerAdded.Set();
 
 					return Result;
 				}
 			}
 
-			try
+			Result = new ObjectSerializer(Type, this);
+			lock (this.collections)
 			{
-				Result = new ObjectSerializer(Type, this);
+				if (this.serializers.TryGetValue(Type, out IObjectSerializer Existing))
+					return Existing;
 
-				lock (this.collections)
-				{
-					this.serializers[Type] = Result;
-					this.serializerAdded.Set();
-				}
-			}
-			catch (FileLoadException ex)
-			{
-				// Serializer in the process of being generated from another task or thread.
-
-				while (true)
-				{
-					if (!this.serializerAdded.WaitOne(1000))
-						ExceptionDispatchInfo.Capture(ex).Throw();
-
-					lock (this.collections)
-					{
-						if (this.serializers.TryGetValue(Type, out Result))
-							return Result;
-					}
-				}
+				this.serializers[Type] = Result;
 			}
 
 			return Result;
@@ -744,7 +727,11 @@ namespace Waher.Persistence.MongoDB
 
 		private static bool CanConvert(Filter Filter)
 		{
-			return Filter is null || Filter.ForAll((Node, _) => Node is FilterFieldValue || Node is FilterFieldLikeRegEx || Node is FilterAnd || Node is FilterOr || Node is FilterNot, null);
+			// DateTimeOffset was stored as text and as a local time with a separate offset.
+			// Compare deserialized instants so both representations use the same ordering.
+			return Filter is null || Filter.ForAll((Node, _) =>
+				(Node is FilterFieldValue Field && Field.Value is not DateTimeOffset) ||
+				Node is FilterFieldLikeRegEx || Node is FilterAnd || Node is FilterOr || Node is FilterNot, null);
 		}
 
 		private static IFindFluent<BsonDocument, BsonDocument> PrepareQuery(ObjectSerializer Serializer, IMongoCollection<BsonDocument> Collection,
@@ -909,12 +896,6 @@ namespace Waher.Persistence.MongoDB
 						return Builders<BsonDocument>.Filter.Eq<bool>(FieldName, b);
 					else if (Value is DateTime DT)
 						return Builders<BsonDocument>.Filter.Eq<DateTime>(FieldName, DT.ToUniversalTime());
-					else if (Value is DateTimeOffset DTO)
-					{
-						return Builders<BsonDocument>.Filter.And(
-							Builders<BsonDocument>.Filter.Eq<DateTime>(FieldName + ".tp", DateTime.SpecifyKind(DTO.DateTime, DateTimeKind.Utc)),
-							Builders<BsonDocument>.Filter.Eq<string>(FieldName + ".tz", DTO.Offset.ToString()));
-					}
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Eq<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -967,12 +948,6 @@ namespace Waher.Persistence.MongoDB
 						return Builders<BsonDocument>.Filter.Ne<bool>(FieldName, b);
 					else if (Value is DateTime DT)
 						return Builders<BsonDocument>.Filter.Ne<DateTime>(FieldName, DT.ToUniversalTime());
-					else if (Value is DateTimeOffset DTO)
-					{
-						return Builders<BsonDocument>.Filter.Or(
-							Builders<BsonDocument>.Filter.Ne<DateTime>(FieldName + ".tp", DateTime.SpecifyKind(DTO.DateTime, DateTimeKind.Utc)),
-							Builders<BsonDocument>.Filter.Ne<string>(FieldName + ".tz", DTO.Offset.ToString()));
-					}
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Ne<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -1427,7 +1402,6 @@ namespace Waher.Persistence.MongoDB
 			if (this.loadCache is not null && this.loadCache.TryGetValue(Key, out object Obj) && Obj is T Result)
 				return Result;
 
-			ObjectSerializer S = this.GetObjectSerializerEx(typeof(T));
 			IEnumerable<T> ReferencedObjects = await this.Find<T>(CollectionName, 0, 2, new FilterFieldEqualTo("_id", ObjectId));
 			T First = default;
 
@@ -2802,8 +2776,20 @@ namespace Waher.Persistence.MongoDB
 				if (this.queues.TryGetValue(QueueName, out MongoQueue Open))
 					return Open;
 			}
-			if (CanBeNull && !await this.GetCollection(QueuedItem.QueuedItemCollectionName).Find(new BsonDocument("QueueName", QueueName)).AnyAsync())
-				return null;
+
+			IMongoCollection<BsonDocument> Names = this.GetCollection(MongoDBQueueCollection.CollectionName);
+			BsonDocument Name = new("QueueName", QueueName);
+			if (!await Names.Find(Name).AnyAsync())
+			{
+				if (CanBeNull && !await this.GetCollection(QueuedItem.QueuedItemCollectionName).Find(Name).AnyAsync())
+					return null;
+
+				await Names.Indexes.CreateOneAsync(new CreateIndexModel<BsonDocument>(new BsonDocument("QueueName", 1),
+					new CreateIndexOptions { Unique = true }));
+				await Names.UpdateOneAsync(Name, Builders<BsonDocument>.Update.SetOnInsert("QueueName", QueueName),
+					new UpdateOptions { IsUpsert = true });
+			}
+
 			lock (this.queues)
 			{
 				if (!this.queues.TryGetValue(QueueName, out MongoQueue Queue))
@@ -2836,10 +2822,10 @@ namespace Waher.Persistence.MongoDB
 		internal async Task<string[]> GetMongoDBQueues()
 		{
 			IMongoCollection<BsonDocument> Collection = this.GetCollection(QueuedItem.QueuedItemCollectionName);
-			using IAsyncCursor<string> Cursor = await Collection.DistinctAsync<string>("QueueName", Builders<BsonDocument>.Filter.Exists("QueueName"));
-			List<string> Names = await Cursor.ToListAsync();
-			lock (this.queues)
-				return Names.Union(this.queues.Keys, StringComparer.Ordinal).ToArray();
+			FilterDefinition<BsonDocument> HasName = Builders<BsonDocument>.Filter.Exists("QueueName");
+			using IAsyncCursor<string> Items = await Collection.DistinctAsync<string>("QueueName", HasName);
+			using IAsyncCursor<string> Names = await this.GetCollection(MongoDBQueueCollection.CollectionName).DistinctAsync<string>("QueueName", HasName);
+			return (await Names.ToListAsync()).Union(await Items.ToListAsync(), StringComparer.Ordinal).ToArray();
 		}
 
 		/// <summary>
@@ -3003,7 +2989,7 @@ namespace Waher.Persistence.MongoDB
 			if (Object is null)
 				return Task.FromResult<object>(null);
 
-			Type T = string.IsNullOrEmpty(Object.TypeName) ? null : Types.GetType(Object.TypeName);
+			Type T = string.IsNullOrEmpty(Object.TypeName) ? null : GeneratedObjectSerializerBase.ResolveType(Object.TypeName);
 			if (T is null)
 				return Task.FromResult<object>(Object);
 
@@ -3181,7 +3167,12 @@ namespace Waher.Persistence.MongoDB
 			}
 		}
 
-		/// <summary>Executes an aggregation pipeline against a collection, using its stored BSON field names.</summary>
+		/// <summary>
+		/// Executes an aggregation pipeline using the stored BSON field names.
+		/// </summary>
+		/// <param name="CollectionName">Name of the collection.</param>
+		/// <param name="Pipeline">Aggregation stages to execute.</param>
+		/// <returns>Documents returned by the pipeline.</returns>
 		public async Task<List<BsonDocument>> Aggregate(string CollectionName, PipelineDefinition<BsonDocument, BsonDocument> Pipeline)
 		{
 			using IAsyncCursor<BsonDocument> Cursor = await this.GetCollection(CollectionName).AggregateAsync(Pipeline);

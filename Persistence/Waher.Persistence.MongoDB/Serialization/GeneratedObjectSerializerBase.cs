@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using Waher.Persistence.Serialization;
+using Waher.Runtime.Inventory;
 
 namespace Waher.Persistence.MongoDB.Serialization
 {
@@ -13,6 +16,32 @@ namespace Waher.Persistence.MongoDB.Serialization
 	/// </summary>
 	public abstract class GeneratedObjectSerializerBase : IObjectSerializer
 	{
+		/// <summary>
+		/// Resolves a stored CLR type name, including the arguments of a closed generic type.
+		/// </summary>
+		/// <param name="TypeName">Stored type name.</param>
+		/// <returns>Resolved type, or null if unavailable.</returns>
+		public static Type ResolveType(string TypeName)
+		{
+			if (string.IsNullOrEmpty(TypeName))
+				return null;
+
+			Type T = Types.GetType(TypeName);
+			if (T is not null || !TypeName.Contains('['))
+				return T;
+
+			try
+			{
+				return Type.GetType(TypeName, Name => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(
+					Assembly => AssemblyName.ReferenceMatchesDefinition(Assembly.GetName(), Name)),
+					(Assembly, Name, IgnoreCase) => Assembly is null ? Types.GetType(Name) : Assembly.GetType(Name, false, IgnoreCase), false);
+			}
+			catch (ArgumentException)
+			{
+				return null;
+			}
+		}
+
 		/// <summary>
 		/// What type of object is being serialized.
 		/// </summary>
@@ -849,7 +878,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 				case BsonType.Int32: return Reader.ReadInt32().ToString();
 				case BsonType.Int64: return Reader.ReadInt64().ToString();
 				case BsonType.JavaScript: return Reader.ReadJavaScript();
-				case BsonType.JavaScriptWithScope: return Reader.ReadJavaScriptWithScope();
+				case BsonType.JavaScriptWithScope: return BsonJavaScriptWithScopeSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader)).Code;
 				case BsonType.Null: Reader.ReadNull(); return null;
 				case BsonType.ObjectId: return Reader.ReadObjectId().ToString();
 				case BsonType.String: return Reader.ReadString();
@@ -879,7 +908,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 			}
 		}
 
-		/// <summary>Reads a member using its registered BSON serializer.</summary>
+		/// <summary>
+		/// Reads a member using its registered BSON serializer.
+		/// </summary>
 		public static object ReadValue(MongoDBProvider Provider, Type Type, IBsonReader Reader, BsonType FieldType)
 		{
 			if (Type == typeof(object))
@@ -888,7 +919,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 				return Provider.GetObjectSerializer(Type).Deserialize(Reader, FieldType, true);
 		}
 
-		/// <summary>Writes a member using its registered BSON serializer.</summary>
+		/// <summary>
+		/// Writes a member using its registered BSON serializer.
+		/// </summary>
 		public static void WriteValue(MongoDBProvider Provider, Type Type, IBsonWriter Writer, object Value)
 		{
 			if (Value is null)
@@ -936,8 +969,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					return Elements.ToArray();
 
 				case BsonType.Binary:
-					object Temp = Reader.ReadBytes();
-					return (T[])Temp;
+					return (T[])ReadArray(typeof(T), Provider, Reader, FieldDataType);
 
 				case BsonType.Null:
 					Reader.ReadNull();
@@ -999,7 +1031,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 					c = Bin.Length;
 					Result = Array.CreateInstance(T, c);
-					Buffer.BlockCopy(Bin, 0, Result, 0, c);
+					Array.Copy(Bin, Result, c);
 
 					return Result;
 

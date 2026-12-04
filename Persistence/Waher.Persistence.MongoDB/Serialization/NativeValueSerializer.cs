@@ -19,24 +19,32 @@ namespace Waher.Persistence.MongoDB.Serialization
 			this.serializer = BsonSerializer.LookupSerializer(Type);
 		}
 
+		/// <inheritdoc/>
 		public override Type ValueType => this.type;
+
+		/// <inheritdoc/>
 		public override bool IsNullable => !this.type.IsValueType;
 
+		/// <inheritdoc/>
 		public override object Deserialize(IBsonReader Reader, BsonType? DataType, bool Embedded)
 		{
 			return this.serializer.Deserialize(BsonDeserializationContext.CreateRoot(Reader), new BsonDeserializationArgs { NominalType = this.type });
 		}
 
+		/// <inheritdoc/>
 		public override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
 			this.serializer.Serialize(BsonSerializationContext.CreateRoot(Writer), new BsonSerializationArgs { NominalType = this.type }, Value);
 		}
+
+		/// <inheritdoc/>
 		public override bool TryGetFieldValue(string FieldName, object Object, out object Value)
 		{
 			Value = null;
 			return false;
 		}
 
+		/// <inheritdoc/>
 		public override bool TryGetFieldType(string FieldName, object Object, out Type FieldType)
 		{
 			FieldType = null;

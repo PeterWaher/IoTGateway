@@ -228,5 +228,332 @@ namespace Waher.Persistence.MongoDB.Test
 				Unkeyed.Client.Dispose();
 			}
 		}
+
+		[Flags]
+		public enum UnsignedBits : ulong
+		{
+			First = 1,
+			Last = 1UL << 63
+		}
+
+		public class NumericRecord
+		{
+			[ObjectId]
+			public ObjectId Id;
+			public decimal Amount;
+			public ulong Counter;
+			public Guid Reference;
+			public DateTime Timestamp;
+			public DateTimeOffset Offset;
+			public Bits Flags;
+			public UnsignedBits? UnsignedFlags;
+		}
+
+		[TestMethod]
+		public async Task Test_06_GeneratedSerializerReadsLegacyAndCurrentBsonValues()
+		{
+			ObjectId Id = ObjectId.GenerateNewId();
+			ObjectId Reference = ObjectId.GenerateNewId();
+			DateTime Timestamp = new(1960, 1, 2, 3, 4, 5, 123, DateTimeKind.Utc);
+			BsonDocument Legacy = new()
+			{
+				{ "_id", Id },
+				{ "_type", typeof(NumericRecord).FullName },
+				{ "Amount", 1.5 },
+				{ "Counter", -1L },
+				{ "Reference", Reference },
+				{ "Timestamp", Timestamp },
+				{ "Offset", EpochOffset.ToString() },
+				{ "Flags", 1 },
+				{ "UnsignedFlags", 1 }
+			};
+			await this.provider.DefaultCollection.InsertOneAsync(Legacy);
+			NumericRecord Item = await this.provider.TryLoadObject<NumericRecord>(Id);
+			Assert.AreEqual(1.5m, Item.Amount);
+			Assert.AreEqual(ulong.MaxValue, Item.Counter);
+			Assert.AreEqual(GeneratedObjectSerializerBase.ObjectIdToGuid(Reference), Item.Reference);
+			Assert.AreEqual(Timestamp, Item.Timestamp);
+			Assert.IsTrue(Item.Offset.EqualsExact(EpochOffset));
+			Assert.AreEqual(Bits.A, Item.Flags);
+			Assert.AreEqual(UnsignedBits.First, Item.UnsignedFlags);
+
+			Item.Amount = 0.1234567890123456789012345678m;
+			Item.Flags |= Bits.B;
+			Item.UnsignedFlags |= UnsignedBits.Last;
+			await this.provider.Update(Item);
+			BsonDocument Doc = await this.provider.DefaultCollection.Find(new BsonDocument("_id", Id)).SingleAsync();
+			Assert.AreEqual(BsonType.Decimal128, Doc["Amount"].BsonType);
+			Assert.AreEqual(BsonType.Decimal128, Doc["Counter"].BsonType);
+			Assert.AreEqual(BsonType.Int64, Doc["Flags"].BsonType);
+			Assert.AreEqual(BsonType.Decimal128, Doc["UnsignedFlags"].BsonType);
+			NumericRecord Loaded = await this.provider.TryLoadObject<NumericRecord>(Id);
+			Assert.AreEqual(Item.Amount, Loaded.Amount);
+			Assert.AreEqual(Item.Counter, Loaded.Counter);
+			Assert.AreEqual(Item.Reference, Loaded.Reference);
+			Assert.AreEqual(Timestamp, Loaded.Timestamp);
+			Assert.IsTrue(Loaded.Offset.EqualsExact(EpochOffset));
+			Assert.AreEqual(Item.Flags, Loaded.Flags);
+			Assert.AreEqual(Item.UnsignedFlags, Loaded.UnsignedFlags);
+		}
+
+		public class AttributeDefaults
+		{
+			[ObjectId]
+			public ObjectId Id;
+
+			[DefaultValue(11)]
+			public int Count;
+
+			[DefaultValue(Mode.On)]
+			public Mode Mode;
+
+			[DefaultValue(1.5f)]
+			public float Factor;
+
+			[DefaultValue('\n')]
+			public char Separator;
+
+			[Created]
+			public DateTime? Created;
+
+			[Updated]
+			public DateTimeOffset? Updated;
+		}
+
+		[TestMethod]
+		public async Task Test_07_DeclaredDefaultsAndNullableTimestamps()
+		{
+			BsonSerializer.LookupSerializer<AttributeDefaults>();
+			AttributeDefaults Item = new() { Count = 11, Mode = Mode.On, Factor = 1.5f, Separator = '\n' };
+			await this.provider.Insert(Item);
+			Assert.IsTrue(Item.Created.HasValue);
+			Assert.AreEqual(Item.Created.Value, Item.Updated.Value.UtcDateTime);
+			BsonDocument Doc = await this.provider.DefaultCollection.Find(new BsonDocument("_id", Item.Id)).SingleAsync();
+			Assert.IsFalse(Doc.Contains("Count"));
+			Assert.IsFalse(Doc.Contains("Mode"));
+			Assert.IsFalse(Doc.Contains("Factor"));
+			Assert.IsFalse(Doc.Contains("Separator"));
+			AttributeDefaults Read = await this.provider.TryLoadObject<AttributeDefaults>(Item.Id);
+			Assert.AreEqual(Item.Count, Read.Count);
+			Assert.AreEqual(Item.Mode, Read.Mode);
+			Assert.AreEqual(Item.Factor, Read.Factor);
+			Assert.AreEqual(Item.Separator, Read.Separator);
+			Assert.AreEqual(Item.Created, Read.Created);
+			Assert.AreEqual(Item.Updated, Read.Updated);
+		}
+
+		public class InheritedSecret : SecretRecord
+		{
+			[Encrypted]
+			public string Message;
+		}
+
+		[TestMethod]
+		public async Task Test_08_InheritedEncryptedMembersAndLegacyPlaintext()
+		{
+			InheritedSecret Item = new() { Password = "inherited", Bytes = [1], Message = "derived" };
+			await this.provider.Insert(Item);
+			SecretRecord Result = (await this.provider.Find<SecretRecord>(0, 1)).Single();
+			Assert.IsInstanceOfType<InheritedSecret>(Result);
+			Assert.AreEqual("inherited", Result.Password.Value);
+			Assert.AreEqual("derived", ((InheritedSecret)Result).Message);
+			ObjectId LegacyId = ObjectId.GenerateNewId();
+			await this.provider.DefaultCollection.InsertOneAsync(new BsonDocument
+			{
+				{ "_id", LegacyId },
+				{ "_type", typeof(SecretRecord).FullName },
+				{ "Password", "legacy" },
+				{ "Bytes", new BsonBinaryData(new byte[] { 2, 3 }) }
+			});
+			SecretRecord Legacy = await this.provider.TryLoadObject<SecretRecord>(LegacyId);
+			Assert.AreEqual("legacy", Legacy.Password.Value);
+			CollectionAssert.AreEqual(new byte[] { 2, 3 }, Legacy.Bytes);
+		}
+
+		[TestMethod]
+		public async Task Test_09_OffsetComparisonsUseInstantsAcrossStorageFormats()
+		{
+			NumericRecord SameInstant = new() { Offset = EpochOffset.ToOffset(TimeSpan.FromHours(9)) };
+			NumericRecord Later = new() { Offset = EpochOffset.AddMinutes(10) };
+			await this.provider.Insert(SameInstant, Later);
+			ObjectId LegacyId = ObjectId.GenerateNewId();
+			await this.provider.DefaultCollection.InsertOneAsync(new BsonDocument
+			{
+				{ "_id", LegacyId },
+				{ "_type", typeof(NumericRecord).FullName },
+				{ "Offset", EpochOffset.ToString() }
+			});
+			IEnumerable<NumericRecord> Equal = await this.provider.Find<NumericRecord>(0, 10, new FilterFieldEqualTo("Offset", EpochOffset));
+			CollectionAssert.AreEquivalent(new[] { SameInstant.Id, LegacyId }, Equal.Select(Item => Item.Id).ToArray());
+			IEnumerable<NumericRecord> Greater = await this.provider.Find<NumericRecord>(0, 10, new FilterFieldGreaterThan("Offset", EpochOffset));
+			Assert.AreEqual(Later.Id, Greater.Single().Id);
+		}
+
+		public class Number<T> where T : struct
+		{
+			public T Value;
+			public T? Optional;
+		}
+
+		[TestMethod]
+		public void Test_10_NumericReadersAndGeneratedMembersAcceptBsonRepresentations()
+		{
+			this.CheckNumber<sbyte>(1, sbyte.MinValue, sbyte.MaxValue,
+				GeneratedObjectSerializerBase.ReadSByte, GeneratedObjectSerializerBase.ReadNullableSByte);
+			this.CheckNumber<byte>(1, byte.MinValue, byte.MaxValue,
+				GeneratedObjectSerializerBase.ReadByte, GeneratedObjectSerializerBase.ReadNullableByte);
+			this.CheckNumber<short>(1, short.MinValue, short.MaxValue,
+				GeneratedObjectSerializerBase.ReadInt16, GeneratedObjectSerializerBase.ReadNullableInt16);
+			this.CheckNumber<ushort>(1, ushort.MinValue, ushort.MaxValue,
+				GeneratedObjectSerializerBase.ReadUInt16, GeneratedObjectSerializerBase.ReadNullableUInt16);
+			this.CheckNumber<int>(1, int.MinValue, int.MaxValue,
+				GeneratedObjectSerializerBase.ReadInt32, GeneratedObjectSerializerBase.ReadNullableInt32);
+			this.CheckNumber<uint>(1, uint.MinValue, uint.MaxValue,
+				GeneratedObjectSerializerBase.ReadUInt32, GeneratedObjectSerializerBase.ReadNullableUInt32);
+			this.CheckNumber<long>(1, long.MinValue, long.MaxValue,
+				GeneratedObjectSerializerBase.ReadInt64, GeneratedObjectSerializerBase.ReadNullableInt64);
+			this.CheckNumber<ulong>(1, ulong.MinValue, ulong.MaxValue,
+				GeneratedObjectSerializerBase.ReadUInt64, GeneratedObjectSerializerBase.ReadNullableUInt64);
+			this.CheckNumber<decimal>(1, decimal.MinValue, decimal.MaxValue,
+				GeneratedObjectSerializerBase.ReadDecimal, GeneratedObjectSerializerBase.ReadNullableDecimal);
+			this.CheckNumber<float>(1, float.MinValue, float.MaxValue,
+				GeneratedObjectSerializerBase.ReadSingle, GeneratedObjectSerializerBase.ReadNullableSingle);
+			this.CheckNumber<double>(1, double.MinValue, double.MaxValue,
+				GeneratedObjectSerializerBase.ReadDouble, GeneratedObjectSerializerBase.ReadNullableDouble);
+			this.CheckNumber<bool>(true, false, true,
+				GeneratedObjectSerializerBase.ReadBoolean, GeneratedObjectSerializerBase.ReadNullableBoolean);
+		}
+
+		private void CheckNumber<T>(T One, T Min, T Max, Func<IBsonReader, BsonType, T> Read,
+			Func<IBsonReader, BsonType, T?> ReadNullable) where T : struct
+		{
+			IObjectSerializer Scalar = this.provider.GetObjectSerializer(typeof(T));
+			IObjectSerializer Nullable = this.provider.GetObjectSerializer(typeof(T?));
+			List<BsonValue> Values = [true, new BsonDecimal128(1), 1.0, 1, 1L];
+			if (typeof(T) != typeof(bool))
+				Values.Add("1");
+
+			foreach (BsonValue Value in Values)
+			{
+				this.CheckNumberValue(Value, One, Read, ReadNullable, Scalar, Nullable);
+			}
+
+			this.CheckNumberValue(BsonMinKey.Value, Min, Read, ReadNullable, Scalar, Nullable);
+			this.CheckNumberValue(BsonMaxKey.Value, Max, Read, ReadNullable, Scalar, Nullable);
+			Assert.IsNull(ReadBson(BsonNull.Value, ReadNullable));
+			Assert.IsNull(ReadBson(BsonNull.Value, (Reader, Type) => Nullable.Deserialize(Reader, Type, true)));
+			Assert.ThrowsExactly<ArgumentException>(() => ReadBson(new BsonDocument(), Read));
+
+			Number<T> Number = new() { Value = Max, Optional = Min };
+			Number<T> Copy = (Number<T>)this.RoundTrip(typeof(Number<T>), Number);
+			Assert.AreEqual(Max, Copy.Value);
+			Assert.AreEqual(Min, Copy.Optional);
+			Number.Optional = null;
+			Copy = (Number<T>)this.RoundTrip(typeof(Number<T>), Number);
+			Assert.IsNull(Copy.Optional);
+		}
+
+		private void CheckNumberValue<T>(BsonValue Value, T Expected, Func<IBsonReader, BsonType, T> Read,
+			Func<IBsonReader, BsonType, T?> ReadNullable, IObjectSerializer Scalar, IObjectSerializer Nullable) where T : struct
+		{
+			Assert.AreEqual(Expected, ReadBson(Value, Read));
+			Assert.AreEqual(Expected, ReadBson(Value, ReadNullable));
+			Assert.AreEqual(Expected, ReadBson(Value, (Reader, Type) => Scalar.Deserialize(Reader, Type, true)));
+			Assert.AreEqual(Expected, ReadBson(Value, (Reader, Type) => Nullable.Deserialize(Reader, Type, true)));
+		}
+
+		private static T ReadBson<T>(BsonValue Value, Func<IBsonReader, BsonType, T> Read)
+		{
+			using BsonDocumentReader Reader = new(new BsonDocument("v", Value));
+			Reader.ReadStartDocument();
+			Reader.ReadName();
+			T Result = Read(Reader, Reader.CurrentBsonType);
+			Assert.AreEqual(BsonType.EndOfDocument, Reader.ReadBsonType());
+			Reader.ReadEndDocument();
+			return Result;
+		}
+
+		[TestMethod]
+		public void Test_11_TextDateBinaryAndArrayReaderCompatibility()
+		{
+			DateTime Timestamp = new(2022, 4, 6, 10, 0, 0, DateTimeKind.Utc);
+			BsonDateTime BsonTime = new(Timestamp);
+			Assert.AreEqual(Timestamp, ReadBson(BsonTime, GeneratedObjectSerializerBase.ReadDateTime));
+			Assert.AreEqual(Timestamp, ReadBson(BsonTime, GeneratedObjectSerializerBase.ReadNullableDateTime));
+			Assert.IsNull(ReadBson(BsonNull.Value, GeneratedObjectSerializerBase.ReadNullableDateTime));
+			BsonDocument Offset = new()
+			{
+				{ "tz", EpochOffset.Offset.ToString() },
+				{ "tp", DateTime.SpecifyKind(EpochOffset.DateTime, DateTimeKind.Utc) },
+				{ "extra", true }
+			};
+			Assert.IsTrue(ReadBson(Offset, GeneratedObjectSerializerBase.ReadDateTimeOffset).EqualsExact(EpochOffset));
+			Assert.AreEqual(EpochOffset, ReadBson(Offset, GeneratedObjectSerializerBase.ReadNullableDateTimeOffset));
+			Assert.IsNull(ReadBson(BsonNull.Value, GeneratedObjectSerializerBase.ReadNullableDateTimeOffset));
+			TimeSpan Span = TimeSpan.FromSeconds(321);
+			Assert.AreEqual(Span, ReadBson(Span.ToString(), GeneratedObjectSerializerBase.ReadTimeSpan));
+			Assert.AreEqual(Span, ReadBson(Span.ToString(), GeneratedObjectSerializerBase.ReadNullableTimeSpan));
+			Assert.IsNull(ReadBson(BsonNull.Value, GeneratedObjectSerializerBase.ReadNullableTimeSpan));
+			Guid Guid = new("292a5e21-207b-455a-91ef-5990fb6cd613");
+			Assert.AreEqual(Guid, ReadBson(Guid.ToString(), GeneratedObjectSerializerBase.ReadGuid));
+			Assert.AreEqual(Guid, ReadBson(Guid.ToString(), GeneratedObjectSerializerBase.ReadNullableGuid));
+			Assert.IsNull(ReadBson(BsonNull.Value, GeneratedObjectSerializerBase.ReadNullableGuid));
+			Assert.IsFalse(GeneratedObjectSerializerBase.TryConvertToObjectId(Guid, out _));
+			ObjectId Id = ObjectId.GenerateNewId();
+			Assert.IsTrue(GeneratedObjectSerializerBase.TryConvertToObjectId(GeneratedObjectSerializerBase.ObjectIdToGuid(Id), out ObjectId Converted));
+			Assert.AreEqual(Id, Converted);
+			Assert.AreEqual('A', ReadBson("ABC", GeneratedObjectSerializerBase.ReadChar));
+			Assert.AreEqual('A', ReadBson(65, GeneratedObjectSerializerBase.ReadNullableChar));
+			Assert.IsNull(ReadBson(BsonNull.Value, GeneratedObjectSerializerBase.ReadNullableChar));
+			Assert.AreEqual(Mode.On, ReadBson("On", (Reader, Type) => GeneratedObjectSerializerBase.ReadNullableEnum(Reader, Type, typeof(Mode))));
+
+			BsonJavaScriptWithScope Script = new("return x;", new BsonDocument("x", 1));
+			Assert.AreEqual(Script.Code, ReadBson(Script, GeneratedObjectSerializerBase.ReadString));
+			foreach (Type Type in new[] { typeof(string), typeof(CaseInsensitiveString) })
+			{
+				IObjectSerializer Serializer = this.provider.GetObjectSerializer(Type);
+				Assert.AreEqual(Script.Code, ReadBson(Script, (Reader, DataType) => Serializer.Deserialize(Reader, DataType, true)).ToString());
+			}
+
+			byte[] Bytes = [1, 2, 3];
+			BsonBinaryData Binary = new(Bytes);
+			CollectionAssert.AreEqual(Bytes, ReadBson(Binary, GeneratedObjectSerializerBase.ReadByteArray));
+			CollectionAssert.AreEqual(new[] { 1, 2, 3 }, ReadBson(Binary, (Reader, Type) => GeneratedObjectSerializerBase.ReadArray<int>(this.provider, Reader, Type)));
+			BsonDocument Arrays = new();
+			using (BsonDocumentWriter Writer = new(Arrays))
+			{
+				Writer.WriteStartDocument();
+				Writer.WriteName("Typed");
+				GeneratedObjectSerializerBase.WriteArray(this.provider, Writer, new[] { 1, 2 });
+				Writer.WriteName("Untyped");
+				GeneratedObjectSerializerBase.WriteArray(typeof(string), this.provider, Writer, new string[] { "v", null });
+				Writer.WriteEndDocument();
+			}
+			CollectionAssert.AreEqual(new[] { 1, 2 }, ReadBson(Arrays["Typed"], (Reader, Type) => GeneratedObjectSerializerBase.ReadArray<int>(this.provider, Reader, Type)));
+			CollectionAssert.AreEqual(new string[] { "v", null }, ReadBson(Arrays["Untyped"], (Reader, Type) => GeneratedObjectSerializerBase.ReadArray(typeof(string), this.provider, Reader, Type)));
+		}
+
+		[TestMethod]
+		public async Task Test_12_ClosedGenericTypesSurviveUntypedReads()
+		{
+			Number<int> Item = new() { Value = 3, Optional = 4 };
+			await this.provider.Insert(Item);
+			MongoDBProvider Reopened = new(this.settings, this.databaseName, "Default");
+			try
+			{
+				object Loaded = (await Reopened.Find("Default", 0, 1)).Single();
+				Assert.IsInstanceOfType<Number<int>>(Loaded);
+				Assert.AreEqual(3, ((Number<int>)Loaded).Value);
+				GenericObject Generic = await Reopened.Generalize(Loaded);
+				object Specialized = await Reopened.Specialize(Generic);
+				Assert.IsInstanceOfType<Number<int>>(Specialized);
+				Assert.AreEqual(4, ((Number<int>)Specialized).Optional);
+			}
+			finally
+			{
+				await Reopened.Stop();
+				Reopened.Client.Dispose();
+			}
+		}
 	}
 }

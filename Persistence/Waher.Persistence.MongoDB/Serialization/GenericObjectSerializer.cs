@@ -207,7 +207,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 						if (this.returnTypedObjects && !string.IsNullOrEmpty(TypeName))
 						{
-							Type DesiredType = Types.GetType(TypeName)
+							Type DesiredType = GeneratedObjectSerializerBase.ResolveType(TypeName)
 								?? typeof(GenericObject);
 
 							if (DesiredType != typeof(GenericObject))

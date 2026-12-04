@@ -8,6 +8,9 @@ using Waher.Persistence.Queues;
 
 namespace Waher.Persistence.MongoDB
 {
+	/// <summary>
+	/// Persists queue items in a MongoDB collection.
+	/// </summary>
 	internal sealed class MongoQueue : IPersistedQueue
 	{
 		private readonly MongoDBProvider provider;
@@ -27,8 +30,10 @@ namespace Waher.Persistence.MongoDB
 			this.onDisposed = OnDisposed;
 		}
 
+		/// <inheritdoc/>
 		public Task<bool> Enqueue(object Item) => this.Enqueue(Item, int.MaxValue);
 
+		/// <inheritdoc/>
 		public async Task<bool> Enqueue(object Item, int TimeoutMilliseconds)
 		{
 			ArgumentNullException.ThrowIfNull(Item);
@@ -44,9 +49,12 @@ namespace Waher.Persistence.MongoDB
 			return true;
 		}
 
+		/// <inheritdoc/>
 		public Task<object> TryDequeue() => this.Dequeue(0);
+		/// <inheritdoc/>
 		public Task<object> Dequeue() => this.Dequeue(int.MaxValue);
 
+		/// <inheritdoc/>
 		public async Task<object> Dequeue(int TimeoutMilliseconds)
 		{
 			ArgumentOutOfRangeException.ThrowIfNegative(TimeoutMilliseconds);
@@ -79,6 +87,7 @@ namespace Waher.Persistence.MongoDB
 
 		private static readonly SortDefinition<BsonDocument> Order = new BsonDocument { { "CreatedUtc", 1 }, { "_id", 1 } };
 
+		/// <inheritdoc/>
 		public async Task<object> Peek()
 		{
 			if (this.disposed)
@@ -87,13 +96,18 @@ namespace Waher.Persistence.MongoDB
 			return Doc is null ? null : this.provider.ReadDynamic(Doc["Content"]);
 		}
 
+		/// <inheritdoc/>
 		public Task Clear() => this.collection.DeleteManyAsync(new BsonDocument("QueueName", this.name));
+		/// <inheritdoc/>
 		public Task<int> GetNrDequeuers() => Task.FromResult(Volatile.Read(ref this.waiting));
+		/// <inheritdoc/>
 		public Task<int> GetNrEnqueuers() => Task.FromResult(0);
 
+		/// <inheritdoc/>
 		[Obsolete("Use DisposeAsync instead.")]
 		public void Dispose() => this.DisposeAsync().GetAwaiter().GetResult();
 
+		/// <inheritdoc/>
 		public Task DisposeAsync()
 		{
 			lock (this.sync)

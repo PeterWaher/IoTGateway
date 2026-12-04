@@ -8,9 +8,6 @@ using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Waher.Persistence.Filters;
-using Waher.Persistence.MongoDB.Serialization;
-using Waher.Persistence.Processors;
 using Waher.Persistence.Serialization;
 
 namespace Waher.Persistence.MongoDB.Test
@@ -195,6 +192,102 @@ namespace Waher.Persistence.MongoDB.Test
 			Assert.AreEqual(0, Iteration.Errors);
 			Assert.AreEqual(2, Iteration.ClosedCollections);
 			Assert.IsTrue(Iteration.Closed);
+		}
+
+		[TestMethod]
+		public async Task Test_05_ReferenceCacheRespectsCapacityAndCollection()
+		{
+			Record Item = Row(1);
+			await this.provider.Insert(Item);
+			ObjectId Id = (ObjectId)await this.provider.TryGetObjectId(Item);
+			BsonDocument Filter = new("_id", Id);
+			BsonDocument Copy = await this.provider.GetCollection(Records).Find(Filter).SingleAsync();
+			Copy["Rank"] = 2;
+			await this.provider.GetCollection("Copy").InsertOneAsync(Copy);
+			Assert.AreEqual(1, (await this.provider.TryLoadObject<Record>(Records, Id)).Rank);
+			Assert.AreEqual(2, (await this.provider.TryLoadObject<Record>("Copy", Id)).Rank);
+
+			MongoDBProvider Uncached = new(this.settings, this.databaseName, "Default",
+				new MongoDBProviderOptions { ReferenceCacheCapacity = 0 });
+			try
+			{
+				Assert.AreEqual(1, (await Uncached.TryLoadObject<Record>(Id)).Rank);
+				await this.provider.GetCollection(Records).UpdateOneAsync(Filter, new BsonDocument("$set", new BsonDocument("Rank", 3)));
+				Assert.AreEqual(3, (await Uncached.TryLoadObject<Record>(Id)).Rank);
+			}
+			finally
+			{
+				await Uncached.Stop();
+				Uncached.Client.Dispose();
+			}
+			Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new MongoDBProvider(this.settings, this.databaseName, "Default",
+				new MongoDBProviderOptions { ReferenceCacheCapacity = -1 }));
+			Assert.ThrowsExactly<ArgumentException>(() => new MongoDBProvider(this.settings, this.databaseName, "Default",
+				new MongoDBProviderOptions { EncryptionKey = new byte[8] }));
+		}
+
+
+		[TestMethod]
+		public async Task Test_06_SynchronousDictionaryViewsAndCopies()
+		{
+			using StringDictionary Dictionary = (StringDictionary)await this.provider.GetDictionary("sync");
+			Assert.AreEqual("DICT_sync", Dictionary.CollectionName);
+			Assert.IsFalse(Dictionary.IsReadOnly);
+			Dictionary.Add("first", 1);
+			Dictionary.Add(new KeyValuePair<string, object>("second", 2));
+			KeyValuePair<string, object>[] Expected = [new("first", 1), new("second", 2)];
+			KeyValuePair<string, object>[] Copy = new KeyValuePair<string, object>[3];
+			Dictionary.CopyTo(Copy, 1);
+			CollectionAssert.AreEqual(Expected, Copy.Skip(1).ToArray());
+			CollectionAssert.AreEqual(Expected, Dictionary.ToArray());
+			System.Collections.IEnumerator Entries = ((System.Collections.IEnumerable)Dictionary).GetEnumerator();
+			foreach (KeyValuePair<string, object> Item in Expected)
+			{
+				Assert.IsTrue(Entries.MoveNext());
+				Assert.AreEqual(Item, Entries.Current);
+			}
+			Assert.IsFalse(Entries.MoveNext());
+			Assert.IsTrue(Dictionary.Keys.IsReadOnly);
+			Assert.IsTrue(Dictionary.Values.IsReadOnly);
+			Assert.ThrowsExactly<NotSupportedException>(() => Dictionary.Keys.Add("third"));
+			Assert.ThrowsExactly<NotSupportedException>(() => Dictionary.Values.Add(3));
+			Assert.ThrowsExactly<NotSupportedException>(() => Dictionary.Keys.Clear());
+			Assert.ThrowsExactly<NotSupportedException>(() => Dictionary.Values.Clear());
+			Assert.ThrowsExactly<NotSupportedException>(() => Dictionary.Values.Remove(1));
+			Assert.IsTrue(Dictionary.Remove("first"));
+			Assert.IsFalse(Dictionary.Remove("first"));
+			Dictionary.Clear();
+			Assert.AreEqual(0, Dictionary.Count);
+		}
+
+
+		[TestMethod]
+		public async Task Test_07_QueueNamesAndContentsSurviveReopening()
+		{
+			IPersistedQueue Empty = await this.provider.GetQueue("empty", false);
+			IPersistedQueue Full = await this.provider.GetQueue("full", false);
+			await Full.Enqueue("persisted");
+			await Empty.DisposeAsync();
+			await Full.DisposeAsync();
+
+			MongoDBProvider Reopened = new(this.settings, this.databaseName, "Default");
+			try
+			{
+				CollectionAssert.AreEquivalent(new[] { "empty", "full" }, await Reopened.GetQueues());
+				Assert.IsNull(await Reopened.GetQueue("missing", true));
+				Empty = await Reopened.GetQueue("empty", true);
+				Assert.IsNotNull(Empty);
+				Assert.IsNull(await Empty.TryDequeue());
+				Full = await Reopened.GetQueue("full", true);
+				Assert.AreEqual("persisted", await Full.Dequeue(1000));
+				await Full.DisposeAsync();
+				Assert.Contains("full", await this.provider.GetQueues());
+			}
+			finally
+			{
+				await Reopened.Stop();
+				Reopened.Client.Dispose();
+			}
 		}
 
 		private sealed class Recorder : IDatabaseExportFilter

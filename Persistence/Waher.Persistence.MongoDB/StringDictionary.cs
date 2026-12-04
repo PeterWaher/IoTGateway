@@ -47,8 +47,18 @@ namespace Waher.Persistence.MongoDB
 		{
 			await this.EnsureIndex();
 			// A marker keeps an empty dictionary discoverable. Older entries use the same c/k/v layout.
-			await this.entries.UpdateOneAsync(filters.Eq("c", this.collectionName) & filters.Exists("k", false),
-				Builders<BsonDocument>.Update.SetOnInsert("c", this.collectionName), new UpdateOptions { IsUpsert = true });
+			FilterDefinition<BsonDocument> Marker = filters.Eq("c", this.collectionName) & filters.Exists("k", false);
+			try
+			{
+				await this.entries.UpdateOneAsync(Marker,
+					Builders<BsonDocument>.Update.SetOnInsert("c", this.collectionName), new UpdateOptions { IsUpsert = true });
+			}
+			catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
+			{
+				// A concurrent open can insert the same marker first.
+				if (!await this.entries.Find(Marker).AnyAsync())
+					throw;
+			}
 		}
 
 		/// <summary>

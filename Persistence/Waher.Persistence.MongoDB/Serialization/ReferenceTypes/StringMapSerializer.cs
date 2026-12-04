@@ -7,6 +7,9 @@ using MongoDB.Bson.Serialization.Serializers;
 
 namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 {
+	/// <summary>
+	/// Serializes a dictionary with string keys as a BSON document.
+	/// </summary>
 	internal class StringMapSerializer<TMap, TValue> : GeneratedObjectSerializerBase
 		where TMap : IDictionary<string, TValue>, new()
 	{
@@ -17,9 +20,13 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			this.provider = Provider;
 		}
 
+		/// <inheritdoc/>
 		public override Type ValueType => typeof(TMap);
+
+		/// <inheritdoc/>
 		public override bool IsNullable => true;
 
+		/// <inheritdoc/>
 		public override object Deserialize(IBsonReader Reader, BsonType? DataType, bool Embedded)
 		{
 			if ((DataType ?? Reader.GetCurrentBsonType()) == BsonType.Null)
@@ -41,6 +48,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			return Map;
 		}
 
+		/// <inheritdoc/>
 		public override void Serialize(IBsonWriter Writer, bool WriteTypeCode, bool Embedded, object Value)
 		{
 			if (Value is null)
@@ -61,12 +69,15 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			}
 			Writer.WriteEndDocument();
 		}
+
+		/// <inheritdoc/>
 		public override bool TryGetFieldValue(string FieldName, object Object, out object Value)
 		{
 			Value = null;
 			return false;
 		}
 
+		/// <inheritdoc/>
 		public override bool TryGetFieldType(string FieldName, object Object, out Type FieldType)
 		{
 			FieldType = null;

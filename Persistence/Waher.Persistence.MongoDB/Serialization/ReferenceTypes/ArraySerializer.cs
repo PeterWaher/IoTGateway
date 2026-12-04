@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
 
 namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 {
@@ -62,7 +63,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			List<object> Items = [];
 			Reader.ReadStartArray();
 			while (Reader.ReadBsonType() != BsonType.EndOfDocument)
-				Items.Add(this.provider.ReadDynamic(global::MongoDB.Bson.Serialization.Serializers.BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader))));
+				Items.Add(this.provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader))));
 			Reader.ReadEndArray();
 			return Items.ToArray();
 		}
@@ -103,7 +104,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 							throw new Exception("Elements cannot be null.");
 					}
 					else if (typeof(T) == typeof(object))
-						global::MongoDB.Bson.Serialization.Serializers.BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), this.provider.WriteDynamic(Item));
+						BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), this.provider.WriteDynamic(Item));
 					else
 					{
 						ItemType = Item.GetType();

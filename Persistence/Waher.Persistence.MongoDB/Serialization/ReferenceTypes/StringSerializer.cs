@@ -60,7 +60,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 				case BsonType.Int32: return Reader.ReadInt32().ToString();
 				case BsonType.Int64: return Reader.ReadInt64().ToString();
 				case BsonType.JavaScript: return Reader.ReadJavaScript();
-				case BsonType.JavaScriptWithScope: return Reader.ReadJavaScriptWithScope();
+				case BsonType.JavaScriptWithScope: return GeneratedObjectSerializerBase.ReadString(Reader, DataType.Value);
 				case BsonType.Null: Reader.ReadNull(); return null;
 				case BsonType.ObjectId: return Reader.ReadObjectId().ToString();
 				case BsonType.String: return Reader.ReadString();

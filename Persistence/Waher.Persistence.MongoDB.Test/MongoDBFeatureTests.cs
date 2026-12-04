@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Waher.Persistence.Attributes;
 using Waher.Persistence.Filters;
 using Waher.Persistence.Processors;
 using Waher.Persistence.Serialization;
@@ -259,6 +257,45 @@ namespace Waher.Persistence.MongoDB.Test
 			}
 			Assert.HasCount(3, await this.provider.Find<Record>(0, 10, new FilterFieldLesserOrEqualTo("Priority", 7)));
 			Assert.HasCount(1, await this.provider.Find<Record>(0, 10, new FilterFieldNotEqualTo("Priority", 7)));
+		}
+
+		[TestMethod]
+		public async Task Test_10_NamedAndTypedOverloadsSharePagingAndDeletionSemantics()
+		{
+			Record[] Items = Enumerable.Range(1, 9).Select(I => Row(I)).ToArray();
+			List<object> Completed = [];
+			await this.provider.InsertLazy((IEnumerable<object>)Items, Values => Completed.AddRange(Values));
+			CollectionAssert.AreEqual(Items, Completed.ToArray());
+			Assert.AreEqual("Default", this.provider.DefaultCollectionName);
+			Assert.HasCount(9, await this.provider.Find(Records, 0, 20, "Rank"));
+
+			IPage<object> First = await this.provider.FindFirst(Records, 2, "Rank");
+			Assert.IsTrue(First.More);
+			Assert.AreEqual(2, ((Record)First.Items.Last()).Rank);
+			Record[] Next = (await this.provider.Find(Records, 0, 2, null, Items[1], "Rank")).ToArray();
+			CollectionAssert.AreEqual(new[] { 3, 4 }, Next.Select(Item => Item.Rank).ToArray());
+
+			List<int> Ranks = [];
+			PredicateProcessor<Record> Processor = new(Item =>
+			{
+				Ranks.Add(Item.Rank);
+				return true;
+			});
+			Assert.IsTrue(await this.provider.Process(Processor, 0, 2, null, Items[1], "Rank"));
+			CollectionAssert.AreEqual(new[] { 3, 4 }, Ranks);
+			Ranks.Clear();
+			Assert.IsTrue(await this.provider.Process(Processor, 0, 2, new BsonDocument("Rank", 5), "Rank"));
+			CollectionAssert.AreEqual(new[] { 5 }, Ranks);
+
+			Completed.Clear();
+			await this.provider.DeleteLazy(new object[] { Items[0] }, Values => Completed.AddRange(Values));
+			await this.provider.DeleteLazy((IEnumerable<object>)new[] { Items[1] }, Values => Completed.AddRange(Values));
+			await this.provider.DeleteLazy<Record>(0, 1, ["Rank"], Values => Completed.AddRange(Values));
+			await this.provider.DeleteLazy(Records, 0, 1, ["Rank"], Values => Completed.AddRange(Values));
+			await this.provider.DeleteLazy(Records, 0, 1, new FilterFieldEqualTo("Rank", 5), ["Rank"], Values => Completed.AddRange(Values));
+			CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5 }, Completed.Cast<Record>().Select(Item => Item.Rank).ToArray());
+			Assert.AreEqual(6, ((Record)(await this.provider.FindDelete(Records, 0, 1, "Rank")).Single()).Rank);
+			Assert.HasCount(3, await this.provider.Find<Record>(0, 10));
 		}
 	}
 }

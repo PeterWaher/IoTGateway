@@ -30,7 +30,7 @@ namespace Waher.Mcp.Publish
 		/// <param name="RootFolder">Root folder of published content.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public PublishMcpServer(string ResourceName, string RootFolder, 
+		public PublishMcpServer(string ResourceName, string RootFolder,
 			ISnifferSet? SnifferSet)
 			: this(ResourceName, RootFolder, GetDefaultIcons(), null, SnifferSet)
 		{
@@ -45,25 +45,28 @@ namespace Waher.Mcp.Publish
 		/// <param name="WebSiteUri">Website URI of server.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public PublishMcpServer(string ResourceName, string RootFolder, Icon[] Icons, 
+		public PublishMcpServer(string ResourceName, string RootFolder, Icon[] Icons,
 			Uri? WebSiteUri, ISnifferSet? SnifferSet)
 			: this(ResourceName, RootFolder,
 				  "Publish",   // Name
 				  "Publish",  // Title
 				  typeof(PublishMcpServer).Assembly.GetName().Version.ToString(),
 				  "A Model Context Protocol (MCP) server resource permitting MCP clients " +
-				  "to publish web content.",
+				  "to publish file-based web content.",
 				  Icons,
 				  WebSiteUri,
-				  "Use the Upload tool to upload content. The content being uploaded " +
-				  "must be secure. Uploaded web services must authenticate users " +
-				  "and authorize access to it. All authorization must be done using " +
-				  "named privileges. Use the GetPrivileges tool to get existing " +
-				  "privileges. Privileges are added automatically if referenced in " +
-				  "web content. Roles are created, defining what privileges are " +
-				  "explicitly permitted and explicitly denied. Unreferenced privileges " +
-				  "are automatically assumed to be denied. Users are assigned one or " +
-				  "more roles. Use the GetRoles tool to get a list of existing roles.",
+				  "Use the resource list to get access to existing published files. " +
+				  "By reading a resource, you download its contents. Files are organized " +
+				  "in folders. Tools are available to upload new files or overwrite " +
+				  "existing files. User privileges control which files and what types " +
+				  "of files a user has access to and can manage. Use the Upload tool to " +
+				  "upload content. The content being uploaded must be secure. Uploaded " +
+				  "script-based web services must authenticate users and authorize access " +
+				  "to it. All authorization must be done using named privileges defined " +
+				  "by the host. Privileges are added automatically if referenced in web " +
+				  "content. Before uploading script-based content, the client must ensure " +
+				  "the script is valid and can be parsed, and that it has appropriate " +
+				  "authentication and authorization mechanisms implemented.",
 				  SnifferSet)
 		{
 		}
@@ -82,8 +85,8 @@ namespace Waher.Mcp.Publish
 		/// <param name="Instructions">Instructions for server.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public PublishMcpServer(string ResourceName, string RootFolder, string Name, 
-			string Title, string Version, string Description, Icon[] Icons, Uri? WebSiteUri, 
+		public PublishMcpServer(string ResourceName, string RootFolder, string Name,
+			string Title, string Version, string Description, Icon[] Icons, Uri? WebSiteUri,
 			string Instructions, ISnifferSet? SnifferSet)
 			: base(ResourceName, Name, Title, Version, Description, Icons, WebSiteUri,
 				Instructions, SnifferSet)

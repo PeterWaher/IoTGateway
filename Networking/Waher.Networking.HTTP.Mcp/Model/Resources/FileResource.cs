@@ -37,6 +37,16 @@ namespace Waher.Networking.HTTP.Mcp.Model.Resources
 			this.isTextFile = this.IsTextFile();
 		}
 
+		/// <summary>
+		/// Full path of file
+		/// </summary>
+		public string FileName => this.fileName;
+
+		/// <summary>
+		/// If the file is a text file.
+		/// </summary>
+		public bool TextFile => this.isTextFile;
+
 		private static string GetContentType(string FileName)
 		{
 			if (InternetContent.TryGetContentType(Path.GetExtension(FileName),

@@ -34,6 +34,7 @@ namespace Waher.Mcp.Publish
 		internal const string ListPrivilege = ResourcesPrivilege + ".List";
 		internal const string ReadPrivilege = ResourcesPrivilege + ".Read";
 		internal const string FilesPrivilege = ResourcesPrivilege + ".Files";
+		internal const string TypesPrivilege = ResourcesPrivilege + ".Types";
 		internal const string CreatePrivilege = ToolsPrivilege + ".Create";
 		internal const string AppendPrivilege = ToolsPrivilege + ".Append";
 		internal const string UpdatePrivilege = ToolsPrivilege + ".Update";
@@ -98,16 +99,16 @@ namespace Waher.Mcp.Publish
 				  "of the host. If you want to publish files to one of the alternative " +
 				  "domains, they must be published to a subfolder to the root folder " +
 				  "having the same name as the alternative domain. Tools are available " +
-				  "to create new files update or edit existing files, renaming files or " +
-				  "deleting files. User privileges control which files and what types " +
-				  "of files a user has access to and can manage. The content being " +
-				  "managed must be secure. Script-based web services must authenticate " +
-				  "users and authorize access to it. All authorization must be done " +
-				  "using named privileges defined by the host. Privileges are added " +
-				  "automatically if referenced in web content. Before uploading " +
-				  "script-based content, the client must ensure the script is valid " +
-				  "and can be parsed, and that it has appropriate authentication and " +
-				  "authorization mechanisms implemented.",
+				  "to publish new files update or edit existing published files, renaming " +
+				  "published files or deleting published files. User privileges control " +
+				  "which files and what types of files a user has access to and can " +
+				  "manage. The content being managed must be secure. Script-based web " +
+				  "services must authenticate users and authorize access to it. All " +
+				  "authorization must be done using named privileges defined by the host. " +
+				  "Privileges are added automatically if referenced in web content. " +
+				  "Before uploading script-based content, the client must ensure the " +
+				  "script is valid and can be parsed, and that it has appropriate " +
+				  "authentication and authorization mechanisms implemented.",
 				  SnifferSet)
 		{
 		}
@@ -289,9 +290,8 @@ namespace Waher.Mcp.Publish
 			{
 				string FullFileName = Files[i];
 				string FileName = FullFileName[(this.rootFolder.Length + 1)..];
-				string Privilege = FilesPrivilege + "." + FileName.Replace(Path.DirectorySeparatorChar, '.');
 
-				if (!User.HasPrivilege(Privilege))
+				if (!CanAccess(FileName, User))
 					continue;
 
 				string Uri = CreateFileUrl(BaseUri, FileName);
@@ -302,6 +302,27 @@ namespace Waher.Mcp.Publish
 			}
 
 			return Resources.ToArray();
+		}
+
+		private static bool CanAccess(string FileName, IUser User)
+		{
+			return CanAccess(FileName, User, out _);
+		}
+
+		private static bool CanAccess(string FileName, IUser User, out string? Privilege)
+		{
+			Privilege = FilesPrivilege + "." + 
+				FileName.Replace(Path.DirectorySeparatorChar, '.');
+
+			if (!User.HasPrivilege(Privilege))
+				return false;
+
+			Privilege = TypesPrivilege + Path.GetExtension(FileName);
+			if (!User.HasPrivilege(Privilege))
+				return false;
+
+			Privilege = null;
+			return true;
 		}
 
 		/// <summary>
@@ -332,9 +353,7 @@ namespace Waher.Mcp.Publish
 				c++;
 
 			FileName = HttpUtility.UrlDecode(FileName[c..]).Replace('/', Path.DirectorySeparatorChar);
-			string Privilege = FilesPrivilege + "." + FileName.Replace(Path.DirectorySeparatorChar, '.');
-
-			if (!User.HasPrivilege(Privilege))
+			if (!CanAccess(FileName, User))
 				return Task.FromResult<Resource?>(null);
 
 			FileName = Path.Combine(this.rootFolder, FileName);
@@ -498,10 +517,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -560,10 +578,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 			
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -628,10 +645,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -696,10 +712,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -763,10 +778,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -827,10 +841,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -881,10 +894,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);
@@ -995,10 +1007,9 @@ namespace Waher.Mcp.Publish
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
-			if (Call.User.HasPrivilege(Privilege))
+			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
 			{
 				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
 					Privilege);

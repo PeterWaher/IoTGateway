@@ -1,9 +1,24 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web;
+using Waher.Content;
+using Waher.Mcp.Publish.Responses;
+using Waher.Networking.HTTP;
+using Waher.Networking.HTTP.JsonRpc;
+using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
+using Waher.Networking.HTTP.Mcp.Model.Attributes;
+using Waher.Networking.HTTP.Mcp.Model.Resources;
+using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.Sniffers;
+using Waher.Runtime.Collections;
+using Waher.Runtime.IO;
+using Waher.Security;
 
 namespace Waher.Mcp.Publish
 {
@@ -18,10 +33,32 @@ namespace Waher.Mcp.Publish
 		internal const string ResourcesPrivilege = BasePrivilege + ".Resources";
 		internal const string ListPrivilege = ResourcesPrivilege + ".List";
 		internal const string ReadPrivilege = ResourcesPrivilege + ".Read";
-		internal const string UploadPrivilege = ToolsPrivilege + ".Upload";
+		internal const string FilesPrivilege = ResourcesPrivilege + ".Files";
+		internal const string CreatePrivilege = ToolsPrivilege + ".Create";
+		internal const string AppendPrivilege = ToolsPrivilege + ".Append";
+		internal const string UpdatePrivilege = ToolsPrivilege + ".Update";
+		internal const string DeletePrivilege = ToolsPrivilege + ".Delete";
+		internal const string SearchPrivilege = ToolsPrivilege + ".Search";
+		internal const string EditPrivilege = ToolsPrivilege + ".Edit";
 
 		private readonly string rootFolder;
+		private readonly FileSystemWatcher watcher;
+		private readonly IUser anonymousUser = new AnonymousUser();
 		private bool disposed = false;
+
+		private class AnonymousUser : IUser
+		{
+			public AnonymousUser()
+			{
+			}
+
+			public string UserName => " " + this.FriendlyName + " ";
+			public string FederatedUserName => this.UserName;
+			public string FriendlyName => "Anonymous";
+			public string PasswordHash => string.Empty;
+			public string PasswordHashType => string.Empty;
+			public bool HasPrivilege(string Privilege) => false;
+		}
 
 		/// <summary>
 		/// MCP Server resource for publishing web content.
@@ -57,16 +94,20 @@ namespace Waher.Mcp.Publish
 				  WebSiteUri,
 				  "Use the resource list to get access to existing published files. " +
 				  "By reading a resource, you download its contents. Files are organized " +
-				  "in folders. Tools are available to upload new files or overwrite " +
-				  "existing files. User privileges control which files and what types " +
-				  "of files a user has access to and can manage. Use the Upload tool to " +
-				  "upload content. The content being uploaded must be secure. Uploaded " +
-				  "script-based web services must authenticate users and authorize access " +
-				  "to it. All authorization must be done using named privileges defined " +
-				  "by the host. Privileges are added automatically if referenced in web " +
-				  "content. Before uploading script-based content, the client must ensure " +
-				  "the script is valid and can be parsed, and that it has appropriate " +
-				  "authentication and authorization mechanisms implemented.",
+				  "in folders. Files in the root folder are published on the main domain " +
+				  "of the host. If you want to publish files to one of the alternative " +
+				  "domains, they must be published to a subfolder to the root folder " +
+				  "having the same name as the alternative domain. Tools are available " +
+				  "to create new files update or edit existing files, renaming files or " +
+				  "deleting files. User privileges control which files and what types " +
+				  "of files a user has access to and can manage. The content being " +
+				  "managed must be secure. Script-based web services must authenticate " +
+				  "users and authorize access to it. All authorization must be done " +
+				  "using named privileges defined by the host. Privileges are added " +
+				  "automatically if referenced in web content. Before uploading " +
+				  "script-based content, the client must ensure the script is valid " +
+				  "and can be parsed, and that it has appropriate authentication and " +
+				  "authorization mechanisms implemented.",
 				  SnifferSet)
 		{
 		}
@@ -95,6 +136,26 @@ namespace Waher.Mcp.Publish
 
 			if (!Directory.Exists(this.rootFolder))
 				Directory.CreateDirectory(this.rootFolder);
+
+			this.watcher = new FileSystemWatcher(this.rootFolder, "*.*")
+			{
+				IncludeSubdirectories = true,
+				EnableRaisingEvents = true,
+				InternalBufferSize = 65536,
+				NotifyFilter =
+					NotifyFilters.Attributes |
+					NotifyFilters.CreationTime |
+					NotifyFilters.DirectoryName |
+					NotifyFilters.FileName |
+					NotifyFilters.LastAccess |
+					NotifyFilters.LastWrite |
+					NotifyFilters.Security |
+					NotifyFilters.Size
+			};
+			this.watcher.Created += this.FileCreated;
+			this.watcher.Renamed += this.FileRenamed;
+			this.watcher.Deleted += this.FileDeleted;
+			this.watcher.Changed += this.FileUpdated;
 		}
 
 		/// <summary>
@@ -106,6 +167,909 @@ namespace Waher.Mcp.Publish
 			{
 				this.disposed = true;
 			}
+		}
+
+		/// <summary>
+		/// If resources published by the MCP Server require authentication. If true, 
+		/// the client must authenticate before resources can be listed or read.
+		/// </summary>
+		public override bool ResourcesRequireAuthentication => true;
+
+		/// <summary>
+		/// If the MCP server has resource capabilities.
+		/// </summary>
+		public override bool HasResources => true;
+
+		/// <summary>
+		/// MCP server resource documentation, as an array of key-value pairs.
+		/// The Key represents Markdown (true) or plain text (false), and the Value
+		/// represents the documentation text. Each entry in the array represents a
+		/// paragraph.
+		/// </summary>
+		public override KeyValuePair<bool, string>[] ResourceDocumentation
+		{
+			get
+			{
+				return new KeyValuePair<bool, string>[]
+				{
+					new KeyValuePair<bool, string>(true,
+						"Each resource represents a file in the account-specific file " +
+						"storage. As files are created, modified, renamed or deleted, " +
+						"resource events are propagated to clients that receive " +
+						"notifications (new, renamed or deleted files) or have resource " +
+						"subscriptions active (modifed files)."),
+					new KeyValuePair<bool, string>(true,
+						"**Note**: Files are account-specific. This means that other " +
+						"clients have different sets of files. This means that URIs " +
+						"cannot be meaningfully shared, as they point to different " +
+						"files in each account-specific storage. The purpose of the " +
+						"account-specific storage is to store information for later " +
+						"processing or reference.")
+				};
+			}
+		}
+
+		/// <summary>
+		/// Lists available MCP server resources.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Cursor">Cursor for pagination.</param>
+		/// <returns>Dictionary containing the list of resources.</returns>
+		[RequiredPrivilege(ListPrivilege)]
+		protected override Task<Dictionary<string, object>?> Resources_List(
+			IJsonRpcCall Call, string? Cursor = null)
+		{
+			return base.Resources_List(Call, Cursor);
+		}
+
+		/// <summary>
+		/// Reads an MCP server resource.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Uri">URI of the resource to read.</param>
+		/// <param name="_Meta">Associated meta-data, if available.</param>
+		/// <returns>Dictionary containing the result of the tool call.</returns>
+		[RequiredPrivilege(ReadPrivilege)]
+		protected override async Task<Dictionary<string, object>?> Resources_Read(
+			IJsonRpcCall Call, Uri Uri,
+			[JsonRpcMetaDataArgument] object? _Meta = null)
+		{
+			return await base.Resources_Read(Call, Uri, _Meta);
+		}
+
+		/// <summary>
+		/// Subscribes to an MCP server resource.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Uri">URI of the resource to subscribe to.</param>
+		[RequiredPrivilege(ListPrivilege)]
+		protected override Task Resources_Subscribe(
+			IJsonRpcCall Call, Uri Uri)
+		{
+			return base.Resources_Subscribe(Call, Uri);
+		}
+
+		/// <summary>
+		/// Unsubscribes from an MCP server resource.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Uri">URI of the resource to unsubscribe from.</param>
+		[RequiredPrivilege(ListPrivilege)]
+		protected override async Task Resources_Unsubscribe(
+			IJsonRpcCall Call, Uri Uri)
+		{
+			await base.Resources_Unsubscribe(Call, Uri);
+		}
+
+		/// <summary>
+		/// Gets available resources.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="User">MCP Client user requesting resources.</param>
+		/// <param name="Session">MCP Session, if available.</param>
+		/// <returns>Array of resources.</returns>
+		public override Task<Resource[]> GetResources(IJsonRpcCall Call, IUser? User,
+			Session? Session)
+		{
+			return Task.FromResult<Resource[]>(this.GetResources(Call, User, "*.*"));
+		}
+
+		private FileResource[] GetResources(IJsonRpcCall Call, IUser? User, string Pattern)
+		{
+			if (User is null)
+				return Array.Empty<FileResource>();
+
+			string[] Files = Directory.GetFiles(this.rootFolder, Pattern, SearchOption.AllDirectories);
+			int i, c = Files.Length;
+			ChunkedList<FileResource> Resources = new ChunkedList<FileResource>();
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+
+			for (i = 0; i < c; i++)
+			{
+				string FullFileName = Files[i];
+				string FileName = FullFileName[(this.rootFolder.Length + 1)..];
+				string Privilege = FilesPrivilege + "." + FileName.Replace(Path.DirectorySeparatorChar, '.');
+
+				if (!User.HasPrivilege(Privilege))
+					continue;
+
+				string Uri = CreateFileUrl(BaseUri, FileName);
+				FileInfo FileInfo = new FileInfo(FullFileName);
+
+				Resources.Add(new FileResource(FileName, string.Empty, string.Empty,
+					new Uri(Uri), FullFileName, null, FileInfo.Length));
+			}
+
+			return Resources.ToArray();
+		}
+
+		/// <summary>
+		/// Tries to get a resource, given its URI.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="User">MCP Client user requesting resources.</param>
+		/// <param name="Uri">URI of resource.</param>
+		/// <param name="Session">MCP Session, if available.</param>
+		/// <returns>Resource, if found (and user has access rights to it), null otherwise.</returns>
+		public override Task<Resource?> TryGetResource(IJsonRpcCall Call, IUser? User,
+			Uri Uri, Session? Session)
+		{
+			if (User is null)
+				return Task.FromResult<Resource?>(null);
+
+			string FileName = Uri.OriginalString;
+			string? BareUri = StripResource(Call.GetBaseUrl());
+
+			if (string.IsNullOrEmpty(BareUri))
+				return Task.FromResult<Resource?>(null);
+
+			if (!FileName.StartsWith(BareUri))
+				return Task.FromResult<Resource?>(null);
+
+			int c = BareUri.Length;
+			if (!BareUri.EndsWith('/'))
+				c++;
+
+			FileName = HttpUtility.UrlDecode(FileName[c..]).Replace('/', Path.DirectorySeparatorChar);
+			string Privilege = FilesPrivilege + "." + FileName.Replace(Path.DirectorySeparatorChar, '.');
+
+			if (!User.HasPrivilege(Privilege))
+				return Task.FromResult<Resource?>(null);
+
+			FileName = Path.Combine(this.rootFolder, FileName);
+			if (!File.Exists(FileName))
+				return Task.FromResult<Resource?>(null);
+
+			FileInfo FileInfo = new FileInfo(FileName);
+
+			return Task.FromResult<Resource?>(new FileResource(FileName, string.Empty,
+				string.Empty, Uri, FileName, null, FileInfo.Length));
+		}
+
+		private void FileCreated(object sender, FileSystemEventArgs e)
+		{
+			this.ResourcesUpdated(this.anonymousUser);  // TODO: Send to all
+		}
+
+		private void FileDeleted(object sender, FileSystemEventArgs e)
+		{
+			this.ResourcesUpdated(this.anonymousUser);  // TODO: Send to all
+		}
+
+		private static string? StripResource(string? BaseUrl)
+		{
+			if (!string.IsNullOrEmpty(BaseUrl))
+			{
+				int i = BaseUrl.IndexOf("://");
+				i = BaseUrl.IndexOf('/', i + 3);
+
+				if (i >= 0)
+					return BaseUrl[..i];
+			}
+
+			return BaseUrl;
+		}
+
+		private static string CreateFileUrl(string? BaseUrl, string LocalFileName)
+		{
+			StringBuilder sb = new StringBuilder();
+
+			sb.Append(BaseUrl);
+
+			LocalFileName = LocalFileName.Replace(Path.DirectorySeparatorChar, '/');
+
+			foreach (string Part in LocalFileName.Split('/'))
+			{
+				sb.Append('/');
+				sb.Append(HttpUtility.UrlEncode(Part));
+			}
+
+			return sb.ToString();
+		}
+
+		private void FileRenamed(object sender, RenamedEventArgs e)
+		{
+			this.ResourcesUpdated(this.anonymousUser);  // TODO: Send to all
+		}
+
+		private void FileUpdated(object sender, FileSystemEventArgs e)
+		{
+			this.ResourcesUpdated(this.anonymousUser);  // TODO: Send to all
+		}
+
+		private static void AssertLocalFileNameOk(string LocalFileName)
+		{
+			AssertFileNameOk("Local file name", LocalFileName, false);
+		}
+
+		private static void AssertPatternOk(string Pattern)
+		{
+			if (Pattern.Contains('/') ||
+				Pattern.Contains('\\') ||
+				Pattern.Contains(Path.DirectorySeparatorChar))
+			{
+				throw new BadRequestException("Pattern cannot contain path characters.");
+			}
+
+			AssertFileNameOk("Pattern", Pattern, true);
+		}
+
+		private static void AssertFileNameOk(string Name, string FileName, bool Pattern)
+		{
+			if (string.IsNullOrEmpty(FileName))
+				throw new BadRequestException(Name + " cannot be empty.");
+
+			if (FileName.StartsWith('/') ||
+				FileName.StartsWith('\\') ||
+				FileName.StartsWith(Path.DirectorySeparatorChar))
+			{
+				throw new BadRequestException(Name + " cannot start with a path character.");
+			}
+
+			if (FileName.Contains(".."))
+				throw new BadRequestException(Name + " cannot contain double period characters.");
+
+			char[] Invalid = Pattern ? GetInvalidPatternChars() : Path.GetInvalidFileNameChars();
+
+			if (FileName.IndexOfAny(Invalid) >= 0)
+				throw new BadRequestException(Name + " contains invalid characters.");
+
+			if (string.IsNullOrEmpty(Path.GetExtension(FileName)))
+				throw new BadRequestException(Name + " must have a file extension.");
+		}
+
+		private static char[] GetInvalidPatternChars()
+		{
+			char[] Invalid = Path.GetInvalidFileNameChars();
+			ChunkedList<char> List = new ChunkedList<char>(Invalid.Length);
+			List.AddRange(Invalid);
+			List.Remove('*');
+			List.Remove('?');
+			return List.ToArray();
+		}
+
+		/// <summary>
+		/// Publishes a text file on the web.
+		/// If a file with the same name exists, it is replaced.
+		/// Text contents is stored UTF-8 encoded, with a Byte-Order-Mark (BOM).
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">Text content of file to publish. The contents must not 
+		/// be harmful or contain illegal information.</param>
+		/// <param name="AppendCrLf">If true, a carriage-return/line-feed (CRLF) is
+		/// appended to the text content before publishing the file.</param>
+		/// <returns>URI of published file resource.</returns>
+		[McpServerTool(
+			"Publish Text File",  // Title
+			"Publishes a text file on the web. If a file with the " +
+			"same name exists, it is replaced. Text contents is stored UTF-8 encoded, " +
+			"with a Byte-Order-Mark (BOM).",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "URI of published file resource.")]
+		public async Task<string> PublishTextFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "Text content of file to publish. The " +
+			"contents must not be harmful or contain illegal information.")]
+			string Content,
+
+			[McpParameter("Append CRLF", "If true, a carriage-return/line-feed " +
+			"(CRLF) is appended to the text content before publishing the file.")]
+			bool AppendCrLf)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+
+			if (AppendCrLf)
+				Content += "\r\n";
+
+			await Files.WriteAllTextAsync(FullFileName, Content, Strings.Utf8WithBom);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Publishes a binary file on the web. If a file with the same name exists, it 
+		/// is replaced.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">BASE64 encoded binary content of file to publish. The 
+		/// contents must not be harmful, be executable, or contain illegal information.</param>
+		/// <returns>URI of published file resource.</returns>
+		[McpServerTool(
+			"Publish Binary File",  // Title
+			"Publishes a binary file on the web. If a file with the same name exists, " +
+			"it is replaced.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "URI of published file resource.")]
+		public async Task<string> PublishBinaryFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "BASE64 encoded binary content of file to " +
+			"publish. The contents must not be harmful, be executable, or contain " +
+			"illegal information.")]
+			string Content)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+			
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+			byte[] Bin = Convert.FromBase64String(Content);
+
+			await Files.WriteAllBytesAsync(FullFileName, Bin);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Appends text to a published text file on the web.
+		/// If the file does not exist, one is created.
+		/// Text contents is stored UTF-8 encoded (with a Byte-Order-Mark (BOM) if the 
+		/// file is created).
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">Text content of file to append. The contents must not 
+		/// be harmful or contain illegal information.</param>
+		/// <param name="AppendCrLf">If true, a carriage-return/line-feed (CRLF) is 
+		/// appended to the text content before appending it to the file.</param>
+		/// <returns>URI of appended (or created) published file resource.</returns>
+		[McpServerTool(
+			"Append Published Text File",  // Title
+			"Appends text to a published text file on the web. If the file does not " +
+			"exist, one is created. Text contents is stored UTF-8 encoded (with a " +
+			"Byte-Order-Mark (BOM) if the file is created).",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(AppendPrivilege)]
+		[return: McpParameter("Result", "URI of appended (or created) published file resource.")]
+		public async Task<string> AppendPublishedTextFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "Text content of published file to append. The " +
+			"contents must not be harmful or contain illegal information.")]
+			string Content,
+
+			[McpParameter("Append CRLF", "If true, a carriage-return/line-feed " +
+			"(CRLF) is appended to the text content before appending it to the file.")]
+			bool AppendCrLf)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+
+			if (AppendCrLf)
+				Content += "\r\n";
+
+			if (File.Exists(FullFileName))
+			{
+				byte[] Bin = Encoding.UTF8.GetBytes(Content);
+				await Files.AppendAllBytesAsync(FullFileName, Bin);
+			}
+			else
+				await Files.WriteAllTextAsync(FullFileName, Content, Strings.Utf8WithBom);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Appends data to a published binary file on the web. If the file does not 
+		/// exist, one is created.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">BASE64 encoded binary content of file to append. The 
+		/// contents must not be harmful, be executable, or contain illegal information.</param>
+		/// <returns>URI of appended (or created) published file resource.</returns>
+		[McpServerTool(
+			"Append Published Binary File",  // Title
+			"Appends data to a published binary file on the web. If the file does " +
+			"not exist, one is created.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(AppendPrivilege)]
+		[return: McpParameter("Result", "URI of appended (or created) published file resource.")]
+		public async Task<string> AppendPublishedBinaryFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "BASE64 encoded binary content of file to " +
+			"append. The contents must not be harmful, be executable, or contain illegal " +
+			"information.")]
+			string Content)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+			byte[] Bin = Convert.FromBase64String(Content);
+
+			await Files.AppendAllBytesAsync(FullFileName, Bin);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Updates a published text file on the web, replacing its previous 
+		/// content with new content. The file must exist. Text contents is stored UTF-8 
+		/// encoded, with a Byte-Order-Mark (BOM).
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">Text content of file to update. The contents must not 
+		/// be harmful or contain illegal information.</param>
+		/// <param name="AppendCrLf">If true, a carriage-return/line-feed (CRLF) is 
+		/// appended to the text content before updating the file.</param>
+		/// <returns>URI of updated published file resource.</returns>
+		[McpServerTool(
+			"Update Published Text File",  // Title
+			"Updates a published text file on the web, replacing its " +
+			"previous content with new content. The file must exist. Text contents is " +
+			"stored UTF-8 encoded, with a Byte-Order-Mark (BOM).",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(UpdatePrivilege)]
+		[return: McpParameter("Result", "URI of updated published file resource.")]
+		public async Task<string> UpdatePublishedTextFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "Text content of file to update. The " +
+			"contents must not be harmful or contain illegal information.")]
+			string Content,
+
+			[McpParameter("Append CRLF", "If true, a carriage-return/line-feed " +
+			"(CRLF) is appended to the text content before updating the file.")]
+			bool AppendCrLf)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			if (!File.Exists(FullFileName))
+				throw new NotFoundException("File not found.");
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+
+			if (AppendCrLf)
+				Content += "\r\n";
+
+			await Files.WriteAllTextAsync(FullFileName, Content, Strings.Utf8WithBom);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Updates a published binary file in account-specific file storage. The file 
+		/// must exist.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Content">BASE64 encoded binary content of file to update. The 
+		/// contents must not be harmful, be executable, or contain illegal information.</param>
+		/// <returns>URI of updated published file resource.</returns>
+		[McpServerTool(
+			"Update Published Binary File",  // Title
+			"Updates a published binary file on the web. The file must exist.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(UpdatePrivilege)]
+		[return: McpParameter("Result", "URI of updated published file resource.")]
+		public async Task<string> UpdateBinaryFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpStringParameter("Content", "BASE64 encoded binary content of file to " +
+			"update. The contents must not be harmful, be executable, or contain illegal " +
+			"information.")]
+			string Content)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			if (!File.Exists(FullFileName))
+				throw new NotFoundException("File not found.");
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+			byte[] Bin = Convert.FromBase64String(Content);
+
+			await Files.WriteAllBytesAsync(FullFileName, Bin);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Deletes a published file on the web, regardless of type. The file must exist.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <returns>URI of deleted published file resource.</returns>
+		[McpServerTool(
+			"Delete Published File",  // Title
+			"Deletes a publishjed file on the web, regardless of type. The file must exist.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(DeletePrivilege)]
+		[return: McpParameter("Result", "URI of deleted published file resource.")]
+		public string DeletePublishedFile(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			if (!File.Exists(FullFileName))
+				throw new NotFoundException("File not found.");
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+
+			File.Delete(FullFileName);
+
+			return Uri;
+		}
+
+		/// <summary>
+		/// Searches for published files on the web that have file names matching a given 
+		/// search pattern.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="Pattern">File name search pattern. Must not contain double period 
+		/// characters or path characters, to attempt to escape file storage area. Use 
+		/// asterisk (*) as wildcard, or questionmark (?) as a character wildcard.</param>
+		/// <returns>Search result of published files on the web.</returns>
+		[McpServerTool(
+			"Search Published",  // Title
+			"Searches for published files on the web that have file names matching a " +
+			"given search pattern.",   // Description
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(SearchPrivilege)]
+		[return: McpParameter("Result", "Search result of published files on the web.")]
+		public SearchResult SearchFiles(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Search Pattern", "File name search pattern. Must not " +
+			"contain double period characters or path characters, to attempt to " +
+			"escape file storage area. Use asterisk (*) as wildcard, or questionmark (?) "+
+			"as a character wildcard.", 3, 256)]
+			string Pattern = "*.*")
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertPatternOk(Pattern);
+
+			FileResource[] AllResources = this.GetResources(Call, Call.User, "*.*");
+			FileResource[] Resources = Pattern == "*.*" ? AllResources :
+				this.GetResources(Call, Call.User, Pattern);
+
+			int i, c = Resources.Length;
+			string[] Files = new string[c];
+			string[] ResourceUris = new string[c];
+			string? BaseUrl = StripResource(Call.GetBaseUrl());
+
+			for (i = 0; i < c; i++)
+			{
+				FileResource Resource = Resources[i];
+
+				Files[i] = Resource.FileName[(this.rootFolder.Length + 1)..];
+				ResourceUris[i] = CreateFileUrl(BaseUrl, Files[i]);
+			}
+
+			return new SearchResult(c, AllResources.Length, Pattern, Files, ResourceUris);
+		}
+
+		/// <summary>
+		/// Edits a published file on the web.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="LocalFileName">Local file name. Must not contain double period 
+		/// characters or begin with a path character, to attempt to escape file 
+		/// storage area. File extension must match Internet Content-Type of file 
+		/// contents.</param>
+		/// <param name="Sensitive">If the contents of the file are sensitive, set this to
+		/// true. Sensitive information will be edited in a separate protected window and
+		/// not inline.</param>
+		/// <returns>URI of updated published file resource.</returns>
+		[McpServerTool(
+			"Edit Published",  // Title
+			"Edits a published file on the web.",   // Description
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(EditPrivilege)]
+		[return: McpParameter("Result", "URI of updated published file resource.")]
+		public async Task<string> EditFile(IJsonRpcCall Call,
+
+			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
+			"double period characters or begin with a path character, to attempt to " +
+			"escape file storage area. File extension must match Internet Content-Type " +
+			"of file contents.", 3, 256)]
+			string LocalFileName,
+
+			[McpParameter("Sensitive", "If the contents of the file are sensitive, set " +
+			"this to true. Sensitive information will be edited in a separate protected " +
+			"window and not inline.")]
+			bool Sensitive)
+		{
+			if (Call.User is null)
+				throw new ForbiddenException("User not authenticated.");
+
+			AssertLocalFileNameOk(LocalFileName);
+
+			string Privilege = FilesPrivilege + "." + LocalFileName.Replace('/', '.').Replace('\\', '.');
+			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
+
+			if (Call.User.HasPrivilege(Privilege))
+			{
+				throw ForbiddenException.AccessDenied(FullFileName, Call.User.UserName,
+					Privilege);
+			}
+
+			if (!File.Exists(FullFileName))
+				throw new NotFoundException("File not found.");
+
+			string? BaseUri = StripResource(Call.GetBaseUrl());
+			string Uri = CreateFileUrl(BaseUri, LocalFileName);
+
+			Session? Session = await this.TryGetMcpSession(Call)
+				?? throw new ForbiddenException("No MCP session active.");
+
+			InternetContent.TryGetContentType(Path.GetExtension(LocalFileName), out string? ContentType);
+
+			if (FileResource.IsTextFile(ContentType))
+			{
+				TextContents Contents = new TextContents()
+				{
+					FileContents = await Files.ReadAllTextAsync(FullFileName)
+				};
+
+				bool? Result = await this.ElicitUserInput(Call,
+					"Edit the contents of the following published text file.",
+					Contents, Sensitive, Session, 5 * 60 * 1000);
+
+				if (!Result.HasValue)
+					throw new Exception("User input expected.");
+
+				if (!Result.Value)
+					throw new Exception("User declined to provide input.");
+
+				await Files.WriteAllTextAsync(FullFileName, Contents.FileContents,
+					Strings.Utf8WithBom);
+			}
+			else
+			{
+				BinaryContents Contents = new BinaryContents()
+				{
+					FileContents = Convert.ToBase64String(
+						await Files.ReadAllBytesAsync(FullFileName))
+				};
+
+				bool? Result = await this.ElicitUserInput(Call,
+					"Edit the BASE64-encoded contents of the following published binary file.",
+					Contents, Sensitive, Session, 5 * 60 * 1000);
+
+				if (!Result.HasValue)
+					throw new Exception("User input expected.");
+
+				if (!Result.Value)
+					throw new Exception("User declined to provide input.");
+
+				await Files.WriteAllBytesAsync(FullFileName,
+					Convert.FromBase64String(Contents.FileContents));
+			}
+
+			return Uri;
+		}
+
+		private class TextContents
+		{
+			[McpStringParameter("Text", "Text contents of the published file being edited.")]
+			public string? FileContents;
+		}
+
+		private class BinaryContents
+		{
+			[McpStringParameter("Binary", "BASE64-encoded Binary contents of the published file being edited.")]
+			public string? FileContents;
 		}
 
 	}

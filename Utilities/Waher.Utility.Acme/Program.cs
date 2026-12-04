@@ -696,7 +696,7 @@ namespace Waher.Utility.Acme
 
 						Order = await Order.FinalizeOrder(new Security.PKCS.CertificateRequest(SignAlg)
 						{
-							CommonName = domainNames[0],
+							CommonName = domainNames[0].Length <= 64 ? domainNames[0] : null,   // RFC 5280: At most 64 characters.
 							SubjectAlternativeNames = DomainNames,
 							EMailAddress = eMail,
 							Country = country,
@@ -712,6 +712,16 @@ namespace Waher.Utility.Acme
 							new KeyValuePair<string, object?>("NotBefore", Order.NotBefore),
 							new KeyValuePair<string, object?>("NotAfter", Order.NotAfter),
 							new KeyValuePair<string, object?>("Identifiers", Order.Identifiers));
+
+						if (Order.Status == AcmeOrderStatus.processing)
+						{
+							LogInformational("Waiting for certificate to be issued.");
+
+							Order = await Order.PollWhile(AcmeOrderStatus.processing, TimeSpan.FromMinutes(5));
+
+							LogInformational("Order polled.",
+								new KeyValuePair<string, object?>("Status", Order.Status));
+						}
 
 						if (Order.Status != AcmeOrderStatus.valid)
 						{

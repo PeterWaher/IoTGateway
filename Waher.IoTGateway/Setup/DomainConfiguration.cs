@@ -1613,22 +1613,19 @@ namespace Waher.IoTGateway.Setup
 
 			try
 			{
-				using (RSACryptoServiceProvider RSA = new RSACryptoServiceProvider())
+				using RSACryptoServiceProvider RSA = new RSACryptoServiceProvider();
+				
+				RSA.ImportCspBlob(Key);
+
+				using X509Certificate2 Certificate = new X509Certificate2(this.certificate);
+				string Password = Hashes.BinaryToString(Gateway.NextBytes(32));
+				byte[] Pfx = await this.CreatePfx(new RsaSha256(RSA), new X509Certificate2[] { Certificate },
+					Password, null);
+
+				if (!(Pfx is null))
 				{
-					RSA.ImportCspBlob(Key);
-
-					using (X509Certificate2 Certificate = new X509Certificate2(this.certificate))
-					{
-						string Password = Hashes.BinaryToString(Gateway.NextBytes(32));
-						byte[] Pfx = await this.CreatePfx(new RsaSha256(RSA), new X509Certificate2[] { Certificate },
-							Password, null);
-
-						if (!(Pfx is null))
-						{
-							this.pfx = Pfx;
-							this.password = Password;
-						}
-					}
+					this.pfx = Pfx;
+					this.password = Password;
 				}
 			}
 			catch (Exception ex)

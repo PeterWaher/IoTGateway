@@ -1407,12 +1407,21 @@ namespace Waher.IoTGateway.Setup
 
 					Order = await Order.FinalizeOrder(new Security.PKCS.CertificateRequest(SignAlg)
 					{
-						CommonName = this.domain,
+						CommonName = this.domain?.Length <= 64 ? this.domain : null,   // RFC 5280: At most 64 characters.
 						SubjectAlternativeNames = DomainNames,
 						EMailAddress = this.contactEMail
 					});
 
 					await Status.Raise(this, "Order finalized: " + Order.Status.ToString());
+
+					if (Order.Status == AcmeOrderStatus.processing)
+					{
+						await Status.Raise(this, "Waiting for certificate to be issued.");
+
+						Order = await Order.PollWhile(AcmeOrderStatus.processing, TimeSpan.FromMinutes(5));
+
+						await Status.Raise(this, "Order status: " + Order.Status.ToString());
+					}
 
 					if (Order.Status != AcmeOrderStatus.valid)
 					{

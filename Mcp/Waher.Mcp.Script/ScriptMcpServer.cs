@@ -14,6 +14,7 @@ using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
+using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Script;
 using Waher.Script.Exceptions;
@@ -96,7 +97,9 @@ namespace Waher.Mcp.Script
 				  "variables the user has in memory. Variables created during execution " +
 				  "of script are maintained in-memory and are automatically cleared when " +
 				  "not used for one hour, or when server restarts. Script documentation is " +
-				  "available via a resource link.",
+				  "available via a resource link. Markdown can be used to present content " +
+				  "on the web. Markdown documents may embed script. Markdown documentation " +
+				  "is available via a resource link also.",
 				  SnifferSet)
 		{
 		}
@@ -204,9 +207,12 @@ namespace Waher.Mcp.Script
 			{
 				StringBuilder sb = new StringBuilder();
 
-				sb.Append("For a reference documentation over script syntax, see the ");
-				sb.Append("[Script Syntax page](");
+				sb.Append("For a reference documentation of the script syntax supported, ");
+				sb.Append("see the [Script Syntax page](");
 				sb.Append(this.GetScriptDocumentationUri());
+				sb.Append("). For a reference documentation of the markdown syntax ");
+				sb.Append("supported, see the [Markdown Syntax page](");
+				sb.Append(this.GetMarkdownDocumentationUri());
 				sb.Append(')');
 
 				return new KeyValuePair<bool, string>[]
@@ -221,6 +227,24 @@ namespace Waher.Mcp.Script
 		/// </summary>
 		/// <returns>URI</returns>
 		public Uri GetScriptDocumentationUri()
+		{
+			return this.GetDocumentationUri("Script.md");
+		}
+
+		/// <summary>
+		/// Gets a URI pointing to the script reference documentation.
+		/// </summary>
+		/// <returns>URI</returns>
+		public Uri GetMarkdownDocumentationUri()
+		{
+			return this.GetDocumentationUri("Markdown.md");
+		}
+
+		/// <summary>
+		/// Gets a URI pointing to a documentation resource.
+		/// </summary>
+		/// <returns>URI</returns>
+		public Uri GetDocumentationUri(string LocalFile)
 		{
 			StringBuilder sb = new StringBuilder();
 			UriKind Kind = UriKind.Relative;
@@ -254,12 +278,13 @@ namespace Waher.Mcp.Script
 				}
 			}
 
-			sb.Append("/Script.md");
+			sb.Append('/');
+			sb.Append(LocalFile);
 
 			if (Uri.TryCreate(sb.ToString(), Kind, out Uri Result))
 				return Result;
 			else
-				return new Uri("https://waher.se/Script.md");
+				return new Uri("https://waher.se/" + LocalFile);
 		}
 
 		/// <summary>
@@ -271,15 +296,23 @@ namespace Waher.Mcp.Script
 		/// <returns>Array of resources.</returns>
 		public override Task<Resource[]> GetResources(IJsonRpcCall Call, IUser? User, Session? Session)
 		{
-			if (!this.FirstServer.TryGetFileName("/Script.md", out string FileName))
-				return Task.FromResult(Array.Empty<Resource>());
+			ChunkedList<Resource> Result = new ChunkedList<Resource>();
 
-			return Task.FromResult(new Resource[]
+			if (this.FirstServer.TryGetFileName("/Script.md", out string FileName))
 			{
-				new FileResource("Script.md", "Script documentation",
+				Result.Add(new FileResource("Script.md", "Script documentation",
 					"Markdown document containing the script reference documentation.",
-					this.GetScriptDocumentationUri(), FileName)
-			});
+					this.GetScriptDocumentationUri(), FileName));
+			}
+
+			if (this.FirstServer.TryGetFileName("/Markdown.md", out FileName))
+			{
+				Result.Add(new FileResource("Markdown.md", "Markdown documentation",
+					"Markdown document containing the markdown reference documentation.",
+					this.GetMarkdownDocumentationUri(), FileName));
+			}
+
+			return Task.FromResult(Result.ToArray());
 		}
 
 		/// <summary>
@@ -299,6 +332,13 @@ namespace Waher.Mcp.Script
 					"Script documentation",
 					"Markdown document containing the script reference documentation.",
 					Uri, "Script.md"));
+			}
+			else if (Uri == this.GetMarkdownDocumentationUri())
+			{
+				return Task.FromResult<Resource?>(new FileResource("Markdown.md",
+					"Markdown documentation",
+					"Markdown document containing the markdown reference documentation.",
+					Uri, "Markdown.md"));
 			}
 			else
 				return Task.FromResult<Resource?>(null);

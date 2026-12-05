@@ -14,19 +14,19 @@ namespace Waher.Security.PQC
 		/// Model parameters for a required RBG strength 128 (cryptographic security strength),
 		/// as defined in §4.
 		/// </summary>
-		public static readonly ML_DSA ML_DSA_44 = new ML_DSA(39, 128, 1 << 17, (q - 1) / 88, 4, 4, 2, 80, 2560, 1312, 2420);
+		public static readonly ML_DSA ML_DSA_44 = new ML_DSA(39, 128, 1 << 17, (q - 1) / 88, 4, 4, 2, 80, 2560, 1312, 2420, "ML-DSA-44");
 
 		/// <summary>
 		/// Model parameters for a required RBG strength 192 (cryptographic security strength),
 		/// as defined in §4.
 		/// </summary>
-		public static readonly ML_DSA ML_DSA_65 = new ML_DSA(49, 192, 1 << 19, (q - 1) / 32, 6, 5, 4, 55, 4032, 1952, 3309);
+		public static readonly ML_DSA ML_DSA_65 = new ML_DSA(49, 192, 1 << 19, (q - 1) / 32, 6, 5, 4, 55, 4032, 1952, 3309, "ML-DSA-65");
 
 		/// <summary>
 		/// Model parameters for a required RBG strength 256 (cryptographic security strength),
 		/// as defined in §4.
 		/// </summary>
-		public static readonly ML_DSA ML_DSA_87 = new ML_DSA(60, 256, 1 << 19, (q - 1) / 32, 8, 7, 2, 75, 4896, 2592, 4627);
+		public static readonly ML_DSA ML_DSA_87 = new ML_DSA(60, 256, 1 << 19, (q - 1) / 32, 8, 7, 2, 75, 4896, 2592, 4627, "ML-DSA-87");
 
 		/// <summary>
 		/// Gets a model by name, as defined in §8.
@@ -36,20 +36,18 @@ namespace Waher.Security.PQC
 		/// <exception cref="ArgumentException">Model name not recognized.</exception>
 		public static ML_DSA GetModel(string Name)
 		{
-			switch (Name.ToUpper())
-			{
-				case "ML-DSA-44":
-					return ML_DSA_44;
+			Name = Name.ToUpper();
 
-				case "ML-DSA-65":
-					return ML_DSA_65;
+			if (Name == ML_DSA_44.name)
+				return ML_DSA_44;
 
-				case "ML-DSA-87":
-					return ML_DSA_87;
+			if (Name == ML_DSA_65.name)
+				return ML_DSA_65;
 
-				default:
-					throw new ArgumentException("Unknown model name: " + Name, nameof(Name));
-			}
+			if (Name == ML_DSA_87.name)
+				return ML_DSA_87;
+
+			throw new ArgumentException("Unknown model name: " + Name, nameof(Name));
 		}
 
 		private const int n = 256;
@@ -75,6 +73,7 @@ namespace Waher.Security.PQC
 		private readonly int privateKeySize;
 		private readonly int publicKeySize;
 		private readonly int signatureSize;
+		private readonly string name;
 
 		/// <summary>
 		/// Implements the ML-DSA algorithm for post-quantum cryptography, as defined in
@@ -91,8 +90,9 @@ namespace Waher.Security.PQC
 		/// <param name="PrivateKeySize">Size of private key in bytes</param>
 		/// <param name="PublicKeySize">Size of public key in bytes</param>
 		/// <param name="SignatureSize">Size of signature in bytes</param>
+		/// <param name="Name">Name of algorithm.</param>
 		public ML_DSA(int τ, int λ, uint γ1, uint γ2, byte k, byte l, byte η, int ω,
-			int PrivateKeySize, int PublicKeySize, int SignatureSize)
+			int PrivateKeySize, int PublicKeySize, int SignatureSize, string Name)
 		{
 			if (η != 2 && η != 4)
 				throw new ArgumentException("η must be 2 or 4.", nameof(η));
@@ -112,6 +112,7 @@ namespace Waher.Security.PQC
 			this.privateKeySize = PrivateKeySize;
 			this.publicKeySize = PublicKeySize;
 			this.signatureSize = SignatureSize;
+			this.name = Name;
 		}
 
 		/// <summary>
@@ -123,6 +124,14 @@ namespace Waher.Security.PQC
 		/// Length of the private key.
 		/// </summary>
 		public override int PrivateKeyLength => this.privateKeySize;
+
+		/// <summary>
+		/// Name of algorithm.
+		/// </summary>
+		public string Name => this.name;
+
+		/// <inheritdoc/>
+		public override string ToString() => this.name;
 
 		/// <summary>
 		/// Generates a public and private key. 

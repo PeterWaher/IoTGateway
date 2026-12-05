@@ -13,19 +13,19 @@ namespace Waher.Security.PQC
 		/// Model parameters for a required RBG strength 128 (cryptographic security strength),
 		/// as defined in §8.
 		/// </summary>
-		public static readonly ML_KEM ML_KEM_512 = new ML_KEM(2, 3, 2, 10, 4);
+		public static readonly ML_KEM ML_KEM_512 = new ML_KEM(2, 3, 2, 10, 4, "ML-KEM-512");
 
 		/// <summary>
 		/// Model parameters for a required RBG strength 192 (cryptographic security strength),
 		/// as defined in §8.
 		/// </summary>
-		public static readonly ML_KEM ML_KEM_768 = new ML_KEM(3, 2, 2, 10, 4);
+		public static readonly ML_KEM ML_KEM_768 = new ML_KEM(3, 2, 2, 10, 4, "ML-KEM-768");
 
 		/// <summary>
 		/// Model parameters for a required RBG strength 256 (cryptographic security strength),
 		/// as defined in §8.
 		/// </summary>
-		public static readonly ML_KEM ML_KEM_1024 = new ML_KEM(4, 2, 2, 11, 5);
+		public static readonly ML_KEM ML_KEM_1024 = new ML_KEM(4, 2, 2, 11, 5, "ML-KEM-1024");
 
 		/// <summary>
 		/// Gets a model by name, as defined in §8.
@@ -35,20 +35,18 @@ namespace Waher.Security.PQC
 		/// <exception cref="ArgumentException">Model name not recognized.</exception>
 		public static ML_KEM GetModel(string Name)
 		{
-			switch (Name.ToUpper())
-			{
-				case "ML-KEM-512":
-					return ML_KEM_512;
+			Name = Name.ToUpper();
 
-				case "ML-KEM-768":
-					return ML_KEM_768;
+			if (Name == ML_KEM_512.name)
+				return ML_KEM_512;
 
-				case "ML-KEM-1024":
-					return ML_KEM_1024;
+			if (Name == ML_KEM_768.name)
+				return ML_KEM_768;
 
-				default:
-					throw new ArgumentException("Unknown model name: " + Name, nameof(Name));
-			}
+			if (Name == ML_KEM_1024.name)
+				return ML_KEM_1024;
+
+			throw new ArgumentException("Unknown model name: " + Name, nameof(Name));
 		}
 
 		/// <summary>
@@ -110,6 +108,7 @@ namespace Waher.Security.PQC
 		private readonly int η2;
 		private readonly int dᵤ;
 		private readonly int dᵥ;
+		private readonly string name;
 
 		/// <summary>
 		/// Implements the ML-KEM algorithm for post-quantum cryptography, as defined in
@@ -120,13 +119,15 @@ namespace Waher.Security.PQC
 		/// <param name="η2">Specifies the distribution for generating the vectors 𝐞1 and e2.</param>
 		/// <param name="dᵤ">Number of bits used to compress the vector u.</param>
 		/// <param name="dᵥ">Number of bits used to compress the vector v.</param>
-		public ML_KEM(byte k, int η1, int η2, int dᵤ, int dᵥ)
+		/// <param name="Name">Name of algorithm.</param>
+		public ML_KEM(byte k, int η1, int η2, int dᵤ, int dᵥ, string Name)
 		{
 			this.k = k;
 			this.η1 = η1;
 			this.η2 = η2;
 			this.dᵤ = dᵤ;
 			this.dᵥ = dᵥ;
+			this.name = Name;
 
 			this.k384 = this.k * 384;
 			this.cipherTextLength = 32 * (this.dᵤ * this.k + this.dᵥ);
@@ -141,6 +142,14 @@ namespace Waher.Security.PQC
 		/// Length of the private key.
 		/// </summary>
 		public override int PrivateKeyLength => 768 * this.k + 96;
+
+		/// <summary>
+		/// Name of algorithm.
+		/// </summary>
+		public string Name => this.name;
+
+		/// <inheritdoc/>
+		public override string ToString() => this.name;
 
 		/// <summary>
 		/// Pseudorandom function (PRF), as defined in §4.1.

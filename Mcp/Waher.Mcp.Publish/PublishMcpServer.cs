@@ -7,6 +7,7 @@ using System.Web;
 using Waher.Content;
 using Waher.Events;
 using Waher.Mcp.Publish.Responses;
+using Waher.Mcp.Publish.Validation;
 using Waher.Mcp.Script;
 using Waher.Networking.HTTP;
 using Waher.Networking.HTTP.JsonRpc;
@@ -1108,10 +1109,11 @@ namespace Waher.Mcp.Publish
 			IUser User)
 		{
 			if (ScriptInfo(FullFileName, out bool EntireFile,
-				out Delimiters? Delimiter1, out Delimiters? Delimiter2))
+				out Delimiters? Delimiter1, out Delimiters? Delimiter2,
+				out ScriptAuthenticator? Authenticator))
 			{
 				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
-					Delimiter1, Delimiter2);
+					Delimiter1, Delimiter2, Authenticator);
 			}
 		}
 
@@ -1119,15 +1121,17 @@ namespace Waher.Mcp.Publish
 			IUser User)
 		{
 			if (ScriptInfo(FullFileName, out bool EntireFile,
-				out Delimiters? Delimiter1, out Delimiters? Delimiter2))
+				out Delimiters? Delimiter1, out Delimiters? Delimiter2,
+				out ScriptAuthenticator? Authenticator))
 			{
 				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
-					Delimiter1, Delimiter2);
+					Delimiter1, Delimiter2, Authenticator);
 			}
 		}
 
 		private static bool ScriptInfo(string FullFileName, out bool EntireFile,
-			out Delimiters? Delimiter1, out Delimiters? Delimiter2)
+			out Delimiters? Delimiter1, out Delimiters? Delimiter2,
+			out ScriptAuthenticator? Authenticator)
 		{
 			string Extension = Path.GetExtension(FullFileName);
 			if (Extension.StartsWith("."))
@@ -1140,18 +1144,21 @@ namespace Waher.Mcp.Publish
 					EntireFile = true;
 					Delimiter1 = null;
 					Delimiter2 = null;
+					Authenticator = new WebScriptAuthenticator();
 					return true;
 
 				case "md":
 					EntireFile = false;
 					Delimiter1 = new Delimiters("{{", "}}");
 					Delimiter2 = new Delimiters("{", "}");
+					Authenticator = new MarkdownAuthenticator();
 					return true;
 
 				case "cssx":
 					EntireFile = false;
 					Delimiter1 = new Delimiters("¤", "¤");
 					Delimiter2 = null;
+					Authenticator = null;
 					return true;
 
 				case "htmlx":
@@ -1159,18 +1166,21 @@ namespace Waher.Mcp.Publish
 					EntireFile = false;
 					Delimiter1 = new Delimiters("{{", "}}");
 					Delimiter2 = null;
+					Authenticator = null;
 					return true;
 
 				default:
 					EntireFile = false;
 					Delimiter1 = null;
 					Delimiter2 = null;
+					Authenticator = null;
 					return false;
 			}
 		}
 
 		private static async Task AssertSecure(string FullFileName, bool Append, byte[] Contents,
-			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2)
+			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2,
+			ScriptAuthenticator? Authenticator)
 		{
 			if (Append)
 			{
@@ -1188,11 +1198,12 @@ namespace Waher.Mcp.Publish
 			string s = Strings.GetString(Contents, Encoding.UTF8);
 
 			await AssertSecure(FullFileName, false, s, User, EntireFile,
-				Delimiter1, Delimiter2);
+				Delimiter1, Delimiter2, Authenticator);
 		}
 
 		private static async Task AssertSecure(string FullFileName, bool Append, string Contents,
-			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2)
+			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2,
+			ScriptAuthenticator? Authenticator)
 		{
 			if (Append)
 			{
@@ -1201,27 +1212,42 @@ namespace Waher.Mcp.Publish
 			}
 
 			if (EntireFile)
-				AssertSecure(FullFileName, Contents, User);
+				AssertSecure(FullFileName, Contents, User, Authenticator);
 			else
 			{
-				Variables? Variables = Delimiter2.HasValue ? new Variables() : null;
+				Variables? Variables = Delimiter2 is null ? null : new Variables();
 
-				if (Delimiter1.HasValue)
+				if (!(Delimiter1 is null))
 				{
-					Contents = await AssertSecure(FullFileName, Contents, 
-						Delimiter1.Value.Left, Delimiter1.Value.Right, User,
-						Variables);
+					Contents = await AssertSecure(FullFileName, Contents,
+						Delimiter1.Left, Delimiter1.Right, User, Variables,
+						Authenticator);
 				}
 
-				if (Delimiter2.HasValue)
+				if (!(Delimiter2 is null))
 				{
-					await AssertSecure(FullFileName, Contents, Delimiter2.Value.Left,
-						Delimiter2.Value.Right, User, Variables);
+					Contents = await AssertSecure(FullFileName, Contents, Delimiter2.Left,
+						Delimiter2.Right, User, Variables, Authenticator);
+				}
+			}
+
+			if (!(Authenticator is null))
+			{
+				await Authenticator.AnalyzeContents(Contents);
+
+				if (!Authenticator.Valid)
+				{
+					string Msg = Authenticator.Message ?? "Attempt to publish unauthorized script.";
+
+					Log.Warning(Msg, FullFileName, User.UserName);
+
+					throw new ForbiddenException(Msg);
 				}
 			}
 		}
 
-		private static void AssertSecure(string FullFileName, string Contents, IUser User)
+		private static void AssertSecure(string FullFileName, string Contents, IUser User,
+			ScriptAuthenticator? Authenticator)
 		{
 			Expression Parsed = new Expression(Contents,
 				nameof(PublishMcpServer) + "/" + User.UserName);
@@ -1234,10 +1260,24 @@ namespace Waher.Mcp.Publish
 
 				throw new ForbiddenException("Attempt to publish unauthorized script.");
 			}
+
+			if (!(Authenticator is null))
+			{
+				if (!Parsed.ForAll(Authenticator.Process, null, SearchMethod.TreeOrder) ||
+					!Authenticator.Valid)
+				{
+					string Msg = Authenticator.Message ?? "Attempt to publish unauthorized script.";
+
+					Log.Warning(Msg, FullFileName, User.UserName);
+	
+					throw new ForbiddenException(Msg);
+				}
+			}
 		}
 
 		private static async Task<string> AssertSecure(string FullFileName, string WebContent,
-			string StartDelimiter, string StopDelimiter, IUser User, Variables? Variables)
+			string StartDelimiter, string StopDelimiter, IUser User, Variables? Variables,
+			ScriptAuthenticator? Authenticator)
 		{
 			StringBuilder Result = new StringBuilder();
 			Expression Exp;
@@ -1261,7 +1301,7 @@ namespace Waher.Mcp.Publish
 					break;
 
 				Script = WebContent.Substring(j + 1, k - j - 1);
-				AssertSecure(FullFileName, Script, User);
+				AssertSecure(FullFileName, Script, User, Authenticator);
 
 				if (!(Variables is null))
 				{
@@ -1281,18 +1321,6 @@ namespace Waher.Mcp.Publish
 				Result.Append(WebContent[i..]);
 
 			return Result.ToString();
-		}
-
-		private struct Delimiters
-		{
-			public string Left;
-			public string Right;
-
-			public Delimiters(string Left, string Right)
-			{
-				this.Left = Left;
-				this.Right = Right;
-			}
 		}
 	}
 }

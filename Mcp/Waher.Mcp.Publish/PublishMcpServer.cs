@@ -104,16 +104,19 @@ namespace Waher.Mcp.Publish
 				  "of the host. If you want to publish files to one of the alternative " +
 				  "domains, they must be published to a subfolder to the root folder " +
 				  "having the same name as the alternative domain. Tools are available " +
-				  "to publish new files update or edit existing published files, renaming " +
-				  "published files or deleting published files. User privileges control " +
-				  "which files and what types of files a user has access to and can " +
-				  "manage. The content being managed must be secure. Script-based web " +
-				  "services must authenticate users and authorize access to it. All " +
-				  "authorization must be done using named privileges defined by the host. " +
-				  "Privileges are added automatically if referenced in web content. " +
-				  "Before uploading script-based content, the client must ensure the " +
-				  "script is valid and can be parsed, and that it has appropriate " +
-				  "authentication and authorization mechanisms implemented.",
+				  "to publish new files update or edit existing published files, or " +
+				  "deleting published files. User privileges control which files and " +
+				  "what types of files a user has access to and can manage. The content " +
+				  "being managed must be secure. Script-based web services or Markdown " +
+				  "files must authenticate users and authorize access to it. " +
+				  "Authentication and Authorization can be done using script functions. " +
+				  "For Markdown files, authentication and authorization can also be done " +
+				  "using the User and Privilege headers. All authorization must be done " +
+				  "using named privileges defined by the host. Privileges are added " +
+				  "automatically if referenced in web content. Before uploading " +
+				  "script-based content, the client must ensure the script is valid " +
+				  "and can be parsed, and that it has appropriate authentication and " +
+				  "authorization mechanisms implemented.",
 				  SnifferSet)
 		{
 		}

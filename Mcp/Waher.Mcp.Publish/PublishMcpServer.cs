@@ -116,7 +116,16 @@ namespace Waher.Mcp.Publish
 				  "automatically if referenced in web content. Before uploading " +
 				  "script-based content, the client must ensure the script is valid " +
 				  "and can be parsed, and that it has appropriate authentication and " +
-				  "authorization mechanisms implemented.",
+				  "authorization mechanisms implemented. If publishing web content, " +
+				  "prefer the use of Markdown content over other formats, if a specific " +
+				  "format is not required. Prefer script-based web services for backend " +
+				  "logic. Documentation for Markdown and script syntax is available via " +
+				  "Script MCP server, for that purpose. CSS with embedded script can be " +
+				  "published using the `.cssx` extension, Javascript with embedded script " +
+				  "can be published using the `.jsx` extension, and HTML with embedded " +
+				  "script can be published using the `.htmlx` extension. Such embedded " +
+				  "script is evaluated on the web server before the corresponding HTML, " +
+				  "CSS, or JavaScript is sent to a client.",
 				  SnifferSet)
 		{
 		}

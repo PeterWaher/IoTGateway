@@ -5,7 +5,9 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Web;
 using Waher.Content;
+using Waher.Events;
 using Waher.Mcp.Publish.Responses;
+using Waher.Mcp.Script;
 using Waher.Networking.HTTP;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Transports;
@@ -18,6 +20,8 @@ using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Collections;
 using Waher.Runtime.IO;
+using Waher.Script;
+using Waher.Script.Model;
 using Waher.Security;
 
 namespace Waher.Mcp.Publish
@@ -311,7 +315,7 @@ namespace Waher.Mcp.Publish
 
 		private static bool CanAccess(string FileName, IUser User, out string? Privilege)
 		{
-			Privilege = FilesPrivilege + "." + 
+			Privilege = FilesPrivilege + "." +
 				FileName.Replace(Path.DirectorySeparatorChar, '.');
 
 			if (!User.HasPrivilege(Privilege))
@@ -531,6 +535,8 @@ namespace Waher.Mcp.Publish
 			if (AppendCrLf)
 				Content += "\r\n";
 
+			await AssertSecure(FullFileName, false, Content, Call.User);
+
 			await Files.WriteAllTextAsync(FullFileName, Content, Strings.Utf8WithBom);
 
 			return Uri;
@@ -577,7 +583,7 @@ namespace Waher.Mcp.Publish
 				throw new ForbiddenException("User not authenticated.");
 
 			AssertLocalFileNameOk(LocalFileName);
-			
+
 			string FullFileName = Path.Combine(this.rootFolder, LocalFileName);
 
 			if (!CanAccess(LocalFileName, Call.User, out string? Privilege))
@@ -589,6 +595,8 @@ namespace Waher.Mcp.Publish
 			string? BaseUri = StripResource(Call.GetBaseUrl());
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 			byte[] Bin = Convert.FromBase64String(Content);
+
+			await AssertSecure(FullFileName, false, Bin, Call.User);
 
 			await Files.WriteAllBytesAsync(FullFileName, Bin);
 
@@ -659,6 +667,8 @@ namespace Waher.Mcp.Publish
 			if (AppendCrLf)
 				Content += "\r\n";
 
+			await AssertSecure(FullFileName, true, Content, Call.User);
+
 			if (File.Exists(FullFileName))
 			{
 				byte[] Bin = Encoding.UTF8.GetBytes(Content);
@@ -723,6 +733,8 @@ namespace Waher.Mcp.Publish
 			string? BaseUri = StripResource(Call.GetBaseUrl());
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 			byte[] Bin = Convert.FromBase64String(Content);
+
+			await AssertSecure(FullFileName, true, Bin, Call.User);
 
 			await Files.AppendAllBytesAsync(FullFileName, Bin);
 
@@ -795,6 +807,8 @@ namespace Waher.Mcp.Publish
 			if (AppendCrLf)
 				Content += "\r\n";
 
+			await AssertSecure(FullFileName, false, Content, Call.User);
+
 			await Files.WriteAllTextAsync(FullFileName, Content, Strings.Utf8WithBom);
 
 			return Uri;
@@ -855,6 +869,8 @@ namespace Waher.Mcp.Publish
 			string? BaseUri = StripResource(Call.GetBaseUrl());
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 			byte[] Bin = Convert.FromBase64String(Content);
+
+			await AssertSecure(FullFileName, false, Bin, Call.User);
 
 			await Files.WriteAllBytesAsync(FullFileName, Bin);
 
@@ -1043,6 +1059,8 @@ namespace Waher.Mcp.Publish
 				if (!Result.Value)
 					throw new Exception("User declined to provide input.");
 
+				await AssertSecure(FullFileName, false, Contents.FileContents, Call.User);
+
 				await Files.WriteAllTextAsync(FullFileName, Contents.FileContents,
 					Strings.Utf8WithBom);
 			}
@@ -1064,8 +1082,11 @@ namespace Waher.Mcp.Publish
 				if (!Result.Value)
 					throw new Exception("User declined to provide input.");
 
-				await Files.WriteAllBytesAsync(FullFileName,
-					Convert.FromBase64String(Contents.FileContents));
+				byte[] Bin = Convert.FromBase64String(Contents.FileContents);
+
+				await AssertSecure(FullFileName, false, Bin, Call.User);
+
+				await Files.WriteAllBytesAsync(FullFileName, Bin);
 			}
 
 			return Uri;
@@ -1083,5 +1104,195 @@ namespace Waher.Mcp.Publish
 			public string? FileContents;
 		}
 
+		private static async Task AssertSecure(string FullFileName, bool Append, string Contents,
+			IUser User)
+		{
+			if (ScriptInfo(FullFileName, out bool EntireFile,
+				out Delimiters? Delimiter1, out Delimiters? Delimiter2))
+			{
+				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
+					Delimiter1, Delimiter2);
+			}
+		}
+
+		private static async Task AssertSecure(string FullFileName, bool Append, byte[] Contents,
+			IUser User)
+		{
+			if (ScriptInfo(FullFileName, out bool EntireFile,
+				out Delimiters? Delimiter1, out Delimiters? Delimiter2))
+			{
+				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
+					Delimiter1, Delimiter2);
+			}
+		}
+
+		private static bool ScriptInfo(string FullFileName, out bool EntireFile,
+			out Delimiters? Delimiter1, out Delimiters? Delimiter2)
+		{
+			string Extension = Path.GetExtension(FullFileName);
+			if (Extension.StartsWith("."))
+				Extension = Extension[1..];
+
+			switch (Extension.ToLower())
+			{
+				case "script":
+				case "ws":
+					EntireFile = true;
+					Delimiter1 = null;
+					Delimiter2 = null;
+					return true;
+
+				case "md":
+					EntireFile = false;
+					Delimiter1 = new Delimiters("{{", "}}");
+					Delimiter2 = new Delimiters("{", "}");
+					return true;
+
+				case "cssx":
+					EntireFile = false;
+					Delimiter1 = new Delimiters("¤", "¤");
+					Delimiter2 = null;
+					return true;
+
+				case "htmlx":
+				case "jsx":
+					EntireFile = false;
+					Delimiter1 = new Delimiters("{{", "}}");
+					Delimiter2 = null;
+					return true;
+
+				default:
+					EntireFile = false;
+					Delimiter1 = null;
+					Delimiter2 = null;
+					return false;
+			}
+		}
+
+		private static async Task AssertSecure(string FullFileName, bool Append, byte[] Contents,
+			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2)
+		{
+			if (Append)
+			{
+				byte[] Prev = await Files.ReadAllBytesAsync(FullFileName);
+				int c = Prev.Length;
+				int d = Contents.Length;
+				byte[] Appended = new byte[c + d];
+
+				Buffer.BlockCopy(Prev, 0, Appended, 0, c);
+				Buffer.BlockCopy(Contents, 0, Appended, c, d);
+
+				Contents = Appended;
+			}
+
+			string s = Strings.GetString(Contents, Encoding.UTF8);
+
+			await AssertSecure(FullFileName, false, s, User, EntireFile,
+				Delimiter1, Delimiter2);
+		}
+
+		private static async Task AssertSecure(string FullFileName, bool Append, string Contents,
+			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2)
+		{
+			if (Append)
+			{
+				string Prev = await Files.ReadAllTextAsync(FullFileName);
+				Contents = Prev + Contents;
+			}
+
+			if (EntireFile)
+				AssertSecure(FullFileName, Contents, User);
+			else
+			{
+				Variables? Variables = Delimiter2.HasValue ? new Variables() : null;
+
+				if (Delimiter1.HasValue)
+				{
+					Contents = await AssertSecure(FullFileName, Contents, 
+						Delimiter1.Value.Left, Delimiter1.Value.Right, User,
+						Variables);
+				}
+
+				if (Delimiter2.HasValue)
+				{
+					await AssertSecure(FullFileName, Contents, Delimiter2.Value.Left,
+						Delimiter2.Value.Right, User, Variables);
+				}
+			}
+		}
+
+		private static void AssertSecure(string FullFileName, string Contents, IUser User)
+		{
+			Expression Parsed = new Expression(Contents,
+				nameof(PublishMcpServer) + "/" + User.UserName);
+
+			if (!ScriptMcpServer.IsAuthorized(Parsed, User, out ScriptNode? Node))
+			{
+				Log.Warning("Attempt to publish unauthorized script.",
+					FullFileName, User.UserName,
+					new KeyValuePair<string, object>("Subscript", Node?.SubExpression ?? string.Empty));
+
+				throw new ForbiddenException("Attempt to publish unauthorized script.");
+			}
+		}
+
+		private static async Task<string> AssertSecure(string FullFileName, string WebContent,
+			string StartDelimiter, string StopDelimiter, IUser User, Variables? Variables)
+		{
+			StringBuilder Result = new StringBuilder();
+			Expression Exp;
+			int i = 0;
+			int c = WebContent.Length;
+			int j, k;
+			string Script;
+			object Value;
+
+			while (i < c)
+			{
+				j = WebContent.IndexOf(StartDelimiter, i);
+				if (j < 0)
+					break;
+
+				if (j > i)
+					Result.Append(WebContent[i..j]);
+
+				k = WebContent.IndexOf(StopDelimiter, j + 1);
+				if (k < 0)
+					break;
+
+				Script = WebContent.Substring(j + 1, k - j - 1);
+				AssertSecure(FullFileName, Script, User);
+
+				if (!(Variables is null))
+				{
+					Exp = new Expression(Script, FullFileName);
+					Value = await Exp.EvaluateAsync(Variables);
+
+					if (Value is string s)
+						Result.Append(s);
+					else
+						Result.Append(Expression.ToExpressionString(Value));
+				}
+
+				i = k + 1;
+			}
+
+			if (i < c)
+				Result.Append(WebContent[i..]);
+
+			return Result.ToString();
+		}
+
+		private struct Delimiters
+		{
+			public string Left;
+			public string Right;
+
+			public Delimiters(string Left, string Right)
+			{
+				this.Left = Left;
+				this.Right = Right;
+			}
+		}
 	}
 }

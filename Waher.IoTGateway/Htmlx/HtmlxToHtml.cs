@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Html;
-using Waher.Content.Html.Elements;
 using Waher.Content.Html.JavaScript;
 using Waher.Events;
 using Waher.IoTGateway.Cssx;

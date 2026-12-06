@@ -25,7 +25,10 @@ namespace Waher.Persistence.MongoDB.Test
 			Types.Initialize(typeof(MongoDBProvider).Assembly, 
 				typeof(MongoDBTests).Assembly, 
 				typeof(Types).Assembly,
-				typeof(ThingReference).Assembly);
+				typeof(ThingReference).Assembly,
+				typeof(Database).Assembly,
+				typeof(Waher.Content.Duration).Assembly,
+				typeof(Waher.Script.Expression).Assembly);
 
 			MongoClientSettings Settings = MongoClientSettings.FromConnectionString(
 				Environment.GetEnvironmentVariable("MONGODB_TEST_URI") ?? "mongodb://127.0.0.1:27017");

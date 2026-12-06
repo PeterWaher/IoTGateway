@@ -22,7 +22,7 @@ namespace Waher.Persistence.MongoDB
 		/// This class manages a string dictionary in a persisted storage.
 		/// </summary>
 		/// <param name="CollectionName">Collection Name.</param>
-		/// <param name="Provider">Files provider.</param>
+		/// <param name="Provider">Database provider that stores the dictionary.</param>
 		public StringDictionary(string CollectionName, MongoDBProvider Provider)
 		{
 			this.provider = Provider;

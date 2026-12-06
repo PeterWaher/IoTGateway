@@ -159,7 +159,7 @@ namespace Waher.Persistence.MongoDB
 		}
 
 		/// <summary>
-		/// An ID of the files provider. It's unique, and constant during the life-time of the MongoDBProvider class.
+		/// Unique identifier for this provider instance.
 		/// </summary>
 		public string Id => this.id;
 
@@ -2239,7 +2239,7 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
 		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
 		/// <param name="ExportData">If data in database is to be exported in output.</param>
-		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
+		/// <param name="Repair">Whether to request repair of collections that fail validation.</param>
 		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair)
 		{
 			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null);
@@ -2252,7 +2252,7 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
 		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
 		/// <param name="ExportData">If data in database is to be exported in output.</param>
-		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
+		/// <param name="Repair">Whether to request repair of collections that fail validation.</param>
 		/// <param name="Thread">Optional Profiler thread.</param>
 		public async Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
 			ProfilerThread Thread)

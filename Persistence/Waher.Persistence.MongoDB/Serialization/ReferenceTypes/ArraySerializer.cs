@@ -20,7 +20,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 		/// <summary>
 		/// Generic serializer of array types.
 		/// </summary>
-		/// <param name="Provider">Files provider.</param>
+		/// <param name="Provider">Database provider used to serialize array elements.</param>
 		public ArraySerializer(MongoDBProvider Provider)
 		{
 			this.provider = Provider;

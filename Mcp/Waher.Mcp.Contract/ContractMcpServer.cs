@@ -1,17 +1,20 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using System.Xml.Schema;
 using Waher.Content;
 using Waher.Content.Markdown;
 using Waher.Content.Markdown.Contracts;
 using Waher.Content.Xml;
+using Waher.Content.Xml.Text;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
 using Waher.Mcp.Publish.Contract;
-using Waher.Mcp.Xmpp;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
@@ -23,6 +26,9 @@ using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.HumanReadable;
+using Waher.Runtime.Collections;
+using Waher.Runtime.Inventory;
+using Waher.Runtime.IO;
 
 namespace Waher.Mcp.Contract
 {
@@ -394,7 +400,7 @@ namespace Waher.Mcp.Contract
 			};
 			Doc.Load(FilePath);
 
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call, 
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
 				Call.User, Session, true);
 
 			if (Client is null)
@@ -582,5 +588,377 @@ namespace Waher.Mcp.Contract
 
 			return new ContractResponse(Contract, "Contract successfully uploaded.");
 		}
+
+		/// <summary>
+		/// MCP Server Tool to set the machine instructions on a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Xml">XML machine instructions to set in the contract. The XML 
+		/// must be valid, and validate using XML Schemas downloadable from the 
+		/// corresponding namespace URIs used.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Machine Instructions",
+			"Sets the machine instructions on a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetMachineInstructions(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Xml", "XML machine instructions to set in the contract. The XML must be valid, and validate using XML Schemas downloadable from the corresponding namespace URIs used.")]
+			string Xml)
+		{
+			if (!XML.IsValidXml(Xml, true, true, false, false, false, false))
+				return new GenericResponse(false, "Invalid XML.");
+
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new GenericResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new GenericResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new GenericResponse(false, "A file with that name does not exist.");
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new GenericResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new GenericResponse(false, "Model name does not represent a Contract XML file.");
+
+			Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+
+			try
+			{
+				Doc.LoadXml(Xml);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid XML: " + ex.Message);
+			}
+
+			try
+			{
+				Doc.LoadXml(Xml);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid XML: " + ex.Message);
+			}
+
+			try
+			{
+				string? ErrorMsg = await this.ValidateContent(Doc);
+				if (!string.IsNullOrEmpty(ErrorMsg))
+					return new GenericResponse(false, ErrorMsg);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Unable to validate XML: " + ex.Message);
+			}
+
+			Parsed.Contract.ForMachines = Doc.DocumentElement;
+
+			await this.Save(Parsed.Contract, FilePath);
+
+			return new GenericResponse(true, "Machine instructions XML successfully added to Contract Model.");
+		}
+
+		internal async Task<string?> ValidateContent(XmlDocument Doc)
+		{
+			Dictionary<string, XmlSchema?> Schemas = new Dictionary<string, XmlSchema?>();
+			ChunkedList<XmlElement> ToCheck = new ChunkedList<XmlElement>
+			{
+				Doc.DocumentElement
+			};
+			XmlElement E;
+			string? LastNamespace = null;
+			string Namespace;
+
+			while (ToCheck.HasFirstItem)
+			{
+				E = ToCheck.RemoveFirst();
+				Namespace = E.NamespaceURI;
+				if (!string.IsNullOrEmpty(Namespace) && Namespace != LastNamespace)
+				{
+					Schemas[Namespace] = null;
+					LastNamespace = Namespace;
+				}
+
+				if (E.HasAttributes)
+				{
+					foreach (XmlAttribute Attr in E.Attributes)
+					{
+						Namespace = Attr.NamespaceURI;
+
+						if (!string.IsNullOrEmpty(Namespace) &&
+							Namespace != LastNamespace &&
+							Namespace != "http://www.w3.org/XML/1998/namespace" &&
+							Namespace != "http://www.w3.org/2000/xmlns/")
+						{
+							Schemas[Namespace] = null;  // Only change LastNamespace when element namespaces change.
+						}
+					}
+				}
+
+				foreach (XmlNode N in E.ChildNodes)
+				{
+					if (N is XmlElement E2)
+						ToCheck.Add(E2);
+				}
+			}
+
+			int NrSchemas = Schemas.Count;
+			XmlSchema? Schema;
+			string? ErrorMsg;
+			Dictionary<string, bool> Loaded = new Dictionary<string, bool>();
+			string[] Namespaces;
+			bool Added;
+
+			do
+			{
+				Added = false;
+
+				Namespaces = new string[NrSchemas];
+				Schemas.Keys.CopyTo(Namespaces, 0);
+
+				foreach (string Namespace2 in Namespaces)
+				{
+					if (Loaded.ContainsKey(Namespace2))
+						continue;
+
+					(Schema, ErrorMsg) = await this.LoadSchema(Namespace2);
+					if (!string.IsNullOrEmpty(ErrorMsg))
+						return ErrorMsg;
+
+					Loaded[Namespace2] = true;
+					Schemas[Namespace2] = Schema;
+
+					string[] Imports = GetImports(Schema);
+
+					foreach (string Import in Imports)
+					{
+						if (!Schemas.ContainsKey(Import))
+						{
+							Schemas[Import] = null;
+							NrSchemas++;
+							Added = true;
+						}
+					}
+				}
+			}
+			while (Added);
+
+			return this.ValidateXml(Schemas.Values, Doc);
+		}
+
+		private static string[] GetImports(XmlSchema? Schema)
+		{
+			if (Schema is null)
+				return Array.Empty<string>();
+
+			Dictionary<string, bool>? Result = null;
+			ChunkedList<XmlSchemaObject> ToCheck = new ChunkedList<XmlSchemaObject>();
+
+			foreach (XmlSchemaObject Obj in Schema.Includes)
+				ToCheck.Add(Obj);
+
+			while (ToCheck.HasFirstItem)
+			{
+				XmlSchemaObject Obj = ToCheck.RemoveFirst();
+
+				if (Obj is XmlSchemaExternal External)
+				{
+					if (!(External.Schema is null))
+					{
+						foreach (XmlSchemaObject Obj2 in External.Schema.Includes)
+							ToCheck.Add(Obj2);
+					}
+
+					if (Obj is XmlSchemaImport Import)
+					{
+						Result ??= new Dictionary<string, bool>();
+						Result[Import.Namespace] = true;
+					}
+				}
+			}
+
+			if (Result is null)
+				return Array.Empty<string>();
+
+			string[] Result2 = new string[Result.Count];
+			Result.Keys.CopyTo(Result2, 0);
+
+			return Result2;
+		}
+
+		private async Task<(XmlSchema?, string?)> LoadSchema(string Namespace)
+		{
+			Stream File;
+			string ContentType;
+
+			switch (Namespace)
+			{
+				case "http://www.w3.org/XML/1998/namespace":
+					Type T = typeof(ContractsClient);
+					Assembly A = T.Assembly;
+					File = A.GetManifestResourceStream(T.Namespace + ".Schema.Xml.xsd");
+					ContentType = XmlCodec.SchemaContentType;
+					break;
+
+				case "http://www.w3.org/2000/xmlns/":
+					T = typeof(ContractsClient);
+					A = T.Assembly;
+					File = A.GetManifestResourceStream(T.Namespace + ".Schema.Xmlns.xsd");
+					ContentType = XmlCodec.SchemaContentType;
+					break;
+
+				default:
+					Uri Uri = new Uri(Namespace);
+
+					if (!InternetContent.CanGet(Uri, out Grade _, out IContentGetter Getter))
+						return (null, "Schema not downloadable: " + Namespace);
+
+					try
+					{
+						ContentStreamResponse P = await Getter.GetTempStreamAsync(Uri, null, null, 10000,
+							new KeyValuePair<string, string>("Accept", "application/xml, text/xml"),
+							new KeyValuePair<string, string>("Accept-Charset", "utf-8"));
+
+						if (P.HasError)
+							return (null, "Unable to get schema file " + Namespace + ". The following error was reported: " + P.Error.Message);
+
+						File = P.Encoded;
+						ContentType = P.ContentType;
+					}
+					catch (Exception ex)
+					{
+						return (null, "Unable to get schema file " + Namespace + ". The following error was reported: " + ex.Message);
+					}
+					break;
+			}
+
+			try
+			{
+				if (File.Length > int.MaxValue)
+					throw new OutOfMemoryException("Schema file too large.");
+
+				File.Position = 0;
+
+				byte[] Bin = await File.ReadAllAsync();
+
+				using MemoryStream ms = new MemoryStream(Bin);
+				using XmlReader r = XmlReader.Create(ms);
+				XmlSchema Schema = XmlSchema.Read(r, null);
+
+				return (Schema, null);
+			}
+			finally
+			{
+				File.Dispose();
+			}
+		}
+
+		private string? ValidateXml(IEnumerable<XmlSchema?> Schemas, XmlDocument Xml)
+		{
+			StringBuilder? Errors = null;
+			StringBuilder? Warnings = null;
+
+			try
+			{
+				if (Xml.Schemas.Count > 0)
+				{
+					LinkedList<XmlSchema> ToRemove = new LinkedList<XmlSchema>();
+
+					foreach (XmlSchema Schema in Xml.Schemas.Schemas())
+						ToRemove.AddLast(Schema);
+
+					foreach (XmlSchema Schema in ToRemove)
+						Xml.Schemas.Remove(Schema);
+				}
+
+				foreach (XmlSchema? Schema in Schemas)
+				{
+					if (!(Schema is null))
+						Xml.Schemas.Add(Schema);
+				}
+
+				Xml.Validate((sender2, e2) =>
+				{
+					switch (e2.Severity)
+					{
+						case XmlSeverityType.Error:
+							Errors ??= new StringBuilder();
+							Errors.AppendLine(e2.Message);
+							break;
+
+						case XmlSeverityType.Warning:
+							Warnings ??= new StringBuilder();
+							Warnings.AppendLine(e2.Message);
+							break;
+					}
+				});
+			}
+			catch (Exception ex)
+			{
+				Errors ??= new StringBuilder();
+				Errors.AppendLine(ex.Message);
+			}
+
+			if (!(Errors is null) || !(Warnings is null))
+			{
+				StringBuilder Report = new StringBuilder();
+
+				if (!(Errors is null))
+				{
+					Report.AppendLine("Errors found during validation:");
+					Report.AppendLine(new string('-', 40));
+					Report.Append(Errors.ToString());
+
+					if (!(Warnings is null))
+						Report.AppendLine();
+				}
+
+				if (!(Warnings is null))
+				{
+					Report.AppendLine("Warnings found during validation:");
+					Report.AppendLine(new string('-', 40));
+					Report.Append(Warnings.ToString());
+				}
+
+				return Report.ToString();
+			}
+
+			return null;
+		}
+
+
 	}
 }

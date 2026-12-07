@@ -1502,7 +1502,7 @@ namespace Waher.IoTGateway
 				webServer.Register(IdentityMcpServer = new IdentityMcpServer("/MCP/Identity",
 					Icons, null, XmppMcpServer, mcpSniffers));
 				webServer.Register(new ContractMcpServer("/MCP/Contract", Icons, null,
-					FileStorageMcpServer, IdentityMcpServer, XmppMcpServer, mcpSniffers));
+					FileStorageMcpServer, IdentityMcpServer, mcpSniffers));
 
 				if (emoji1_24x24 is null)
 				{

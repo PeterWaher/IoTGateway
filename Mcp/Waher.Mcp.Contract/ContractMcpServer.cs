@@ -5,6 +5,9 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content;
+using Waher.Content.Markdown;
+using Waher.Content.Markdown.Contracts;
+using Waher.Content.Xml;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
 using Waher.Mcp.Publish.Contract;
@@ -14,6 +17,7 @@ using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
+using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
@@ -38,10 +42,10 @@ namespace Waher.Mcp.Contract
 		internal const string ReadPrivilege = ResourcesPrivilege + ".Read";
 		internal const string CreatePrivilege = ToolsPrivilege + ".Create";
 		internal const string DeletePrivilege = ToolsPrivilege + ".Delete";
+		internal const string ConvertPrivilege = ToolsPrivilege + ".Convert";
 
 		private readonly FileStorageMcpServer filesMcpServer;
 		private readonly IdentityMcpServer identityMcpServer;
-		private readonly XmppMcpServer xmppMcpServer;
 
 		/// <summary>
 		/// MCP Server resource for building and uploading new smart contracts that are not 
@@ -50,14 +54,13 @@ namespace Waher.Mcp.Contract
 		/// <param name="ResourceName">Name of resource.</param>
 		/// <param name="FileStorageMcpServer">File storage MCP server used to manage account-specific files.</param>
 		/// <param name="IdentityMcpServer">Identity MCP server used to manage legal identities.</param>
-		/// <param name="XmppMcpServer">XMPP MCP server used to manage XMPP clients.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
 		public ContractMcpServer(string ResourceName,
 			FileStorageMcpServer FileStorageMcpServer, IdentityMcpServer IdentityMcpServer,
-			XmppMcpServer XmppMcpServer, ISnifferSet? SnifferSet)
+			ISnifferSet? SnifferSet)
 			: this(ResourceName, GetDefaultIcons(), null, FileStorageMcpServer,
-				  IdentityMcpServer, XmppMcpServer, SnifferSet)
+				  IdentityMcpServer, SnifferSet)
 		{
 		}
 
@@ -70,13 +73,11 @@ namespace Waher.Mcp.Contract
 		/// <param name="WebSiteUri">Website URI of server.</param>
 		/// <param name="FileStorageMcpServer">File storage MCP server used to manage account-specific files.</param>
 		/// <param name="IdentityMcpServer">Identity MCP server used to manage legal identities.</param>
-		/// <param name="XmppMcpServer">XMPP MCP server used to manage XMPP clients.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
 		public ContractMcpServer(string ResourceName, Icon[] Icons,
 			Uri? WebSiteUri, FileStorageMcpServer FileStorageMcpServer,
-			IdentityMcpServer IdentityMcpServer, XmppMcpServer XmppMcpServer,
-			ISnifferSet? SnifferSet)
+			IdentityMcpServer IdentityMcpServer, ISnifferSet? SnifferSet)
 			: this(ResourceName,
 				"ContractMcpServer",      // Name
 				"Contract MCP Server",    // Title
@@ -140,10 +141,10 @@ namespace Waher.Mcp.Contract
 				"levels, creating sections and subsections. Images can be included, if " +
 				"the data URI scheme is used. Tables also. Tools exist to test and " +
 				"reduce Markdown to reduced Markdown, and also to convert the Markdown " +
-				"to XML to encode into the contract.",
+				"to XML to encode into the contract. To work with and upload new " +
+				"Contracts, a valid Legal Identity is required.",
 				FileStorageMcpServer,
 				IdentityMcpServer,
-				XmppMcpServer,
 				SnifferSet)
 		{
 		}
@@ -162,20 +163,17 @@ namespace Waher.Mcp.Contract
 		/// <param name="Instructions">Instructions for server.</param>
 		/// <param name="FileStorageMcpServer">File storage MCP server used to manage account-specific files.</param>
 		/// <param name="IdentityMcpServer">Identity MCP server used to manage legal identities.</param>
-		/// <param name="XmppMcpServer">XMPP MCP server used to manage XMPP clients.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
 		public ContractMcpServer(string ResourceName, string Name,
 			string Title, string Version, string Description, Icon[] Icons, Uri? WebSiteUri,
 			string Instructions, FileStorageMcpServer FileStorageMcpServer,
-			IdentityMcpServer IdentityMcpServer, XmppMcpServer XmppMcpServer,
-			ISnifferSet? SnifferSet)
+			IdentityMcpServer IdentityMcpServer, ISnifferSet? SnifferSet)
 			: base(ResourceName, Name, Title, Version, Description, Icons, WebSiteUri,
 				Instructions, SnifferSet)
 		{
 			this.filesMcpServer = FileStorageMcpServer;
 			this.identityMcpServer = IdentityMcpServer;
-			this.xmppMcpServer = XmppMcpServer;
 		}
 
 		/// <summary>
@@ -287,7 +285,7 @@ namespace Waher.Mcp.Contract
 		/// MCP Server Tool to delete an existing contract model.
 		/// </summary>
 		/// <param name="Call">JSON-RPC call object.</param>
-		/// <param name="ModelName">Name of the existing Contract Model.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
 		/// <returns>Results of operation.</returns>
 		[McpServerTool(
 			"Delete Contract Model",
@@ -304,7 +302,7 @@ namespace Waher.Mcp.Contract
 		public GenericResponse DeleteContractModel(
 			IJsonRpcCall Call,
 
-			[McpStringParameter("Model Name", "Name of the new Contract Model.", 1, 256)]
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
 			string ModelName)
 		{
 			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
@@ -321,9 +319,268 @@ namespace Waher.Mcp.Contract
 			return new GenericResponse(true, "Contract Model deleted.");
 		}
 
-		// Reduce Markdown
-		// Markdown -> XML
-		// Upload
-		// Get XML
+		/// <summary>
+		/// MCP Server Tool to convert Markdown to Contract XML.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Markdown">Markdown to convert to XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Markdown to XML",
+			"Converts Markdown to XML for use in contracts.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<XmlResponse> MarkdownToXml(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Markdown", "Markdown to convert to XML.")]
+			string Markdown)
+		{
+			if (Call.User is null)
+				return new XmlResponse(false, "User not authenticated.");
+
+			string Xml = await MarkdownToXml(Markdown);
+
+			return new XmlResponse(Xml, "Markdown successfully converted.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to reduce Markdown to supported constructs.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Markdown">Markdown to reduce.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Reduce Markdown",
+			"Reduces Markdown to to supported constructs, for use in contracts.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<MarkdownResponse> ReduceMarkdown(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Markdown", "Markdown to reduce.")]
+			string Markdown)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new MarkdownResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new MarkdownResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new MarkdownResponse(false, "A file with that name does not exist.");
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.Load(FilePath);
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call, 
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new MarkdownResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new MarkdownResponse(false, "Model name does not represent a Contract XML file.");
+
+			Markdown = await ReduceMarkdown(Markdown, Parsed.Contract);
+
+			return new MarkdownResponse(Markdown, "Markdown successfully reduced.");
+		}
+
+		/// <summary>
+		/// Reduces Markdown to use only supported constructs.
+		/// </summary>
+		/// <param name="Markdown">Markdown</param>
+		/// <param name="Contract">Contract</param>
+		/// <returns>Reduced markdown.</returns>
+		public static async Task<string> ReduceMarkdown(string Markdown,
+			Networking.XMPP.Contracts.Contract Contract)
+		{
+			if (string.IsNullOrEmpty(Markdown))
+				return string.Empty;
+
+			string Xml = await MarkdownToXml(Markdown);
+			XmlDocument ParsedXml = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			ParsedXml.LoadXml(Xml);
+
+			HumanReadableText Text = HumanReadableText.Parse(ParsedXml.DocumentElement);
+
+			Markdown = await Text.GenerateMarkdown(Contract);
+
+			return Markdown;
+		}
+
+		/// <summary>
+		/// Converts Markdown to Contract XML
+		/// </summary>
+		/// <param name="Markdown">Markdown</param>
+		/// <returns>Contract XML</returns>
+		public static async Task<string> MarkdownToXml(string Markdown)
+		{
+			if (string.IsNullOrEmpty(Markdown))
+				return string.Empty;
+
+			MarkdownDocument ParsedMarkdown = await MarkdownDocument.CreateAsync(Markdown);
+			using ContractsRenderer Renderer = new ContractsRenderer(XML.WriterSettings(false, true), "Root", ContractsClient.NamespaceSmartContractsCurrent);
+
+			await ParsedMarkdown.RenderDocument(Renderer);
+
+			return Renderer.ToString();
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get the XML of a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get Contract XML",
+			"Gets the XML of a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<XmlResponse> GetContractXml(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new XmlResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new XmlResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new XmlResponse(false, "A file with that name does not exist.");
+
+			string Xml = await Runtime.IO.Files.ReadAllTextAsync(FilePath);
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(Xml);
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new XmlResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new XmlResponse(false, "Model name does not represent a Contract XML file.");
+
+			return new XmlResponse(Xml, "Contract XML successfully retrieved.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to upload a contract model being built to the broker.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Upload Contract",
+			"Uploads a contract model being built to the broker.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<ContractResponse> UploadContract(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new ContractResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new ContractResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new ContractResponse(false, "A file with that name does not exist.");
+
+			string Xml = await Runtime.IO.Files.ReadAllTextAsync(FilePath);
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(Xml);
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new ContractResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new ContractResponse(false, "Model name does not represent a Contract XML file.");
+
+			Networking.XMPP.Contracts.Contract Contract = await Client.CreateContractAsync(
+				Parsed.Contract.ForMachines,
+				Parsed.Contract.ForHumans,
+				Parsed.Contract.Roles,
+				Parsed.Contract.Parts,
+				Parsed.Contract.Parameters,
+				Parsed.Contract.Visibility,
+				Parsed.Contract.PartsMode,
+				Parsed.Contract.Duration,
+				Parsed.Contract.ArchiveRequired,
+				Parsed.Contract.ArchiveOptional,
+				Parsed.Contract.SignAfter,
+				Parsed.Contract.SignBefore,
+				Parsed.Contract.CanActAsTemplate);
+
+			return new ContractResponse(Contract, "Contract successfully uploaded.");
+		}
 	}
 }

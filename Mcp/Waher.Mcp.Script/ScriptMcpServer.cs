@@ -12,6 +12,7 @@ using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.Mcp.Model.Resources;
 using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
+using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
@@ -26,6 +27,8 @@ namespace Waher.Mcp.Script
 	/// <summary>
 	/// MCP Server resource for working with script.
 	/// </summary>
+	[OAuthResourceName("MCP Server for validating, authorizing and executing script.")]
+	[McpScopeRoot("MCP:Script")]
 	public class ScriptMcpServer : HttpMcpServerResource, IDisposable
 	{
 		internal const string ScriptExecutionPrivilege = "Admin.Lab.Script";

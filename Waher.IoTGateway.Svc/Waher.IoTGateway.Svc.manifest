@@ -389,6 +389,9 @@
 	<Assembly fileName="Waher.Mcp.Content.dll" />
 	<Assembly fileName="Waher.Mcp.Content.pdb" />
 	<Assembly fileName="Waher.Mcp.Content.xml" />
+	<Assembly fileName="Waher.Mcp.Contract.dll" />
+	<Assembly fileName="Waher.Mcp.Contract.pdb" />
+	<Assembly fileName="Waher.Mcp.Contract.xml" />
 	<Assembly fileName="Waher.Mcp.Events.dll" />
 	<Assembly fileName="Waher.Mcp.Events.pdb" />
 	<Assembly fileName="Waher.Mcp.Events.xml" />

@@ -18,6 +18,7 @@ using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.Mcp.Model.Resources;
 using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
+using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Collections;
 using Waher.Runtime.IO;
@@ -30,6 +31,8 @@ namespace Waher.Mcp.Publish
 	/// <summary>
 	/// MCP Server resource for publishing web content.
 	/// </summary>
+	[OAuthResourceName("MCP Server for publishing web content")]
+	[McpScopeRoot("MCP:Publish")]
 	public class PublishMcpServer : HttpMcpServerResource, IDisposable
 	{
 		internal const string ScriptExecutionPrivilege = "Admin.Lab.Script";

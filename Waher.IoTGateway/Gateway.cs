@@ -50,6 +50,9 @@ using Waher.IoTGateway.Setup.Legal;
 using Waher.IoTGateway.WebResources;
 using Waher.IoTGateway.WebResources.ExportFormats;
 using Waher.Jobs;
+using Waher.Mcp.Contract;
+using Waher.Mcp.Files;
+using Waher.Mcp.Identity;
 using Waher.Mcp.Xmpp;
 using Waher.Networking;
 using Waher.Networking.CoAP;
@@ -1483,19 +1486,23 @@ namespace Waher.IoTGateway
 					appDataFolder + "Transforms" + Path.DirectorySeparatorChar + "SnifferXmlToHtml.xslt",
 					7, BinaryPresentationMethod.ByteCount);
 
+				FileStorageMcpServer FileStorageMcpServer;
+				IdentityMcpServer IdentityMcpServer;
 				XmppMcpServer XmppMcpServer;
 
 				webServer.Register(new Mcp.Content.InternetContentMcpServer("/MCP/Content", Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Events.EventLogMcpServer("/MCP/EventLog", Icons, null, mcpSniffers));
-				webServer.Register(new Mcp.Files.FileStorageMcpServer("/MCP/Files",
+				webServer.Register(FileStorageMcpServer = new FileStorageMcpServer("/MCP/Files",
 					Path.Combine(appDataFolder, "MCP", "Files"), Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Script.ScriptMcpServer("/MCP/Script", 
 					Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Publish.PublishMcpServer("/MCP/Publish",
 					rootFolder, Icons, null, mcpSniffers));
 				webServer.Register(XmppMcpServer = new XmppMcpServer("/MCP/XMPP", Icons, null, mcpSniffers));
-				webServer.Register(new Mcp.Identity.IdentityMcpServer("/MCP/Identity",
+				webServer.Register(IdentityMcpServer = new IdentityMcpServer("/MCP/Identity",
 					Icons, null, XmppMcpServer, mcpSniffers));
+				webServer.Register(new ContractMcpServer("/MCP/Contract", Icons, null,
+					FileStorageMcpServer, IdentityMcpServer, XmppMcpServer, mcpSniffers));
 
 				if (emoji1_24x24 is null)
 				{

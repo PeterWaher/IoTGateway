@@ -666,15 +666,6 @@ namespace Waher.Mcp.Contract
 
 			try
 			{
-				Doc.LoadXml(Xml);
-			}
-			catch (Exception ex)
-			{
-				return new GenericResponse(false, "Invalid XML: " + ex.Message);
-			}
-
-			try
-			{
 				string? ErrorMsg = await this.ValidateContent(Doc);
 				if (!string.IsNullOrEmpty(ErrorMsg))
 					return new GenericResponse(false, ErrorMsg);
@@ -688,7 +679,7 @@ namespace Waher.Mcp.Contract
 
 			await this.Save(Parsed.Contract, FilePath);
 
-			return new GenericResponse(true, "Machine instructions XML successfully added to Contract Model.");
+			return new GenericResponse(true, "Machine instructions XML successfully set in Contract Model.");
 		}
 
 		internal async Task<string?> ValidateContent(XmlDocument Doc)
@@ -957,6 +948,295 @@ namespace Waher.Mcp.Contract
 			}
 
 			return null;
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get the machine instructions in a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get Machine Instructions",
+			"Gets the machine instructions in a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<XmlResponse> GetMachineInstructions(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new XmlResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new XmlResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new XmlResponse(false, "A file with that name does not exist.");
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new XmlResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new XmlResponse(false, "Model name does not represent a Contract XML file.");
+
+			return new XmlResponse(Parsed.Contract.ForMachines.OuterXml, "Machine instructions successfully retrieved.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set human-readable instructions on a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Text">Human-readable instructions to set in the contract for the
+		/// specific language. The instructions must be either Markdown or XML. If the
+		/// instructions are markdown, it is reduced before being set.</param>
+		/// <param name="Language">ISO 639-1 language code.</param>
+		/// <param name="TextType">If text is Markdown or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Human Instructions",
+			"Sets the human-readable instructions on a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetHumanReadableInstructions(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Text", "Human-readable instructions to set in the contract for the specific language. The instructions must be either Markdown or XML. If the instructions are markdown, it is reduced before being set.")]
+			string Text,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the human-readable text. The text only replaces the existing version (if any) for that language.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the text is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (TextType == TextType.Xml &&
+				!XML.IsValidXml(Text, true, true, false, false, false, false))
+			{
+				return new GenericResponse(false, "Invalid XML.");
+			}
+
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new GenericResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new GenericResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new GenericResponse(false, "A file with that name does not exist.");
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new GenericResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new GenericResponse(false, "Model name does not represent a Contract XML file.");
+
+			if (TextType == TextType.Markdown)
+			{
+				Text = await MarkdownToXml(Text);
+				TextType = TextType.Xml;
+			}
+
+			if (TextType != TextType.Xml)
+				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
+
+			HumanReadableText ParsedText;
+
+			Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+
+			try
+			{
+				Doc.LoadXml(Text);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			try
+			{
+				ParsedText = HumanReadableText.Parse(Doc.DocumentElement);
+				ParsedText.Language = Language;
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
+			bool Added = false;
+
+			foreach (HumanReadableText PrevText in Parsed.Contract.ForHumans)
+			{
+				if (PrevText.Language == Language)
+				{
+					Texts.Add(ParsedText);
+					Added = true;
+				}
+				else
+					Texts.Add(PrevText);
+			}
+
+			if (!Added)
+				Texts.Add(ParsedText);
+
+			Parsed.Contract.ForHumans = Texts.ToArray();
+
+			await this.Save(Parsed.Contract, FilePath);
+
+			return new GenericResponse(true, "Human-readable instructions successfully " +
+				"set in Contract Model for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get human-readable instructions in a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Language">ISO 639-1 language code of the text to get.</param>
+		/// <param name="TextType">If text should be returned as Markdown or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get Human Instructions",
+			"Gets the human-readable instructions on a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(ConvertPrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<TextResponse> GetHumanReadableInstructions(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the text to get.")]
+			string Language,
+
+			[McpParameter("Text Type", "If text should be returned as Markdown or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text should be returned in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text should be returned in XML format")]
+			TextType TextType)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return new TextResponse(false, "No MCP session.");
+
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return new TextResponse(false, Error.Message);
+			}
+
+			if (!File.Exists(FilePath))
+				return new TextResponse(false, "A file with that name does not exist.");
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
+
+			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
+				Call.User, Session, true);
+
+			if (Client is null)
+				return new TextResponse(false, "Unable to get access to Contracts Client.");
+
+			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
+
+			if (Parsed.Contract is null)
+				return new TextResponse(false, "Model name does not represent a Contract XML file.");
+
+			HumanReadableText? SelectedText = null;
+
+			foreach (HumanReadableText Text in Parsed.Contract.ForHumans)
+			{
+				if (Text.Language == Language)
+				{
+					SelectedText = Text;
+					break;
+				}
+			}
+
+			if (SelectedText is null)
+			{
+				return new TextResponse(false, "No text for language '" + Language +
+					"' defined in the contract model.");
+			}
+
+			string Result;
+
+			switch (TextType)
+			{
+				case TextType.Markdown:
+					Result = await SelectedText.GenerateMarkdown(Parsed.Contract);
+					break;
+
+				case TextType.Xml:
+					StringBuilder sb = new StringBuilder();
+					SelectedText.Serialize(sb);
+					Result = sb.ToString();
+					break;
+
+				default:
+					return new TextResponse(false, "Unrecognized text type: " + TextType.ToString());
+			}
+
+			return new TextResponse(true, Result);
 		}
 
 

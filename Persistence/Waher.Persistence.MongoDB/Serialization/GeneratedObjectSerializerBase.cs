@@ -8,6 +8,9 @@ using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
 using Waher.Persistence.Serialization;
 using Waher.Runtime.Inventory;
+using Waher.Script;
+using Waher.Script.Abstraction.Elements;
+using Waher.Script.Objects;
 
 namespace Waher.Persistence.MongoDB.Serialization
 {
@@ -913,8 +916,15 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// </summary>
 		public static object ReadValue(MongoDBProvider Provider, Type Type, IBsonReader Reader, BsonType FieldType)
 		{
-			if (Type == typeof(object))
-				return Provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader)));
+			if (Type == typeof(object) || Type == typeof(IElement))
+			{
+				object Value = Provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader)));
+				if (Type == typeof(object) || Value is null)
+					return Value;
+				if (Value is CaseInsensitiveString Text)
+					return new StringValue(Text.Value, true);
+				return Expression.Encapsulate(Value);
+			}
 			else
 				return Provider.GetObjectSerializer(Type).Deserialize(Reader, FieldType, true);
 		}
@@ -926,8 +936,12 @@ namespace Waher.Persistence.MongoDB.Serialization
 		{
 			if (Value is null)
 				Writer.WriteNull();
-			else if (Type == typeof(object))
+			else if (Type == typeof(object) || Type == typeof(IElement))
+			{
+				if (Type == typeof(IElement))
+					Value = Value is StringValue Text && Text.CaseInsensitive ? new CaseInsensitiveString(Text.Value) : ((IElement)Value).AssociatedObjectValue;
 				BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), Provider.WriteDynamic(Value));
+			}
 			else
 				Provider.GetObjectSerializer(Type).Serialize(Writer, true, true, Value);
 		}

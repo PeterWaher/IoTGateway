@@ -245,6 +245,9 @@ namespace Waher.Persistence.MongoDB.Test
 			public Guid Reference;
 			public DateTime Timestamp;
 			public DateTimeOffset Offset;
+			public DateTimeOffset? NullableOffset;
+			public float Single;
+			public double Double;
 			public Bits Flags;
 			public UnsignedBits? UnsignedFlags;
 		}
@@ -553,6 +556,39 @@ namespace Waher.Persistence.MongoDB.Test
 			{
 				await Reopened.Stop();
 				Reopened.Client.Dispose();
+			}
+		}
+		[TestMethod]
+		public async Task Test_13_TimestampsAndFloatingPointValuesRetainTheirStoragePrecision()
+		{
+			DateTime[] Times = [DateTime.MinValue, DateTime.UnixEpoch.AddTicks(-10001), DateTime.UnixEpoch.AddTicks(-1),
+				DateTime.UnixEpoch.AddTicks(9999).ToLocalTime(), new DateTime(9000, 6, 15).AddTicks(9999), DateTime.MaxValue];
+			float[] Singles = [float.Epsilon, -0.0f, float.MaxValue, 0.1f, float.MinValue, -float.Epsilon];
+			double[] Doubles = [double.Epsilon, -0.0d, double.MaxValue, Math.BitIncrement(1.0), double.MinValue, -double.Epsilon];
+
+			for (int i = 0; i < Times.Length; i++)
+			{
+				DateTime WallTime = DateTime.SpecifyKind(i == 0 || i == Times.Length - 1 ? DateTime.UnixEpoch : Times[i], DateTimeKind.Unspecified);
+				DateTimeOffset Offset = new(WallTime, TimeSpan.FromMinutes(i % 2 == 0 ? 345 : -210));
+				NumericRecord Item = new() { Timestamp = Times[i], Offset = Offset, NullableOffset = Offset, Single = Singles[i], Double = Doubles[i] };
+				await this.provider.Insert(Item);
+				NumericRecord Loaded = await this.provider.TryLoadObject<NumericRecord>(Item.Id);
+
+				DateTime Utc = Times[i] == DateTime.MinValue || Times[i] == DateTime.MaxValue ? Times[i] : Times[i].ToUniversalTime();
+				long Ticks = Utc.Ticks - DateTime.UnixEpoch.Ticks;
+				Assert.AreEqual(Utc.Ticks - Ticks % TimeSpan.TicksPerMillisecond, Loaded.Timestamp.Ticks);
+				Assert.AreEqual(DateTimeKind.Utc, Loaded.Timestamp.Kind);
+
+				Ticks = WallTime.Ticks - DateTime.UnixEpoch.Ticks;
+				DateTimeOffset Expected = new(WallTime.AddTicks(-(Ticks % TimeSpan.TicksPerMillisecond)), Offset.Offset);
+				Assert.IsTrue(Expected.EqualsExact(Loaded.Offset));
+				Assert.IsTrue(Expected.EqualsExact(Loaded.NullableOffset.Value));
+				// The BSON document writer normalizes signed zero. Every numeric value must still compare exactly.
+				Assert.AreEqual(Singles[i], Loaded.Single);
+				Assert.AreEqual(Doubles[i], Loaded.Double);
+
+				Assert.IsTrue((await this.provider.Find<NumericRecord>(0, int.MaxValue,
+					new FilterFieldEqualTo(nameof(Item.Timestamp), Times[i]))).Any(Found => Found.Id == Item.Id));
 			}
 		}
 	}

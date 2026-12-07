@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using Waher.Persistence.Attributes;
 using Waher.Persistence.Filters;
 using Waher.Persistence.Processors;
 using Waher.Persistence.Serialization;
@@ -296,6 +297,52 @@ namespace Waher.Persistence.MongoDB.Test
 			CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5 }, Completed.Cast<Record>().Select(Item => Item.Rank).ToArray());
 			Assert.AreEqual(6, ((Record)(await this.provider.FindDelete(Records, 0, 1, "Rank")).Single()).Rank);
 			Assert.HasCount(3, await this.provider.Find<Record>(0, 10));
+		}
+		[TestMethod]
+		public async Task Test_11_NamedCollectionSortUsesTheStoredCaseOfEachValue()
+		{
+			const string Collection = "SortOrder";
+			GenericObject Row(object Name, int Rank) => new(Collection, string.Empty, Guid.Empty,
+				new KeyValuePair<string, object>("Name", Name), new KeyValuePair<string, object>("Rank", Rank));
+
+			GenericObject[] Rows = [Row((CaseInsensitiveString)"Z", 4), Row((CaseInsensitiveString)"B", 2),
+				Row("C", 0), Row("a", 1), Row((CaseInsensitiveString)"b", 3), Row((CaseInsensitiveString)"É", 5), Row("Ø", 6)];
+			Rows[6]["Name_L"] = "independent";
+			await this.provider.Insert(Rows);
+			foreach (bool Descending in new bool[] { false, true })
+			{
+				string[] Order = Descending ? ["-Name", "-Rank"] : ["Name", "Rank"];
+				IPage<object> Page = await this.provider.FindFirst(Collection, 2, Order);
+				List<int> Ranks = [];
+				while (true)
+				{
+					Ranks.AddRange(Page.Items.Cast<GenericObject>().Select(Item => (int)Item["Rank"]));
+					if (!Page.More)
+						break;
+
+					Page = await this.provider.FindNext(Page);
+				}
+
+				int[] Expected = [0, 1, 2, 3, 4, 6, 5];
+				if (Descending)
+					Array.Reverse(Expected);
+				CollectionAssert.AreEqual(Expected, Ranks.ToArray());
+			}
+		}
+		public class PlainSortRecord
+		{
+			[ObjectId]
+			public Guid Id;
+			public string Name;
+			public string Name_L;
+		}
+
+		[TestMethod]
+		public async Task Test_12_NamedSortKeepsIndependentStringFields()
+		{
+			await this.provider.Insert(new PlainSortRecord { Name = "Z", Name_L = "z" }, new PlainSortRecord { Name = "a" });
+			IEnumerable<object> Sorted = await this.provider.Find("Default", 0, 2, "Name");
+			CollectionAssert.AreEqual(new[] { "Z", "a" }, Sorted.Cast<PlainSortRecord>().Select(Item => Item.Name).ToArray());
 		}
 	}
 }

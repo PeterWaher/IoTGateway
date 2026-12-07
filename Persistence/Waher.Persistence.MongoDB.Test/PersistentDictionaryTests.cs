@@ -355,7 +355,7 @@ namespace Waher.Persistence.MongoDB.Test
 			AssertEx.Same(this.dictionary["Key14"], TimeSpan.Zero);
 			AssertEx.Same(this.dictionary["Key15"], 'a');
 			AssertEx.Same(this.dictionary["Key16"], "Hello");
-			AssertEx.Same(this.dictionary["Key17"], "Option2");
+			Assert.AreEqual(NormalEnum.Option2, this.dictionary["Key17"]);
 			AssertEx.Same(this.dictionary["Key18"], Guid.Empty.ToByteArray());
 			AssertEx.Same(this.dictionary["Key19"], Guid.Empty);
 			AssertEx.Same(this.dictionary["Key20"], DTO);

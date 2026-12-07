@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
-using MongoDB.Bson.Serialization.Serializers;
 
 namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 {
@@ -57,13 +56,13 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			if (!DataType.HasValue)
 				DataType = Reader.ReadBsonType();
 
-			if (typeof(T) != typeof(object) || DataType != BsonType.Array)
+			if ((typeof(T) != typeof(object) && typeof(T) != typeof(Waher.Script.Abstraction.Elements.IElement)) || DataType != BsonType.Array)
 				return ReadArray<T>(this.provider, Reader, DataType.Value);
 
-			List<object> Items = [];
+			List<T> Items = [];
 			Reader.ReadStartArray();
 			while (Reader.ReadBsonType() != BsonType.EndOfDocument)
-				Items.Add(this.provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader))));
+				Items.Add((T)ReadValue(this.provider, typeof(T), Reader, Reader.CurrentBsonType));
 			Reader.ReadEndArray();
 			return Items.ToArray();
 		}
@@ -87,6 +86,15 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			else
 			{
 				T[] Array = (T[])Value;
+				if (typeof(T) == typeof(object) || typeof(T) == typeof(Waher.Script.Abstraction.Elements.IElement))
+				{
+					Writer.WriteStartArray();
+					foreach (T Item in Array)
+						WriteValue(this.provider, typeof(T), Writer, Item);
+					Writer.WriteEndArray();
+					return;
+				}
+
 				Type LastType = typeof(T);
 				IObjectSerializer S = this.provider.GetObjectSerializer(LastType);
 				Type ItemType;
@@ -103,8 +111,6 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 						else
 							throw new Exception("Elements cannot be null.");
 					}
-					else if (typeof(T) == typeof(object))
-						BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), this.provider.WriteDynamic(Item));
 					else
 					{
 						ItemType = Item.GetType();

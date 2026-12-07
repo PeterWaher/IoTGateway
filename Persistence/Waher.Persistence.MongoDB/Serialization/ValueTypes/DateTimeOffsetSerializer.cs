@@ -99,7 +99,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ValueTypes
 
 			Writer.WriteStartDocument();
 			Writer.WriteName("tp");
-			Writer.WriteDateTime((long)(DTO.DateTime - ObjectSerializer.UnixEpoch).TotalMilliseconds);
+			Writer.WriteDateTime((DTO.Ticks - ObjectSerializer.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond);
 			Writer.WriteName("tz");
 			Writer.WriteString(DTO.Offset.ToString());
 			Writer.WriteEndDocument();

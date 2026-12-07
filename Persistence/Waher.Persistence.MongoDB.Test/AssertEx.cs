@@ -42,9 +42,16 @@ namespace Waher.Persistence.MongoDB.Test
 
 			MakeCompatible(ref Expected, ref Value);
 			if (Expected is DateTime Time1 && Value is DateTime Time2)
-				Assert.IsTrue(Time1 == Time2, $"Expected {Time1:O}, but was {Time2:O}.");
+				Assert.AreEqual(BsonMilliseconds(UniversalTime(Time1)), BsonMilliseconds(UniversalTime(Time2)),
+					$"Expected {Time1:O}, but was {Time2:O}.");
 			else if (Expected is DateTimeOffset Offset1 && Value is DateTimeOffset Offset2)
-				Assert.IsTrue(Offset1 == Offset2, $"Expected {Offset1:O}, but was {Offset2:O}.");
+			{
+				Assert.AreEqual(Offset1.Offset, Offset2.Offset);
+				Assert.AreEqual(BsonMilliseconds(Offset1.DateTime), BsonMilliseconds(Offset2.DateTime),
+					$"Expected {Offset1:O}, but was {Offset2:O}.");
+			}
+			else if (Expected is byte[] Bytes1 && Value is byte[] Bytes2)
+				Assert.IsTrue(Bytes1.AsSpan().SequenceEqual(Bytes2), "Byte arrays differ.");
 			else if ((Expected is Array) != (Value is Array))
 				Assert.Fail("Cannot compare " + Expected.GetType().FullName + " with " + Value.GetType().FullName + ".");
 			else if (Expected is IComparable l)
@@ -65,6 +72,17 @@ namespace Waher.Persistence.MongoDB.Test
 					Expected.ToString() + "(" + Expected.GetType().FullName + "), " +
 					Value.ToString() + "(" + Value.GetType().FullName + ")");
 			}
+		}
+
+		private static DateTime UniversalTime(DateTime Value)
+		{
+			// BSON treats the two DateTime boundary values as UTC in every time zone.
+			return Value == DateTime.MinValue || Value == DateTime.MaxValue ? Value : Value.ToUniversalTime();
+		}
+
+		private static long BsonMilliseconds(DateTime Value)
+		{
+			return (Value.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
 		}
 
 		public static void NotSame(object Left, object Right)

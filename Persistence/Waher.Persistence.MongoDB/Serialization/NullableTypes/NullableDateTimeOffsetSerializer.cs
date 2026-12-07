@@ -101,7 +101,7 @@ namespace Waher.Persistence.MongoDB.Serialization.NullableTypes
 			{
 				Writer.WriteStartDocument();
 				Writer.WriteName("tp");
-				Writer.WriteDateTime((long)(DTO.Value.DateTime - ObjectSerializer.UnixEpoch).TotalMilliseconds);
+				Writer.WriteDateTime((DTO.Value.Ticks - ObjectSerializer.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond);
 				Writer.WriteName("tz");
 				Writer.WriteString(DTO.Value.Offset.ToString());
 				Writer.WriteEndDocument();

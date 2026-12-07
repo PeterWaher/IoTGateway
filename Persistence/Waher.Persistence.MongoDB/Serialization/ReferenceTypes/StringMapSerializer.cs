@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
-using MongoDB.Bson.Serialization.Serializers;
 
 namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 {
@@ -39,9 +38,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			while (Reader.ReadBsonType() != BsonType.EndOfDocument)
 			{
 				string Key = Reader.ReadName();
-				object Value = typeof(TValue) == typeof(object) ?
-					this.provider.ReadDynamic(BsonValueSerializer.Instance.Deserialize(BsonDeserializationContext.CreateRoot(Reader))) :
-					this.provider.GetObjectSerializer(typeof(TValue)).Deserialize(Reader, Reader.CurrentBsonType, true);
+				object Value = ReadValue(this.provider, typeof(TValue), Reader, Reader.CurrentBsonType);
 				Map.Add(Key, (TValue)Value);
 			}
 			Reader.ReadEndDocument();
@@ -60,12 +57,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 			foreach (KeyValuePair<string, TValue> Item in (TMap)Value)
 			{
 				Writer.WriteName(Item.Key);
-				if (Item.Value is null)
-					Writer.WriteNull();
-				else if (typeof(TValue) == typeof(object))
-					BsonValueSerializer.Instance.Serialize(BsonSerializationContext.CreateRoot(Writer), this.provider.WriteDynamic(Item.Value));
-				else
-					this.provider.GetObjectSerializer(Item.Value.GetType()).Serialize(Writer, true, true, Item.Value);
+				WriteValue(this.provider, typeof(TValue), Writer, Item.Value);
 			}
 			Writer.WriteEndDocument();
 		}

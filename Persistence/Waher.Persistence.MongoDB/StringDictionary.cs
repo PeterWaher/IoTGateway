@@ -424,7 +424,7 @@ namespace Waher.Persistence.MongoDB
 			{
 				ObjectSerializer Serializer = this.provider.GetObjectSerializerEx(typeof(DictionaryEntry));
 				IMongoCollection<BsonDocument> Collection = this.provider.GetCollection(DictionaryEntry.CollectionName);
-				FilterDefinition<BsonDocument> BsonFilter = MongoDBProvider.Convert(this.ObjectsInDictionary, Serializer);
+				FilterDefinition<BsonDocument> BsonFilter = MongoDBFilter.Create(this.ObjectsInDictionary, Serializer, out _);
 
 				long Result = Collection.CountDocuments(BsonFilter);
 

@@ -273,6 +273,13 @@ namespace Waher.Persistence.MongoDB.Serialization
 					if (Attr is DefaultValueAttribute DefaultValueAttribute)
 					{
 						DefaultValue = DefaultValueAttribute.Value;
+						if (DefaultValue is not null && !MemberType.IsEnum &&
+							Type.GetTypeCode(MemberType) is >= TypeCode.SByte and <= TypeCode.Decimal)
+						{
+							DefaultValue = Convert.ChangeType(DefaultValue, MemberType, System.Globalization.CultureInfo.InvariantCulture);
+						}
+						else if (MemberType == typeof(CaseInsensitiveString) && DefaultValue is string Text)
+							DefaultValue = new CaseInsensitiveString(Text);
 						NrDefault++;
 
 						this.defaultValues[Member.Name] = DefaultValue;
@@ -407,6 +414,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				if (Ignore)
 					continue;
+
+				if (ShortName is not null && this.defaultValues.TryGetValue(Member.Name, out object FieldDefault))
+					this.defaultValues[ShortName] = FieldDefault;
 
 				this.memberTypes[Member.Name] = FI?.FieldType ?? PI.PropertyType;
 				this.members[Member.Name] = Member;
@@ -1466,7 +1476,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 										CSharp.AppendLine();
 										CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.Null:");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tReader.ReadNull();");
-										CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = null;");
+										CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = default;");
 										CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 										CSharp.AppendLine();
 										CSharp.AppendLine("\t\t\t\t\t\t\tdefault:");
@@ -1739,6 +1749,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 					if (DefaultValue is null)
 						CSharp.AppendLine("\t\t\tif (!((object)Value." + Member.Name + " is null))");
+					else if (MemberType == typeof(CaseInsensitiveString))
+						CSharp.AppendLine("\t\t\tif (!string.Equals(default" + Member.Name + ".Value, Value." + Member.Name + "?.Value, StringComparison.Ordinal))");
 					else
 						CSharp.AppendLine("\t\t\tif (!default" + Member.Name + ".Equals(Value." + Member.Name + "))");
 
@@ -2130,6 +2142,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 			foreach (string MemberName in this.members.Keys)
 			{
+				if (this.shortNamesByFieldName.TryGetValue(MemberName, out string Alias) && !this.members.ContainsKey(Alias))
+					CSharp.AppendLine("\t\t\t\tcase \"" + Alias + "\":");
 				CSharp.AppendLine("\t\t\t\tcase \"" + MemberName + "\":");
 				CSharp.AppendLine("\t\t\t\t\tValue = Object." + MemberName + ";");
 				CSharp.AppendLine("\t\t\t\t\treturn true;");
@@ -2150,6 +2164,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 			foreach (KeyValuePair<string, Type> P in this.memberTypes)
 			{
+				if (this.shortNamesByFieldName.TryGetValue(P.Key, out string Alias) && !this.members.ContainsKey(Alias))
+					CSharp.AppendLine("\t\t\t\tcase \"" + Alias + "\":");
 				CSharp.AppendLine("\t\t\t\tcase \"" + P.Key + "\":");
 				CSharp.AppendLine("\t\t\t\t\tFieldType = typeof(" + GenericParameterName(P.Value) + ");");
 				CSharp.AppendLine("\t\t\t\t\treturn true;");
@@ -2223,23 +2239,17 @@ namespace Waher.Persistence.MongoDB.Serialization
 			while (Loop is not null)
 			{
 				LoopInfo = Loop.GetTypeInfo();
-				Dependencies.Add(GetLocation(Loop));
+				AddTypeReferences(Loop, Dependencies);
 
 				foreach (Type Interface in LoopInfo.ImplementedInterfaces)
-				{
-					s = GetLocation(Interface);
-					Dependencies.Add(s);
-				}
+					AddTypeReferences(Interface, Dependencies);
 
-				foreach (MemberInfo MI2 in LoopInfo.DeclaredMembers)
+				foreach (MemberInfo Member in LoopInfo.DeclaredMembers)
 				{
-					FieldInfo FI = MI2 as FieldInfo;
-					if (FI is not null && !((s = GetLocation(FI.FieldType)).EndsWith("mscorlib.dll") || s.EndsWith("System.Runtime.dll") || s.EndsWith("System.Private.CoreLib.dll")))
-						Dependencies.Add(s);
-
-					PropertyInfo PI = MI2 as PropertyInfo;
-					if (PI is not null && !((s = GetLocation(PI.PropertyType)).EndsWith("mscorlib.dll") || s.EndsWith("System.Runtime.dll") || s.EndsWith("System.Private.CoreLib.dll")))
-						Dependencies.Add(s);
+					if (Member is FieldInfo Field)
+						AddTypeReferences(Field.FieldType, Dependencies);
+					else if (Member is PropertyInfo Property)
+						AddTypeReferences(Property.PropertyType, Dependencies);
 				}
 
 				Loop = LoopInfo.BaseType;
@@ -2255,7 +2265,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					References.Add(MetadataReference.CreateFromFile(Location));
 			}
 
-			CSharpCompilation Compilation = CSharpCompilation.Create("WPMA." + this.type.FullName + "." + this.provider.Id,
+			CSharpCompilation Compilation = CSharpCompilation.Create("WPMA." + Guid.NewGuid().ToString("N"),
 				[CSharpSyntaxTree.ParseText(CSharpCode)],
 				References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
@@ -2456,6 +2466,15 @@ namespace Waher.Persistence.MongoDB.Serialization
 			string Name = ToRemove["name"].AsString;
 
 			return Collection.Indexes.DropOneAsync(Name);
+		}
+
+		private static void AddTypeReferences(Type Type, HashSet<string> Dependencies)
+		{
+			Dependencies.Add(GetLocation(Type));
+			if (Type.HasElementType)
+				AddTypeReferences(Type.GetElementType(), Dependencies);
+			foreach (Type Argument in Type.GetGenericArguments())
+				AddTypeReferences(Argument, Dependencies);
 		}
 
 		private static string GetLocation(Type T)
@@ -2827,6 +2846,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 			if (Value is null)
 				return true;
 
+			if (Default is CaseInsensitiveString Text && Value is CaseInsensitiveString Other)
+				return string.Equals(Text.Value, Other.Value, StringComparison.Ordinal);
+
 			return Default.Equals(Value);
 		}
 
@@ -2947,6 +2969,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 			}
 		}
 
+		internal bool IsEncryptedField(string Name) => this.encryptedFields.ContainsKey(this.ToShortName(Name));
+
 		internal string SortField(string Name)
 		{
 			string ShortName = this.ToShortName(Name);
@@ -3000,7 +3024,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 		private static bool UsesValueSerializer(Type Type)
 		{
-			return Type == typeof(object) || Type == typeof(DateTimeOffset) || Type == typeof(Guid) ||
+			return Type == typeof(object) || Type == typeof(Waher.Script.Abstraction.Elements.IElement) || Type == typeof(DateTimeOffset) || Type == typeof(Guid) ||
 				Type.IsArray || Type.IsGenericType || typeof(BsonValue).IsAssignableFrom(Type) ||
 				Type == typeof(System.Text.RegularExpressions.Regex) || Type == typeof(SkiaSharp.SKImage) || Type == typeof(SkiaSharp.SKBitmap);
 		}

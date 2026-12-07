@@ -89,7 +89,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				case BsonType.Binary:
 					BsonBinaryData Data = Reader.ReadBinaryData();
-					return Data.SubType == BsonBinarySubType.Binary ? Data.Bytes : Data;
+					return Data.SubType == BsonBinarySubType.Binary ? (object)Data.Bytes : Data;
 
 				case BsonType.Null:
 					Reader.ReadNull();
@@ -126,7 +126,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 					case BsonType.Binary:
 						BsonBinaryData Binary = Reader.ReadBinaryData();
-						Value = Binary.SubType == BsonBinarySubType.Binary ? Binary.Bytes : Binary;
+						Value = Binary.SubType == BsonBinarySubType.Binary ? (object)Binary.Bytes : Binary;
 						break;
 
 					case BsonType.Boolean:

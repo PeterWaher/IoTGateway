@@ -1059,7 +1059,7 @@ namespace Waher.Persistence.MongoDB.Test
 
 			foreach (Simple Obj2 in Objects.Values)
 			{
-				b = Obj2.Byte <= 100 || Obj2.Byte >= 200 || Obj2.DateTime <= MinDT || Obj2.DateTime >= MaxDT || Obj2.CIString[0] < 'A' || Obj2.CIString[0] > 'Z';
+				b = Obj2.Byte <= 100 || Obj2.Byte >= 200 || Obj2.DateTime <= MinDT || Obj2.DateTime >= MaxDT || char.ToUpper(Obj2.CIString[0]) < 'A' || char.ToUpper(Obj2.CIString[0]) > 'Z';
 				Assert.IsTrue(b);
 			}
 		}
@@ -1082,7 +1082,7 @@ namespace Waher.Persistence.MongoDB.Test
 			}
 
 			foreach (Simple Obj2 in Objects.Values)
-				Assert.IsFalse("ABXY".Contains(Obj2.CIString[0]));
+				Assert.IsFalse(s.IndexOf(Obj2.CIString[0]) >= 0);
 		}
 
 		[TestMethod]

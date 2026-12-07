@@ -256,6 +256,11 @@ namespace Waher.Persistence.MongoDB
 						Type SerializerType = typeof(StringMapSerializer<,>).MakeGenericType(Type, Type.GenericTypeArguments[1]);
 						Result = (IObjectSerializer)Activator.CreateInstance(SerializerType, this);
 					}
+					else if (GT == typeof(KeyValuePair<,>))
+					{
+						Type SerializerType = typeof(KeyValuePairSerializer<,>).MakeGenericType(Type.GenericTypeArguments);
+						Result = (IObjectSerializer)Activator.CreateInstance(SerializerType, this);
+					}
 					else if (GT == typeof(Nullable<>))
 					{
 						Type NullableType = Type.GenericTypeArguments[0];
@@ -515,13 +520,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Find<T>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Find<T>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -549,13 +550,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Find(Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Find(Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -606,13 +603,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Find<T>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Find<T>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -639,13 +632,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Find(Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Find(Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -683,13 +672,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Find<object>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Find<object>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		private static BsonDocument SortKeys(ObjectSerializer Serializer, string[] SortOrder)
@@ -712,12 +697,10 @@ namespace Waher.Persistence.MongoDB
 			BsonArray Alternatives = [];
 			foreach (BsonElement Key in Sort)
 			{
-				BsonValue Value = Bookmark;
-				foreach (string Part in Key.Name.Split('.'))
-					Value = Value.IsBsonDocument ? Value.AsBsonDocument.GetValue(Part, BsonNull.Value) : BsonNull.Value;
+				BsonValue Value = new BsonDocument("$literal", GetField(Bookmark, Key.Name));
 
 				BsonValue Field = new BsonDocument("$ifNull", new BsonArray { "$" + Key.Name, BsonNull.Value });
-				BsonArray Operands = [Field, new BsonDocument("$literal", Value)];
+				BsonArray Operands = [Field, Value];
 				BsonArray Branch = new(Prefix) { new BsonDocument(Key.Value.AsInt32 > 0 ? "$gt" : "$lt", Operands) };
 				Alternatives.Add(new BsonDocument("$and", Branch));
 				Prefix.Add(new BsonDocument("$eq", Operands));
@@ -725,28 +708,119 @@ namespace Waher.Persistence.MongoDB
 			return new BsonDocument("$expr", new BsonDocument("$or", Alternatives));
 		}
 
-		private static bool CanConvert(Filter Filter)
-		{
-			// DateTimeOffset was stored as text and as a local time with a separate offset.
-			// Compare deserialized instants so both representations use the same ordering.
-			return Filter is null || Filter.ForAll((Node, _) =>
-				(Node is FilterFieldValue Field && Field.Value is not DateTimeOffset) ||
-				Node is FilterFieldLikeRegEx || Node is FilterAnd || Node is FilterOr || Node is FilterNot, null);
-		}
-
-		private static IFindFluent<BsonDocument, BsonDocument> PrepareQuery(ObjectSerializer Serializer, IMongoCollection<BsonDocument> Collection,
-			FilterDefinition<BsonDocument> BsonFilter, BsonDocument Bookmark, string[] SortOrder)
+		private static Task<IAsyncCursor<BsonDocument>> OpenCursor(ObjectSerializer Serializer, IMongoCollection<BsonDocument> Collection,
+			FilterDefinition<BsonDocument> BsonFilter, BsonDocument Bookmark, string[] SortOrder, bool ApplyWindow, int Offset, int MaxCount,
+			out BsonDocument DynamicSort)
 		{
 			BsonDocument Sort = SortKeys(Serializer, SortOrder);
-			if (Bookmark is not null)
-				BsonFilter &= After(Bookmark, Sort);
+			if (Serializer is GenericObjectSerializer && Sort.Names.Any(Name => Name != "_id"))
+			{
+				// With no declared type, a string and its _L sibling may be two ordinary fields.
+				// Let MongoDB order both possible keys. The reader selects the one used by the serializer.
+				DynamicSort = Sort;
+				BsonDocument Projection = new("Document", "$$ROOT");
+				BsonDocument Keys = new();
+				BsonDocument AfterKeys = new();
+				int i = 0;
+				foreach (BsonElement Field in Sort)
+				{
+					string Key = Field.Name == "_id" ? "_id" : "k" + i++;
+					Keys.Add(Key, Field.Value);
+					if (Key != "_id")
+					{
+						BsonValue Original = "$" + Field.Name;
+						BsonValue Lower = "$" + Field.Name + "_L";
+						BsonDocument Pair = new("$and", new BsonArray
+						{
+							new BsonDocument("$eq", new BsonArray { new BsonDocument("$type", Original), "string" }),
+							new BsonDocument("$eq", new BsonArray { new BsonDocument("$type", Lower), "string" }),
+							new BsonDocument("$ne", new BsonArray { Original, Lower })
+						});
+						Projection.Add(Key, new BsonDocument("$cond", new BsonArray { Pair, new BsonArray { Original, Lower },
+							new BsonArray { new BsonDocument("$ifNull", new BsonArray { Original, BsonNull.Value }) } }));
+					}
 
-			return Collection.Find(BsonFilter).Sort(Sort);
+					if (Bookmark is not null)
+						AfterKeys.Add(Key, SortValue(Serializer, Bookmark, Field.Name));
+				}
+
+				IAggregateFluent<BsonDocument> Query = Collection.Aggregate().Match(BsonFilter).Project(Projection);
+				foreach (string Key in Keys.Names)
+				{
+					if (Key != "_id")
+						Query = Query.Unwind<BsonDocument>(Key);
+				}
+
+				if (Bookmark is not null)
+					Query = Query.Match(After(AfterKeys, Keys));
+
+				return Query.Sort(Keys).ToCursorAsync();
+			}
+			else
+			{
+				DynamicSort = null;
+				if (Bookmark is not null)
+					BsonFilter &= After(Bookmark, Sort);
+
+				IFindFluent<BsonDocument, BsonDocument> Query = Collection.Find(BsonFilter).Sort(Sort);
+				if (ApplyWindow)
+					Query = Query.Skip(Offset).Limit(MaxCount);
+
+				return Query.ToCursorAsync();
+			}
+		}
+
+		private static BsonValue GetField(BsonDocument Document, string Path)
+		{
+			BsonValue Value = Document;
+			foreach (string Part in Path.Split('.'))
+				Value = Value.IsBsonDocument ? Value.AsBsonDocument.GetValue(Part, BsonNull.Value) : BsonNull.Value;
+
+			return Value;
+		}
+
+		private static BsonValue SortValue(ObjectSerializer Serializer, BsonDocument Document, string Field)
+		{
+			BsonValue Original = GetField(Document, Field);
+			if (!Original.IsString)
+				return Original;
+
+			BsonValue Lower = GetField(Document, Field + "_L");
+			if (!Lower.IsString || Original == Lower)
+				return Original;
+
+			if (Serializer.ValueType == typeof(object) && Document.TryGetValue("_type", out BsonValue TypeName) && TypeName.IsString &&
+				GeneratedObjectSerializerBase.ResolveType(TypeName.AsString) is Type Type &&
+				Serializer.ProviderInstance.GetObjectSerializer(Type) is ObjectSerializer Typed && Typed.TryGetFieldType(Field, null, out Type FieldType))
+			{
+				return FieldType == typeof(CaseInsensitiveString) ? Lower : Original;
+			}
+
+			return ((CaseInsensitiveString)Original.AsString).LowerCase == Lower.AsString ? Lower : Original;
+		}
+
+		private static bool SelectSortKey(ObjectSerializer Serializer, BsonDocument Row, BsonDocument Sort, out BsonDocument Document)
+		{
+			if (Sort is null)
+			{
+				Document = Row;
+				return true;
+			}
+
+			Document = Row["Document"].AsBsonDocument;
+			int i = 0;
+			foreach (string Field in Sort.Names)
+			{
+				if (Field != "_id" && Row["k" + i++] != SortValue(Serializer, Document, Field))
+					return false;
+			}
+
+			return true;
 		}
 
 		private static async Task<IEnumerable<T>> Find<T>(ObjectSerializer Serializer, IMongoCollection<BsonDocument> Collection,
 			int Offset, int MaxCount, FilterDefinition<BsonDocument> BsonFilter, T ContinueAfter, string[] SortOrder,
-			ICustomFilter PostFilter = null, BsonDocument Bookmark = null, Action<BsonDocument> Selected = null)
+			Predicate<object> PostFilter = null, BsonDocument Bookmark = null, Action<BsonDocument> Selected = null)
 			where T : class
 		{
 			ArgumentOutOfRangeException.ThrowIfNegative(Offset);
@@ -757,14 +831,12 @@ namespace Waher.Persistence.MongoDB
 			if (ContinueAfter is not null)
 				Bookmark = ContinueAfter.ToBsonDocument(ContinueAfter.GetType(), Serializer.ProviderInstance.GetObjectSerializerEx(ContinueAfter));
 
-			IFindFluent<BsonDocument, BsonDocument> ResultSet = PrepareQuery(Serializer, Collection, BsonFilter, Bookmark, SortOrder);
-			if (PostFilter is null && (typeof(T) == typeof(object) || typeof(T) == typeof(GenericObject)))
-			{
-				ResultSet = ResultSet.Skip(Offset).Limit(MaxCount);
+			bool ApplyWindow = PostFilter is null && (typeof(T) == typeof(object) || typeof(T) == typeof(GenericObject));
+			using IAsyncCursor<BsonDocument> Cursor = await OpenCursor(Serializer, Collection, BsonFilter, Bookmark, SortOrder,
+				ApplyWindow, Offset, MaxCount, out BsonDocument DynamicSort);
+			if (ApplyWindow && DynamicSort is null)
 				Offset = 0;
-			}
 
-			using IAsyncCursor<BsonDocument> Cursor = await ResultSet.ToCursorAsync();
 			LinkedList<T> Result = new();
 			BsonDeserializationArgs Args = new()
 			{
@@ -773,12 +845,15 @@ namespace Waher.Persistence.MongoDB
 
 			while (await Cursor.MoveNextAsync())
 			{
-				foreach (BsonDocument Document in Cursor.Current)
+				foreach (BsonDocument Row in Cursor.Current)
 				{
+					if (!SelectSortKey(Serializer, Row, DynamicSort, out BsonDocument Document))
+						continue;
+
 					using BsonDocumentReader Reader = new(Document);
 					BsonDeserializationContext Context = BsonDeserializationContext.CreateRoot(Reader);
 
-					if (Serializer.Deserialize(Context, Args) is T Obj && (PostFilter is null || PostFilter.Passes(Obj)))
+					if (Serializer.Deserialize(Context, Args) is T Obj && (PostFilter is null || PostFilter(Obj)))
 					{
 						if (Offset > 0)
 						{
@@ -798,23 +873,58 @@ namespace Waher.Persistence.MongoDB
 			return Result;
 		}
 
-		internal static FilterDefinition<BsonDocument> Convert(Filter Filter, ObjectSerializer Serializer)
+		internal static bool Compare(FilterFieldValue Field, object Value)
 		{
-			FilterDefinition<BsonDocument> Result = ConvertFilter(Filter, Serializer);
-			if (Filter is FilterFieldValue Field && Serializer.TryGetDefault(Field.FieldName, out object DefaultValue))
+			if (Value is null || Field.Value is null)
 			{
-				bool Matches;
-				if (DefaultValue is null || Field.Value is null)
-				{
-					bool Equal = Equals(DefaultValue, Field.Value);
-					Matches = Field is FilterFieldNotEqualTo ? !Equal : Equal &&
-						(Field is FilterFieldEqualTo || Field is FilterFieldGreaterOrEqualTo || Field is FilterFieldLesserOrEqualTo);
-				}
-				else
-					Matches = Field.Compare(DefaultValue);
+				bool Equal = Equals(Value, Field.Value);
+				return Field is FilterFieldNotEqualTo ? !Equal : Equal &&
+					(Field is FilterFieldEqualTo || Field is FilterFieldGreaterOrEqualTo || Field is FilterFieldLesserOrEqualTo);
+			}
 
+			if (Value is string or CaseInsensitiveString && Field.Value is string or CaseInsensitiveString)
+			{
+				string Left = Value.ToString();
+				string Right = Field.Value.ToString();
+				if (Value is CaseInsensitiveString || Field.Value is CaseInsensitiveString)
+				{
+					Left = (Value as CaseInsensitiveString)?.LowerCase ?? Left.ToLower();
+					Right = (Field.Value as CaseInsensitiveString)?.LowerCase ?? Right.ToLower();
+				}
+
+				return Compare(Field, Encoding.UTF8.GetBytes(Left).AsSpan().SequenceCompareTo(Encoding.UTF8.GetBytes(Right)));
+			}
+			else if (Value is DateTime Time && Field.Value is DateTime OtherTime)
+				return Compare(Field, BsonUtils.ToMillisecondsSinceEpoch(Time).CompareTo(BsonUtils.ToMillisecondsSinceEpoch(OtherTime)));
+			else if (IsExactNumber(Value) && IsExactNumber(Field.Value))
+				return Compare(Field, decimal.Compare(System.Convert.ToDecimal(Value), System.Convert.ToDecimal(Field.Value)));
+
+			return Field.Compare(Value);
+		}
+
+		private static bool IsExactNumber(object Value) => Value is sbyte or byte or short or ushort or int or uint or long or ulong or decimal;
+
+		private static bool Compare(FilterFieldValue Field, int Comparison)
+		{
+			return Field switch
+			{
+				FilterFieldEqualTo => Comparison == 0,
+				FilterFieldNotEqualTo => Comparison != 0,
+				FilterFieldGreaterThan => Comparison > 0,
+				FilterFieldGreaterOrEqualTo => Comparison >= 0,
+				FilterFieldLesserThan => Comparison < 0,
+				FilterFieldLesserOrEqualTo => Comparison <= 0,
+				_ => throw UnknownFilterType(Field)
+			};
+		}
+
+		internal static FilterDefinition<BsonDocument> Convert(FilterFieldValue Field, ObjectSerializer Serializer)
+		{
+			FilterDefinition<BsonDocument> Result = ConvertFilter(Field, Serializer);
+			if (Serializer.TryGetDefault(Field.FieldName, out object DefaultValue))
+			{
 				string Name = Serializer.ToShortName(Field.FieldName);
-				if (Matches)
+				if (Compare(Field, DefaultValue))
 					Result |= Builders<BsonDocument>.Filter.Exists(Name, false);
 				else
 					Result &= Builders<BsonDocument>.Filter.Exists(Name);
@@ -823,43 +933,15 @@ namespace Waher.Persistence.MongoDB
 			return Result;
 		}
 
-		private static FilterDefinition<BsonDocument> ConvertFilter(Filter Filter, ObjectSerializer Serializer)
+		private static FilterDefinition<BsonDocument> ConvertFilter(FilterFieldValue Filter, ObjectSerializer Serializer)
 		{
-			if (Filter is FilterChildren FilterChildren)
+			object Value = Filter.Value;
+			string FieldName = Serializer.ToShortName(Filter.FieldName, ref Value);
+			bool HasType = Serializer.TryGetFieldType(Filter.FieldName, null, out Type FieldType);
+
+			switch (Filter)
 			{
-				Filter[] ChildFilters = FilterChildren.ChildFilters;
-				int i, c = ChildFilters.Length;
-				FilterDefinition<BsonDocument>[] Children = new FilterDefinition<BsonDocument>[c];
-
-				for (i = 0; i < c; i++)
-					Children[i] = Convert(ChildFilters[i], Serializer);
-
-				if (c == 0)
-					return Filter is FilterAnd ? Builders<BsonDocument>.Filter.Empty : new BsonDocument("$expr", false);
-
-				if (Filter is FilterAnd)
-					return Builders<BsonDocument>.Filter.And(Children);
-				else if (Filter is FilterOr)
-					return Builders<BsonDocument>.Filter.Or(Children);
-				else
-					throw UnknownFilterType(Filter);
-			}
-			else if (Filter is FilterChild FilterChild)
-			{
-				FilterDefinition<BsonDocument> Child = Convert(FilterChild.ChildFilter, Serializer);
-
-				if (Filter is FilterNot)
-					return Builders<BsonDocument>.Filter.Not(Child);
-				else
-					throw UnknownFilterType(Filter);
-			}
-			else if (Filter is FilterFieldValue FilterFieldValue)
-			{
-				object Value = FilterFieldValue.Value;
-				string FieldName = Serializer.ToShortName(FilterFieldValue.FieldName, ref Value);
-				bool HasType = Serializer.TryGetFieldType(FilterFieldValue.FieldName, null, out Type FieldType);
-
-				if (Filter is FilterFieldEqualTo)
+				case FilterFieldEqualTo:
 				{
 					if (Value is string s)
 					{
@@ -895,7 +977,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Eq<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Eq<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Eq<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Eq<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -911,7 +993,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else if (Filter is FilterFieldNotEqualTo)
+				case FilterFieldNotEqualTo:
 				{
 					if (Value is string s)
 					{
@@ -947,7 +1029,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Ne<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Ne<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Ne<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Ne<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -963,7 +1045,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else if (Filter is FilterFieldGreaterThan)
+				case FilterFieldGreaterThan:
 				{
 					if (Value is string s)
 					{
@@ -999,7 +1081,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Gt<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Gt<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Gt<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Gt<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -1015,7 +1097,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else if (Filter is FilterFieldGreaterOrEqualTo)
+				case FilterFieldGreaterOrEqualTo:
 				{
 					if (Value is string s)
 					{
@@ -1051,7 +1133,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Gte<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Gte<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Gte<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Gte<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -1067,7 +1149,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else if (Filter is FilterFieldLesserThan)
+				case FilterFieldLesserThan:
 				{
 					if (Value is string s)
 					{
@@ -1103,7 +1185,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Lt<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Lt<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Lt<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Lt<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -1119,7 +1201,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else if (Filter is FilterFieldLesserOrEqualTo)
+				case FilterFieldLesserOrEqualTo:
 				{
 					if (Value is string s)
 					{
@@ -1155,7 +1237,7 @@ namespace Waher.Persistence.MongoDB
 					else if (Value is bool b)
 						return Builders<BsonDocument>.Filter.Lte<bool>(FieldName, b);
 					else if (Value is DateTime DT)
-						return Builders<BsonDocument>.Filter.Lte<DateTime>(FieldName, DT.ToUniversalTime());
+						return Builders<BsonDocument>.Filter.Lte<DateTime>(FieldName, DT);
 					else if (Value is TimeSpan TS)
 						return Builders<BsonDocument>.Filter.Lte<string>(FieldName, TS.ToString());
 					else if (Value is Guid Guid)
@@ -1171,17 +1253,7 @@ namespace Waher.Persistence.MongoDB
 					else
 						throw UnhandledFilterValueDataType(Serializer.ValueType.FullName, FieldName, Value);
 				}
-				else
-					throw UnknownFilterType(Filter);
-			}
-			else
-			{
-				if (Filter is FilterFieldLikeRegEx FilterFieldLikeRegEx)
-				{
-					return Builders<BsonDocument>.Filter.Regex(Serializer.ToShortName(FilterFieldLikeRegEx.FieldName),
-						FilterFieldLikeRegEx.RegularExpression);
-				}
-				else
+				default:
 					throw UnknownFilterType(Filter);
 			}
 		}
@@ -1210,12 +1282,11 @@ namespace Waher.Persistence.MongoDB
 			ArgumentOutOfRangeException.ThrowIfNegativeOrZero(PageSize);
 			ObjectSerializer Serializer = this.GetObjectSerializerEx(typeof(T));
 			IMongoCollection<BsonDocument> Collection = this.GetCollection(CollectionName);
-			bool ServerFilter = CanConvert(Filter);
-			FilterDefinition<BsonDocument> BsonFilter = Filter is null || !ServerFilter ? Builders<BsonDocument>.Filter.Empty : Convert(Filter, Serializer);
+			FilterDefinition<BsonDocument> BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 			BsonDocument Last = null;
 			int Count = 0;
 			IEnumerable<T> Items = await Find<T>(Serializer, Collection, 0, PageSize == int.MaxValue ? PageSize : PageSize + 1,
-				BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter, Bookmark, Document =>
+				BsonFilter, null, SortOrder, PostFilter, Bookmark, Document =>
 				{
 					if (++Count == PageSize)
 						Last = Document;
@@ -1499,13 +1570,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -1535,13 +1602,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -1596,13 +1659,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -1631,13 +1690,9 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, ContinueAfter, SortOrder, PostFilter);
 		}
 
 		/// <summary>
@@ -1679,18 +1734,14 @@ namespace Waher.Persistence.MongoDB
 			else
 				Collection = this.GetCollection(CollectionName);
 
-			bool ServerFilter = CanConvert(Filter);
-			if (Filter is null || !ServerFilter)
-				BsonFilter = new BsonDocument();
-			else
-				BsonFilter = Convert(Filter, Serializer);
+			BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 
-			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, ServerFilter ? null : (ICustomFilter)Filter);
+			return Process(Processor, Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder, PostFilter);
 		}
 
 		private static async Task<bool> Process<T>(IProcessor<T> Processor, ObjectSerializer Serializer, IMongoCollection<BsonDocument> Collection,
 			int Offset, int MaxCount, FilterDefinition<BsonDocument> BsonFilter, T ContinueAfter, string[] SortOrder,
-			ICustomFilter PostFilter = null, BsonDocument Bookmark = null, Action<BsonDocument> Selected = null)
+			Predicate<object> PostFilter = null, BsonDocument Bookmark = null, Action<BsonDocument> Selected = null)
 			where T : class
 		{
 			ArgumentOutOfRangeException.ThrowIfNegative(Offset);
@@ -1701,14 +1752,12 @@ namespace Waher.Persistence.MongoDB
 			if (ContinueAfter is not null)
 				Bookmark = ContinueAfter.ToBsonDocument(ContinueAfter.GetType(), Serializer.ProviderInstance.GetObjectSerializerEx(ContinueAfter));
 
-			IFindFluent<BsonDocument, BsonDocument> ResultSet = PrepareQuery(Serializer, Collection, BsonFilter, Bookmark, SortOrder);
-			if (PostFilter is null && (typeof(T) == typeof(object) || typeof(T) == typeof(GenericObject)))
-			{
-				ResultSet = ResultSet.Skip(Offset).Limit(MaxCount);
+			bool ApplyWindow = PostFilter is null && (typeof(T) == typeof(object) || typeof(T) == typeof(GenericObject));
+			using IAsyncCursor<BsonDocument> Cursor = await OpenCursor(Serializer, Collection, BsonFilter, Bookmark, SortOrder,
+				ApplyWindow, Offset, MaxCount, out BsonDocument DynamicSort);
+			if (ApplyWindow && DynamicSort is null)
 				Offset = 0;
-			}
 
-			using IAsyncCursor<BsonDocument> Cursor = await ResultSet.ToCursorAsync();
 			BsonDeserializationArgs Args = new()
 			{
 				NominalType = typeof(T)
@@ -1719,12 +1768,15 @@ namespace Waher.Persistence.MongoDB
 
 			while (await Cursor.MoveNextAsync())
 			{
-				foreach (BsonDocument Document in Cursor.Current)
+				foreach (BsonDocument Row in Cursor.Current)
 				{
+					if (!SelectSortKey(Serializer, Row, DynamicSort, out BsonDocument Document))
+						continue;
+
 					using BsonDocumentReader Reader = new(Document);
 					BsonDeserializationContext Context = BsonDeserializationContext.CreateRoot(Reader);
 
-					if (Serializer.Deserialize(Context, Args) is T Obj && (PostFilter is null || PostFilter.Passes(Obj)))
+					if (Serializer.Deserialize(Context, Args) is T Obj && (PostFilter is null || PostFilter(Obj)))
 					{
 						if (Offset > 0)
 						{
@@ -1770,7 +1822,9 @@ namespace Waher.Persistence.MongoDB
 
 			Serializer.SetTimestamps(Object, false);
 			BsonDocument Doc = Object.ToBsonDocument(Object.GetType(), Serializer);
-			await Collection.ReplaceOneAsync(Builders<BsonDocument>.Filter.Eq<ObjectId>("_id", ObjectId), Doc);
+			ReplaceOneResult Result = await Collection.ReplaceOneAsync(Builders<BsonDocument>.Filter.Eq<ObjectId>("_id", ObjectId), Doc);
+			if (Result.IsAcknowledged && Result.MatchedCount == 0)
+				throw new KeyNotFoundException("Object not found: " + ObjectId.ToString());
 			this.loadCache?.Clear();
 		}
 
@@ -1967,11 +2021,10 @@ namespace Waher.Persistence.MongoDB
 			Filter Filter, string[] SortOrder) where T : class
 		{
 			IMongoCollection<BsonDocument> Collection = this.GetCollection(CollectionName);
-			bool ServerFilter = CanConvert(Filter);
-			FilterDefinition<BsonDocument> BsonFilter = Filter is null || !ServerFilter ? Builders<BsonDocument>.Filter.Empty : Convert(Filter, Serializer);
+			FilterDefinition<BsonDocument> BsonFilter = MongoDBFilter.Create(Filter, Serializer, out Predicate<object> PostFilter);
 			Queue<BsonDocument> Documents = new();
 			IEnumerable<T> Objects = await Find<T>(Serializer, Collection, Offset, MaxCount, BsonFilter, null, SortOrder,
-				ServerFilter ? null : (ICustomFilter)Filter, null, Documents.Enqueue);
+				PostFilter, null, Documents.Enqueue);
 			List<T> Deleted = [];
 
 			foreach (T Object in Objects)
@@ -3104,6 +3157,8 @@ namespace Waher.Persistence.MongoDB
 			}
 			if (T.IsArray)
 				return this.IsKnownValueType(T.GetElementType());
+			if (T.IsGenericType && T.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+				return this.IsKnownValueType(T.GenericTypeArguments[0]) && this.IsKnownValueType(T.GenericTypeArguments[1]);
 			if (T.IsGenericType && (T.GetGenericTypeDefinition() == typeof(System.Collections.Generic.Dictionary<,>) ||
 				T.GetGenericTypeDefinition() == typeof(System.Collections.Generic.SortedDictionary<,>)))
 				return T.GenericTypeArguments[0] == typeof(string) && this.IsKnownValueType(T.GenericTypeArguments[1]);

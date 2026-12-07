@@ -591,5 +591,63 @@ namespace Waher.Persistence.MongoDB.Test
 					new FilterFieldEqualTo(nameof(Item.Timestamp), Times[i]))).Any(Found => Found.Id == Item.Id));
 			}
 		}
+		[TypeName(TypeNameSerialization.FullName)]
+		public class EncryptedPropertyRecord : SecretRecord
+		{
+			[Encrypted, ShortName("note")]
+			public string Message { get; set; }
+		}
+
+		[TestMethod]
+		public async Task Test_14_EncryptedPropertiesRemainCiphertextInGenericReads()
+		{
+			EncryptedPropertyRecord Item = new()
+			{
+				Message = "A message with its original casing.",
+				Password = "MiXeD Password",
+				Bytes = [1, 2, 3, 4]
+			};
+			await this.provider.Insert(Item);
+
+			string Collection = await this.provider.GetCollection(Item);
+			BsonDocument Stored = await this.provider.GetCollection(Collection).Find(new BsonDocument("_id", ObjectId.Parse(Item.Id))).SingleAsync();
+			Assert.AreEqual(typeof(EncryptedPropertyRecord).FullName, Stored["_type"].AsString);
+			Assert.DoesNotContain(Item.Message, Stored.ToJson());
+			Assert.IsFalse(Stored.Contains("Password_L"));
+
+			MongoDBProvider Unkeyed = new(this.settings, this.databaseName, "Default");
+			try
+			{
+				foreach (MongoDBProvider Reader in new[] { this.provider, Unkeyed })
+				{
+					GenericObject Generic = await Reader.TryLoadObject<GenericObject>(Collection, Item.Id);
+					Assert.IsNotNull(Generic);
+					Assert.AreEqual(typeof(EncryptedPropertyRecord).FullName, Generic.TypeName);
+					foreach (string Name in new[] { "note", nameof(Item.Password), nameof(Item.Bytes) })
+					{
+						BsonBinaryData Raw = Stored[Name].AsBsonBinaryData;
+						BsonBinaryData Encrypted = Assert.IsInstanceOfType<BsonBinaryData>(Generic[Name]);
+						Assert.AreEqual(BsonBinarySubType.UserDefined, Raw.SubType, Name);
+						Assert.AreEqual(Raw.SubType, Encrypted.SubType, Name);
+						CollectionAssert.AreEqual(Raw.Bytes, Encrypted.Bytes, Name);
+					}
+				}
+
+				EncryptedPropertyRecord Typed = await this.provider.TryLoadObject<EncryptedPropertyRecord>(Collection, Item.Id);
+				Assert.IsNotNull(Typed);
+				Assert.AreEqual(Item.Message, Typed.Message);
+				Assert.AreEqual(Item.Password.Value, Typed.Password.Value);
+				CollectionAssert.AreEqual(Item.Bytes, Typed.Bytes);
+
+				EncryptedPropertyRecord Automatic = Assert.IsInstanceOfType<EncryptedPropertyRecord>(await this.provider.TryLoadObject(Collection, Item.Id));
+				Assert.AreEqual(Item.Message, Automatic.Message);
+				await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Unkeyed.TryLoadObject<EncryptedPropertyRecord>(Collection, Item.Id));
+			}
+			finally
+			{
+				await Unkeyed.Stop();
+				Unkeyed.Client.Dispose();
+			}
+		}
 	}
 }

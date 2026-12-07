@@ -1,19 +1,30 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Xml;
+using Waher.Content;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
+using Waher.Mcp.Publish.Contract;
 using Waher.Mcp.Xmpp;
+using Waher.Networking.HTTP.JsonRpc;
+using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
+using Waher.Networking.XMPP.Contracts;
+using Waher.Networking.XMPP.Contracts.HumanReadable;
 
 namespace Waher.Mcp.Contract
 {
 	/// <summary>
 	/// MCP Server resource for building and uploading new smart contracts that are not 
-	/// based on previous templates.
+	/// based on previous contract templates.
 	/// </summary>
 	[OAuthResourceName("MCP Server for building and uploading new smart contracts.")]
 	[McpScopeRoot("MCP:Contract")]
@@ -25,15 +36,16 @@ namespace Waher.Mcp.Contract
 		internal const string ResourcesPrivilege = BasePrivilege + ".Resources";
 		internal const string ListPrivilege = ResourcesPrivilege + ".List";
 		internal const string ReadPrivilege = ResourcesPrivilege + ".Read";
+		internal const string CreatePrivilege = ToolsPrivilege + ".Create";
+		internal const string DeletePrivilege = ToolsPrivilege + ".Delete";
 
 		private readonly FileStorageMcpServer filesMcpServer;
 		private readonly IdentityMcpServer identityMcpServer;
 		private readonly XmppMcpServer xmppMcpServer;
 
-
 		/// <summary>
 		/// MCP Server resource for building and uploading new smart contracts that are not 
-		/// based on previous templates.
+		/// based on previous contract templates.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
 		/// <param name="FileStorageMcpServer">File storage MCP server used to manage account-specific files.</param>
@@ -41,17 +53,17 @@ namespace Waher.Mcp.Contract
 		/// <param name="XmppMcpServer">XMPP MCP server used to manage XMPP clients.</param>
 		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
 		/// with MCP service.</param>
-		public ContractMcpServer(string ResourceName, 
-			FileStorageMcpServer FileStorageMcpServer, IdentityMcpServer IdentityMcpServer, 
+		public ContractMcpServer(string ResourceName,
+			FileStorageMcpServer FileStorageMcpServer, IdentityMcpServer IdentityMcpServer,
 			XmppMcpServer XmppMcpServer, ISnifferSet? SnifferSet)
-			: this(ResourceName, GetDefaultIcons(), null, FileStorageMcpServer, 
+			: this(ResourceName, GetDefaultIcons(), null, FileStorageMcpServer,
 				  IdentityMcpServer, XmppMcpServer, SnifferSet)
 		{
 		}
 
 		/// <summary>
 		/// MCP Server resource for building and uploading new smart contracts that are not 
-		/// based on previous templates.
+		/// based on previous contract templates.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
 		/// <param name="Icons">Icons of server.</param>
@@ -66,29 +78,69 @@ namespace Waher.Mcp.Contract
 			IdentityMcpServer IdentityMcpServer, XmppMcpServer XmppMcpServer,
 			ISnifferSet? SnifferSet)
 			: this(ResourceName,
-				"IdentityMcpServer",      // Name
-				"Identity MCP Server",    // Title
+				"ContractMcpServer",      // Name
+				"Contract MCP Server",    // Title
 				typeof(IdentityMcpServer).Assembly.GetName().Version.ToString(),
 				"A Model Context Protocol (MCP) server resource permitting MCP clients " +
-				"to apply for, and manage digital legal identities.",
+				"to build and upload new smart contracts that are not based on previous " +
+				"contract templates.",
 				Icons,
 				WebSiteUri,
-				"To be able to apply for a digital identity, the client first needs " +
-				"an XMPP account. Before applying, check what identity properties are " +
-				"expected. When applying, the user will be elicited to input " +
-				"the necessary personal information required to create a digital " +
-				"identity. A digital identity has a state, which can be Created, " +
-				"Approved, Rejected, Obsoleted or Compromised. An Approved digital " +
-				"identity can be used to authenticate the user, and sign digital " +
-				"information. To create a Legal Identity, you first Apply for one " +
-				"with the Trust Providing hosting the MCP Server. You then attach " +
-				"photos, and then flags the application as ready to get approved. " +
-				"To get it Approved the Trust Provider reviews the application, and " +
-				"if it is valid, the Trust Provider will Approve it. If it is invalid, " +
-				"the Trust Provider will Reject it. In both cases, the Trust Provider " +
-				"will inform the applicant of the results.Once an application has been " +
-				"Approved, it may be Obsoleted when it expires, and Compromised if the " +
-				"identity is reported as compromised.",
+				"A Smart Contract consists of multple items that must be created. The " +
+				"header of the contract lists an identifying name, a visibility, a " +
+				"duration, a required archiving time and an optional archiving time. " +
+				"It also contains an optional range when parties can sign the contract. " +
+				"The contract then contains a machine-readable XML document, that must " +
+				"validate using schemas that can be downloaded from their namespace " +
+				"URIs. If creating a custom machine-readable part, a corresponding custom " +
+				"XML schema must be created. This XML schema must be uploaded, and be " +
+				"accessible using a URL that is the same as the namespace used in the " +
+				"schema. Any parameter values (see later) should be referenced by using " +
+				"parameter references in the XML. Parameter values should only be encoded " +
+				"into the parameter values. This makes the XML reusable in templates. " +
+				"Next, the contract contains a sequence of Role definitions. Each " +
+				"Role can have one or more parties signing for that role. Certain roles " +
+				"can be defined as revokable, enabling parties signing for that role to " +
+				"revoke their signatures if they want to. This enables the construction " +
+				"of contracts modelling user consent. Each role also has a human-readable " +
+				"description that can be provided in multiple languages. After the Roles " +
+				"come the definitions of parties. Three options exist: The contract can " +
+				"be a template only, meaning no parties can sign it, it can be an open " +
+				"contract, meaning any party can sign it using any of the defines roles, " +
+				"as long as the signature counts permit, or parties can be explicitly " +
+				"defined, as a sequence of Legal Identifier and Role Identifier pairs. " +
+				"Following Role definitions comes Parameter definitions. There exists " +
+				"different types of parameters. Simple-types parameters are parameters " +
+				"that take a specific type of value. These include string, numerical, " +
+				"Boolean, date, time, date and time, and duration parameters. " +
+				"Geo-spatial parameters permit encoding of latitude and longitude " +
+				"values together with an optional altitude. Calculation parameters " +
+				"permit the contract to make calculations and include the results in " +
+				"contract text and validations. Role reference parameters are parameters " +
+				"whose values are given automatically when a party with a given role " +
+				"signs the contract. Contract reference parameters permit referencing " +
+				"contracts, and accessing parameter values in the referenced contract " +
+				"using object notation. Attachment reference parameters can be used " +
+				"to reference attachments added to the contract before signing it. " +
+				"Recordsets can be used to create arrays of groups parameters. After " +
+				"the parameters, comes the formatted human-readable text of the contract. " +
+				"The human-readable text must correspond to the machine-readable content, " +
+				"as well as present the relevant parameter values used to specify the " +
+				"rules of the contract. The human-readable part may be defined using " +
+				"multiple languages. All must convey the same underlying meaning. Once " +
+				"all items have been added to the contract, it can be uploaded to the " +
+				"broker, and when approved, can be used as a smart contract, or a smart " +
+				"contract template. All models being built are stored as XML files " +
+				"in account-specific storage, using the same name as provided to the " +
+				"model, with file extension `.xml`. You can access these services using " +
+				"the MCP server for that purpose. All formatted human-readable texts " +
+				"are encoded using XML. To simplify the procedure, human-readable texts " +
+				"can be defined using Markdown, using a reduced set of syntax features. " +
+				"Normal inline formatting is supported, as are headers in different " +
+				"levels, creating sections and subsections. Images can be included, if " +
+				"the data URI scheme is used. Tables also. Tools exist to test and " +
+				"reduce Markdown to reduced Markdown, and also to convert the Markdown " +
+				"to XML to encode into the contract.",
 				FileStorageMcpServer,
 				IdentityMcpServer,
 				XmppMcpServer,
@@ -97,7 +149,8 @@ namespace Waher.Mcp.Contract
 		}
 
 		/// <summary>
-		/// MCP Server resource for managing digital identities.
+		/// MCP Server resource for building and uploading new smart contracts that are not 
+		/// based on previous contract templates.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
 		/// <param name="Name">Name of server.</param>
@@ -114,8 +167,8 @@ namespace Waher.Mcp.Contract
 		/// with MCP service.</param>
 		public ContractMcpServer(string ResourceName, string Name,
 			string Title, string Version, string Description, Icon[] Icons, Uri? WebSiteUri,
-			string Instructions, FileStorageMcpServer FileStorageMcpServer, 
-			IdentityMcpServer IdentityMcpServer, XmppMcpServer XmppMcpServer, 
+			string Instructions, FileStorageMcpServer FileStorageMcpServer,
+			IdentityMcpServer IdentityMcpServer, XmppMcpServer XmppMcpServer,
 			ISnifferSet? SnifferSet)
 			: base(ResourceName, Name, Title, Version, Description, Icons, WebSiteUri,
 				Instructions, SnifferSet)
@@ -125,5 +178,152 @@ namespace Waher.Mcp.Contract
 			this.xmppMcpServer = XmppMcpServer;
 		}
 
+		/// <summary>
+		/// MCP Server Tool to create a new empty contract model.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of the new Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Create Contract Model",
+			"Creates a new empty contract model. The new model will be saved in " +
+			"account-specific file storage using the same name, with the added " +
+			"extension `.xml`.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> CreateContractModel(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of the new Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return Error!;
+			}
+
+			if (File.Exists(FilePath))
+				return new GenericResponse(false, "A file with that name already exists.");
+
+			XmlDocument Doc = new XmlDocument();
+			Doc.LoadXml("<Nop xmlns=\"https://paiwise.tagroot.io/Schema/PaymentInstructions.xsd\" />");
+
+			DateTime Now = DateTime.UtcNow;
+			Networking.XMPP.Contracts.Contract Contract = new Networking.XMPP.Contracts.Contract()
+			{
+				ContractId = ModelName,
+				State = ContractState.Proposed,
+				Created = Now,
+				Updated = Now,
+				From = DateTime.MinValue,
+				To = DateTime.MaxValue,
+				SignAfter = null,
+				SignBefore = null,
+				Visibility = ContractVisibility.CreatorAndParts,
+				Duration = Duration.FromMonths(1),
+				ArchiveRequired = Duration.FromMonths(1),
+				ArchiveOptional = Duration.FromMonths(1),
+				CanActAsTemplate = true,
+				ForMachines = Doc.DocumentElement,
+				Roles = Array.Empty<Role>(),
+				PartsMode = ContractParts.TemplateOnly,
+				Parts = null,
+				Parameters = Array.Empty<Parameter>(),
+				ForHumans = Array.Empty<HumanReadableText>()
+			};
+
+			await this.Save(Contract, FilePath);
+
+			return new GenericResponse(true, "New empty Contract Model created.");
+		}
+
+		private bool TryGetFilePath(IJsonRpcCall Call, string ModelName,
+			[NotNullWhen(true)] out string? FilePath,
+			[NotNullWhen(false)] out GenericResponse? Error)
+		{
+			if (Call.User is null)
+			{
+				Error = new GenericResponse(false, "User not authenticated.");
+				FilePath = null;
+				return false;
+			}
+
+			if (string.IsNullOrEmpty(ModelName))
+			{
+				Error = new GenericResponse(false, "Empty model name.");
+				FilePath = null;
+				return false;
+			}
+
+			if (ModelName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+			{
+				Error = new GenericResponse(false, "Invalid characters in file name.");
+				FilePath = null;
+				return false;
+			}
+
+			FilePath = Path.Combine(this.filesMcpServer.GetUserFolder(Call.User),
+				ModelName + ".xml");
+			Error = null;
+
+			return true;
+		}
+
+		private async Task Save(Networking.XMPP.Contracts.Contract Contract, string Path)
+		{
+			StringBuilder Xml = new StringBuilder();
+			Contract.Serialize(Xml, true, true, false, false, false, false, false);
+
+			await Runtime.IO.Files.WriteAllTextAsync(Path, Xml.ToString());
+		}
+
+		/// <summary>
+		/// MCP Server Tool to delete an existing contract model.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of the existing Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Delete Contract Model",
+			"Deletes an existing contract model. The model will be deleted in the " +
+			"account-specific file storage, where the model exists using the same name, " +
+			"with the added extension `.xml`.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(DeletePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public GenericResponse DeleteContractModel(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of the new Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
+				out GenericResponse? Error))
+			{
+				return Error!;
+			}
+
+			if (!File.Exists(FilePath))
+				return new GenericResponse(false, "A file with that name does not exist.");
+
+			File.Delete(FilePath);
+
+			return new GenericResponse(true, "Contract Model deleted.");
+		}
+
+		// Reduce Markdown
+		// Markdown -> XML
+		// Upload
+		// Get XML
 	}
 }

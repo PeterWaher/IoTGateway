@@ -181,6 +181,36 @@ namespace Waher.Mcp.Files
 		public override bool HasResources => true;
 
 		/// <summary>
+		/// Root folder for file storage.
+		/// </summary>
+		public string RootFolder => this.rootFolder;
+
+		/// <summary>
+		/// Folder for account-specific file storage.
+		/// </summary>
+		/// <param name="User">Authenticated used.</param>
+		/// <returns>Folder</returns>
+		public string GetUserFolder(IUser User)
+		{
+			return this.GetUserFolder(User.UserName);
+		}
+
+		/// <summary>
+		/// Folder for account-specific file storage.
+		/// </summary>
+		/// <param name="UserName">User name.</param>
+		/// <returns>Folder</returns>
+		public string GetUserFolder(string UserName)
+		{
+			string Folder = Path.Combine(this.rootFolder, UserName);
+
+			if (!Directory.Exists(Folder))
+				Directory.CreateDirectory(Folder);
+
+			return Folder;
+		}
+
+		/// <summary>
 		/// MCP server resource documentation, as an array of key-value pairs.
 		/// The Key represents Markdown (true) or plain text (false), and the Value
 		/// represents the documentation text. Each entry in the array represents a

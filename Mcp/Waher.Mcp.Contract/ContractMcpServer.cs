@@ -327,6 +327,207 @@ namespace Waher.Mcp.Contract
 		}
 
 		/// <summary>
+		/// MCP Server Tool to set the visibility of an existing contract model, and if 
+		/// the contract can act as a template or not.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Visibility">Visibility of contract.</param>
+		/// <param name="CanActAsTemplate">If the contract can act as a template for other contracts.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Visibility",
+			"Sets the visibility of an existing contract model, and if the contract can " +
+			"act as a template or not.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetVisibility(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpParameter("Visibility", "Visibility of contract.")]
+			[McpEnumValue(ContractVisibility.CreatorAndParts, "Only the creator and its parties can see the contract.")]
+			[McpEnumValue(ContractVisibility.DomainAndParts, "Only users connected to the same domain as the contract, and the parties of the contract, can see the contract.")]
+			[McpEnumValue(ContractVisibility.Public, "Everyone can see the contract, if they have the identifier. The contract is not searchable.")]
+			[McpEnumValue(ContractVisibility.PublicSearchable, "Everyone can see the contract, and the contract is searchable.")]
+			ContractVisibility Visibility,
+
+			[McpParameter("Can act as Template", "If the contract can act as a template for other contracts.")]
+			bool CanActAsTemplate)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new XmlResponse(Info.Error);
+
+			Info.Contract!.Visibility = Visibility;
+			Info.Contract.CanActAsTemplate = CanActAsTemplate;
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Contract visibility successfully set.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set the life cycle of an existing contract model.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Duration">Duration of the contract, counted from the time it gets 
+		/// signed and legally binding.</param>
+		/// <param name="ArchiveRequired">The time the contract is archived, once its 
+		/// duration elapses.</param>
+		/// <param name="ArchiveOptional">Any additional time the contract is archived, 
+		/// once its required archiving time elapses. During this time, the contract can 
+		/// be deleted.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Life Cycle",
+			"Sets the life cycle of an existing contract model.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetLifeCycle(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpParameter("Duration", "Duration of the contract, counted from the time it gets signed and legally binding.")]
+			Duration Duration,
+
+			[McpParameter("Required Archiving Time", "The time the contract is archived, once its duration elapses.")]
+			Duration ArchiveRequired,
+
+			[McpParameter("Optional Archiving Time", "Any additional time the contract is archived, once its required archiving time elapses. During this time, the contract can be deleted.")]
+			Duration ArchiveOptional)
+		{
+			if (Duration <= Duration.Zero)
+				return new GenericResponse(false, "Duration must be positive.");
+
+			if (ArchiveRequired < Duration.Zero)
+				return new GenericResponse(false, "Required archiving time must be zero or positive.");
+
+			if (ArchiveOptional < Duration.Zero)
+				return new GenericResponse(false, "Optional archiving time must be zero or positive.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new XmlResponse(Info.Error);
+
+			Info.Contract!.Duration = Duration;
+			Info.Contract.ArchiveRequired = ArchiveRequired;
+			Info.Contract.ArchiveOptional = ArchiveOptional;
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Contract life cycle successfully set.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set the times when the contract may receive signatures.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="SignAfter">Signatures may only be received after this point in 
+		/// time (in UTC), if defined.</param>
+		/// <param name="SignBefore">Signatures may only be received until this point in
+		/// time (in UTC), if defined.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Signature Times",
+			"Sets the times when the contract may receive signatures.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetSignatureTimes(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpParameter("Sign After", "Signatures may only be received after this point in time (in UTC), if defined.")]
+			DateTime? SignAfter,
+
+			[McpParameter("Sign Before", "Signatures may only be received until this point in time (in UTC), if defined.")]
+			DateTime? SignBefore)
+		{
+			DateTime NowUtc = DateTime.UtcNow;
+
+			if (SignAfter.HasValue)
+			{
+				SignAfter = SignAfter.Value.ToUniversalTime();
+				if (SignAfter.Value < NowUtc)
+					return new GenericResponse(false, "Signature time stamps must be set in the future, or be omitted.");
+			}
+
+			if (SignBefore.HasValue)
+			{
+				SignBefore = SignBefore.Value.ToUniversalTime();
+				if (SignBefore.Value < NowUtc)
+					return new GenericResponse(false, "Signature time stamps must be set in the future, or be omitted.");
+
+				if (SignAfter.HasValue && SignBefore.Value <= SignAfter.Value)
+					return new GenericResponse(false, "Signature time stamps cannot be set in the reverse time order.");
+			}
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new XmlResponse(Info.Error);
+
+			Info.Contract!.SignAfter = SignAfter;
+			Info.Contract!.SignBefore = SignBefore;
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Contract signature times successfully set.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get all information in the header of a contract being constructed.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get Contract Header",
+			"Gets all information in the header of a contract being constructed.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<ContractHeaderResponse> GetContractHeader(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new ContractHeaderResponse(Info.Error);
+
+			return new ContractHeaderResponse(Info.Contract!,
+				"Contract header successfully retrieved.");
+		}
+
+		/// <summary>
 		/// MCP Server Tool to convert Markdown to Contract XML.
 		/// </summary>
 		/// <param name="Call">JSON-RPC call object.</param>

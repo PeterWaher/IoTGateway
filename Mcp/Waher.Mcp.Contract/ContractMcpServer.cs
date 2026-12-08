@@ -12,9 +12,10 @@ using Waher.Content.Markdown;
 using Waher.Content.Markdown.Contracts;
 using Waher.Content.Xml;
 using Waher.Content.Xml.Text;
+using Waher.Events;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
-using Waher.Mcp.Publish.Contract;
+using Waher.Mcp.Contract.Contract;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
@@ -348,7 +349,7 @@ namespace Waher.Mcp.Contract
 			string Markdown)
 		{
 			if (Call.User is null)
-				return new XmlResponse(false, "User not authenticated.");
+				return new XmlResponse("User not authenticated.");
 
 			string Xml = await MarkdownToXml(Markdown);
 
@@ -381,39 +382,83 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Markdown", "Markdown to reduce.")]
 			string Markdown)
 		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new MarkdownResponse(Info.Error);
+
+			Markdown = await ReduceMarkdown(Markdown, Info.Contract!);
+
+			return new MarkdownResponse(Markdown, "Markdown successfully reduced.");
+		}
+
+		private async Task<ContractInfo> TryGetContract(IJsonRpcCall Call, string ModelName)
+		{
 			Session? Session = await this.TryGetMcpSession(Call);
 			if (Session is null)
-				return new MarkdownResponse(false, "No MCP session.");
+				return new ContractInfo("No MCP session.");
 
 			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
 				out GenericResponse? Error))
 			{
-				return new MarkdownResponse(false, Error.Message);
+				return new ContractInfo(Error.Message);
 			}
 
 			if (!File.Exists(FilePath))
-				return new MarkdownResponse(false, "A file with that name does not exist.");
+				return new ContractInfo("A file with that name does not exist.");
 
+			string Xml = await Runtime.IO.Files.ReadAllTextAsync(FilePath);
 			XmlDocument Doc = new XmlDocument()
 			{
 				PreserveWhitespace = true
 			};
-			Doc.Load(FilePath);
+			Doc.LoadXml(Xml);
 
 			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
 				Call.User, Session, true);
 
 			if (Client is null)
-				return new MarkdownResponse(false, "Unable to get access to Contracts Client.");
+				return new ContractInfo("Unable to get access to Contracts Client.");
 
 			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
 
 			if (Parsed.Contract is null)
-				return new MarkdownResponse(false, "Model name does not represent a Contract XML file.");
+				return new ContractInfo("Model name does not represent a Contract XML file.");
 
-			Markdown = await ReduceMarkdown(Markdown, Parsed.Contract);
+			return new ContractInfo(Parsed.Contract, Client, Session, Xml, FilePath);
+		}
 
-			return new MarkdownResponse(Markdown, "Markdown successfully reduced.");
+		private class ContractInfo
+		{
+			public Networking.XMPP.Contracts.Contract? Contract;
+			public ContractsClient? Client;
+			public Session? Session;
+			public bool HasError;
+			public string Error;
+			public string Xml;
+			public string FilePath;
+
+			public ContractInfo(Networking.XMPP.Contracts.Contract? Contract,
+				ContractsClient? Client, Session? Session, string Xml, string FilePath)
+			{
+				this.Contract = Contract;
+				this.Client = Client;
+				this.Session = Session;
+				this.Xml = Xml;
+				this.FilePath = FilePath;
+				this.HasError = false;
+				this.Error = string.Empty;
+			}
+
+			public ContractInfo(string Error)
+			{
+				this.Contract = null;
+				this.Client = null;
+				this.Session = null;
+				this.HasError = true;
+				this.Error = Error;
+				this.Xml = string.Empty;
+				this.FilePath = string.Empty;
+			}
 		}
 
 		/// <summary>
@@ -474,7 +519,7 @@ namespace Waher.Mcp.Contract
 			false,  // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<XmlResponse> GetContractXml(
 			IJsonRpcCall Call,
@@ -482,39 +527,11 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
 			string ModelName)
 		{
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new XmlResponse(false, "No MCP session.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new XmlResponse(Info.Error);
 
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
-			{
-				return new XmlResponse(false, Error.Message);
-			}
-
-			if (!File.Exists(FilePath))
-				return new XmlResponse(false, "A file with that name does not exist.");
-
-			string Xml = await Runtime.IO.Files.ReadAllTextAsync(FilePath);
-
-			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-			Doc.LoadXml(Xml);
-
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new XmlResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new XmlResponse(false, "Model name does not represent a Contract XML file.");
-
-			return new XmlResponse(Xml, "Contract XML successfully retrieved.");
+			return new XmlResponse(Info.Xml, "Contract XML successfully retrieved.");
 		}
 
 		/// <summary>
@@ -531,7 +548,7 @@ namespace Waher.Mcp.Contract
 			false,  // CanDestroyEnvironment
 			false,  // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<ContractResponse> UploadContract(
 			IJsonRpcCall Call,
@@ -539,52 +556,24 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
 			string ModelName)
 		{
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new ContractResponse(false, "No MCP session.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new ContractResponse(Info.Error);
 
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
-			{
-				return new ContractResponse(false, Error.Message);
-			}
-
-			if (!File.Exists(FilePath))
-				return new ContractResponse(false, "A file with that name does not exist.");
-
-			string Xml = await Runtime.IO.Files.ReadAllTextAsync(FilePath);
-
-			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-			Doc.LoadXml(Xml);
-
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new ContractResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new ContractResponse(false, "Model name does not represent a Contract XML file.");
-
-			Networking.XMPP.Contracts.Contract Contract = await Client.CreateContractAsync(
-				Parsed.Contract.ForMachines,
-				Parsed.Contract.ForHumans,
-				Parsed.Contract.Roles,
-				Parsed.Contract.Parts,
-				Parsed.Contract.Parameters,
-				Parsed.Contract.Visibility,
-				Parsed.Contract.PartsMode,
-				Parsed.Contract.Duration,
-				Parsed.Contract.ArchiveRequired,
-				Parsed.Contract.ArchiveOptional,
-				Parsed.Contract.SignAfter,
-				Parsed.Contract.SignBefore,
-				Parsed.Contract.CanActAsTemplate);
+			Networking.XMPP.Contracts.Contract Contract = await Info.Client!.CreateContractAsync(
+				Info.Contract!.ForMachines,
+				Info.Contract.ForHumans,
+				Info.Contract.Roles,
+				Info.Contract.Parts,
+				Info.Contract.Parameters,
+				Info.Contract.Visibility,
+				Info.Contract.PartsMode,
+				Info.Contract.Duration,
+				Info.Contract.ArchiveRequired,
+				Info.Contract.ArchiveOptional,
+				Info.Contract.SignAfter,
+				Info.Contract.SignBefore,
+				Info.Contract.CanActAsTemplate);
 
 			return new ContractResponse(Contract, "Contract successfully uploaded.");
 		}
@@ -606,7 +595,7 @@ namespace Waher.Mcp.Contract
 			true,   // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<GenericResponse> SetMachineInstructions(
 			IJsonRpcCall Call,
@@ -620,37 +609,11 @@ namespace Waher.Mcp.Contract
 			if (!XML.IsValidXml(Xml, true, true, false, false, false, false))
 				return new GenericResponse(false, "Invalid XML.");
 
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new GenericResponse(false, "No MCP session.");
-
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
-			{
-				return new GenericResponse(false, Error.Message);
-			}
-
-			if (!File.Exists(FilePath))
-				return new GenericResponse(false, "A file with that name does not exist.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
 
 			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
-
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new GenericResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new GenericResponse(false, "Model name does not represent a Contract XML file.");
-
-			Doc = new XmlDocument()
 			{
 				PreserveWhitespace = true
 			};
@@ -675,9 +638,9 @@ namespace Waher.Mcp.Contract
 				return new GenericResponse(false, "Unable to validate XML: " + ex.Message);
 			}
 
-			Parsed.Contract.ForMachines = Doc.DocumentElement;
+			Info.Contract!.ForMachines = Doc.DocumentElement;
 
-			await this.Save(Parsed.Contract, FilePath);
+			await this.Save(Info.Contract, Info.FilePath);
 
 			return new GenericResponse(true, "Machine instructions XML successfully set in Contract Model.");
 		}
@@ -964,7 +927,7 @@ namespace Waher.Mcp.Contract
 			false,  // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<XmlResponse> GetMachineInstructions(
 			IJsonRpcCall Call,
@@ -972,37 +935,11 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
 			string ModelName)
 		{
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new XmlResponse(false, "No MCP session.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new XmlResponse(Info.Error);
 
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
-			{
-				return new XmlResponse(false, Error.Message);
-			}
-
-			if (!File.Exists(FilePath))
-				return new XmlResponse(false, "A file with that name does not exist.");
-
-			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
-
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new XmlResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new XmlResponse(false, "Model name does not represent a Contract XML file.");
-
-			return new XmlResponse(Parsed.Contract.ForMachines.OuterXml, "Machine instructions successfully retrieved.");
+			return new XmlResponse(Info.Contract!.ForMachines.OuterXml, "Machine instructions successfully retrieved.");
 		}
 
 		/// <summary>
@@ -1024,7 +961,7 @@ namespace Waher.Mcp.Contract
 			true,   // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<GenericResponse> SetHumanReadableInstructions(
 			IJsonRpcCall Call,
@@ -1049,35 +986,9 @@ namespace Waher.Mcp.Contract
 				return new GenericResponse(false, "Invalid XML.");
 			}
 
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new GenericResponse(false, "No MCP session.");
-
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
-			{
-				return new GenericResponse(false, Error.Message);
-			}
-
-			if (!File.Exists(FilePath))
-				return new GenericResponse(false, "A file with that name does not exist.");
-
-			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
-
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new GenericResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new GenericResponse(false, "Model name does not represent a Contract XML file.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
 
 			if (TextType == TextType.Markdown)
 			{
@@ -1090,7 +1001,7 @@ namespace Waher.Mcp.Contract
 
 			HumanReadableText ParsedText;
 
-			Doc = new XmlDocument()
+			XmlDocument Doc = new XmlDocument()
 			{
 				PreserveWhitespace = true
 			};
@@ -1117,7 +1028,7 @@ namespace Waher.Mcp.Contract
 			ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
 			bool Added = false;
 
-			foreach (HumanReadableText PrevText in Parsed.Contract.ForHumans)
+			foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
 			{
 				if (PrevText.Language == Language)
 				{
@@ -1131,9 +1042,9 @@ namespace Waher.Mcp.Contract
 			if (!Added)
 				Texts.Add(ParsedText);
 
-			Parsed.Contract.ForHumans = Texts.ToArray();
+			Info.Contract.ForHumans = Texts.ToArray();
 
-			await this.Save(Parsed.Contract, FilePath);
+			await this.Save(Info.Contract, Info.FilePath);
 
 			return new GenericResponse(true, "Human-readable instructions successfully " +
 				"set in Contract Model for language '" + Language + "'.");
@@ -1155,7 +1066,7 @@ namespace Waher.Mcp.Contract
 			false,  // CanDestroyEnvironment
 			true,   // Idempotent
 			false)] // OpenWorldAccess
-		[RequiredPrivilege(ConvertPrivilege)]
+		[RequiredPrivilege(CreatePrivilege)]
 		[return: McpParameter("Result", "Result of operation.")]
 		public async Task<TextResponse> GetHumanReadableInstructions(
 			IJsonRpcCall Call,
@@ -1171,74 +1082,398 @@ namespace Waher.Mcp.Contract
 			[McpEnumValue(TextType.Xml, "Text should be returned in XML format")]
 			TextType TextType)
 		{
-			Session? Session = await this.TryGetMcpSession(Call);
-			if (Session is null)
-				return new TextResponse(false, "No MCP session.");
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new TextResponse(Info.Error);
 
-			if (!this.TryGetFilePath(Call, ModelName, out string? FilePath,
-				out GenericResponse? Error))
+			foreach (HumanReadableText Text in Info.Contract!.ForHumans)
 			{
-				return new TextResponse(false, Error.Message);
+				if (Text.Language == Language)
+				{
+					string? Result = await Transform(Text, TextType, Info.Contract);
+					if (Result is null)
+						return new TextResponse("Unrecognized text type: " + TextType.ToString());
+
+					return new TextResponse(Result);
+				}
 			}
 
-			if (!File.Exists(FilePath))
-				return new TextResponse(false, "A file with that name does not exist.");
+			return new TextResponse("No text for language '" + Language +
+				"' defined in the contract model.");
+		}
+
+		private static async Task<string?> Transform(HumanReadableText Text, 
+			TextType TextType, Networking.XMPP.Contracts.Contract Contract)
+		{
+			switch (TextType)
+			{
+				case TextType.Markdown:
+					return await Text.GenerateMarkdown(Contract);
+
+				case TextType.Xml:
+					StringBuilder sb = new StringBuilder();
+					Text.Serialize(sb);
+					return sb.ToString();
+
+				default:
+					return null;
+			}
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a role to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="RoleName">Name of the role to add.</param>
+		/// <param name="MinCount">Minimum number of signatures required for this role for 
+		/// the contract to be legally binding.</param>
+		/// <param name="MaxCount">Maximum number of signatures required for this role for 
+		/// the contract to be legally binding. Must be larger or equal to the minimum count.</param>
+		/// <param name="CanRevoke">If parties signing under this role are allowed to 
+		/// revoke their signatures once the contract has been signed.</param>
+		/// <param name="Description">Human-readable description for the role, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Role",
+			"Adds a role to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddRole(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role Name", "Name of the role to add.", 1, 256)]
+			string RoleName,
+
+			[McpIntegerParameter("Minimum Count", "Minimum number of signatures required for this role for the contract to be legally binding.", 1, null)]
+			int MinCount,
+
+			[McpIntegerParameter("Maximum Count", "Maximum number of signatures required for this role for the contract to be legally binding. Must be larger or equal to the minimum count.", 1, null)]
+			int MaxCount,
+
+			[McpParameter("Can Revoke", "If parties signing under this role are allowed to revoke their signatures once the contract has been signed.")]
+			bool CanRevoke,
+
+			[McpStringParameter("Description", "Human-readable description for the role, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(RoleName))
+				return new GenericResponse(false, "Empty role name.");
+
+			if (RoleName != RoleName.Trim())
+				return new GenericResponse(false, "Role name cannot start or end using white-space.");
+
+			if (string.IsNullOrWhiteSpace(Description))
+				return new GenericResponse(false, "Empty role description.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Role Role in Info.Contract!.Roles)
+			{
+				if (string.Compare(Role.Name, RoleName, true) == 0)
+					return new GenericResponse(false, "Role already defined in the contract.");
+			}
+
+			if (TextType == TextType.Markdown)
+			{
+				Description = await MarkdownToXml(Description);
+				TextType = TextType.Xml;
+			}
+
+			if (TextType != TextType.Xml)
+				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
+
+			HumanReadableText ParsedText;
 
 			XmlDocument Doc = new XmlDocument()
 			{
 				PreserveWhitespace = true
 			};
-			Doc.LoadXml(await Runtime.IO.Files.ReadAllTextAsync(FilePath));
 
-			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
-				Call.User, Session, true);
-
-			if (Client is null)
-				return new TextResponse(false, "Unable to get access to Contracts Client.");
-
-			ParsedContract Parsed = await Networking.XMPP.Contracts.Contract.Parse(Doc, Client);
-
-			if (Parsed.Contract is null)
-				return new TextResponse(false, "Model name does not represent a Contract XML file.");
-
-			HumanReadableText? SelectedText = null;
-
-			foreach (HumanReadableText Text in Parsed.Contract.ForHumans)
+			try
 			{
-				if (Text.Language == Language)
+				Doc.LoadXml(Description);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			try
+			{
+				ParsedText = HumanReadableText.Parse(Doc.DocumentElement);
+				ParsedText.Language = Language;
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			Info.Contract.Roles = Info.Contract.Roles.Join(
+				new Role()
 				{
-					SelectedText = Text;
-					break;
+					Name = RoleName,
+					MinCount = MinCount,
+					MaxCount = MaxCount,
+					CanRevoke = CanRevoke,
+					Descriptions = new HumanReadableText[] { ParsedText }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Role successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set or add a role description using for a specific language
+		/// in a contract model being built. If the language is not defined for the role,
+		/// the description is added. If the language is defined, the new description
+		/// replaces the old.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="RoleName">Name of the role to add.</param>
+		/// <param name="Description">Human-readable description for the role, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Role Description",
+			"Sets or adds a role description using for a specific language in a " +
+			"contract model being built. If the language is not defined for the role, " +
+			"the description is added. If the language is defined, the new description " +
+			"replaces the old.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetRoleDescription(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role Name", "Name of the role to add.", 1, 256)]
+			string RoleName,
+
+			[McpStringParameter("Description", "Human-readable description for the role, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(Description))
+				return new GenericResponse(false, "Empty role description.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			if (TextType == TextType.Markdown)
+			{
+				Description = await MarkdownToXml(Description);
+				TextType = TextType.Xml;
+			}
+
+			if (TextType != TextType.Xml)
+				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
+
+			HumanReadableText ParsedText;
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+
+			try
+			{
+				Doc.LoadXml(Description);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			try
+			{
+				ParsedText = HumanReadableText.Parse(Doc.DocumentElement);
+				ParsedText.Language = Language;
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			foreach (Role Role in Info.Contract!.Roles)
+			{
+				if (string.Compare(Role.Name, RoleName, true) == 0)
+				{
+					ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
+					bool Added = false;
+
+					foreach (HumanReadableText PrevText in Role.Descriptions)
+					{
+						if (PrevText.Language == Language)
+						{
+							Texts.Add(ParsedText);
+							Added = true;
+						}
+						else
+							Texts.Add(PrevText);
+					}
+
+					if (!Added)
+						Texts.Add(ParsedText);
+
+					Role.Descriptions = Texts.ToArray();
+
+					await this.Save(Info.Contract, Info.FilePath);
+
+					return new GenericResponse(true, "Role successfully added for language '" + Language + "'.");
 				}
 			}
 
-			if (SelectedText is null)
-			{
-				return new TextResponse(false, "No text for language '" + Language +
-					"' defined in the contract model.");
-			}
-
-			string Result;
-
-			switch (TextType)
-			{
-				case TextType.Markdown:
-					Result = await SelectedText.GenerateMarkdown(Parsed.Contract);
-					break;
-
-				case TextType.Xml:
-					StringBuilder sb = new StringBuilder();
-					SelectedText.Serialize(sb);
-					Result = sb.ToString();
-					break;
-
-				default:
-					return new TextResponse(false, "Unrecognized text type: " + TextType.ToString());
-			}
-
-			return new TextResponse(true, Result);
+			return new GenericResponse(false, "Role not found in contract.");
 		}
 
+		/// <summary>
+		/// MCP Server Tool to delete a role from a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="RoleName">Name of the role to add.</param>
+		[McpServerTool(
+			"Delete Role",
+			"Deletes a role from a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> DeleteRole(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role Name", "Name of the role to add.", 1, 256)]
+			string RoleName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			ChunkedList<Role> Roles = new ChunkedList<Role>();
+			bool Found = false;
+
+			foreach (Role Role in Info.Contract!.Roles)
+			{
+				if (string.Compare(Role.Name, RoleName, true) == 0)
+					Found = true;
+				else
+					Roles.Add(Role);
+			}
+
+			if (!Found)
+				return new GenericResponse(false, "Role not found in contract.");
+
+			Info.Contract.Roles = Roles.ToArray();
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Role successfully deleted.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get a role from a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="RoleName">Name of the role to add.</param>
+		/// <param name="TextType">If text should be returned as Markdown or XML.</param>
+		[McpServerTool(
+			"Get Role",
+			"Gets a role from a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<RoleResponse> GetRole(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role Name", "Name of the role to add.", 1, 256)]
+			string RoleName,
+
+			[McpParameter("Text Type", "If text should be returned as Markdown or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text should be returned in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text should be returned in XML format")]
+			TextType TextType)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new RoleResponse(Info.Error);
+
+			foreach (Role Role in Info.Contract!.Roles)
+			{
+				if (string.Compare(Role.Name, RoleName, true) == 0)
+				{
+					ChunkedList<string> Descriptions = new ChunkedList<string>();
+
+					foreach (HumanReadableText Text in Role.Descriptions)
+					{
+						string? Result = await Transform(Text, TextType, Info.Contract);
+						if (Result is null)
+							return new RoleResponse("Unrecognized text type: " + TextType.ToString());
+
+						Descriptions.Add(Result);
+					}
+
+					return new RoleResponse(Role.Name, Role.MinCount, Role.MaxCount,
+						Role.CanRevoke, Descriptions.ToArray(), TextType,
+						"Role successfully retrieved.");
+				}
+			}
+
+			return new RoleResponse("Role not found.");
+		}
 
 	}
 }

@@ -1,7 +1,7 @@
 ﻿using System.Text;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
-namespace Waher.Mcp.Publish.Contract
+namespace Waher.Mcp.Contract.Contract
 {
 	/// <summary>
 	/// Response to an MCP request returning a Contract ID.
@@ -11,10 +11,9 @@ namespace Waher.Mcp.Publish.Contract
 		/// <summary>
 		/// Response to an MCP request returning a Contract ID.
 		/// </summary>
-		/// <param name="Success">Indicates if the operation was successful.</param>
 		/// <param name="Message">Message associated with the response.</param>
-		public ContractResponse(bool Success, string Message)
-			: base(Success, Message)
+		public ContractResponse(string Message)
+			: base(Message)
 		{
 			this.ContractId = null;
 		}

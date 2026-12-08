@@ -1,6 +1,6 @@
 ﻿using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
-namespace Waher.Mcp.Publish.Contract
+namespace Waher.Mcp.Contract.Contract
 {
 	/// <summary>
 	/// Response to an MCP request returning Markdown.
@@ -10,10 +10,9 @@ namespace Waher.Mcp.Publish.Contract
 		/// <summary>
 		/// Response to an MCP request returning Markdown.
 		/// </summary>
-		/// <param name="Success">Indicates if the operation was successful.</param>
 		/// <param name="Message">Message associated with the response.</param>
-		public MarkdownResponse(bool Success, string Message)
-			: base(Success, Message)
+		public MarkdownResponse(string Message)
+			: base(false, Message)
 		{
 			this.Markdown = null;
 		}

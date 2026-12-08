@@ -1,7 +1,7 @@
 ﻿using Waher.Mcp.Contract;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
-namespace Waher.Mcp.Publish.Contract
+namespace Waher.Mcp.Contract.Contract
 {
 	/// <summary>
 	/// Response to an MCP request returning text.
@@ -11,10 +11,9 @@ namespace Waher.Mcp.Publish.Contract
 		/// <summary>
 		/// Response to an MCP request returning text.
 		/// </summary>
-		/// <param name="Success">Indicates if the operation was successful.</param>
 		/// <param name="Message">Message associated with the response.</param>
-		public TextResponse(bool Success, string Message)
-			: base(Success, Message)
+		public TextResponse(string Message)
+			: base(false, Message)
 		{
 			this.Text = null;
 			this.TextType = null;

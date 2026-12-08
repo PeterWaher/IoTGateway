@@ -1102,7 +1102,7 @@ namespace Waher.Mcp.Contract
 				"' defined in the contract model.");
 		}
 
-		private static async Task<string?> Transform(HumanReadableText Text, 
+		private static async Task<string?> Transform(HumanReadableText Text,
 			TextType TextType, Networking.XMPP.Contracts.Contract Contract)
 		{
 			switch (TextType)
@@ -1473,6 +1473,277 @@ namespace Waher.Mcp.Contract
 			}
 
 			return new RoleResponse("Role not found.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get a list of role names defined in a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		[McpServerTool(
+			"Get Roles",
+			"Gets a list of role names defined in a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<RolesResponse> GetRoles(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new RolesResponse(Info.Error);
+
+			ChunkedList<string> Roles = new ChunkedList<string>();
+
+			foreach (Role Role in Info.Contract!.Roles)
+				Roles.Add(Role.Name);
+
+			return new RolesResponse(Roles.ToArray(), "Roles successfully retrieved.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set the mode in which parties in a contract are defined.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="PartiesMode">How parties in the contract are defined.</param>
+		[McpServerTool(
+			"Set Parties Mode",
+			"Sets the mode in which parties in a contract are defined.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetPartiesMode(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parts Mode", "How parties in the contract are defined.", 1, 256)]
+			[McpEnumValue(ContractParts.Open, "Contract is open. Anyone can sign.")]
+			[McpEnumValue(ContractParts.TemplateOnly, "Contract is only a template. No-one can sign.")]
+			[McpEnumValue(ContractParts.ExplicitlyDefined, "Only explicitly defined parties can sign.")]
+			ContractParts PartiesMode)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			if (Info.Contract!.PartsMode == PartiesMode)
+			{
+				return new GenericResponse(true, "Contract already in parties mode `" +
+					PartiesMode.ToString() + "`. No change necessary.");
+			}
+
+			Info.Contract.PartsMode = PartiesMode;
+
+			switch (PartiesMode)
+			{
+				case ContractParts.Open:
+				case ContractParts.TemplateOnly:
+					Info.Contract.Parts = null;
+					break;
+
+				case ContractParts.ExplicitlyDefined:
+					Info.Contract.Parts ??= Array.Empty<Part>();
+					break;
+			}
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			if ((Info.Contract.Parts?.Length ?? -1) == 0)
+			{
+				return new GenericResponse(true, "Parties Mode successfully changed. " +
+					"Explicitly defined parties must now be added.");
+			}
+			else
+				return new GenericResponse(true, "Parties Mode successfully changed.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a party to a contract being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Role">Role of the party to add.</param>
+		/// <param name="LegalId">Legal Identifier of the party to add. The identifier 
+		/// may be prefixed with the iotid URI scheme, but is not required to.</param>
+		[McpServerTool(
+			"Add Party",
+			"Adds a party to a contract being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddParty(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role", "Role of the party to add.")]
+			string Role,
+
+			[McpStringParameter("Legal ID", "Legal Identifier of the party to add. The " +
+			"identifier may be prefixed with the iotid URI scheme, but is not required " +
+			"to.")]
+			string LegalId)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			if (LegalId.StartsWith("iotid:"))
+				LegalId = LegalId[6..];
+
+			if (!(Info.Contract!.Parts is null))
+			{
+				foreach (Part Part in Info.Contract.Parts)
+				{
+					if (string.Compare(Part.Role, Role, true) == 0 &&
+						string.Compare(Part.LegalId, LegalId, true) == 0)
+					{
+						return new GenericResponse(false, "Party already defined.");
+					}
+				}
+			}
+
+			bool ModeSwitched = Info.Contract.PartsMode != ContractParts.ExplicitlyDefined;
+
+			if (ModeSwitched)
+			{
+				Info.Contract.PartsMode = ContractParts.ExplicitlyDefined;
+				Info.Contract.Parts ??= Array.Empty<Part>();
+			}
+
+			Info.Contract.Parts = Info.Contract.Parts.Join(new Part()
+			{
+				Role = Role,
+				LegalId = LegalId
+			});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			if (ModeSwitched)
+			{
+				return new GenericResponse(true, "Party successfully added. " +
+					"Parties mode set to explicitly defined.");
+			}
+			else
+				return new GenericResponse(true, "Party successfully added.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to delete a party from a contract being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Role">Role of the party to delete.</param>
+		/// <param name="LegalId">Legal Identifier of the party to delete. The identifier 
+		/// may be prefixed with the iotid URI scheme, but is not required to.</param>
+		[McpServerTool(
+			"Delete Party",
+			"Deletes a party to a contract being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> DeleteParty(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Role", "Role of the party to delete.")]
+			string Role,
+
+			[McpStringParameter("Legal ID", "Legal Identifier of the party to delete. " +
+			"The identifier may be prefixed with the iotid URI scheme, but is not " +
+			"required to.")]
+			string LegalId)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			if (LegalId.StartsWith("iotid:"))
+				LegalId = LegalId[6..];
+
+			if (Info.Contract!.Parts is null)
+				return new GenericResponse(false, "Parties not explicitly defined.");
+
+			ChunkedList<Part> Parties = new ChunkedList<Part>();
+			bool Deleted = false;
+
+			foreach (Part Part in Info.Contract.Parts)
+			{
+				if (string.Compare(Part.Role, Role, true) == 0 &&
+					string.Compare(Part.LegalId, LegalId, true) == 0)
+				{
+					Deleted = true;
+				}
+				else
+					Parties.Add(Part);
+			}
+
+			if (!Deleted)
+				return new GenericResponse(false, "Party not found in contract.");
+
+			Info.Contract.Parts = Parties.ToArray();
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Party successfully deleted.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get a list of explicit party definitions in a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		[McpServerTool(
+			"Get Parties",
+			"Gets a list of explicit party definitions in a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<PartiesResponse> GetParties(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new PartiesResponse(Info.Error);
+
+			ChunkedList<Party> Parties = new ChunkedList<Party>();
+
+			foreach (Part Part in Info.Contract!.Parts)
+				Parties.Add(new Party(Part.Role, Part.LegalId));
+
+			return new PartiesResponse(Parties.ToArray(), "Parties successfully retrieved.");
 		}
 
 	}

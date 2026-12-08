@@ -1,5 +1,4 @@
-﻿using Waher.Mcp.Contract;
-using Waher.Networking.HTTP.Mcp.Model.Attributes;
+﻿using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
 namespace Waher.Mcp.Contract.Contract
 {

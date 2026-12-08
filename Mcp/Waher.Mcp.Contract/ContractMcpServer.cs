@@ -27,6 +27,7 @@ using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.HumanReadable;
+using Waher.Persistence.Attributes;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
@@ -2063,13 +2064,13 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Minimum Value", "Optional minimum value of the parameter.")]
 			string? Min,
 
-			[McpStringParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
 			bool MinIncluded,
 
 			[McpStringParameter("Maximum Value", "Optional maximum value of the parameter.")]
 			string? Max,
 
-			[McpStringParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
 			bool MaxIncluded,
 
 			[McpIntegerParameter("Minimum Length", "Optional minimum length of the value of the parameter.")]
@@ -2130,6 +2131,713 @@ namespace Waher.Mcp.Contract
 			await this.Save(Info.Contract, Info.FilePath);
 
 			return new GenericResponse(true, "String Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a numerical parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Numerical Parameter",
+			"Adds a numerical parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddNumericalParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			decimal? Value,
+
+			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			decimal? Min,
+
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			decimal? Max,
+
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new NumericalParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Numerical Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a Boolean-valued parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Boolean Parameter",
+			"Adds a Boolean-valued parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddBooleanParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			bool? Value,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new BooleanParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Boolean Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a date parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Date Parameter",
+			"Adds a date parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddDateParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			DateTime? Value,
+
+			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			DateTime? Min,
+
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			DateTime? Max,
+
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			if (Value.HasValue && Value.Value.TimeOfDay != TimeSpan.Zero)
+				return new GenericResponse(false, "Date value must not contain a time component.");
+
+			if (Min.HasValue && Min.Value.TimeOfDay != TimeSpan.Zero)
+				return new GenericResponse(false, "Date minimum value must not contain a time component.");
+
+			if (Max.HasValue && Max.Value.TimeOfDay != TimeSpan.Zero)
+				return new GenericResponse(false, "Date maximum value must not contain a time component.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new DateParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Date Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a date and time parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Date and Time Parameter",
+			"Adds a date and time parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddDateTimeParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			DateTime? Value,
+
+			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			DateTime? Min,
+
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			DateTime? Max,
+
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new DateTimeParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "DateTime Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a time parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Time Parameter",
+			"Adds a time parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddTimeParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			TimeSpan? Value,
+
+			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			TimeSpan? Min,
+
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			TimeSpan? Max,
+
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new TimeParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Time Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to add a duration parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Duration Parameter",
+			"Adds a duration parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddDurationParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			Duration? Value,
+
+			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			Duration? Min,
+
+			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			Duration? Max,
+
+			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new DurationParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Duration Parameter successfully added for language '" + Language + "'.");
 		}
 
 		/// <summary>

@@ -13,9 +13,9 @@ using Waher.Content.Markdown.Contracts;
 using Waher.Content.Xml;
 using Waher.Content.Xml.Text;
 using Waher.Events;
+using Waher.Mcp.Contract.Contract;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
-using Waher.Mcp.Contract.Contract;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
@@ -53,6 +53,8 @@ namespace Waher.Mcp.Contract
 
 		private readonly FileStorageMcpServer filesMcpServer;
 		private readonly IdentityMcpServer identityMcpServer;
+
+		#region Constructors
 
 		/// <summary>
 		/// MCP Server resource for building and uploading new smart contracts that are not 
@@ -183,6 +185,10 @@ namespace Waher.Mcp.Contract
 			this.identityMcpServer = IdentityMcpServer;
 		}
 
+		#endregion
+
+		#region Creating Contract
+
 		/// <summary>
 		/// MCP Server Tool to create a new empty contract model.
 		/// </summary>
@@ -288,6 +294,10 @@ namespace Waher.Mcp.Contract
 			await Runtime.IO.Files.WriteAllTextAsync(Path, Xml.ToString());
 		}
 
+		#endregion
+
+		#region Deleting Contract
+
 		/// <summary>
 		/// MCP Server Tool to delete an existing contract model.
 		/// </summary>
@@ -325,6 +335,10 @@ namespace Waher.Mcp.Contract
 
 			return new GenericResponse(true, "Contract Model deleted.");
 		}
+
+		#endregion
+
+		#region Contract Header
 
 		/// <summary>
 		/// MCP Server Tool to set the visibility of an existing contract model, and if 
@@ -527,6 +541,10 @@ namespace Waher.Mcp.Contract
 				"Contract header successfully retrieved.");
 		}
 
+		#endregion
+
+		#region Content Formats
+
 		/// <summary>
 		/// MCP Server Tool to convert Markdown to Contract XML.
 		/// </summary>
@@ -706,6 +724,10 @@ namespace Waher.Mcp.Contract
 			return Renderer.ToString();
 		}
 
+		#endregion
+
+		#region Getting Contract
+
 		/// <summary>
 		/// MCP Server Tool to get the XML of a contract model being built.
 		/// </summary>
@@ -734,6 +756,10 @@ namespace Waher.Mcp.Contract
 
 			return new XmlResponse(Info.Xml, "Contract XML successfully retrieved.");
 		}
+
+		#endregion
+
+		#region Uploading Contract
 
 		/// <summary>
 		/// MCP Server Tool to upload a contract model being built to the broker.
@@ -778,6 +804,10 @@ namespace Waher.Mcp.Contract
 
 			return new ContractResponse(Contract, "Contract successfully uploaded.");
 		}
+
+		#endregion
+
+		#region Machine Instructions
 
 		/// <summary>
 		/// MCP Server Tool to set the machine instructions on a contract model being built.
@@ -1143,6 +1173,10 @@ namespace Waher.Mcp.Contract
 			return new XmlResponse(Info.Contract!.ForMachines.OuterXml, "Machine instructions successfully retrieved.");
 		}
 
+		#endregion
+
+		#region Human instructions
+
 		/// <summary>
 		/// MCP Server Tool to set human-readable instructions on a contract model being built.
 		/// </summary>
@@ -1321,6 +1355,10 @@ namespace Waher.Mcp.Contract
 			}
 		}
 
+		#endregion
+
+		#region Roles
+
 		/// <summary>
 		/// MCP Server Tool to add a role to a contract model being built.
 		/// </summary>
@@ -1383,9 +1421,6 @@ namespace Waher.Mcp.Contract
 			if (RoleName != RoleName.Trim())
 				return new GenericResponse(false, "Role name cannot start or end using white-space.");
 
-			if (string.IsNullOrWhiteSpace(Description))
-				return new GenericResponse(false, "Empty role description.");
-
 			ContractInfo Info = await this.TryGetContract(Call, ModelName);
 			if (Info.HasError)
 				return new GenericResponse(false, Info.Error);
@@ -1393,8 +1428,33 @@ namespace Waher.Mcp.Contract
 			foreach (Role Role in Info.Contract!.Roles)
 			{
 				if (string.Compare(Role.Name, RoleName, true) == 0)
-					return new GenericResponse(false, "Role already defined in the contract.");
+					return new GenericResponse(false, "Role with the same name already defined in the contract.");
 			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Roles = Info.Contract.Roles.Join(
+				new Role()
+				{
+					Name = RoleName,
+					MinCount = MinCount,
+					MaxCount = MaxCount,
+					CanRevoke = CanRevoke,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Role successfully added for language '" + Language + "'.");
+		}
+
+		private static async Task<DescriptionInfo> PrepareDescription(string Description,
+			string Language, TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(Description))
+				return new DescriptionInfo("Empty description.");
 
 			if (TextType == TextType.Markdown)
 			{
@@ -1403,7 +1463,7 @@ namespace Waher.Mcp.Contract
 			}
 
 			if (TextType != TextType.Xml)
-				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
+				return new DescriptionInfo("Unrecognized text type: " + TextType.ToString());
 
 			HumanReadableText ParsedText;
 
@@ -1418,7 +1478,7 @@ namespace Waher.Mcp.Contract
 			}
 			catch (Exception ex)
 			{
-				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+				return new DescriptionInfo("Invalid human-readable XML: " + ex.Message);
 			}
 
 			try
@@ -1428,22 +1488,31 @@ namespace Waher.Mcp.Contract
 			}
 			catch (Exception ex)
 			{
-				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+				return new DescriptionInfo("Invalid human-readable XML: " + ex.Message);
 			}
 
-			Info.Contract.Roles = Info.Contract.Roles.Join(
-				new Role()
-				{
-					Name = RoleName,
-					MinCount = MinCount,
-					MaxCount = MaxCount,
-					CanRevoke = CanRevoke,
-					Descriptions = new HumanReadableText[] { ParsedText }
-				});
+			return new DescriptionInfo(ParsedText);
+		}
 
-			await this.Save(Info.Contract, Info.FilePath);
+		private class DescriptionInfo
+		{
+			public HumanReadableText? ParsedText;
+			public bool HasError;
+			public string Error;
 
-			return new GenericResponse(true, "Role successfully added for language '" + Language + "'.");
+			public DescriptionInfo(HumanReadableText ParsedText)
+			{
+				this.ParsedText = ParsedText;
+				this.HasError = false;
+				this.Error = string.Empty;
+			}
+
+			public DescriptionInfo(string Error)
+			{
+				this.ParsedText = null;
+				this.HasError = true;
+				this.Error = Error;
+			}
 		}
 
 		/// <summary>
@@ -1493,9 +1562,6 @@ namespace Waher.Mcp.Contract
 			[McpEnumValue(TextType.Xml, "Text is in XML format")]
 			TextType TextType)
 		{
-			if (string.IsNullOrWhiteSpace(Description))
-				return new GenericResponse(false, "Empty role description.");
-
 			ContractInfo Info = await this.TryGetContract(Call, ModelName);
 			if (Info.HasError)
 				return new GenericResponse(false, Info.Error);
@@ -1506,34 +1572,9 @@ namespace Waher.Mcp.Contract
 				TextType = TextType.Xml;
 			}
 
-			if (TextType != TextType.Xml)
-				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
-
-			HumanReadableText ParsedText;
-
-			XmlDocument Doc = new XmlDocument()
-			{
-				PreserveWhitespace = true
-			};
-
-			try
-			{
-				Doc.LoadXml(Description);
-			}
-			catch (Exception ex)
-			{
-				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
-			}
-
-			try
-			{
-				ParsedText = HumanReadableText.Parse(Doc.DocumentElement);
-				ParsedText.Language = Language;
-			}
-			catch (Exception ex)
-			{
-				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
-			}
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
 
 			foreach (Role Role in Info.Contract!.Roles)
 			{
@@ -1546,7 +1587,7 @@ namespace Waher.Mcp.Contract
 					{
 						if (PrevText.Language == Language)
 						{
-							Texts.Add(ParsedText);
+							Texts.Add(Info2.ParsedText!);
 							Added = true;
 						}
 						else
@@ -1554,13 +1595,13 @@ namespace Waher.Mcp.Contract
 					}
 
 					if (!Added)
-						Texts.Add(ParsedText);
+						Texts.Add(Info2.ParsedText!);
 
 					Role.Descriptions = Texts.ToArray();
 
 					await this.Save(Info.Contract, Info.FilePath);
 
-					return new GenericResponse(true, "Role successfully added for language '" + Language + "'.");
+					return new GenericResponse(true, "Description successfully added for role in language '" + Language + "'.");
 				}
 			}
 
@@ -1708,6 +1749,10 @@ namespace Waher.Mcp.Contract
 
 			return new RolesResponse(Roles.ToArray(), "Roles successfully retrieved.");
 		}
+
+		#endregion
+
+		#region Parties
 
 		/// <summary>
 		/// MCP Server Tool to set the mode in which parties in a contract are defined.
@@ -1946,6 +1991,392 @@ namespace Waher.Mcp.Contract
 
 			return new PartiesResponse(Parties.ToArray(), "Parties successfully retrieved.");
 		}
+
+		#endregion
+
+		#region Parameters
+
+		/// <summary>
+		/// MCP Server Tool to add a string-valued parameter to a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Guide">Guide text for the input field, when it lacks a value.</param>
+		/// <param name="Expression">Optional script expression to use to validate the 
+		/// input field. Script use common operators and constant syntax, and can reference 
+		/// other parameters in the contract by their names.</param>
+		/// <param name="Protection">Protection level of parameter.</param>
+		/// <param name="Value">Optional predefined value of the parameter.</param>
+		/// <param name="RegEx">Optional regular expression used to validate the value of
+		/// the parameter.</param>
+		/// <param name="Min">Optional minimum value of the parameter.</param>
+		/// <param name="MinIncluded">If the optional minimum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="Max">Optional maximum value of the parameter.</param>
+		/// <param name="MaxIncluded">If the optional maximum value of the parameter is
+		/// included in the valid range.</param>
+		/// <param name="MinLength">Optional minimum length of the value of the parameter.</param>
+		/// <param name="MaxLength">Optional maximum length of the value of the parameter.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add String Parameter",
+			"Adds a string-valued parameter to a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddStringParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Guide", "Guide text for the input field, when it lacks a value.")]
+			string Guide,
+
+			[McpStringParameter("Expression", "Optional script expression to use to validate the input field. Script use common operators and constant syntax, and can reference other parameters in the contract by their names.")]
+			string? Expression,
+
+			[McpStringParameter("Protection", "Protection level of parameter.")]
+			[McpEnumValue(ProtectionLevel.Normal, "Normal parameter. Values are encoded as-is into the contract.")]
+			[McpEnumValue(ProtectionLevel.Encrypted, "Encrypted parameter. Values are encoded in encrypted form into the contract.")]
+			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
+			ProtectionLevel Protection,
+
+			[McpStringParameter("Value", "Optional predefined value of the parameter.")]
+			string? Value,
+
+			[McpStringParameter("RegEx", "Optional regular expression used to validate the value of the parameter.")]
+			string? RegEx,
+
+			[McpStringParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			string? Min,
+
+			[McpStringParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
+			bool MinIncluded,
+
+			[McpStringParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			string? Max,
+
+			[McpStringParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
+			bool MaxIncluded,
+
+			[McpIntegerParameter("Minimum Length", "Optional minimum length of the value of the parameter.")]
+			int? MinLength,
+
+			[McpIntegerParameter("Maximum Length", "Optional maximum length of the value of the parameter.")]
+			int? MaxLength,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			if (string.IsNullOrWhiteSpace(ParameterName))
+				return new GenericResponse(false, "Empty parameter name.");
+
+			if (ParameterName != ParameterName.Trim())
+				return new GenericResponse(false, "Parameter name cannot start or end using white-space.");
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					return new GenericResponse(false, "Parameter with the same name already defined in the contract.");
+			}
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			Info.Contract.Parameters = Info.Contract.Parameters.Join(
+				new StringParameter()
+				{
+					Name = ParameterName,
+					Guide = Guide,
+					Expression = Expression,
+					Protection = Protection,
+					Value = Value,
+					RegEx = RegEx,
+					Min = Min,
+					Max = Max,
+					MinIncluded = MinIncluded,
+					MaxIncluded = MaxIncluded,
+					MinLength = MinLength,
+					MaxLength = MaxLength,
+					Descriptions = new HumanReadableText[] { Info2.ParsedText! }
+				});
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "String Parameter successfully added for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to set or add a parameter description using for a specific language
+		/// in a contract model being built. If the language is not defined for the parameter,
+		/// the description is added. If the language is defined, the new description
+		/// replaces the old.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="Description">Human-readable description for the parameter, in one
+		/// specific language.</param>
+		/// <param name="Language">ISO 639-1 language code of the description.</param>
+		/// <param name="TextType">If the description is Markdown, or XML.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Set Parameter Description",
+			"Sets or adds a parameter description using for a specific language in a " +
+			"contract model being built. If the language is not defined for the parameter, " +
+			"the description is added. If the language is defined, the new description " +
+			"replaces the old.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> SetParameterDescription(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpStringParameter("Description", "Human-readable description for the parameter, in one specific language.")]
+			string Description,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the description.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the description is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			DescriptionInfo Info2 = await PrepareDescription(Description, Language, TextType);
+			if (Info2.HasError)
+				return new GenericResponse(false, Info2.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+				{
+					ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
+					bool Added = false;
+
+					foreach (HumanReadableText PrevText in Parameter.Descriptions)
+					{
+						if (PrevText.Language == Language)
+						{
+							Texts.Add(Info2.ParsedText!);
+							Added = true;
+						}
+						else
+							Texts.Add(PrevText);
+					}
+
+					if (!Added)
+						Texts.Add(Info2.ParsedText!);
+
+					Parameter.Descriptions = Texts.ToArray();
+
+					await this.Save(Info.Contract, Info.FilePath);
+
+					return new GenericResponse(true, "Description successfully added for parameter in language '" + Language + "'.");
+				}
+			}
+
+			return new GenericResponse(false, "Parameter not found in contract.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to delete a parameter from a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		[McpServerTool(
+			"Delete Parameter",
+			"Deletes a parameter from a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> DeleteParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			ChunkedList<Parameter> Parameters = new ChunkedList<Parameter>();
+			bool Found = false;
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+					Found = true;
+				else
+					Parameters.Add(Parameter);
+			}
+
+			if (!Found)
+				return new GenericResponse(false, "Parameter not found in contract.");
+
+			Info.Contract.Parameters = Parameters.ToArray();
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Parameter successfully deleted.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get a parameter from a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="ParameterName">Name of the parameter to add.</param>
+		/// <param name="TextType">If text should be returned as Markdown or XML.</param>
+		[McpServerTool(
+			"Get Parameter",
+			"Gets a parameter from a contract model being built.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<ParameterResponse> GetParameter(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Parameter Name", "Name of the parameter to add.", 1, 256)]
+			string ParameterName,
+
+			[McpParameter("Text Type", "If text should be returned as Markdown or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text should be returned in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text should be returned in XML format")]
+			TextType TextType)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new ParameterResponse(Info.Error);
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+			{
+				if (string.Compare(Parameter.Name, ParameterName, true) == 0)
+				{
+					ChunkedList<string> Descriptions = new ChunkedList<string>();
+
+					foreach (HumanReadableText Text in Parameter.Descriptions)
+					{
+						string? Result = await Transform(Text, TextType, Info.Contract);
+						if (Result is null)
+							return new ParameterResponse("Unrecognized text type: " + TextType.ToString());
+
+						Descriptions.Add(Result);
+					}
+
+					ParameterResponse Response = new ParameterResponse(Parameter.Name,
+						Parameter.Guide, Parameter.Expression, Parameter.Protection,
+						Descriptions.ToArray(), TextType,
+						"Parameter successfully retrieved.");
+
+					if (Parameter is StringParameter StringParameter)
+					{
+						Response.Value = StringParameter.Value;
+						Response.RegEx = StringParameter.RegEx;
+						Response.Min = StringParameter.Min;
+						Response.Max = StringParameter.Max;
+						Response.MinIncluded = StringParameter.MinIncluded;
+						Response.MaxIncluded = StringParameter.MaxIncluded;
+						Response.MinLength = StringParameter.MinLength;
+						Response.MaxLength = StringParameter.MaxLength;
+					}
+
+					return Response;
+				}
+			}
+
+			return new ParameterResponse("Parameter not found.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to get a list of parameter names defined in a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		[McpServerTool(
+			"Get Parameters",
+			"Gets a list of parameter names defined in a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<ParametersResponse> GetParameters(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new ParametersResponse(Info.Error);
+
+			ChunkedList<string> Parameters = new ChunkedList<string>();
+
+			foreach (Parameter Parameter in Info.Contract!.Parameters)
+				Parameters.Add(Parameter.Name);
+
+			return new ParametersResponse(Parameters.ToArray(), "Parameters successfully retrieved.");
+		}
+
+		#endregion
 
 	}
 }

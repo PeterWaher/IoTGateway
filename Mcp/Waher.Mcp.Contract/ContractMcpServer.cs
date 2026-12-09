@@ -139,10 +139,16 @@ namespace Waher.Mcp.Contract
 				"The human-readable text must correspond to the machine-readable content, " +
 				"as well as present the relevant parameter values used to specify the " +
 				"rules of the contract. The human-readable part may be defined using " +
-				"multiple languages. All must convey the same underlying meaning. Once " +
+				"multiple languages. All must convey the same underlying meaning. The " +
+				"human-readable content can be edited as a whole, or section-wise. Once " +
 				"all items have been added to the contract, it can be uploaded to the " +
 				"broker, and when approved, can be used as a smart contract, or a smart " +
-				"contract template. All models being built are stored as XML files " +
+				"contract template. Before uploading the contract, the entirety of the " +
+				"constract should be analyzed to ensure the integrity of the content, " +
+				"and that it fits within the legal context of the contract. Feedback " +
+				"from the user should also be sought before uploading the contract. " +
+				"Tools exist to display the contents of the contract to the user for " +
+				"review. All contract models being built are stored as XML files " +
 				"in account-specific storage, using the same name as provided to the " +
 				"model, with file extension `.xml`. You can access these services using " +
 				"the MCP server for that purpose. All formatted human-readable texts " +
@@ -1391,7 +1397,7 @@ namespace Waher.Mcp.Contract
 		/// <summary>
 		/// MCP Server Tool to adds a section to the human-readable instructions in a 
 		/// contract model being built. Subsections can be added, by providing section, 
-		/// subsection aor subsubsection indices into the existing human-readable 
+		/// subsection or subsubsection indices into the existing human-readable 
 		/// instructions to identify the section to set.
 		/// </summary>
 		/// <param name="Call">JSON-RPC call object.</param>
@@ -1413,7 +1419,7 @@ namespace Waher.Mcp.Contract
 		[McpServerTool(
 			"Add Human-readable Section",
 			"Adds a section to the human-readable instructions in a contract model being " +
-			"built. Subsections can be added, by providing section, subsection aor " +
+			"built. Subsections can be added, by providing section, subsection or " +
 			"subsubsection indices into the existing human-readable instructions to " +
 			"identify the section to set.",
 			"",     // IconsMethod, use default icons
@@ -1591,6 +1597,134 @@ namespace Waher.Mcp.Contract
 			await this.Save(Info.Contract, Info.FilePath);
 
 			return new GenericResponse(true, "Section successfully added to " +
+				"human-readable instructions for language '" + Language + "'.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to delete a section from the human-readable instructions in a 
+		/// contract model being built. The section to delete is identified by providing 
+		/// section, subsection, subsubsection, or subsubsubsection indices into the 
+		/// existing human-readable instructions.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Language">ISO 639-1 language code.</param>
+		/// <param name="Section">1-based section index (first section=1, second section=2, etc.), identifying a section where the deletion is to occur.</param>
+		/// <param name="SubSection">1-based subsection index (first subsection=1, second subsection=2, etc.), identifying a subsection where the deletion is to occur.</param>
+		/// <param name="SubSubSection">1-based subsubsection index (first subsubsection=1, second subsubsection=2, etc.), identifying a subsubsection where the deletion is to occur. Requires the subsection index to be defined.</param>
+		/// <param name="SubSubSubSection">1-based subsubsubsection index (first subsubsubsection=1, second subsubsubsection=2, etc.), identifying a subsubsubsection where the deletion is to occur. Requires the subsubsection and subsection indices to be defined.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Delete Human-readable Section",
+			"Deletes a section from the human-readable instructions in a contract model " +
+			"being built. The section to delete is identified by providing section, " +
+			"subsection, subsubsection, or subsubsubsection indices into the existing " +
+			"human-readable instructions.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> DeleteHumanReadableSection(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the human-readable text. The text only replaces the existing version (if any) for that language.")]
+			string Language,
+
+			[McpIntegerParameter("Section", "1-based section index (first section=1, second section=2, etc.), identifying a section where the deletion is to occur.", 1, null)]
+			int Section,
+
+			[McpIntegerParameter("Subsection", "1-based subsection index (first subsection=1, second subsection=2, etc.), identifying a subsection where the deletion is to occur.", 1, null)]
+			int? SubSection,
+
+			[McpIntegerParameter("Subsubsection", "1-based subsubsection index (first subsubsection=1, second subsubsection=2, etc.), identifying a subsubsection where the deletion is to occur. Requires the subsection index to be defined.", 1, null)]
+			int? SubSubSection,
+
+			[McpIntegerParameter("Subsubsubsection", "1-based subsubsubsection index (first subsubsubsection=1, second subsubsubsection=2, etc.), identifying a subsubsubsection where the deletion is to occur. Requires the subsubsection and subsection indices to be defined.", 1, null)]
+			int? SubSubSubSection)
+		{
+			if ((SubSubSubSection.HasValue && !SubSubSection.HasValue) ||
+				(SubSubSection.HasValue && !SubSection.HasValue))
+			{
+				return new GenericResponse(false, "Inconsistent use of sub*section indices.");
+			}
+
+			if ((SubSubSubSection.HasValue && SubSubSubSection.Value <= 0) ||
+				(SubSubSection.HasValue && SubSubSection.Value <= 0) ||
+				(SubSection.HasValue && SubSection.Value <= 0) ||
+				Section <= 0)
+			{
+				return new GenericResponse(false, "Section indices must be positive.");
+			}
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			Blocks? Parent = null;
+			HumanReadableText? SelectedLanguage = null;
+
+			foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
+			{
+				if (PrevText.Language == Language)
+				{
+					Parent = SelectedLanguage = PrevText;
+					break;
+				}
+			}
+
+			if (SelectedLanguage is null)
+			{
+				return new GenericResponse(false, "Human-readable instructions for " +
+					"language `" + Language + "` not found.");
+			}
+
+			Section? SelectedSection = FindSection(SelectedLanguage.Body, Section);
+			if (SelectedSection is null)
+				return new GenericResponse(false, "Section not found.");
+
+			if (SubSection.HasValue)
+			{
+				Parent = SelectedSection;
+				SelectedSection = FindSection(SelectedSection.Body, SubSection.Value);
+				if (SelectedSection is null)
+					return new GenericResponse(false, "Subsection not found.");
+			}
+
+			if (SubSubSection.HasValue)
+			{
+				Parent = SelectedSection;
+				SelectedSection = FindSection(SelectedSection.Body, SubSubSection.Value);
+				if (SelectedSection is null)
+					return new GenericResponse(false, "Subsubsection not found.");
+			}
+
+			if (SubSubSubSection.HasValue)
+			{
+				Parent = SelectedSection;
+				SelectedSection = FindSection(SelectedSection.Body, SubSubSubSection.Value);
+				if (SelectedSection is null)
+					return new GenericResponse(false, "Subsubsubsection not found.");
+			}
+
+			ChunkedList<BlockElement> Remaining = new ChunkedList<BlockElement>();
+
+			foreach (BlockElement Element in Parent!.Body)
+			{
+				if (Element != SelectedSection)
+					Remaining.Add(Element);
+			}
+
+			Parent.Body = Remaining.ToArray();
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Section successfully deleted from " +
 				"human-readable instructions for language '" + Language + "'.");
 		}
 

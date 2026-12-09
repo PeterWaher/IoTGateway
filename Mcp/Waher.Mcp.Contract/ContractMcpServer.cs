@@ -8,12 +8,14 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
 using Waher.Content;
+using Waher.Content.Html;
 using Waher.Content.Markdown;
 using Waher.Content.Markdown.Contracts;
 using Waher.Content.Xml;
 using Waher.Content.Xml.Text;
 using Waher.Events;
 using Waher.Mcp.Contract.Responses;
+using Waher.Mcp.Contract.UserInput;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
 using Waher.Networking.HTTP.JsonRpc;
@@ -145,8 +147,13 @@ namespace Waher.Mcp.Contract
 				"broker, and when approved, can be used as a smart contract, or a smart " +
 				"contract template. Before uploading the contract, the entirety of the " +
 				"constract should be analyzed to ensure the integrity of the content, " +
-				"and that it fits within the legal context of the contract. Feedback " +
-				"from the user should also be sought before uploading the contract. " +
+				"including machine-readable and human-readable content, role and " +
+				"parameter descriptions and labels, validation rules, including script " +
+				"validation rules, guide texts, valid ranges, etc., and that it fits " +
+				"within the legal context of the contract, has appropriate and required " +
+				"roles for the use of the contract. These checks should be performed " +
+				"for every localized language supported. Feedback from the user should " +
+				"also be sought before approving the contract for upload to the broker. " +
 				"Tools exist to display the contents of the contract to the user for " +
 				"review. All contract models being built are stored as XML files " +
 				"in account-specific storage, using the same name as provided to the " +
@@ -4413,6 +4420,125 @@ namespace Waher.Mcp.Contract
 				Parameters.Add(Parameter.Name);
 
 			return new ParametersResponse(Parameters.ToArray(), "Parameters successfully retrieved.");
+		}
+
+		#endregion
+
+		#region Review & Feedback
+
+		/// <summary>
+		/// MCP Server Tool to get the XML of a contract model being built.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Language">ISO 639-1 language code of rendered output.</param>
+		/// <param name="Format">Format to render the contract to.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get Contract XML",
+			"Gets the XML of a contract model being built.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<RenderResponse> RenderContract(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of rendered output.")]
+			string Language,
+
+			[McpParameter("Format", "Format to render the contract to.")]
+			[McpEnumValue(RenderFormat.Html, "Render to HTML")]
+			[McpEnumValue(RenderFormat.Markdown, "Render to Markdown")]
+			[McpEnumValue(RenderFormat.PlainText, "Render to plain text")]
+			RenderFormat Format)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new RenderResponse(Info.Error);
+
+			string RenderOutput;
+
+			switch (Format)
+			{
+				case RenderFormat.Html:
+					RenderOutput = await Info.Contract!.ToHTML(Language);
+					break;
+
+				case RenderFormat.Markdown:
+					RenderOutput = await Info.Contract!.ToMarkdown(Language,
+						MarkdownType.ForRendering);
+					break;
+
+				case RenderFormat.PlainText:
+					RenderOutput = await Info.Contract!.ToPlainText(Language);
+					break;
+
+				default:
+					return new RenderResponse("Unrecognized rendering format: " +
+						Format.ToString());
+			}
+
+			return new RenderResponse(RenderOutput, Format,
+				"Contract rendered successfully.");
+		}
+
+		/// <summary>
+		/// MCP Server Tool to request the user to review the contract, allowing the 
+		/// user to submit feedback.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Language">ISO 639-1 language code language to review.</param>
+		/// <param name="Message">Message to send to user with information about what to 
+		/// review.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Get User Review",
+			"Requests the user to review the contract, allowing the user to submit feedback.",
+			"",     // IconsMethod, use default icons
+			false,  // CanModifyEnvironment
+			false,  // CanDestroyEnvironment
+			false,  // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<ReviewResponse> GetUserReview(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Language", "ISO 639-1 language code language to review.")]
+			string Language,
+
+			[McpStringParameter("Message", "Message to send to user with information about what to review.")]
+			string Message)
+		{
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new ReviewResponse(Info.Error);
+
+			string Html = await Info.Contract!.ToHTML(Language);
+			ContractReviewInput UserInput = new ContractReviewInput(new HtmlDocument(Html));
+
+			bool? Result = await this.ElicitUserInput(Call, Message, UserInput, true,
+				Info.Session!, 60 * 60 * 1000);
+
+			if (!Result.HasValue)
+				throw new Exception("User feedback expected.");
+
+			if (!Result.Value)
+				throw new Exception("User declined to provide review feedback.");
+
+			return new ReviewResponse(UserInput.Feedback, UserInput.Approve,
+				"User review feedback successfully received.");
 		}
 
 		#endregion

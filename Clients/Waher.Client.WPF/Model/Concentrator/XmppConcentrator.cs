@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Concentrator;
 using Waher.Networking.XMPP.Events;
@@ -14,10 +17,11 @@ namespace Waher.Client.WPF.Model.Concentrator
 	public class XmppConcentrator : XmppContact
 	{
 		private Dictionary<string, bool> capabilities = null;
-		private readonly Dictionary<string, DataSource> dataSources = new Dictionary<string, DataSource>();
+		private readonly Dictionary<string, DataSource> dataSources = [];
 		private readonly bool suportsEvents;
 
-		public XmppConcentrator(TreeNode Parent, XmppClient Client, string BareJid, bool SupportsEventSubscripton, bool SupportsRdp)
+		public XmppConcentrator(TreeNode Parent, XmppClient Client, string BareJid,
+			bool SupportsEventSubscripton, bool SupportsRdp)
 			: base(Parent, Client, BareJid, SupportsRdp)
 		{
 			this.suportsEvents = SupportsEventSubscripton;
@@ -46,7 +50,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 					{
 						if (e.Ok)
 						{
-							Dictionary<string, bool> Capabilities = new Dictionary<string, bool>();
+							Dictionary<string, bool> Capabilities = [];
 
 							foreach (string s in e.Capabilities)
 								Capabilities[s] = true;
@@ -105,11 +109,11 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 						if (e.Ok)
 						{
-							SortedDictionary<string, TreeNode> Children = new SortedDictionary<string, TreeNode>();
+							SortedDictionary<string, TreeNode> Children = [];
 
 							foreach (DataSourceReference Ref in e.DataSources)
 							{
-								DataSource DataSource = new DataSource(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
+								DataSource DataSource = new(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
 								Children[Ref.SourceID] = DataSource;
 
 								DataSource.SubscribeToEvents();
@@ -150,12 +154,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 		public void NodesRemoved(IEnumerable<TreeNode> Nodes, TreeNode Parent)
 		{
 			Controls.ConnectionView View = this.XmppAccountNode?.View;
-			LinkedList<KeyValuePair<TreeNode, TreeNode>> ToRemove = new LinkedList<KeyValuePair<TreeNode, TreeNode>>();
+			LinkedList<KeyValuePair<TreeNode, TreeNode>> ToRemove = new();
 
 			foreach (TreeNode Node in Nodes)
 				ToRemove.AddLast(new KeyValuePair<TreeNode, TreeNode>(Parent, Node));
 
-			while (!(ToRemove.First is null))
+			while (ToRemove.First is not null)
 			{
 				KeyValuePair<TreeNode, TreeNode> P = ToRemove.First.Value;
 				ToRemove.RemoveFirst();
@@ -190,7 +194,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 			if (!this.IsLoaded)
 			{
-				if (!(this.children is null))
+				if (this.children is not null)
 					this.NodesRemoved(this.children.Values, this);
 
 				this.children = new SortedDictionary<string, TreeNode>()
@@ -213,6 +217,38 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 
 			return Source.ConcentratorClient_OnEvent(Sender, EventMessage);
+		}
+
+		public override void AddContexMenuItems(ref string CurrentGroup, ContextMenu Menu)
+		{
+			MenuItem MenuItem;
+			
+			base.AddContexMenuItems(ref CurrentGroup, Menu);
+			GroupSeparator(ref CurrentGroup, "Concentrator", Menu);
+
+			Menu.Items.Add(MenuItem = new MenuItem()
+			{
+				Header = "_Reload",
+				IsEnabled = !this.loadingChildren,
+				Icon = new Image()
+				{
+					Source = new BitmapImage(new Uri("../Graphics/refresh_document_16_h.png", UriKind.Relative)),
+					Width = 16,
+					Height = 16
+				}
+			});
+
+			MenuItem.Click += this.Reload_Click;
+		}
+
+		private void Reload_Click(object Sender, RoutedEventArgs e)
+		{
+			this.UnloadChildren();
+
+			this.children.Clear();
+			this.children[string.Empty] = new Loading(this);
+
+			this.LoadChildren();
 		}
 
 	}

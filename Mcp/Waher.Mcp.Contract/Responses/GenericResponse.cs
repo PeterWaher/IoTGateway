@@ -1,6 +1,6 @@
 ﻿using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
-namespace Waher.Mcp.Contract.Contract
+namespace Waher.Mcp.Contract.Responses
 {
 	/// <summary>
 	/// Generic response to an MCP request.

@@ -3,7 +3,7 @@ using Waher.Content;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.XMPP.Contracts;
 
-namespace Waher.Mcp.Contract.Contract
+namespace Waher.Mcp.Contract.Responses
 {
 	/// <summary>
 	/// Response to an MCP request returning a list of properties defined in a contract

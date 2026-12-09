@@ -1,6 +1,6 @@
 ﻿using Waher.Networking.HTTP.Mcp.Model.Attributes;
 
-namespace Waher.Mcp.Contract.Contract
+namespace Waher.Mcp.Contract.Responses
 {
 	/// <summary>
 	/// Response to an MCP request returning a list of explicit party definitions.

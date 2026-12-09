@@ -63,7 +63,7 @@ namespace Waher.Things.Authorities
 		/// <returns>If the origin has the corresponding privilege.</returns>
 		public override bool HasPrivilege(string Privilege)
 		{
-			string[] Parts = Privilege?.Split(':');
+			string[] Parts = Privilege?.Split('.');
 			if ((Parts?.Length ?? 0) < 2)
 				return false;
 

@@ -451,6 +451,25 @@ namespace Waher.Networking.HTTP.Mcp
 				else
 					continue;
 
+				if (Value is HtmlDocument Html)
+				{
+					Markdown.AppendLine(Html.Body?.InnerHtml);
+					Markdown.AppendLine();
+					continue;
+				}
+				else if (Value is MarkdownDocument MarkdownDoc)
+				{
+					Markdown.AppendLine(await MarkdownDoc.GenerateMarkdown(true));
+					Markdown.AppendLine();
+					continue;
+				}
+				else if (Value is MarkdownContent MarkdownContent)
+				{
+					Markdown.AppendLine(MarkdownContent.Markdown);
+					Markdown.AppendLine();
+					continue;
+				}
+
 				ParameterInfo = MI.GetCustomAttribute<McpParameterAttribute>(true);
 				Password = ParameterInfo is McpPasswordParameterAttribute;
 				InputAttributes.Clear();

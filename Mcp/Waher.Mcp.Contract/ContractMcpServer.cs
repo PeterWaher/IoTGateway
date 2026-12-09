@@ -27,6 +27,7 @@ using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.HumanReadable;
+using Waher.Networking.XMPP.Contracts.HumanReadable.BlockElements;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Geo;
 using Waher.Runtime.Inventory;
@@ -1179,7 +1180,7 @@ namespace Waher.Mcp.Contract
 		#region Human instructions
 
 		/// <summary>
-		/// MCP Server Tool to set human-readable instructions on a contract model being built.
+		/// MCP Server Tool to set human-readable instructions on a contract model being built. Parts of the human-readable text can be set, by providing section, subsection, subsubsection and subsubsubsection indices into the existing human-readable instructions to identify the section to set.
 		/// </summary>
 		/// <param name="Call">JSON-RPC call object.</param>
 		/// <param name="ModelName">Name of an existing Contract Model.</param>
@@ -1188,10 +1189,22 @@ namespace Waher.Mcp.Contract
 		/// instructions are markdown, it is reduced before being set.</param>
 		/// <param name="Language">ISO 639-1 language code.</param>
 		/// <param name="TextType">If text is Markdown or XML.</param>
+		/// <param name="Section">1-based section index (first section=1, second section=2,
+		/// etc.), if only that section is to be set.</param>
+		/// <param name="SubSection">1-based subsection index (first subsection=1, second 
+		/// subsection=2, etc.), if only that subsection is to be set. Requires the section 
+		/// index to be defined.</param>
+		/// <param name="SubSubSection">1-based subsubsection index (first subsubsection=1,
+		/// second subsubsection=2, etc.), if only that subsubsection is to be set. 
+		/// Requires the section and subsection indices to be defined.</param>
+		/// <param name="SubSubSubSection">1-based subsubsubsection index (first 
+		/// subsubsubsection=1, second subsubsubsection=2, etc.), if only that 
+		/// subsubsubsection is to be set. Requires the section, subsection and 
+		/// subsubsection indices to be defined.</param>
 		/// <returns>Results of operation.</returns>
 		[McpServerTool(
 			"Set Human Instructions",
-			"Sets the human-readable instructions on a contract model being built.",
+			"Sets the human-readable instructions on a contract model being built. Parts of the human-readable text can be set, by providing section, subsection, subsubsection and subsubsubsection indices into the existing human-readable instructions to identify the section to set.",
 			"",     // IconsMethod, use default icons
 			true,   // CanModifyEnvironment
 			true,   // CanDestroyEnvironment
@@ -1214,8 +1227,35 @@ namespace Waher.Mcp.Contract
 			[McpParameter("Text Type", "If the text is Markdown, or XML.")]
 			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
 			[McpEnumValue(TextType.Xml, "Text is in XML format")]
-			TextType TextType)
+			TextType TextType,
+
+			[McpIntegerParameter("Section", "1-based section index (first section=1, second section=2, etc.), if only that section is to be set.", 1, null)]
+			int? Section,
+
+			[McpIntegerParameter("Subsection", "1-based subsection index (first subsection=1, second subsection=2, etc.), if only that subsection is to be set. Requires the section index to be defined.", 1, null)]
+			int? SubSection,
+
+			[McpIntegerParameter("Subsubsection", "1-based subsubsection index (first subsubsection=1, second subsubsection=2, etc.), if only that subsubsection is to be set. Requires the section and subsection indices to be defined.", 1, null)]
+			int? SubSubSection,
+
+			[McpIntegerParameter("Subsubsubsection", "1-based subsubsubsection index (first subsubsubsection=1, second subsubsubsection=2, etc.), if only that subsubsubsection is to be set. Requires the section, subsection and subsubsection indices to be defined.", 1, null)]
+			int? SubSubSubSection)
 		{
+			if ((SubSubSubSection.HasValue && !SubSubSection.HasValue) ||
+				(SubSubSection.HasValue && !SubSection.HasValue) ||
+				(SubSection.HasValue && !Section.HasValue))
+			{
+				return new GenericResponse(false, "Inconsistent use of sub*section indices.");
+			}
+
+			if ((SubSubSubSection.HasValue && SubSubSubSection.Value <= 0) ||
+				(SubSubSection.HasValue && SubSubSection.Value <= 0) ||
+				(SubSection.HasValue && SubSection.Value <= 0) ||
+				(Section.HasValue && Section.Value <= 0))
+			{
+				return new GenericResponse(false, "Section indices must be positive.");
+			}
+
 			if (TextType == TextType.Xml &&
 				!XML.IsValidXml(Text, true, true, false, false, false, false))
 			{
@@ -1261,29 +1301,297 @@ namespace Waher.Mcp.Contract
 				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
 			}
 
-			ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
-			bool Added = false;
-
-			foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
+			if (Section.HasValue)
 			{
-				if (PrevText.Language == Language)
+				HumanReadableText? SelectedLanguage = null;
+
+				foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
 				{
-					Texts.Add(ParsedText);
-					Added = true;
+					if (PrevText.Language == Language)
+					{
+						SelectedLanguage = PrevText;
+						break;
+					}
 				}
-				else
-					Texts.Add(PrevText);
+
+				if (SelectedLanguage is null)
+				{
+					return new GenericResponse(false, "Human-readable instructions for " +
+						"language `" + Language + "` not found. Start by setting a " +
+						"basic outline or disposition of the text, and then edit the " +
+						"individual sections.");
+				}
+
+				Section? SelectedSection = FindSection(SelectedLanguage.Body, Section.Value);
+				if (SelectedSection is null)
+					return new GenericResponse(false, "Section not found.");
+
+				if (SubSection.HasValue)
+				{
+					SelectedSection = FindSection(SelectedSection.Body, SubSection.Value);
+					if (SelectedSection is null)
+						return new GenericResponse(false, "Subsection not found.");
+				}
+
+				if (SubSubSection.HasValue)
+				{
+					SelectedSection = FindSection(SelectedSection.Body, SubSubSection.Value);
+					if (SelectedSection is null)
+						return new GenericResponse(false, "Subsubsection not found.");
+				}
+
+				if (SubSubSubSection.HasValue)
+				{
+					SelectedSection = FindSection(SelectedSection.Body, SubSubSubSection.Value);
+					if (SelectedSection is null)
+						return new GenericResponse(false, "Subsubsubsection not found.");
+				}
+
+				SelectedSection.Body = ParsedText.Body;
 			}
+			else
+			{
+				ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
+				bool Added = false;
 
-			if (!Added)
-				Texts.Add(ParsedText);
+				foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
+				{
+					if (PrevText.Language == Language)
+					{
+						Texts.Add(ParsedText);
+						Added = true;
+					}
+					else
+						Texts.Add(PrevText);
+				}
 
-			Info.Contract.ForHumans = Texts.ToArray();
+				if (!Added)
+					Texts.Add(ParsedText);
+
+				Info.Contract.ForHumans = Texts.ToArray();
+			}
 
 			await this.Save(Info.Contract, Info.FilePath);
 
 			return new GenericResponse(true, "Human-readable instructions successfully " +
 				"set in Contract Model for language '" + Language + "'.");
+		}
+
+		private static Section? FindSection(BlockElement[] Body, int Index)
+		{
+			foreach (BlockElement Element in Body)
+			{
+				if (Element is Section Section && (--Index) == 0)
+					return Section;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// MCP Server Tool to adds a section to the human-readable instructions in a 
+		/// contract model being built. Subsections can be added, by providing section, 
+		/// subsection aor subsubsection indices into the existing human-readable 
+		/// instructions to identify the section to set.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="ModelName">Name of an existing Contract Model.</param>
+		/// <param name="Text">Human-readable instructions to set in the contract for the
+		/// specific language. The instructions must be either Markdown or XML. If the
+		/// instructions are markdown, it is reduced before being set.</param>
+		/// <param name="Language">ISO 639-1 language code.</param>
+		/// <param name="TextType">If text is Markdown or XML.</param>
+		/// <param name="Section">1-based section index (first section=1, second section=2,
+		/// etc.), if a subsection to that section is to be added.</param>
+		/// <param name="SubSection">1-based subsection index (first subsection=1, second 
+		/// subsection=2, etc.), if a subsubsection to that subsection is to be added. 
+		/// Requires the section index to be defined.</param>
+		/// <param name="SubSubSection">1-based subsubsection index (first subsubsection=1,
+		/// second subsubsection=2, etc.), if a subsubsubsection to that subsubsection is 
+		/// to be added. Requires the section and subsection indices to be defined.</param>
+		/// <returns>Results of operation.</returns>
+		[McpServerTool(
+			"Add Human-readable Section",
+			"Adds a section to the human-readable instructions in a contract model being " +
+			"built. Subsections can be added, by providing section, subsection aor " +
+			"subsubsection indices into the existing human-readable instructions to " +
+			"identify the section to set.",
+			"",     // IconsMethod, use default icons
+			true,   // CanModifyEnvironment
+			true,   // CanDestroyEnvironment
+			true,   // Idempotent
+			false)] // OpenWorldAccess
+		[RequiredPrivilege(CreatePrivilege)]
+		[return: McpParameter("Result", "Result of operation.")]
+		public async Task<GenericResponse> AddHumanReadableSection(
+			IJsonRpcCall Call,
+
+			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
+			string ModelName,
+
+			[McpStringParameter("Text", "Human-readable instructions to set in the contract for the specific language. The instructions must be either Markdown or XML. If the instructions are markdown, it is reduced before being set.")]
+			string Text,
+
+			[McpStringParameter("Language", "ISO 639-1 language code of the human-readable text. The text only replaces the existing version (if any) for that language.")]
+			string Language,
+
+			[McpParameter("Text Type", "If the text is Markdown, or XML.")]
+			[McpEnumValue(TextType.Markdown, "Text is in Markdown format")]
+			[McpEnumValue(TextType.Xml, "Text is in XML format")]
+			TextType TextType,
+
+			[McpIntegerParameter("Section", "1-based section index (first section=1, second section=2, etc.), if a subsection to that section is to be added.", 1, null)]
+			int? Section,
+
+			[McpIntegerParameter("Subsection", "1-based subsection index (first subsection=1, second subsection=2, etc.), if a subsubsection to that subsection is to be added. Requires the section index to be defined.", 1, null)]
+			int? SubSection,
+
+			[McpIntegerParameter("Subsubsection", "1-based subsubsection index (first subsubsection=1, second subsubsection=2, etc.), if a subsubsubsection to that subsubsection is to be added. Requires the section and subsection indices to be defined.", 1, null)]
+			int? SubSubSection)
+		{
+			if ((SubSubSection.HasValue && !SubSection.HasValue) ||
+				(SubSection.HasValue && !Section.HasValue))
+			{
+				return new GenericResponse(false, "Inconsistent use of sub*section indices.");
+			}
+
+			if ((SubSubSection.HasValue && SubSubSection.Value <= 0) ||
+				(SubSection.HasValue && SubSection.Value <= 0) ||
+				(Section.HasValue && Section.Value <= 0))
+			{
+				return new GenericResponse(false, "Section indices must be positive.");
+			}
+
+			if (TextType == TextType.Xml &&
+				!XML.IsValidXml(Text, true, true, false, false, false, false))
+			{
+				return new GenericResponse(false, "Invalid XML.");
+			}
+
+			ContractInfo Info = await this.TryGetContract(Call, ModelName);
+			if (Info.HasError)
+				return new GenericResponse(false, Info.Error);
+
+			if (TextType == TextType.Markdown)
+			{
+				Text = await MarkdownToXml(Text);
+				TextType = TextType.Xml;
+			}
+
+			if (TextType != TextType.Xml)
+				return new GenericResponse(false, "Unrecognized text type: " + TextType.ToString());
+
+			Section? ParsedSection;
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+
+			try
+			{
+				Doc.LoadXml(Text);
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			try
+			{
+				HumanReadableText ParsedText = HumanReadableText.Parse(Doc.DocumentElement);
+
+				if (ParsedText.Body.Length != 1 ||
+					(ParsedSection = ParsedText.Body[0] as Section) is null)
+				{
+					if (TextType == TextType.Markdown)
+					{
+						return new GenericResponse(false, "Text does not represent a section. " +
+							"In Markdown, a section contains a level-1 header, followed by an " +
+							"empty row, followed by a body.");
+					}
+					else
+						return new GenericResponse(false, "Text does not represent a section.");
+				}
+			}
+			catch (Exception ex)
+			{
+				return new GenericResponse(false, "Invalid human-readable XML: " + ex.Message);
+			}
+
+			if (Section.HasValue)
+			{
+				HumanReadableText? SelectedLanguage = null;
+
+				foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
+				{
+					if (PrevText.Language == Language)
+					{
+						SelectedLanguage = PrevText;
+						break;
+					}
+				}
+
+				if (SelectedLanguage is null)
+				{
+					return new GenericResponse(false, "Human-readable instructions for " +
+						"language `" + Language + "` not found. Start by setting a " +
+						"basic outline or disposition of the text, and then edit the " +
+						"individual sections.");
+				}
+
+				Section? SelectedSection = FindSection(SelectedLanguage.Body, Section.Value);
+				if (SelectedSection is null)
+					return new GenericResponse(false, "Section not found.");
+
+				if (SubSection.HasValue)
+				{
+					SelectedSection = FindSection(SelectedSection.Body, SubSection.Value);
+					if (SelectedSection is null)
+						return new GenericResponse(false, "Subsection not found.");
+				}
+
+				if (SubSubSection.HasValue)
+				{
+					SelectedSection = FindSection(SelectedSection.Body, SubSubSection.Value);
+					if (SelectedSection is null)
+						return new GenericResponse(false, "Subsubsection not found.");
+				}
+
+				SelectedSection.Body = SelectedSection.Body.Join(ParsedSection);
+			}
+			else
+			{
+				ChunkedList<HumanReadableText> Texts = new ChunkedList<HumanReadableText>();
+				bool Added = false;
+
+				foreach (HumanReadableText PrevText in Info.Contract!.ForHumans)
+				{
+					Texts.Add(PrevText);
+
+					if (PrevText.Language == Language)
+					{
+						PrevText.Body = PrevText.Body.Join(ParsedSection);
+						Added = true;
+					}
+				}
+
+				if (!Added)
+				{
+					Texts.Add(new HumanReadableText()
+					{
+						Language = Language,
+						Body = new BlockElement[] { ParsedSection }
+					});
+				}
+
+				Info.Contract.ForHumans = Texts.ToArray();
+			}
+
+			await this.Save(Info.Contract, Info.FilePath);
+
+			return new GenericResponse(true, "Section successfully added to " +
+				"human-readable instructions for language '" + Language + "'.");
 		}
 
 		/// <summary>
@@ -1293,6 +1601,8 @@ namespace Waher.Mcp.Contract
 		/// <param name="ModelName">Name of an existing Contract Model.</param>
 		/// <param name="Language">ISO 639-1 language code of the text to get.</param>
 		/// <param name="TextType">If text should be returned as Markdown or XML.</param>
+		/// <param name="OnlySectionHeaders">If set to true, only section headers are 
+		/// returned.</param>
 		/// <returns>Results of operation.</returns>
 		[McpServerTool(
 			"Get Human Instructions",
@@ -1316,7 +1626,10 @@ namespace Waher.Mcp.Contract
 			[McpParameter("Text Type", "If text should be returned as Markdown or XML.")]
 			[McpEnumValue(TextType.Markdown, "Text should be returned in Markdown format")]
 			[McpEnumValue(TextType.Xml, "Text should be returned in XML format")]
-			TextType TextType)
+			TextType TextType,
+
+			[McpParameter("Only Section Headers", "If set to true, only section headers are returned.")]
+			bool OnlySectionHeaders = false)
 		{
 			ContractInfo Info = await this.TryGetContract(Call, ModelName);
 			if (Info.HasError)
@@ -1326,6 +1639,9 @@ namespace Waher.Mcp.Contract
 			{
 				if (Text.Language == Language)
 				{
+					if (OnlySectionHeaders)
+						StripNonHeaders(Text);
+
 					string? Result = await Transform(Text, TextType, Info.Contract);
 					if (Result is null)
 						return new TextResponse("Unrecognized text type: " + TextType.ToString());
@@ -1336,6 +1652,22 @@ namespace Waher.Mcp.Contract
 
 			return new TextResponse("No text for language '" + Language +
 				"' defined in the contract model.");
+		}
+
+		private static void StripNonHeaders(Blocks Text)
+		{
+			ChunkedList<BlockElement> Elements = new ChunkedList<BlockElement>();
+
+			foreach (BlockElement Element in Text.Body)
+			{
+				if (Element is Section Section)
+				{
+					Elements.Add(Section);
+					StripNonHeaders(Section);
+				}
+			}
+
+			Text.Body = Elements.ToArray();
 		}
 
 		private static async Task<string?> Transform(HumanReadableText Text,
@@ -2995,7 +3327,7 @@ namespace Waher.Mcp.Contract
 				{
 					if (AltitudeUse == AltitudeUse.Prohibited)
 						return new GenericResponse(false, "Altitudes are set to prohibited, and cannot be provided.");
-					
+
 					Value = new GeoPosition(Latitude.Value, Longitude.Value, Altitude.Value);
 				}
 				else
@@ -3412,7 +3744,7 @@ namespace Waher.Mcp.Contract
 			return new GenericResponse(true, "ContractReference Parameter successfully added for language '" + Language + "'.");
 		}
 
-		private static async Task<LabelInfo> PrepareLabel(string Label, string Language, 
+		private static async Task<LabelInfo> PrepareLabel(string Label, string Language,
 			TextType TextType)
 		{
 			if (string.IsNullOrWhiteSpace(Label))

@@ -58,5 +58,16 @@ namespace Waher.Security.DTLS
 		/// Record offset in the datagram.
 		/// </summary>
 		public int recordOffset;
+
+		/// <summary>
+		/// Connection ID (CID) of the record, as defined in RFC 9146, if the record
+		/// is of type <see cref="ContentType.tls12_cid"/>, null otherwise.
+		/// </summary>
+		public byte[] cid;
+
+		/// <summary>
+		/// Remote endpoint from which the record was received.
+		/// </summary>
+		public object remoteEndpoint;
 	}
 }

@@ -1,23 +1,24 @@
 ﻿using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Events;
 using Waher.Events.Console;
-using Waher.Networking.Sniffers;
 using Waher.Runtime.Inventory;
 
 namespace Waher.Security.DTLS.Test
 {
+	/// <summary>
+	/// Tests the DTLS client endpoint against the public Leshan sandbox, which uses an
+	/// independent implementation of DTLS, supporting Connection IDs (RFC 9146).
+	/// </summary>
 	[TestClass]
-	public class DtlsUdpTests
+	public class DtlsUdpTests : DtlsUdpTestsBase
 	{
-		private UdpClient udpClient;
-		private DtlsOverUdp dtlsOverUdp;
-		private IPEndPoint remoteEndpoint;
-		private ConsoleOutSniffer sniffer;
-
 		[AssemblyInitialize]
 		public static void AssemblyInitialize(TestContext _)
 		{
@@ -25,69 +26,44 @@ namespace Waher.Security.DTLS.Test
 			Log.Register(new ConsoleEventSink());
 		}
 
-		[TestInitialize]
-		public void TestInitialize()
+		[ClassInitialize]
+		public static async Task ClassInitialize(TestContext _)
 		{
-			this.sniffer = new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine);
+			// Registering Leshan endpoint at:
+			// https://leshan.eclipseprojects.io/#/clients
 
-			this.remoteEndpoint = new IPEndPoint(Dns.GetHostAddresses("leshan.eclipseprojects.io", AddressFamily.InterNetwork)[0], 5684);
+			using RandomNumberGenerator Rnd = RandomNumberGenerator.Create();
+			byte[] B1 = new byte[16];
+			byte[] B2 = new byte[16];
 
-			this.udpClient = new UdpClient(5684, AddressFamily.InterNetwork);
-		}
+			Rnd.GetBytes(B1);
+			Rnd.GetBytes(B2);
 
-		[TestCleanup]
-		public void TestCleanup()
-		{
-			this.dtlsOverUdp?.Dispose();
-			this.dtlsOverUdp = null;
+			userName = Hashes.BinaryToString(B1);
+			password = B2;
 
-			this.udpClient?.Dispose();
-			this.udpClient = null;
+			using HttpClient Client = new();
+			using StringContent Content = new("{\"endpoint\":\"" + userName + "\"," +
+				"\"tls\":{\"mode\":\"psk\",\"details\":{\"identity\":\"" +
+				userName + "\",\"key\":\"" + Hashes.BinaryToString(B2) + "\"}}}", 
+				Encoding.UTF8, "application/json");
+			using HttpResponseMessage Response = await Client.PutAsync(
+				"https://leshan.eclipseprojects.io/api/security/clients/", Content,
+				CancellationToken.None);
 
-			this.sniffer = null;
-		}
+			string ResponseContent = await Response.Content.ReadAsStringAsync(
+				CancellationToken.None);
 
-		[TestMethod]
-		public void Test_01_Handshake()
-		{
-			this.dtlsOverUdp = new DtlsOverUdp(this.udpClient, DtlsMode.Client, null, null, this.sniffer);
-			this.Handshake(this.dtlsOverUdp.DTLS);
-		}
-
-		private void Handshake(DtlsEndpoint Client)
-		{
-			ManualResetEvent Done = new(false);
-			ManualResetEvent Error = new(false);
-
-			Client.OnHandshakeSuccessful += (Sender, e) =>
+			if (!Response.IsSuccessStatusCode)
 			{
-				Done.Set();
-				return Task.CompletedTask;
-			};
-			Client.OnHandshakeFailed += (Sender, e) =>
-			{
-				Error.Set();
-				return Task.CompletedTask;
-			};
-
-			Client.StartHandshake(this.remoteEndpoint,
-				new PresharedKey("testid", new byte[] { 1, 2, 3, 4 }));
-
-			// Set Pre-shared keys at: https://leshan.eclipseprojects.io/#/security
-
-			Assert.AreEqual(0, WaitHandle.WaitAny(new WaitHandle[] { Done, Error }, 60000));
+				throw new System.Exception(Response.StatusCode.ToString() + " " +
+					Response.ReasonPhrase + ": " + ResponseContent);
+			}
 		}
 
-		[TestMethod]
-		public void Test_02_Retransmissions()
+		protected override IPEndPoint GetRemoteEndpoint()
 		{
-			using UdpCommunicationLayer Udp = new(this.udpClient);
-			DropFinalFlight Transport = new(Udp);
-			using DtlsEndpoint Client = new(DtlsMode.Client, Transport, this.sniffer);
-
-			this.Handshake(Client);
-			Assert.IsTrue(Transport.Dropped);
+			return new IPEndPoint(Dns.GetHostAddresses("leshan.eclipseprojects.io", AddressFamily.InterNetwork)[0], 5684);
 		}
-
 	}
 }

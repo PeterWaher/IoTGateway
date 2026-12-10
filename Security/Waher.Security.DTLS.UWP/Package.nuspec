@@ -11,7 +11,7 @@
     <icon>Meta\Icon_64x64.png</icon>
     <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
-    <description>Light-weight class library implementing Datagram Transport Layer Security (DTLS) Version 1.2, as defined in RFC 6347. Supports Pre-shared keys and AES CCM. Loosely coupled communication layer interface. DTLS over UDP has predefined interfaces.</description>
+    <description>Light-weight class library implementing Datagram Transport Layer Security (DTLS) Version 1.2, as defined in RFC 6347. Connection Identifiers, as defined in RFC 9146, are also supported. Supports Pre-shared keys and AES CCM. Loosely coupled communication layer interface. DTLS over UDP has predefined interfaces.</description>
     <copyright>Copyright © Waher Data AB 2017-2026. All rights reserved.</copyright>
     <tags>security DTLS UDP</tags>
     <dependencies>

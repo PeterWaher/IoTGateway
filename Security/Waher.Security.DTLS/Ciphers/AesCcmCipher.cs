@@ -55,7 +55,7 @@ namespace Waher.Security.DTLS.Ciphers
 				byte[] AeadCipher;
 				byte[] CipherText;
 				byte[] Nonce;
-				byte[] AD = this.GetAssociatedData(Header, Start);
+				byte[] AD = GetAdditionalData(Header, Start, Data.Length);
 
 				if (State.isClient)
 				{
@@ -82,22 +82,6 @@ namespace Waher.Security.DTLS.Ciphers
 			}
 		}
 
-		private byte[] GetAssociatedData(byte[] Header, int Start)
-		{
-			// §6.2.3.3, RFC 5246:
-			// Key: client_write_key or server_write_key
-			// A = Additional data: seq_num + TLSCompressed.type + TLSCompressed.version + TLSCompressed.length;
-			// where "+" denotes concatenation.
-
-			byte[] AssociatedData = new byte[13];
-
-			Buffer.BlockCopy(Header, Start + 3, AssociatedData, 0, 8);    // seq_num
-			Buffer.BlockCopy(Header, Start, AssociatedData, 8, 3);      // Type, version
-			Buffer.BlockCopy(Header, Start + 11, AssociatedData, 11, 2);  // length
-
-			return AssociatedData;
-		}
-
 		/// <summary>
 		/// Decrypts data according to the cipher settings.
 		/// </summary>
@@ -114,20 +98,14 @@ namespace Waher.Security.DTLS.Ciphers
 
 				int RecordIvLength = 12 - this.fixedIvLength;
 				int N = Data.Length - RecordIvLength;
+
+				if (N <= this.t)
+					return null;
+
 				byte[] CipherText = new byte[N];
 				byte[] Nonce = new byte[12];
-				byte[] AD = this.GetAssociatedData(Header, Start);
+				byte[] AD = GetAdditionalData(Header, Start, N - this.t);
 				byte[] PlainText;
-				ushort Len;
-
-				Len = AD[11];
-				Len <<= 8;
-				Len |= AD[12];
-
-				Len -= (ushort)(this.t + RecordIvLength);
-
-				AD[11] = (byte)(Len >> 8);
-				AD[12] = (byte)Len;
 
 				Buffer.BlockCopy(Data, 0, Nonce, this.fixedIvLength, RecordIvLength);
 				Buffer.BlockCopy(Data, RecordIvLength, CipherText, 0, N);

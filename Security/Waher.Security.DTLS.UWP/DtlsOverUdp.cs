@@ -31,9 +31,44 @@ namespace Waher.Security.DTLS
 		/// <param name="Sniffers">Sniffers.</param>
 		public DtlsOverUdp(UdpClient UdpClient, DtlsMode Mode, IUserSource Users,
 			string RequiredPrivilege, params ISniffer[] Sniffers)
+			: this(UdpClient, Mode, Users, RequiredPrivilege, (int?)null, Sniffers)
 		{
+		}
+
+		/// <summary>
+		/// Class managing DTLS over UDP, using Connection IDs (CID), as defined in RFC 9146.
+		/// Connection IDs allow sessions to survive changes in the address of the remote endpoint,
+		/// for instance due to NAT rebinding.
+		/// </summary>
+		/// <param name="UdpClient">UDP connection.</param>
+		/// <param name="Mode">DTLS mode.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="RequiredPrivilege">Required privilege, for the user to be acceptable
+		/// in PSK handshakes.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in records sent to it. A value of 0 means 
+		/// Connection IDs are supported, without asking remote endpoints to include one. This is a
+		/// suitable choice for clients. Servers typically use a positive value. See 
+		/// <see cref="DtlsEndpoint.ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Sniffers.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public DtlsOverUdp(UdpClient UdpClient, DtlsMode Mode, IUserSource Users,
+			string RequiredPrivilege, int ConnectionIdLength, params ISniffer[] Sniffers)
+			: this(UdpClient, Mode, Users, RequiredPrivilege, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		private DtlsOverUdp(UdpClient UdpClient, DtlsMode Mode, IUserSource Users,
+			string RequiredPrivilege, int? ConnectionIdLength, ISniffer[] Sniffers)
+		{
+			DtlsEndpoint.CheckConnectionIdLength(ConnectionIdLength);
+
 			this.udp = new UdpCommunicationLayer(UdpClient);
-			this.dtls = new DtlsEndpoint(Mode, this.udp, Users, RequiredPrivilege, Sniffers);
+			this.dtls = new DtlsEndpoint(Mode, this.udp, Users, RequiredPrivilege, Sniffers)
+			{
+				ConnectionIdLength = ConnectionIdLength
+			};
 
 			this.dtlsStates = new Cache<IPEndPoint, DtlsOverUdpState>(int.MaxValue, TimeSpan.MaxValue, TimeSpan.FromHours(1), true);
 			this.dtlsStates.Removed += this.DtlsStates_Removed;
@@ -43,6 +78,7 @@ namespace Waher.Security.DTLS
 			this.dtls.OnSessionFailed += this.Dtls_OnSessionFailed;
 			this.dtls.OnIncomingHandshakeStarted += this.Dtls_OnIncomingHandshakeStarted;
 			this.dtls.OnStateChanged += this.Dtls_OnStateChanged;
+			this.dtls.OnRemoteEndpointChanged += this.Dtls_OnRemoteEndpointChanged;
 		}
 
 		/// <summary>
@@ -90,6 +126,24 @@ namespace Waher.Security.DTLS
 			if (this.dtlsStates.TryGetValue((IPEndPoint)e.RemoteEndpoint, out DtlsOverUdpState State))
 				State.CurrentState = e.State;
 		
+			return Task.CompletedTask;
+		}
+
+		private Task Dtls_OnRemoteEndpointChanged(object Sender, RemoteEndpointChangedEventArgs e)
+		{
+			// Remote endpoint has changed, as detected using Connection IDs (RFC 9146).
+
+			IPEndPoint From = (IPEndPoint)e.OldRemoteEndpoint;
+			IPEndPoint To = (IPEndPoint)e.RemoteEndpoint;
+
+			if (this.dtlsStates.TryGetValue(From, out DtlsOverUdpState State))
+			{
+				State.RemoteEndpoint = To;
+
+				this.dtlsStates.Add(To, State);     // Replaces any obsolete state.
+				this.dtlsStates.Remove(From);
+			}
+
 			return Task.CompletedTask;
 		}
 
@@ -163,6 +217,9 @@ namespace Waher.Security.DTLS
 
 		private Task DtlsStates_Removed(object Sender, CacheItemEventArgs<IPEndPoint, DtlsOverUdpState> e)
 		{
+			if (e.Reason == RemovedReason.Replaced || !e.Key.Equals(e.Value.RemoteEndpoint))
+				return Task.CompletedTask;	// Remote endpoint has changed (RFC 9146).
+
 			if (e.Value.CurrentState == DtlsState.SessionEstablished ||
 				e.Value.CurrentState == DtlsState.Handshake)
 			{

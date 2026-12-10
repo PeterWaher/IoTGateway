@@ -143,6 +143,7 @@
     <Compile Include="Enumerations.cs" />
     <Compile Include="Events\ApplicationDataEventArgs.cs" />
     <Compile Include="Events\FailureEventArgs.cs" />
+    <Compile Include="Events\RemoteEndpointChangedEventArgs.cs" />
     <Compile Include="Events\RemoteEndpointEventArgs.cs" />
     <Compile Include="Events\StateChangedEventArgs.cs" />
     <Compile Include="Events\UdpDatagramEventArgs.cs" />

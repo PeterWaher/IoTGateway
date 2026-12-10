@@ -64,6 +64,14 @@ namespace Waher.Security.DTLS
 		internal long flightNr = 0;
 		internal LinkedList<ResendableRecord> lastFlight = new LinkedList<ResendableRecord>();
 		internal DateTime timeout = DateTime.MinValue;
+		internal byte[] localConnectionId = null;
+		internal byte[] pendingReadConnectionId = null;
+		internal byte[] pendingWriteConnectionId = null;
+		internal byte[] currentReadConnectionId = null;
+		internal byte[] currentWriteConnectionId = null;
+		internal byte[] previousReadConnectionId = null;
+		internal byte[] previousWriteConnectionId = null;
+		internal ulong newestRecordNumber = 0;
 
 		/// <summary>
 		/// Maintains the communication state for a remote endpoint.
@@ -114,6 +122,59 @@ namespace Waher.Security.DTLS
 		/// Current DTLS state.
 		/// </summary>
 		public DtlsState State => this.state;
+
+		/// <summary>
+		/// If the use of Connection IDs (CID), as defined in RFC 9146, has been negotiated
+		/// for the current epoch.
+		/// </summary>
+		public bool ConnectionIdNegotiated => !(this.currentReadConnectionId is null);
+
+		/// <summary>
+		/// Connection ID (CID), as defined in RFC 9146, the remote endpoint includes in records
+		/// it sends to the local endpoint. The local endpoint uses it to identify the connection,
+		/// regardless of the address of the remote endpoint. An empty array means the remote
+		/// endpoint does not include a Connection ID in its records. Returns null, if Connection
+		/// IDs have not been negotiated.
+		/// </summary>
+		public byte[] LocalConnectionId => (byte[])this.currentReadConnectionId?.Clone();
+
+		/// <summary>
+		/// Connection ID (CID), as defined in RFC 9146, the local endpoint includes in records
+		/// it sends to the remote endpoint. An empty array means the local endpoint does not
+		/// include a Connection ID in its records. Returns null, if Connection IDs have not been
+		/// negotiated.
+		/// </summary>
+		public byte[] RemoteConnectionId => (byte[])this.currentWriteConnectionId?.Clone();
+
+		/// <summary>
+		/// Gets the Connection ID the remote endpoint includes in records of a given epoch.
+		/// </summary>
+		/// <param name="Epoch">Record epoch.</param>
+		/// <returns>Connection ID, or null if Connection IDs are not used in the epoch.</returns>
+		internal byte[] GetReadConnectionId(ushort Epoch)
+		{
+			if (Epoch == this.currentEpoch)
+				return this.currentReadConnectionId;
+			else if (Epoch == this.currentEpoch - 1)
+				return this.previousReadConnectionId;
+			else
+				return null;
+		}
+
+		/// <summary>
+		/// Gets the Connection ID the local endpoint includes in records of a given epoch.
+		/// </summary>
+		/// <param name="Epoch">Record epoch.</param>
+		/// <returns>Connection ID, or null if Connection IDs are not used in the epoch.</returns>
+		internal byte[] GetWriteConnectionId(ushort Epoch)
+		{
+			if (Epoch == this.currentEpoch)
+				return this.currentWriteConnectionId;
+			else if (Epoch == this.currentEpoch - 1)
+				return this.previousWriteConnectionId;
+			else
+				return null;
+		}
 
 		/// <summary>
 		/// Sets the current DTLS state.

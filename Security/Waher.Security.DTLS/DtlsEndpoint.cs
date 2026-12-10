@@ -32,7 +32,10 @@ namespace Waher.Security.DTLS
 		private ICommunicationLayer comLayer;
 		private readonly IUserSource users;
 		private readonly string requiredPrivilege;
+		private readonly Dictionary<string, EndpointState> statesByConnectionId = new Dictionary<string, EndpointState>();
+		private readonly Dictionary<int, int> nrConnectionIdsByLength = new Dictionary<int, int>();
 		private double probabilityPacketLoss = 0;
+		private int? connectionIdLength = null;
 
 		static DtlsEndpoint()
 		{
@@ -106,11 +109,84 @@ namespace Waher.Security.DTLS
 		/// <param name="Sniffers">Sniffers.</param>
 		public DtlsEndpoint(DtlsMode Mode, ICommunicationLayer ComLayer, IUserSource Users,
 			string RequiredPrivilege, params ISniffer[] Sniffers)
-		: base(false, Sniffers)
+			: this(Mode, ComLayer, Users, RequiredPrivilege, (int?)null, Sniffers)
 		{
+		}
+
+		/// <summary>
+		/// DTLS endpoint class. Manages a client or server DTLS endpoint connection, as defined
+		/// in RFC 6347: https://tools.ietf.org/html/rfc6347, using Connection IDs (CID), as defined
+		/// in RFC 9146: https://tools.ietf.org/html/rfc9146.
+		/// </summary>
+		/// <param name="Mode">DTLS Mode of operation.</param>
+		/// <param name="ComLayer">Communication layer.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in records sent to it. A value of 0 means 
+		/// Connection IDs are supported, without asking remote endpoints to include one. This is
+		/// a suitable choice for clients. See <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Sniffers.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public DtlsEndpoint(DtlsMode Mode, ICommunicationLayer ComLayer, int ConnectionIdLength,
+			params ISniffer[] Sniffers)
+			: this(Mode, ComLayer, null, null, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// DTLS endpoint class. Manages a client or server DTLS endpoint connection, as defined
+		/// in RFC 6347: https://tools.ietf.org/html/rfc6347, using Connection IDs (CID), as defined
+		/// in RFC 9146: https://tools.ietf.org/html/rfc9146.
+		/// </summary>
+		/// <param name="Mode">DTLS Mode of operation.</param>
+		/// <param name="ComLayer">Communication layer.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in records sent to it. A value of 0 means 
+		/// Connection IDs are supported, without asking remote endpoints to include one. Servers 
+		/// typically use a positive value. See <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Sniffers.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public DtlsEndpoint(DtlsMode Mode, ICommunicationLayer ComLayer, IUserSource Users,
+			int ConnectionIdLength, params ISniffer[] Sniffers)
+			: this(Mode, ComLayer, Users, null, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// DTLS endpoint class. Manages a client or server DTLS endpoint connection, as defined
+		/// in RFC 6347: https://tools.ietf.org/html/rfc6347, using Connection IDs (CID), as defined
+		/// in RFC 9146: https://tools.ietf.org/html/rfc9146.
+		/// </summary>
+		/// <param name="Mode">DTLS Mode of operation.</param>
+		/// <param name="ComLayer">Communication layer.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="RequiredPrivilege">Required privilege, for the user to be acceptable
+		/// in PSK handshakes.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in records sent to it. A value of 0 means 
+		/// Connection IDs are supported, without asking remote endpoints to include one. Servers 
+		/// typically use a positive value. See <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Sniffers.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public DtlsEndpoint(DtlsMode Mode, ICommunicationLayer ComLayer, IUserSource Users,
+			string RequiredPrivilege, int ConnectionIdLength, params ISniffer[] Sniffers)
+			: this(Mode, ComLayer, Users, RequiredPrivilege, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		private DtlsEndpoint(DtlsMode Mode, ICommunicationLayer ComLayer, IUserSource Users,
+			string RequiredPrivilege, int? ConnectionIdLength, ISniffer[] Sniffers)
+			: base(false, Sniffers)
+		{
+			CheckConnectionIdLength(ConnectionIdLength);
+
 			this.mode = Mode;
 			this.users = Users;
 			this.requiredPrivilege = RequiredPrivilege;
+			this.connectionIdLength = ConnectionIdLength;
 			this.rnd = RandomNumberGenerator.Create();
 			this.timeouts = new Scheduler();
 			this.states = new Cache<object, EndpointState>(int.MaxValue, TimeSpan.MaxValue, TimeSpan.FromHours(1), true);
@@ -123,6 +199,9 @@ namespace Waher.Security.DTLS
 
 		private async Task States_Removed(object Sender, CacheItemEventArgs<object, EndpointState> e)
 		{
+			if (!e.Key.Equals(e.Value.remoteEndpoint))
+				return;     // Remote endpoint has changed (RFC 9146). State lives on under its new key.
+
 			if (e.Value.state == DtlsState.SessionEstablished ||
 				e.Value.state == DtlsState.Handshake)
 			{
@@ -130,6 +209,7 @@ namespace Waher.Security.DTLS
 				await this.SendAlert(AlertLevel.fatal, AlertDescription.close_notify, e.Value);
 			}
 
+			this.UnregisterConnectionId(e.Value);
 			e.Value.Dispose();
 		}
 
@@ -163,6 +243,46 @@ namespace Waher.Security.DTLS
 		}
 
 		/// <summary>
+		/// Controls the use of Connection IDs (CID), as defined in RFC 9146. Connection IDs allow
+		/// a DTLS session to survive changes in the address of the remote endpoint, for instance
+		/// due to NAT rebinding.
+		///
+		/// The value is the length, in bytes (0-255), of the Connection IDs the endpoint generates
+		/// and asks remote endpoints to include in records they send to it. A value of 0 means the
+		/// endpoint supports Connection IDs, and includes the Connection ID of the remote endpoint
+		/// in records it sends, if the remote endpoint so requests, but does not ask the remote
+		/// endpoint to include a Connection ID in records sent to it. This is a suitable choice for
+		/// clients. Servers typically use a positive value.
+		///
+		/// The default value is null, meaning Connection IDs are not used, and the endpoint behaves
+		/// as defined in RFC 6347. Changes only affect handshakes made after the change.
+		/// </summary>
+		/// <exception cref="ArgumentOutOfRangeException">If set to a value outside of the valid range.</exception>
+		public int? ConnectionIdLength
+		{
+			get { return this.connectionIdLength; }
+			set
+			{
+				CheckConnectionIdLength(value);
+				this.connectionIdLength = value;
+			}
+		}
+
+		/// <summary>
+		/// Checks if a Connection ID length is valid.
+		/// </summary>
+		/// <param name="ConnectionIdLength">Connection ID length, or null if Connection IDs are not used.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If the length is outside of the valid range.</exception>
+		internal static void CheckConnectionIdLength(int? ConnectionIdLength)
+		{
+			if (ConnectionIdLength.HasValue && (ConnectionIdLength.Value < 0 || ConnectionIdLength.Value > byte.MaxValue))
+			{
+				throw new ArgumentOutOfRangeException(nameof(ConnectionIdLength),
+					"Valid Connection ID lengths lie between 0 and 255.");
+			}
+		}
+
+		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
 		/// </summary>
 		public void Dispose()
@@ -178,6 +298,12 @@ namespace Waher.Security.DTLS
 				this.states.Clear();
 				this.states.Dispose();
 				this.states = null;
+			}
+
+			lock (this.statesByConnectionId)
+			{
+				this.statesByConnectionId.Clear();
+				this.nrConnectionIdsByLength.Clear();
 			}
 
 			if (!(this.comLayer is null))
@@ -231,7 +357,8 @@ namespace Waher.Security.DTLS
 
 				this.ReceiveBinary(ConstantBuffer, Data);
 
-				EndpointState State = this.GetState(RemoteEndpoint, false);
+				EndpointState AddressState = null;
+				EndpointState State;
 				bool First = true;
 
 				while (Pos + 13 <= Len)
@@ -248,13 +375,42 @@ namespace Waher.Security.DTLS
 						},
 						epoch = GetUInt16(Data, Pos + 3),
 						sequence_number = GetUInt48(Data, Pos + 5),
-						length = GetUInt16(Data, Pos + 11),
+						length = 0,
 						fragment = null,
 						datagram = Data,
-						recordOffset = Pos
+						recordOffset = Pos,
+						cid = null,
+						remoteEndpoint = RemoteEndpoint
 					};
 
-					Pos += 13;
+					Pos += 11;
+
+					if (Rec.type == ContentType.tls12_cid)
+					{
+						// §3, RFC 9146: The Connection ID is used to look up the connection and
+						// the security association. Records with Connection IDs must not create
+						// new states, as they are only used once a session has been negotiated.
+
+						State = this.GetStateByConnectionId(Data, Pos, Len, out Rec.cid);
+						if (State is null)
+						{
+							this.Error(DateTime.Now.ToString("T") + " Packet dropped. Unknown connection ID.");
+							break;  // Length of record unknown. Remaining records cannot be parsed.
+						}
+
+						Pos += Rec.cid.Length;
+					}
+					else
+					{
+						if (AddressState is null)
+							AddressState = this.GetState(RemoteEndpoint, false);
+
+						State = AddressState;
+					}
+
+					Rec.length = GetUInt16(Data, Pos);
+
+					Pos += 2;
 					if (Pos + Rec.length > Len)
 						break;
 
@@ -303,6 +459,27 @@ namespace Waher.Security.DTLS
 				return false;
 			}
 
+			// §3, RFC 9146: Once encryption is enabled, records carry a Connection ID, if a
+			// non-zero-length Connection ID has been negotiated for the direction. Otherwise, the
+			// record format defined in RFC 6347 is used.
+
+			byte[] ReadConnectionId = Record.epoch > 0 ? State.GetReadConnectionId(Record.epoch) : null;
+			bool ConnectionIdExpected = !(ReadConnectionId is null) && ReadConnectionId.Length > 0;
+
+			if (Record.type == ContentType.tls12_cid)
+			{
+				if (!ConnectionIdExpected || !AreEqual(Record.cid, ReadConnectionId))
+				{
+					this.Error(DateTime.Now.ToString("T") + " Packet dropped. Unexpected connection ID.");
+					return false;
+				}
+			}
+			else if (ConnectionIdExpected)
+			{
+				this.Error(DateTime.Now.ToString("T") + " Packet dropped. Connection ID expected.");
+				return false;
+			}
+
 			bool PreviousEpoch = Record.epoch != State.currentEpoch;
 			ulong LeftEdge = PreviousEpoch ? State.previousLeftEdgeSeqNr : State.leftEdgeSeqNr;
 			ulong Window = PreviousEpoch ? State.previousReceivedPacketsWindow : State.receivedPacketsWindow;
@@ -325,7 +502,19 @@ namespace Waher.Security.DTLS
 				try
 				{
 					ICipher Cipher = PreviousEpoch ? State.previousCipher : State.currentCipher;
-					Record.fragment = Cipher.Decrypt(Record.fragment, RecordData, Start, State);
+
+					if (Record.type == ContentType.tls12_cid)
+					{
+						// The header of a record carrying a Connection ID does not encode the
+						// length of the Connection ID, so the cipher receives the header separately.
+
+						byte[] Header = new byte[13 + Record.cid.Length];
+						Buffer.BlockCopy(RecordData, Start, Header, 0, Header.Length);
+
+						Record.fragment = Cipher.Decrypt(Record.fragment, Header, 0, State);
+					}
+					else
+						Record.fragment = Cipher.Decrypt(Record.fragment, RecordData, Start, State);
 				}
 				catch (Exception ex)
 				{
@@ -342,13 +531,40 @@ namespace Waher.Security.DTLS
 				if (Record.fragment.Length > MaxPlaintextLength)
 					return false;
 
+				if (Record.type == ContentType.tls12_cid && !this.GetInnerPlaintext(ref Record))
+					return false;
+
 				Record.length = (ushort)Record.fragment.Length;
+
+				// §6, RFC 9146: The address of the remote endpoint is only updated, if the record
+				// has been cryptographically verified, and is newer than any previously received
+				// record. The application is informed of the change using the
+				// OnRemoteEndpointChanged event, so it can validate the new address.
+
+				ulong RecordNumber = Record.epoch;
+				RecordNumber <<= 48;
+				RecordNumber |= Record.sequence_number;
+
+				if (RecordNumber > State.newestRecordNumber)
+				{
+					State.newestRecordNumber = RecordNumber;
+
+					if (!(Record.cid is null) && !(Record.remoteEndpoint is null) &&
+						!Record.remoteEndpoint.Equals(State.remoteEndpoint))
+					{
+						await this.UpdateRemoteEndpoint(State, Record.remoteEndpoint);
+					}
+				}
 
 				if (this.HasSniffers)
 				{
 					byte[] NewRecord = new byte[13 + Record.length];
-					Buffer.BlockCopy(Record.datagram, Record.recordOffset, NewRecord, 0, 13);
+					Buffer.BlockCopy(Record.datagram, Record.recordOffset, NewRecord, 0, 11);
 					Buffer.BlockCopy(Record.fragment, 0, NewRecord, 13, Record.length);
+
+					NewRecord[0] = (byte)Record.type;  // Real content type, if Connection ID is used.
+					NewRecord[11] = (byte)(Record.length >> 8);
+					NewRecord[12] = (byte)Record.length;
 
 					Record.datagram = NewRecord;
 					Record.recordOffset = 0;
@@ -363,7 +579,7 @@ namespace Waher.Security.DTLS
 				return false;
 
 			if (this.HasSniffers)
-				this.SniffMsg(Record.datagram, Record.recordOffset, true);
+				this.SniffMsg(Record.datagram, Record.recordOffset, true, Record.cid);
 
 			if (Record.type == ContentType.handshake)
 			{
@@ -381,6 +597,123 @@ namespace Waher.Security.DTLS
 
 			return true;
 		}
+
+		/// <summary>
+		/// Extracts the content and the real content type of a record carrying a Connection ID,
+		/// from the DTLSInnerPlaintext structure defined in §4 of RFC 9146.
+		/// </summary>
+		/// <param name="Record">Record, whose fragment contains the decrypted DTLSInnerPlaintext
+		/// structure. The record will be updated with the content and real content type.</param>
+		/// <returns>If the structure was valid.</returns>
+		private bool GetInnerPlaintext(ref DTLSPlaintext Record)
+		{
+			// struct {
+			//     opaque content[length];
+			//     ContentType real_type;
+			//     uint8 zeros[length_of_padding];
+			// } DTLSInnerPlaintext;
+
+			byte[] InnerPlaintext = Record.fragment;
+			int i = InnerPlaintext.Length;
+
+			while (i > 0 && InnerPlaintext[i - 1] == 0)
+				i--;
+
+			if (i == 0)
+			{
+				this.Error(DateTime.Now.ToString("T") + " Packet dropped. Content type missing.");
+				return false;
+			}
+
+			ContentType RealType = (ContentType)InnerPlaintext[--i];
+			if (RealType == ContentType.tls12_cid)
+			{
+				this.Error(DateTime.Now.ToString("T") + " Packet dropped. Invalid content type.");
+				return false;
+			}
+
+			Record.type = RealType;
+			Record.fragment = new byte[i];
+			Buffer.BlockCopy(InnerPlaintext, 0, Record.fragment, 0, i);
+
+			return true;
+		}
+
+		/// <summary>
+		/// Updates the remote endpoint of a session, after a cryptographically verified record,
+		/// newer than any previously received record, carrying a Connection ID, has been received
+		/// from a new remote endpoint (§6, RFC 9146).
+		/// </summary>
+		/// <param name="State">Endpoint state.</param>
+		/// <param name="NewRemoteEndpoint">New remote endpoint.</param>
+		private async Task UpdateRemoteEndpoint(EndpointState State, object NewRemoteEndpoint)
+		{
+			object OldRemoteEndpoint = State.remoteEndpoint;
+			Cache<object, EndpointState> States = this.states;
+
+			if (States is null)
+				return;
+
+			// Never take over the address of another active session.
+
+			if (States.TryGetValue(NewRemoteEndpoint, out EndpointState Prev) &&
+				Prev != State && IsActive(Prev))
+			{
+				if (this.HasSniffers)
+				{
+					this.Warning(DateTime.Now.ToString("T") + " Remote endpoint not changed to " +
+						NewRemoteEndpoint.ToString() + ", as it is used by another session.");
+				}
+
+				return;
+			}
+
+			State.remoteEndpoint = NewRemoteEndpoint;
+
+			States.Add(NewRemoteEndpoint, State);     // Replaces any inactive state.
+			States.Remove(OldRemoteEndpoint);
+
+			if (this.HasSniffers)
+			{
+				this.Information(DateTime.Now.ToString("T") + " Remote endpoint changed from " +
+					OldRemoteEndpoint.ToString() + " to " + NewRemoteEndpoint.ToString() + ".");
+			}
+
+			await this.OnRemoteEndpointChanged.Raise(this, new RemoteEndpointChangedEventArgs(State, OldRemoteEndpoint));
+		}
+
+		/// <summary>
+		/// If an endpoint state is used by a session that is established, or being negotiated.
+		/// </summary>
+		/// <param name="State">Endpoint state.</param>
+		/// <returns>If state is in use.</returns>
+		private static bool IsActive(EndpointState State)
+		{
+			switch (State.state)
+			{
+				case DtlsState.SessionEstablished:
+				case DtlsState.Handshake:
+					return true;
+
+				case DtlsState.Created:
+					return !(State.handshake_client_hello is null);
+
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// Event raised when the remote endpoint of a session has changed, for instance due to
+		/// NAT rebinding. Such changes are only detected if Connection IDs (CID) are used, as
+		/// defined in RFC 9146 (see <see cref="ConnectionIdLength"/>). The remote endpoint is only
+		/// changed after a cryptographically verified record, newer than any previously received
+		/// record, has been received from a new address. Applications requiring protection
+		/// against address spoofing can use this event to validate the new address, for instance
+		/// using an application-level request/response exchange, and close the session if
+		/// validation fails (§6, RFC 9146).
+		/// </summary>
+		public event EventHandlerAsync<RemoteEndpointChangedEventArgs> OnRemoteEndpointChanged = null;
 
 		private static void MarkReceived(ulong SequenceNumber, ref ulong LeftEdge, ref ulong Window)
 		{
@@ -427,7 +760,7 @@ namespace Waher.Security.DTLS
 			return Version.ToString();
 		}
 
-		private void SniffMsg(byte[] Data, int Offset, bool Rx)
+		private void SniffMsg(byte[] Data, int Offset, bool Rx, byte[] ConnectionId)
 		{
 			StringBuilder Msg = new StringBuilder();
 
@@ -478,6 +811,12 @@ namespace Waher.Security.DTLS
 			Msg.Append(Epoch.ToString());
 			Msg.Append(", seq: ");
 			Msg.Append(SeqNr.ToString());
+
+			if (!(ConnectionId is null))
+			{
+				Msg.Append(", cid: ");
+				Msg.Append(Hashes.BinaryToString(ConnectionId));
+			}
 
 			if (MsgNr.HasValue)
 			{
@@ -683,7 +1022,6 @@ namespace Waher.Security.DTLS
 									byte CompressionMethod = Record.fragment[Pos++];
 
 									// TODO: Compression methods.
-									// TODO: Extensions
 
 									State.pendingCipher = null;
 
@@ -694,6 +1032,13 @@ namespace Waher.Security.DTLS
 									{
 										await this.HandshakeFailure(State, "Cipher and compression mode agreement not reached.",
 											AlertDescription.handshake_failure);
+									}
+									else if (!(State.pendingReadConnectionId is null))
+									{
+										// Extensions are only processed if the client offered
+										// Connection IDs, as no other extensions are offered.
+
+										await this.ProcessServerHelloExtensions(Record.fragment, Pos, State);
 									}
 								}
 								break;
@@ -782,7 +1127,6 @@ namespace Waher.Security.DTLS
 									break;
 								}
 
-								// TODO: Extensions.
 								// TODO: Session resumption (RFC 6347, § 4.2.4, Figure 2).
 
 								using (IncrementalHash CookieHash = IncrementalHash.CreateHMAC(
@@ -813,6 +1157,24 @@ namespace Waher.Security.DTLS
 									}
 								}
 
+								// Extensions (§7.4.1.4, RFC 5246) are only processed if Connection IDs
+								// (RFC 9146) are enabled, as no other extensions are supported.
+
+								byte[] ClientConnectionId = null;
+
+								if (this.connectionIdLength.HasValue)
+								{
+									Dictionary<ushort, byte[]> Extensions = ParseExtensions(Record.fragment, Pos);
+
+									if (Extensions is null ||
+										(Extensions.TryGetValue((ushort)ExtensionType.connection_id, out byte[] ExtensionData) &&
+										!TryParseConnectionId(ExtensionData, out ClientConnectionId)))
+									{
+										await this.SendAlert(AlertLevel.fatal, AlertDescription.decode_error, State);
+										break;
+									}
+								}
+
 								SessionIdLen = 32;
 								SessionId = new byte[32];
 
@@ -828,7 +1190,25 @@ namespace Waher.Security.DTLS
 
 								this.SetUnixTime(State.serverRandom, 0);
 
-								byte[] ServerHello = new byte[70];
+								// §3, RFC 9146: The server responds with the Connection ID it wishes
+								// to receive, if the client offered Connection IDs.
+
+								byte[] ServerHelloExtensions;
+
+								if (ClientConnectionId is null)
+								{
+									State.pendingReadConnectionId = null;
+									State.pendingWriteConnectionId = null;
+									ServerHelloExtensions = null;
+								}
+								else
+								{
+									State.pendingReadConnectionId = this.GetLocalConnectionId(State);
+									State.pendingWriteConnectionId = ClientConnectionId;
+									ServerHelloExtensions = EncodeConnectionIdExtension(State.pendingReadConnectionId);
+								}
+
+								byte[] ServerHello = new byte[70 + (ServerHelloExtensions?.Length ?? 0)];
 								State.sessionId = SessionId;
 								State.clientRandom = ClientRandom;
 
@@ -840,6 +1220,9 @@ namespace Waher.Security.DTLS
 								ServerHello[67] = (byte)(CipherCode >> 8);
 								ServerHello[68] = (byte)CipherCode;
 								ServerHello[69] = 0;
+
+								if (!(ServerHelloExtensions is null))
+									Buffer.BlockCopy(ServerHelloExtensions, 0, ServerHello, 70, ServerHelloExtensions.Length);
 
 								State.pendingCipher = Cipher;
 								State.clientFinished = false;
@@ -1126,6 +1509,24 @@ namespace Waher.Security.DTLS
 			if (Fragment.Length > MaxPlaintextLength)
 				throw new ArgumentOutOfRangeException(nameof(Fragment), "DTLS plaintext records are limited to 16384 bytes.");
 
+			// §3, RFC 9146: Once encryption is enabled, records carry the Connection ID of the
+			// remote endpoint, if a non-zero-length Connection ID has been negotiated for the
+			// direction. The length of the DTLSInnerPlaintext structure, which includes the
+			// content type, must not exceed 2^14 (§5, RFC 9146).
+
+			byte[] ConnectionId = Epoch > 0 ? State.GetWriteConnectionId(Epoch) : null;
+
+			if (!(ConnectionId is null))
+			{
+				if (ConnectionId.Length == 0)
+					ConnectionId = null;
+				else if (Fragment.Length >= MaxPlaintextLength)
+				{
+					throw new ArgumentOutOfRangeException(nameof(Fragment),
+						"DTLS plaintext records sent using Connection IDs are limited to 16383 bytes.");
+				}
+			}
+
 			ResendableRecord Rec;
 
 			if (Resendable)
@@ -1174,12 +1575,34 @@ namespace Waher.Security.DTLS
 			SeqNum <<= 48;
 			SeqNum |= SequenceNr;
 
-			ushort Length = (ushort)Fragment.Length;
-			byte[] Header = new byte[13];
+			byte[] Plaintext = Fragment;
+			int HeaderLength = 13;
+			byte[] Header;
 			byte[] Payload;
 			int i;
 
-			Header[0] = (byte)Type;
+			if (ConnectionId is null)
+			{
+				Header = new byte[HeaderLength];
+				Header[0] = (byte)Type;
+			}
+			else
+			{
+				// §4, RFC 9146: The real content type is moved into the encrypted
+				// DTLSInnerPlaintext structure (content + real_type + zeros). No padding is used.
+
+				Plaintext = new byte[Fragment.Length + 1];
+				Buffer.BlockCopy(Fragment, 0, Plaintext, 0, Fragment.Length);
+				Plaintext[Fragment.Length] = (byte)Type;
+
+				HeaderLength += ConnectionId.Length;
+				Header = new byte[HeaderLength];
+				Header[0] = (byte)ContentType.tls12_cid;
+				Buffer.BlockCopy(ConnectionId, 0, Header, 11, ConnectionId.Length);
+			}
+
+			ushort Length = (ushort)Plaintext.Length;
+
 			Header[1] = 254;
 			Header[2] = 253;
 
@@ -1189,16 +1612,16 @@ namespace Waher.Security.DTLS
 				SeqNum >>= 8;
 			}
 
-			Header[11] = (byte)(Length >> 8);
-			Header[12] = (byte)Length;
+			Header[HeaderLength - 2] = (byte)(Length >> 8);
+			Header[HeaderLength - 1] = (byte)Length;
 
 			if (Epoch > 0)
 			{
-				Payload = Cipher.Encrypt(Fragment, Header, 0, State);
+				Payload = Cipher.Encrypt(Plaintext, Header, 0, State);
 				Length = (ushort)Payload.Length;
 
-				Header[11] = (byte)(Length >> 8);
-				Header[12] = (byte)Length;
+				Header[HeaderLength - 2] = (byte)(Length >> 8);
+				Header[HeaderLength - 1] = (byte)Length;
 			}
 			else
 				Payload = Fragment;
@@ -1206,19 +1629,23 @@ namespace Waher.Security.DTLS
 			if (Payload.Length == 0 || Payload.Length > ushort.MaxValue)
 				throw new ArgumentException("Fragment too large to be encoded.", nameof(Fragment));
 
-			byte[] Record = new byte[Length + 13];
+			byte[] Record = new byte[Length + HeaderLength];
 
-			Buffer.BlockCopy(Header, 0, Record, 0, 13);
-			Buffer.BlockCopy(Payload, 0, Record, 13, Length);
+			Buffer.BlockCopy(Header, 0, Record, 0, HeaderLength);
+			Buffer.BlockCopy(Payload, 0, Record, HeaderLength, Length);
 
 			if (this.HasSniffers)
 			{
 				byte[] Readable = new byte[13 + Fragment.Length];
 
-				Buffer.BlockCopy(Record, 0, Readable, 0, 13);
+				Buffer.BlockCopy(Record, 0, Readable, 0, 11);
 				Buffer.BlockCopy(Fragment, 0, Readable, 13, Fragment.Length);
 
-				this.SniffMsg(Readable, 0, false);
+				Readable[0] = (byte)Type;
+				Readable[11] = (byte)(Fragment.Length >> 8);
+				Readable[12] = (byte)Fragment.Length;
+
+				this.SniffMsg(Readable, 0, false, ConnectionId);
 			}
 
 			if (More && State.buffer is null)
@@ -1376,6 +1803,12 @@ namespace Waher.Security.DTLS
 			}
 			this.SetUnixTime(State.clientRandom, 0);
 
+			// §3, RFC 9146: Connection ID the client wishes to receive. Is retained if the
+			// ClientHello needs to be resent in response to a HelloVerifyRequest.
+
+			State.pendingReadConnectionId = this.connectionIdLength.HasValue ? this.GetLocalConnectionId(State) : null;
+			State.pendingWriteConnectionId = null;
+
 			return this.SendClientHello(State);
 		}
 
@@ -1402,6 +1835,319 @@ namespace Waher.Security.DTLS
 			return Result;
 		}
 
+		internal bool TryGetState(object RemoteEndpoint, out EndpointState State)
+		{
+			State = null;
+			return this.states?.TryGetValue(RemoteEndpoint, out State) ?? false;
+		}
+
+		/// <summary>
+		/// Gets the Connection ID (RFC 9146) the local endpoint wishes to receive in records
+		/// sent by the remote endpoint. A new Connection ID is generated and registered, if
+		/// necessary.
+		/// </summary>
+		/// <param name="State">Endpoint state.</param>
+		/// <returns>Connection ID. Can be empty.</returns>
+		/// <exception cref="DtlsException">If a unique Connection ID could not be generated.</exception>
+		private byte[] GetLocalConnectionId(EndpointState State)
+		{
+			int Length = this.connectionIdLength ?? 0;
+			byte[] Result = State.localConnectionId;
+
+			if (Length == 0)
+				return Array.Empty<byte>();
+
+			if (!(Result is null) && Result.Length == Length)
+				return Result;
+
+			Result = new byte[Length];
+
+			lock (this.statesByConnectionId)
+			{
+				string Key;
+				int NrAttempts = 0;
+
+				do
+				{
+					if (++NrAttempts > 1000)
+						throw new DtlsException("Unable to generate a unique Connection ID.");
+
+					lock (this.rnd)
+					{
+						this.rnd.GetBytes(Result);
+					}
+
+					Key = Hashes.BinaryToString(Result);
+				}
+				while (!this.IsConnectionIdAvailableLocked(Key));
+
+				this.UnregisterConnectionIdLocked(State);
+
+				this.statesByConnectionId[Key] = State;
+
+				if (this.nrConnectionIdsByLength.TryGetValue(Length, out int Count))
+					this.nrConnectionIdsByLength[Length] = Count + 1;
+				else
+					this.nrConnectionIdsByLength[Length] = 1;
+
+				State.localConnectionId = Result;
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Checks if a new Connection ID can be registered. Connection IDs are not only unique.
+		/// They also need to be self-delineating, if Connection IDs of different lengths are in
+		/// use (§4, RFC 9146). This is ensured by never registering a Connection ID that is the
+		/// prefix of another, which makes the lookup of incoming records unambiguous.
+		/// </summary>
+		/// <param name="Key">Hexadecimal representation of new Connection ID.</param>
+		/// <returns>If the Connection ID can be registered.</returns>
+		private bool IsConnectionIdAvailableLocked(string Key)
+		{
+			foreach (int Length in this.nrConnectionIdsByLength.Keys)
+			{
+				int HexLength = Length << 1;
+
+				if (HexLength <= Key.Length)
+				{
+					if (this.statesByConnectionId.ContainsKey(Key.Substring(0, HexLength)))
+						return false;
+				}
+				else
+				{
+					foreach (string Registered in this.statesByConnectionId.Keys)
+					{
+						if (Registered.Length == HexLength && Registered.StartsWith(Key, StringComparison.Ordinal))
+							return false;
+					}
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Unregisters any Connection ID generated for an endpoint state.
+		/// </summary>
+		/// <param name="State">Endpoint state.</param>
+		private void UnregisterConnectionId(EndpointState State)
+		{
+			if (State.localConnectionId is null)
+				return;
+
+			lock (this.statesByConnectionId)
+			{
+				this.UnregisterConnectionIdLocked(State);
+			}
+		}
+
+		private void UnregisterConnectionIdLocked(EndpointState State)
+		{
+			byte[] ConnectionId = State.localConnectionId;
+			if (ConnectionId is null)
+				return;
+
+			string Key = Hashes.BinaryToString(ConnectionId);
+
+			if (this.statesByConnectionId.TryGetValue(Key, out EndpointState Registered) &&
+				Registered == State)
+			{
+				this.statesByConnectionId.Remove(Key);
+
+				int Length = ConnectionId.Length;
+
+				if (this.nrConnectionIdsByLength.TryGetValue(Length, out int Count))
+				{
+					if (Count <= 1)
+						this.nrConnectionIdsByLength.Remove(Length);
+					else
+						this.nrConnectionIdsByLength[Length] = Count - 1;
+				}
+			}
+
+			State.localConnectionId = null;
+		}
+
+		/// <summary>
+		/// Finds the endpoint state of a record carrying a Connection ID (RFC 9146).
+		/// </summary>
+		/// <param name="Data">Datagram.</param>
+		/// <param name="Offset">Offset of Connection ID in datagram.</param>
+		/// <param name="End">End of datagram.</param>
+		/// <param name="ConnectionId">Connection ID found in the record, if any.</param>
+		/// <returns>Endpoint state, if found, null otherwise.</returns>
+		private EndpointState GetStateByConnectionId(byte[] Data, int Offset, int End,
+			out byte[] ConnectionId)
+		{
+			EndpointState Result = null;
+
+			ConnectionId = null;
+
+			lock (this.statesByConnectionId)
+			{
+				// Connection IDs generated by the endpoint normally have the same length. They
+				// may differ, if the length has been changed during the life-time of the endpoint.
+				// As registered Connection IDs are prefix-free, at most one can match.
+
+				foreach (int Length in this.nrConnectionIdsByLength.Keys)
+				{
+					if (Offset + Length + 2 > End)  // Connection ID + length field.
+						continue;
+
+					byte[] Candidate = new byte[Length];
+					Buffer.BlockCopy(Data, Offset, Candidate, 0, Length);
+
+					if (this.statesByConnectionId.TryGetValue(Hashes.BinaryToString(Candidate), out Result))
+					{
+						ConnectionId = Candidate;
+						break;
+					}
+				}
+			}
+
+			if (!(Result is null))
+				this.states?.Ping(Result.remoteEndpoint);	// Prevents removal of active sessions.
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Encodes the extensions of a hello message containing a "connection_id" extension,
+		/// as defined in §3 of RFC 9146.
+		/// </summary>
+		/// <param name="ConnectionId">Connection ID the sender wishes to receive.</param>
+		/// <returns>Encoded extensions, including the length prefix.</returns>
+		internal static byte[] EncodeConnectionIdExtension(byte[] ConnectionId)
+		{
+			// struct {
+			//     opaque cid<0..2^8-1>;
+			// } ConnectionId;
+
+			int Len = ConnectionId.Length;
+			int ExtensionsLen = 5 + Len;
+			int ExtensionLen = 1 + Len;
+			byte[] Result = new byte[2 + ExtensionsLen];
+
+			Result[0] = (byte)(ExtensionsLen >> 8);
+			Result[1] = (byte)ExtensionsLen;
+			Result[2] = (byte)((int)ExtensionType.connection_id >> 8);
+			Result[3] = (byte)ExtensionType.connection_id;
+			Result[4] = (byte)(ExtensionLen >> 8);
+			Result[5] = (byte)ExtensionLen;
+			Result[6] = (byte)Len;
+
+			Buffer.BlockCopy(ConnectionId, 0, Result, 7, Len);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Parses the extensions of a hello message (§7.4.1.4, RFC 5246).
+		/// </summary>
+		/// <param name="Message">Hello message, including the handshake header.</param>
+		/// <param name="Pos">Position of the extensions in the message.</param>
+		/// <returns>Extension data, by extension type, or null if the extensions are malformed.</returns>
+		internal static Dictionary<ushort, byte[]> ParseExtensions(byte[] Message, int Pos)
+		{
+			Dictionary<ushort, byte[]> Result = new Dictionary<ushort, byte[]>();
+			int End = Message.Length;
+
+			if (Pos == End)
+				return Result;  // No extensions present.
+
+			if (Pos + 2 > End || Pos + 2 + GetUInt16(Message, Pos) != End)
+				return null;
+
+			Pos += 2;
+
+			while (Pos < End)
+			{
+				if (Pos + 4 > End)
+					return null;
+
+				ushort Type = GetUInt16(Message, Pos);
+				int Len = GetUInt16(Message, Pos + 2);
+				Pos += 4;
+
+				if (Pos + Len > End || Result.ContainsKey(Type))
+					return null;    // Truncated extension, or same extension present more than once.
+
+				byte[] Data = new byte[Len];
+				Buffer.BlockCopy(Message, Pos, Data, 0, Len);
+				Pos += Len;
+
+				Result[Type] = Data;
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Parses the data of a "connection_id" extension (§3, RFC 9146).
+		/// </summary>
+		/// <param name="ExtensionData">Extension data.</param>
+		/// <param name="ConnectionId">Connection ID, if valid.</param>
+		/// <returns>If the extension data was valid.</returns>
+		internal static bool TryParseConnectionId(byte[] ExtensionData, out byte[] ConnectionId)
+		{
+			if (ExtensionData.Length == 0 || ExtensionData[0] != ExtensionData.Length - 1)
+			{
+				ConnectionId = null;
+				return false;
+			}
+
+			ConnectionId = new byte[ExtensionData.Length - 1];
+			Buffer.BlockCopy(ExtensionData, 1, ConnectionId, 0, ConnectionId.Length);
+
+			return true;
+		}
+
+		/// <summary>
+		/// Processes the extensions of a ServerHello message, received in response to a
+		/// ClientHello message offering Connection IDs (RFC 9146).
+		/// </summary>
+		/// <param name="Message">ServerHello message, including the handshake header.</param>
+		/// <param name="Pos">Position of the extensions in the message.</param>
+		/// <param name="State">Endpoint state.</param>
+		private async Task ProcessServerHelloExtensions(byte[] Message, int Pos, EndpointState State)
+		{
+			Dictionary<ushort, byte[]> Extensions = ParseExtensions(Message, Pos);
+			byte[] ConnectionId = null;
+
+			if (Extensions is null)
+			{
+				await this.SendAlert(AlertLevel.fatal, AlertDescription.decode_error, State);
+				await this.HandshakeFailure(State, "Invalid extensions.", AlertDescription.decode_error);
+				return;
+			}
+
+			foreach (KeyValuePair<ushort, byte[]> Extension in Extensions)
+			{
+				if (Extension.Key != (ushort)ExtensionType.connection_id)
+				{
+					// §7.4.1.4, RFC 5246: Only extensions offered by the client may be returned.
+
+					await this.SendAlert(AlertLevel.fatal, AlertDescription.unsupported_extension, State);
+					await this.HandshakeFailure(State, "Unsupported extension.", AlertDescription.unsupported_extension);
+					return;
+				}
+
+				if (!TryParseConnectionId(Extension.Value, out ConnectionId))
+				{
+					await this.SendAlert(AlertLevel.fatal, AlertDescription.decode_error, State);
+					await this.HandshakeFailure(State, "Invalid Connection ID extension.", AlertDescription.decode_error);
+					return;
+				}
+			}
+
+			if (ConnectionId is null)
+				State.pendingReadConnectionId = null;   // Server does not support Connection IDs.
+
+			State.pendingWriteConnectionId = ConnectionId;
+		}
+
 		/// <summary>
 		/// Sends the Client Hello message.
 		/// </summary>
@@ -1420,7 +2166,10 @@ namespace Waher.Security.DTLS
 				}
 			}
 
-			byte[] ClientHello = new byte[39 + State.sessionId.Length + State.cookie.Length + CipherLen];
+			byte[] Extensions = State.pendingReadConnectionId is null ? null :
+				EncodeConnectionIdExtension(State.pendingReadConnectionId);
+			byte[] ClientHello = new byte[39 + State.sessionId.Length + State.cookie.Length + CipherLen +
+				(Extensions?.Length ?? 0)];
 			int Pos;
 			ushort i16;
 
@@ -1450,6 +2199,9 @@ namespace Waher.Security.DTLS
 
 			ClientHello[Pos++] = 1;     // Compression method length 1
 			ClientHello[Pos++] = 0;     // null compression.
+
+			if (!(Extensions is null))
+				Buffer.BlockCopy(Extensions, 0, ClientHello, Pos, Extensions.Length);
 
 			State.clientFinished = false;
 			State.serverFinished = false;
@@ -1589,6 +2341,13 @@ namespace Waher.Security.DTLS
 
 			State.currentCipher = State.pendingCipher;
 			State.isClient = IsClient;
+
+			// Connection IDs (RFC 9146) negotiated in the handshake apply to the new epoch.
+
+			State.previousReadConnectionId = State.currentReadConnectionId;
+			State.previousWriteConnectionId = State.currentWriteConnectionId;
+			State.currentReadConnectionId = State.pendingReadConnectionId;
+			State.currentWriteConnectionId = State.pendingWriteConnectionId;
 		}
 
 		/// <summary>

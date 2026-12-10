@@ -31,7 +31,26 @@ namespace Waher.Security.DTLS
 		/// fragmented, compressed, and encrypted based on the current connection
 		/// state.
 		/// </summary>
-		application_data = 23
+		application_data = 23,
+
+		/// <summary>
+		/// Outer content type of encrypted records carrying a Connection ID (CID),
+		/// as defined in RFC 9146. The real content type is found inside the
+		/// encrypted payload.
+		/// </summary>
+		tls12_cid = 25
+	}
+
+	/// <summary>
+	/// TLS extension type, used in hello messages.
+	/// </summary>
+	public enum ExtensionType
+	{
+		/// <summary>
+		/// Connection ID (CID) extension, as defined in RFC 9146. Contains the
+		/// Connection ID the sender wishes to receive in records sent to it.
+		/// </summary>
+		connection_id = 54
 	}
 
 	/// <summary>

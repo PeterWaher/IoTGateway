@@ -91,7 +91,9 @@ namespace Waher.Security.DTLS
 		/// Encrypts data according to the cipher settings.
 		/// </summary>
 		/// <param name="Data">Data to encrypt.</param>
-		/// <param name="Header">Record header.</param>
+		/// <param name="Header">Record header. For records carrying a Connection ID (CID), i.e.
+		/// records of type <see cref="ContentType.tls12_cid"/> (RFC 9146), the array ends where
+		/// the record header ends, as the header does not encode the length of the Connection ID.</param>
 		/// <param name="Start">Start offset of header.</param>
 		/// <param name="State">Endpoint state.</param>
 		/// <returns>Encrypted data.</returns>
@@ -101,7 +103,9 @@ namespace Waher.Security.DTLS
 		/// Decrypts data according to the cipher settings.
 		/// </summary>
 		/// <param name="Data">Data to decrypt.</param>
-		/// <param name="Header">Record header.</param>
+		/// <param name="Header">Record header. For records carrying a Connection ID (CID), i.e.
+		/// records of type <see cref="ContentType.tls12_cid"/> (RFC 9146), the array ends where
+		/// the record header ends, as the header does not encode the length of the Connection ID.</param>
 		/// <param name="Start">Start offset of header.</param>
 		/// <param name="State">Endpoint state.</param>
 		/// <returns>Decrypted data, or null if authentication failed.</returns>

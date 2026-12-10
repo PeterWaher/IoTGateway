@@ -42,7 +42,28 @@ namespace Waher.Security.DTLS
 			{
 				while (!this.disposed)
 				{
-					UdpReceiveResult Data = await this.client.ReceiveAsync();
+					UdpReceiveResult Data;
+
+					try
+					{
+						Data = await this.client.ReceiveAsync();
+					}
+					catch (SocketException ex)
+					{
+						if (this.disposed)
+							return;
+
+						if (ex.SocketErrorCode == SocketError.ConnectionReset ||
+							ex.SocketErrorCode == SocketError.NetworkReset ||
+							ex.SocketErrorCode == SocketError.HostUnreachable ||
+							ex.SocketErrorCode == SocketError.NetworkUnreachable)
+						{
+							continue;   // ICMP errors reported on UDP sockets, for datagrams sent earlier.
+						}
+
+						throw;
+					}
+
 					if (this.disposed)
 						return;
 
@@ -151,7 +172,20 @@ namespace Waher.Security.DTLS
 
 			if (!(this.client is null))
 			{
-				this.client.Client.Shutdown(SocketShutdown.Both);
+				try
+				{
+					this.client.Client?.Shutdown(SocketShutdown.Both);
+				}
+				catch (SocketException)
+				{
+					// Some platforms (e.g. Linux) do not allow unconnected UDP sockets
+					// to be shut down. The socket is closed below, regardless.
+				}
+				catch (ObjectDisposedException)
+				{
+					// Socket already closed.
+				}
+
 				this.client.Dispose();
 				this.client = null;
 			}

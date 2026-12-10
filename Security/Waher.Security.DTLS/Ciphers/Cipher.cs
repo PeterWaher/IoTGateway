@@ -252,6 +252,66 @@ namespace Waher.Security.DTLS.Ciphers
 			return DtlsEndpoint.AreEqual(VerifyData0, VerifyData);
 		}
 
+		/// <summary>
+		/// Computes the additional data used by AEAD ciphers to authenticate the record header.
+		/// For records carrying a Connection ID (CID), i.e. records of type
+		/// <see cref="ContentType.tls12_cid"/>, the additional data is computed as defined in §5.3 of
+		/// RFC 9146. Such record headers do not encode the length of the Connection ID, so the
+		/// <paramref name="Header"/> array must end where the record header ends. For other records,
+		/// the additional data is computed as defined in §6.2.3.3 of RFC 5246.
+		/// </summary>
+		/// <param name="Header">Record header.</param>
+		/// <param name="Start">Start offset of header.</param>
+		/// <param name="Length">Length of plaintext. For records carrying a Connection ID, this is
+		/// the length of the DTLSInnerPlaintext structure.</param>
+		/// <returns>Additional data.</returns>
+		protected static byte[] GetAdditionalData(byte[] Header, int Start, int Length)
+		{
+			byte[] AdditionalData;
+
+			if (Header[Start] == (byte)ContentType.tls12_cid)
+			{
+				// §5.3, RFC 9146:
+				// additional_data = seq_num_placeholder + tls12_cid + cid_length + tls12_cid +
+				//                   DTLSCiphertext.version + epoch + sequence_number + cid +
+				//                   length_of_DTLSInnerPlaintext;
+
+				int CidLength = Header.Length - Start - 13;
+				int i;
+
+				if (CidLength <= 0 || CidLength > byte.MaxValue)
+					throw new ArgumentException("Invalid Connection ID record header.", nameof(Header));
+
+				AdditionalData = new byte[23 + CidLength];
+
+				for (i = 0; i < 8; i++)
+					AdditionalData[i] = 0xff;	// seq_num_placeholder
+
+				AdditionalData[8] = (byte)ContentType.tls12_cid;
+				AdditionalData[9] = (byte)CidLength;
+				AdditionalData[10] = (byte)ContentType.tls12_cid;
+
+				Buffer.BlockCopy(Header, Start + 1, AdditionalData, 11, 10 + CidLength);	// version, epoch, sequence_number, cid
+			}
+			else
+			{
+				// §6.2.3.3, RFC 5246:
+				// additional_data = seq_num + TLSCompressed.type + TLSCompressed.version + TLSCompressed.length;
+
+				AdditionalData = new byte[13];
+
+				Buffer.BlockCopy(Header, Start + 3, AdditionalData, 0, 8);	// seq_num
+				Buffer.BlockCopy(Header, Start, AdditionalData, 8, 3);		// Type, version
+			}
+
+			int c = AdditionalData.Length;
+
+			AdditionalData[c - 2] = (byte)(Length >> 8);
+			AdditionalData[c - 1] = (byte)Length;
+
+			return AdditionalData;
+		}
+
 		// Compare every byte, regardless of where the first difference occurs.
 		[MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
 		internal static bool FixedTimeEquals(byte[] Expected, byte[] Data, int Offset)

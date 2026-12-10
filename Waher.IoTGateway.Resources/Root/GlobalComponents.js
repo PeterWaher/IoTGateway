@@ -1,8 +1,9 @@
 function NativeHeaderHandler()
 {
     const header = document.getElementById("native-header");
+    const menu = header?.children[0]?.children[1];
     let count = 0
-    Array.from(header.children[0].children[1].getElementsByTagName("ul")).forEach(subMenu =>
+    Array.from(menu?.getElementsByTagName("ul") ?? []).forEach(subMenu =>
     {
         let topSubmenue = subMenu
         const menueItemText = subMenu.nextElementSibling || subMenu.previousElementSibling;
@@ -177,7 +178,7 @@ function NativeHeaderHandler()
 
     function ToggleNav()
     {
-        header.toggleAttribute("data-visible");
+        header?.toggleAttribute("data-visible");
     }
 
     return {
@@ -189,7 +190,7 @@ function NativeFaviconHandler()
 {
     let faviconDotActive = false
     const favicon = document.querySelector("link[rel~='icon']");
-    const originalFavicon = favicon.href
+    const originalFavicon = favicon?.href
 
     function RemoveFaviconDot()
     {
@@ -203,7 +204,7 @@ function NativeFaviconHandler()
 
     function AddFaviconDot()
     {
-        if (faviconDotActive)
+        if (!favicon || faviconDotActive)
             return;
 
         faviconDotActive = true

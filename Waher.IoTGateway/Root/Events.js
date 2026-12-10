@@ -215,9 +215,11 @@ function CheckEventsWS(TabID)
 
 	var EventSocket = new WebSocket(Uri, ["ls"]);
 	var PingTimer = null;
+	var Opened = false;
 
 	EventSocket.onopen = async function ()
 	{
+		Opened = true;
 		if (PageOutOfSync)
 		{
 			console.log("Websocket reopened. Reloading page to synchronize content.");
@@ -328,11 +330,10 @@ function CheckEventsWS(TabID)
 
 		if (EventCheckingEnabled)
 		{
-			window.setTimeout(function ()
-			{
+			if (Opened)
 				PageOutOfSync = true;
-				CheckEventsWS(TabID);
-			}, 5000);
+
+			CheckEventsXHTTP(TabID);
 		}
 	};
 }
@@ -428,6 +429,12 @@ function CheckEventsXHTTP(TabID)
 
 function EvaluateEvent(Event)
 {
+	if (PendingEvents)
+	{
+		PendingEvents.push(Event);
+		return;
+	}
+
 	if (Event && Event.type.match(/^[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*$/g))
 	{
 		try
@@ -452,7 +459,7 @@ function ShowError(xhttp)
 {
 	console.log("Error received: " + xhttp.responseText);
 
-	if (xhttp.responseText.length > 0)
+	if (xhttp.responseText.length > 0 && typeof Popup !== "undefined" && Popup)
 		Popup.Alert(xhttp.responseText);
 }
 
@@ -492,7 +499,15 @@ async function ClearCacheAsync(Data)
 function Reload(Data)
 {
 	ClearReloadTimer();
-	FormDataStore.Save();
+	try
+	{
+		FormDataStore.Save();
+	}
+	catch (e)
+	{
+		console.log(e);
+	}
+
 	window.location.reload(false);
 }
 
@@ -741,6 +756,22 @@ try
 catch (e)
 {
 	TabID = CreateGUID();
+}
+
+var PendingEvents = null;
+if (document.readyState === "loading")
+{
+	PendingEvents = [];
+	document.addEventListener("DOMContentLoaded", function ()
+	{
+		window.setTimeout(function ()
+		{
+			var Events = PendingEvents;
+			PendingEvents = null;
+			for (var Event of Events)
+				EvaluateEvent(Event);
+		}, 0);
+	}, { once: true });
 }
 
 CheckEvents(TabID);

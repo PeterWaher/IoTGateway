@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MongoDB.Bson;
 using MongoDB.Driver;
 using Waher.Persistence.Filters;
 using Waher.Runtime.Console;
@@ -212,6 +213,46 @@ namespace Waher.Persistence.MongoDB.Test
 			ConsoleOutProcessor<Field> Processor = new();
 			Assert.IsTrue(await Database.Process(Processor));
 			Assert.IsTrue(Processor.Count > 0);
+		}
+
+		[TestMethod]
+		public void Test_15_DefaultConnectionConstructors()
+		{
+			AssertConnectionSettings(new(databaseName, "Default"), new MongoClientSettings().Server, false);
+			AssertConnectionSettings(new("127.0.0.1", databaseName, "Default"), new("127.0.0.1"), false);
+			AssertConnectionSettings(new("127.0.0.1", 27018, databaseName, "Default"), new("127.0.0.1", 27018), false);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Test_16_ConnectionConstructorsWithTlsOption(bool UseTls)
+		{
+			AssertConnectionSettings(new(databaseName, "Default", UseTls), new MongoClientSettings().Server, UseTls);
+			AssertConnectionSettings(new("127.0.0.1", databaseName, "Default", UseTls), new("127.0.0.1"), UseTls);
+			AssertConnectionSettings(new("127.0.0.1", 27018, databaseName, "Default", UseTls), new("127.0.0.1", 27018), UseTls);
+		}
+
+		private static void AssertConnectionSettings(MongoDBProvider Provider, MongoServerAddress Server, bool UseTls)
+		{
+			using MongoClient Client = Provider.Client;
+			Assert.AreEqual(Server, Client.Settings.Server);
+			Assert.AreEqual(UseTls, Client.Settings.UseTls);
+			Assert.IsFalse(Client.Settings.AllowInsecureTls);
+		}
+
+		[TestMethod]
+		public async Task Test_17_EncryptedConnection()
+		{
+			if (!provider.Client.Settings.UseTls)
+				Assert.Inconclusive("Set MONGODB_TEST_URI to a TLS-enabled MongoDB server with a trusted certificate.");
+
+			MongoUrl Url = new(Environment.GetEnvironmentVariable("MONGODB_TEST_URI"));
+			MongoServerAddress Server = (await Url.ResolveAsync()).Servers.First();
+			MongoDBProvider Secure = new(Server.Host, Server.Port, databaseName, "Default", true);
+			using MongoClient Client = Secure.Client;
+			BsonDocument Reply = await Client.GetDatabase(databaseName).RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1));
+			Assert.AreEqual(1.0, Reply["ok"].ToDouble());
 		}
 
 	}

@@ -52,9 +52,19 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="DatabaseName">Name of database.</param>
 		/// <param name="DefaultCollectionName">Default Collection Name.</param>
 		public MongoDBProvider(string DatabaseName, string DefaultCollectionName)
+			: this(DatabaseName, DefaultCollectionName, false)
 		{
-			MongoClientSettings Settings = new();
-			this.Init(Settings, DatabaseName, DefaultCollectionName);
+		}
+
+		/// <summary>
+		/// MongoDB database provider, for a local MongoDB database.
+		/// </summary>
+		/// <param name="DatabaseName">Name of database.</param>
+		/// <param name="DefaultCollectionName">Default Collection Name.</param>
+		/// <param name="UseTls">If the connection to MongoDB should use TLS.</param>
+		public MongoDBProvider(string DatabaseName, string DefaultCollectionName, bool UseTls)
+			: this(new MongoClientSettings { UseTls = UseTls }, DatabaseName, DefaultCollectionName)
+		{
 		}
 
 		/// <summary>
@@ -64,10 +74,23 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="DatabaseName">Name of database.</param>
 		/// <param name="DefaultCollectionName">Name of default collection.</param>
 		public MongoDBProvider(string HostName, string DatabaseName, string DefaultCollectionName)
+			: this(HostName, DatabaseName, DefaultCollectionName, false)
+		{
+		}
+
+		/// <summary>
+		/// MongoDB database provider.
+		/// </summary>
+		/// <param name="HostName">Host name of MongoDB server.</param>
+		/// <param name="DatabaseName">Name of database.</param>
+		/// <param name="DefaultCollectionName">Name of default collection.</param>
+		/// <param name="UseTls">If the connection to MongoDB should use TLS.</param>
+		public MongoDBProvider(string HostName, string DatabaseName, string DefaultCollectionName, bool UseTls)
 		{
 			MongoClientSettings Settings = new()
 			{
-				Server = new MongoServerAddress(HostName)
+				Server = new MongoServerAddress(HostName),
+				UseTls = UseTls
 			};
 
 			this.Init(Settings, DatabaseName, DefaultCollectionName);
@@ -81,10 +104,24 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="DatabaseName">Name of database.</param>
 		/// <param name="DefaultCollectionName">Name of default collection.</param>
 		public MongoDBProvider(string HostName, int Port, string DatabaseName, string DefaultCollectionName)
+			: this(HostName, Port, DatabaseName, DefaultCollectionName, false)
+		{
+		}
+
+		/// <summary>
+		/// MongoDB database provider.
+		/// </summary>
+		/// <param name="HostName">Host name of MongoDB server.</param>
+		/// <param name="Port">Port number used to connect to MongoDB server.</param>
+		/// <param name="DatabaseName">Name of database.</param>
+		/// <param name="DefaultCollectionName">Name of default collection.</param>
+		/// <param name="UseTls">If the connection to MongoDB should use TLS.</param>
+		public MongoDBProvider(string HostName, int Port, string DatabaseName, string DefaultCollectionName, bool UseTls)
 		{
 			MongoClientSettings Settings = new()
 			{
-				Server = new MongoServerAddress(HostName, Port)
+				Server = new MongoServerAddress(HostName, Port),
+				UseTls = UseTls
 			};
 
 			this.Init(Settings, DatabaseName, DefaultCollectionName);
@@ -134,7 +171,7 @@ namespace Waher.Persistence.MongoDB
 			ConstructorInfo DefaultConstructor;
 			IObjectSerializer S;
 
-			foreach (Type T in Waher.Runtime.Inventory.Types.GetTypesImplementingInterface(typeof(IObjectSerializer)))
+			foreach (Type T in Types.GetTypesImplementingInterface(typeof(IObjectSerializer)))
 			{
 				try
 				{
@@ -156,6 +193,17 @@ namespace Waher.Persistence.MongoDB
 
 			this.serializers[typeof(GenericObject)] = new GenericObjectSerializer(this, false);
 			this.serializers[typeof(object)] = new GenericObjectSerializer(this, true);
+		}
+
+		/// <summary>
+		/// Verifies the connection by sending a ping to the database.
+		/// </summary>
+		/// <param name="Settings">Connection settings.</param>
+		/// <param name="DatabaseName">Name of database.</param>
+		public static async Task TestConnection(MongoClientSettings Settings, string DatabaseName)
+		{
+			using MongoClient Client = new(Settings);
+			await Client.GetDatabase(DatabaseName).RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1));
 		}
 
 		/// <summary>
@@ -244,7 +292,7 @@ namespace Waher.Persistence.MongoDB
 				else if (Type.IsArray)
 				{
 					Type ElementType = Type.GetElementType();
-					Type T = Waher.Runtime.Inventory.Types.GetType(typeof(ByteArraySerializer).FullName.Replace("ByteArray", "Array"));
+					Type T = Types.GetType(typeof(ByteArraySerializer).FullName.Replace("ByteArray", "Array"));
 					Type SerializerType = T.MakeGenericType([ElementType]);
 					Result = (IObjectSerializer)Activator.CreateInstance(SerializerType, this);
 				}

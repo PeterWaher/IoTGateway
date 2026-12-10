@@ -25,7 +25,6 @@ function ConfigComplete(Command)
     SetReloadTimer();
 
     xhttp.open("POST", "/Settings/" + Command, true);
-    xhttp.setRequestHeader("Connection", "close");
     xhttp.send();
 }
 

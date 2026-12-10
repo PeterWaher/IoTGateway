@@ -15,6 +15,7 @@ namespace Waher.IoTGateway.Setup.Databases
 		private string userName = string.Empty;
 		private string password = string.Empty;
 		private int? port = null;
+		private bool useTls = false;
 
 		/// <summary>
 		/// MongoDB Settings.
@@ -41,6 +42,17 @@ namespace Waher.IoTGateway.Setup.Databases
 		{
 			get => this.port;
 			set => this.port = value;
+		}
+
+		/// <summary>
+		/// If the connection to MongoDB should use TLS. Save both values so an
+		/// explicit choice takes precedence over the default in Gateway.config.
+		/// </summary>
+		[DefaultValue(false)]
+		public bool UseTls
+		{
+			get => this.useTls;
+			set => this.useTls = value;
 		}
 
 		/// <summary>

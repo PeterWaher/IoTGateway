@@ -16,6 +16,11 @@ Login: /Login.md
 </p>
 
 <p>
+<input id="UseTls" name="UseTls" type="checkbox" {{Settings.UseTls ? "checked" : ""}}/>
+<label for="UseTls">Use an encrypted connection (TLS)</label>
+</p>
+
+<p>
 <label for="DatabaseName">Database Name:</label>  
 <input id="DatabaseName" name="DatabaseName" type="text" required value="{{Settings.Database}}"/>
 </p>

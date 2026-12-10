@@ -49,18 +49,9 @@ namespace Waher.IoTGateway.Setup.Databases
 			{
 				object MongoClientSettings = Types.CreateObject("MongoDB.Driver.MongoClientSettings");
 				Types.SetProperty(MongoClientSettings, "ApplicationName", Gateway.ApplicationName);
+				Types.SetProperty(MongoClientSettings, "UseTls", MongoDBSettings.UseTls);
 
-				if (!string.IsNullOrEmpty(MongoDBSettings.Host))
-				{
-					object MongoServerAddress;
-
-					if (MongoDBSettings.Port.HasValue)
-						MongoServerAddress = Types.CreateObject("MongoDB.Driver.MongoServerAddress", MongoDBSettings.Host, MongoDBSettings.Port.Value);
-					else
-						MongoServerAddress = Types.CreateObject("MongoDB.Driver.MongoServerAddress", MongoDBSettings.Host);
-
-					Types.SetProperty(MongoClientSettings, "Server", MongoServerAddress);
-				}
+				SetServer(MongoClientSettings, MongoDBSettings.Host, MongoDBSettings.Port);
 
 				if (!string.IsNullOrEmpty(MongoDBSettings.UserName))
 				{
@@ -77,6 +68,20 @@ namespace Waher.IoTGateway.Setup.Databases
 			}
 
 			return Task.CompletedTask;
+		}
+
+		private static void SetServer(object Settings, string HostName, int? Port)
+		{
+			object Server;
+
+			if (Port.HasValue)
+				Server = Types.CreateObject("MongoDB.Driver.MongoServerAddress", string.IsNullOrEmpty(HostName) ? "localhost" : HostName, Port.Value);
+			else if (!string.IsNullOrEmpty(HostName))
+				Server = Types.CreateObject("MongoDB.Driver.MongoServerAddress", HostName);
+			else
+				return;
+
+			Types.SetProperty(Settings, "Server", Server);
 		}
 
 		/// <summary>
@@ -105,13 +110,15 @@ namespace Waher.IoTGateway.Setup.Databases
 				!(Obj is string Password) ||
 				!Form.TryGetValue("PortNumber", out Obj) ||
 				!(Obj is string PortNumberString) ||
-				!(Settings is MongoDBSettings MongoDBSettings))
+				!(Settings is MongoDBSettings MongoDBSettings) ||
+				(Form.TryGetValue("UseTls", out object UseTls) && !(UseTls is bool)))
 			{
 				throw new BadRequestException();
 			}
 
-			(string Message, string _, string _) = await this.Test(HostName, DatabaseName, DefaultCollection, UserName, Password,
-				PortNumberString, Save, MongoDBSettings);
+			(string Message, string _, string _) = await this.Test(HostName, DatabaseName, 
+				DefaultCollection, UserName, Password, PortNumberString, 
+				(bool?)UseTls ?? MongoDBSettings.UseTls, Save, MongoDBSettings);
 
 			if (!string.IsNullOrEmpty(Message))
 				throw new BadRequestException(Message);
@@ -148,7 +155,7 @@ namespace Waher.IoTGateway.Setup.Databases
 		public const string MONGO_DB_PORT = nameof(MONGO_DB_PORT);
 
 		private async Task<(string, string, string)> Test(string HostName, string DatabaseName, string DefaultCollection, string UserName, string Password,
-			string PortNumberString, bool Save, MongoDBSettings Settings)
+			string PortNumberString, bool UseTls, bool Save, MongoDBSettings Settings)
 		{
 			try
 			{
@@ -164,27 +171,19 @@ namespace Waher.IoTGateway.Setup.Databases
 				object MongoClientSettings = Types.CreateObject("MongoDB.Driver.MongoClientSettings");
 				Types.SetProperty(MongoClientSettings, "ApplicationName", Gateway.ApplicationName);
 				Types.SetProperty(MongoClientSettings, "ConnectTimeout", TimeSpan.FromSeconds(5));
+				Types.SetProperty(MongoClientSettings, "ServerSelectionTimeout", TimeSpan.FromSeconds(5));
+				Types.SetProperty(MongoClientSettings, "UseTls", UseTls);
 
-				if (!string.IsNullOrEmpty(HostName))
+				try
 				{
-					try
-					{
-						object MongoServerAddress;
-
-						if (PortNumber.HasValue)
-							MongoServerAddress = Types.CreateObject("MongoDB.Driver.MongoServerAddress", HostName, PortNumber.Value);
-						else
-							MongoServerAddress = Types.CreateObject("MongoDB.Driver.MongoServerAddress", HostName);
-
-						Types.SetProperty(MongoClientSettings, "Server", MongoServerAddress);
-					}
-					catch (Exception ex)
-					{
-						return (ex.Message, MONGO_DB_HOST, HostName);
-					}
+					SetServer(MongoClientSettings, HostName, PortNumber);
+				}
+				catch (Exception ex)
+				{
+					return (ex.Message, MONGO_DB_HOST, HostName);
 				}
 
-				if (!string.IsNullOrEmpty(Settings.UserName))
+				if (!string.IsNullOrEmpty(UserName))
 				{
 					try
 					{
@@ -199,17 +198,14 @@ namespace Waher.IoTGateway.Setup.Databases
 					}
 				}
 
-				object Client = Types.CreateObject("MongoDB.Driver.MongoClient", MongoClientSettings);
-
-				Task Task = Types.Call(Client, "StartSessionAsync") as Task;
-				await Task;
-
-				Types.Call(Client, "GetDatabase", DatabaseName);
+				await (Task)Types.CallStatic("Waher.Persistence.MongoDB.MongoDBProvider", "TestConnection",
+					MongoClientSettings, DatabaseName);
 
 				if (Save)
 				{
 					Settings.Host = HostName;
 					Settings.Port = PortNumber;
+					Settings.UseTls = UseTls;
 					Settings.UserName = UserName;
 					Settings.Password = Password;
 					Settings.Database = DatabaseName;
@@ -249,7 +245,8 @@ namespace Waher.IoTGateway.Setup.Databases
 			if (!Configuration.TryGetEnvironmentVariable(MONGO_DB_DEFAULT, false, out string Default))
 				Default = "Default";
 
-			(string Message, string Parameter, string Value) = await this.Test(Host, Name, Default, User, Password, Port, true, MongoDBSettings);
+			(string Message, string Parameter, string Value) = await this.Test(Host, Name, Default, User, Password, Port,
+				MongoDBSettings.UseTls, true, MongoDBSettings);
 
 			if (!string.IsNullOrEmpty(Message))
 			{

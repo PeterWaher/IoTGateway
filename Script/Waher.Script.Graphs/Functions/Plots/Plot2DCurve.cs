@@ -144,7 +144,7 @@ namespace Waher.Script.Graphs.Functions.Plots
 		[Obsolete("Method moved to the Plot2DCurvePainter class.")]
 		public static void GetCubicBezierCoefficients(double[] V, out double[] A, out double[] B)
 		{
-			Plot2DCurve.GetCubicBezierCoefficients(V, out A, out B);
+			Plot2DCurvePainter.GetCubicBezierCoefficients(V, out A, out B);
 		}
 
 	}

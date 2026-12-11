@@ -356,7 +356,9 @@ namespace Waher.Networking.HTTP.Authentication
 					{
 						if (Pair.Key <= TP)
 						{
-							ToRemove ??= new LinkedList<DateTime>();
+							if (ToRemove is null)
+								ToRemove = new LinkedList<DateTime>();
+
 							ToRemove.AddLast(Pair.Key);
 
 							this.expirationByNonce.Remove(Pair.Value);

@@ -200,7 +200,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		private static void Append(MemoryStream ms, string Value)
 		{
 			if (!string.IsNullOrEmpty(Value))
-				ms.Write(Encoding.UTF8.GetBytes(Value));
+			{
+				byte[] Bin = Encoding.UTF8.GetBytes(Value);
+				ms.Write(Bin, 0, Bin.Length);
+			}
 			else
 				ms.WriteByte(0);
 		}

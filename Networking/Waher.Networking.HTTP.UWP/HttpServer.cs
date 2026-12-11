@@ -958,23 +958,6 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
-		/// Generates a set of random bytes.
-		/// </summary>
-		/// <param name="Nr">Number of bytes to generate.</param>
-		/// <returns>Random bytes.</returns>
-		public static byte[] NextBytes(int Nr)
-		{
-			byte[] Bin = new byte[Nr];
-
-			lock (rnd)
-			{
-				rnd.GetBytes(Bin);
-			}
-
-			return Bin;
-		}
-
-		/// <summary>
 		/// Updates the server certificate
 		/// </summary>
 		/// <param name="ServerCertificate">Server Certificate.</param>
@@ -1045,6 +1028,23 @@ namespace Waher.Networking.HTTP
 			}
 		}
 #endif
+
+		/// <summary>
+		/// Generates a set of random bytes.
+		/// </summary>
+		/// <param name="Nr">Number of bytes to generate.</param>
+		/// <returns>Random bytes.</returns>
+		public static byte[] NextBytes(int Nr)
+		{
+			byte[] Bin = new byte[Nr];
+
+			lock (rnd)
+			{
+				rnd.GetBytes(Bin);
+			}
+
+			return Bin;
+		}
 
 		#endregion
 
@@ -2673,7 +2673,7 @@ namespace Waher.Networking.HTTP
 					Log.Exception(ex);
 					Record?.Dispose();
 				}
-			
+
 				return false;
 			}
 		}

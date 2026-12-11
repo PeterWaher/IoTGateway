@@ -5018,7 +5018,7 @@ namespace Waher.Networking.XMPP
 				if (!XML.IsValidXml(CustomXml, true, true, true, true, false, false))
 				{
 					if (CustomXml.Length > 1000)
-						CustomXml = CustomXml[..1000] + "...";
+						CustomXml = CustomXml.Substring(0, 1000) + "...";
 
 					throw new ArgumentException("Not valid XML: " + CustomXml, nameof(CustomXml));
 				}
@@ -5268,7 +5268,7 @@ namespace Waher.Networking.XMPP
 				if (!XML.IsValidXml(CustomXml, true, true, true, true, false, false))
 				{
 					if (CustomXml.Length > 1000)
-						CustomXml = CustomXml[..1000] + "...";
+						CustomXml = CustomXml.Substring(0, 1000) + "...";
 
 					throw new ArgumentException("Not valid XML: " + CustomXml, nameof(CustomXml));
 				}
@@ -5579,7 +5579,7 @@ namespace Waher.Networking.XMPP
 				if (!XML.IsValidXml(CustomXml, true, true, true, true, false, false))
 				{
 					if (CustomXml.Length > 1000)
-						CustomXml = CustomXml[..1000] + "...";
+						CustomXml = CustomXml.Substring(0, 1000) + "...";
 
 					throw new ArgumentException("Not valid XML: " + CustomXml, nameof(CustomXml));
 				}

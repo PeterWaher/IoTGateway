@@ -1256,8 +1256,10 @@ namespace Waher.Networking.CoAP
 						}
 						else
 						{
+							// §4.2, RFC 7252: Reset messages must be empty, so the error is returned in a response.
+
 							await this.Transmit(Client, From, Client.IsEncrypted, MessageId,
-								CoapMessageType.RST, CoapCode.NotFound, Token, false,
+								CoapMessageType.ACK, CoapCode.NotFound, Token, false,
 								null, 0, 64, null, null, null, null, null);
 						}
 					}

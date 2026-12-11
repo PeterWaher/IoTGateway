@@ -16,7 +16,7 @@ namespace Waher.Networking.LWM2M
 	[CollectionName("Lwm2mObjects")]
 	[TypeName(TypeNameSerialization.FullName)]
 	[Index("Id")]
-	public abstract class Lwm2mObject : CoapResource, ICoapGetMethod
+	public abstract class Lwm2mObject : CoapResource, ICoapGetMethod, ICoapDeleteMethod
 	{
 		private readonly SortedDictionary<int, Lwm2mObjectInstance> instances = new SortedDictionary<int, Lwm2mObjectInstance>();
 		private Lwm2mClient client = null;
@@ -67,6 +67,32 @@ namespace Waher.Networking.LWM2M
 				this.instances[Instance.InstanceId] = Instance;
 				Instance.Object = this;
 			}
+		}
+
+		/// <summary>
+		/// Removes an object instance.
+		/// </summary>
+		/// <param name="Instance">Object instance.</param>
+		/// <returns>If the object instance was found and removed.</returns>
+		public bool Remove(Lwm2mObjectInstance Instance)
+		{
+			lock (this.instances)
+			{
+				if (!this.instances.TryGetValue(Instance.InstanceId, out Lwm2mObjectInstance Registered) ||
+					Registered != Instance)
+				{
+					return false;
+				}
+
+				this.instances.Remove(Instance.InstanceId);
+			}
+
+			this.client?.CoapEndpoint.Unregister(Instance);
+
+			foreach (Lwm2mResource Resource in Instance.Resources)
+				this.client?.CoapEndpoint.Unregister(Resource);
+
+			return true;
 		}
 
 		/// <summary>
@@ -251,6 +277,33 @@ namespace Waher.Networking.LWM2M
 				new CoapOptionContentFormat(CoreLinkFormat.ContentFormatCode));
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// If the DELETE method is allowed.
+		/// </summary>
+		public virtual bool AllowsDELETE => true;
+
+		/// <summary>
+		/// Executes the DELETE method on the resource. Only the bootstrap server can delete an object
+		/// (Bootstrap-Delete), which deletes any bootstrap information of the object, in the same way
+		/// as a Bootstrap-Delete on the root (/) does for all objects.
+		/// </summary>
+		/// <param name="Request">CoAP Request</param>
+		/// <param name="Response">CoAP Response</param>
+		/// <exception cref="CoapException">If an error occurred when processing the method.</exception>
+		public virtual async Task DELETE(CoapMessage Request, CoapResponse Response)
+		{
+			if (!this.client.IsFromBootstrapServer(Request))
+				await Response.RST(CoapCode.Unauthorized);
+			else if (!string.IsNullOrEmpty(Request.SubPath))
+				await Response.RST(CoapCode.NotFound);
+			else
+			{
+				await this.client.SetState(Lwm2mState.Bootstrap);
+				await this.DeleteBootstrapInfo();
+				await Response.ACK(CoapCode.Deleted);
+			}
 		}
 
 		/// <inheritdoc/>

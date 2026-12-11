@@ -190,10 +190,11 @@ namespace Waher.Networking.LWM2M
 		/// <exception cref="CoapException">If an error occurred when processing the method.</exception>
 		public async Task DELETE(CoapMessage Request, CoapResponse Response)
 		{
-			if (this.Object.Client.State == Lwm2mState.Bootstrap &&
-				this.Object.Client.IsFromBootstrapServer(Request))
+			if (this.Object.Client.IsFromBootstrapServer(Request))
 			{
+				await this.Object.Client.SetState(Lwm2mState.Bootstrap);
 				await this.DeleteBootstrapInfo();
+				this.Object.Remove(this);
 				await Response.ACK(CoapCode.Deleted);
 			}
 			else

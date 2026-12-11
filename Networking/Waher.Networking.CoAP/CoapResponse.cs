@@ -204,16 +204,30 @@ namespace Waher.Networking.CoAP
 		}
 
 		/// <summary>
-		/// Returns a reset message.
+		/// Returns a reset message, if <paramref name="Code"/> is <see cref="CoapCode.EmptyMessage"/>.
+		/// Reset messages must be empty (§4.2 and §4.3, RFC 7252), so any other code is returned
+		/// in a response instead, without additional response options, such as Observe.
 		/// </summary>
 		/// <param name="Code">CoAP mesasge code.</param>
 		public Task RST(CoapCode Code)
 		{
-			this.responded = true;
-			return this.endpoint.Transmit(this.client, this.remoteEndpoint, this.client.IsEncrypted,
-				this.request.MessageId, CoapMessageType.RST, Code,
-				Code == CoapCode.EmptyMessage ? (ulong?)null : this.request.Token, false, null, 0, 64,
-				this.resource, null, null, null, null);
+			if (Code == CoapCode.EmptyMessage)
+			{
+				this.responded = true;
+				return this.endpoint.Transmit(this.client, this.remoteEndpoint, this.client.IsEncrypted,
+					this.request.MessageId, CoapMessageType.RST, Code, null, false, null, 0, 64,
+					this.resource, null, null, null, null);
+			}
+			else
+			{
+				ushort? MessageId = this.responded ? (ushort?)null : this.request.MessageId;
+				CoapMessageType Type = this.ResponseType;
+
+				this.responded = true;
+				return this.endpoint.Transmit(this.client, this.remoteEndpoint, this.client.IsEncrypted,
+					MessageId, Type, Code, this.request.Token, false, null, 0, 64,
+					this.resource, null, null, null, null);
+			}
 		}
 
 	}

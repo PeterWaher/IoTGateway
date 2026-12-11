@@ -1,8 +1,10 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
+using Waher.Events;
 using Waher.Networking.CoAP.CoRE;
 using Waher.Networking.CoAP.Options;
 using Waher.Networking.Sniffers;
@@ -237,6 +239,41 @@ namespace Waher.Networking.CoAP.Test
 
 			Assert.IsNotNull(Ack, "No empty message sent.");
 			Assert.AreEqual(4, Ack.Count);
+		}
+
+		[TestMethod]
+		public async Task CoAP_Server_Test_24_ErrorResponses()
+		{
+			// §4.2, RFC 7252: Reset messages must be empty. Errors are returned in responses,
+			// piggy-backed in the acknowledgement of a confirmable request.
+
+			await this.AssertErrorResponse(CoapCode.NotFound, Callback =>
+				this.client.GET("coap://127.0.0.1:5693/unknown", true, this.clientCredentials, Callback, null));
+
+			await this.AssertErrorResponse(CoapCode.MethodNotAllowed, Callback =>
+				this.client.DELETE("coap://127.0.0.1:5693/test", true, this.clientCredentials, Callback, null));
+
+			await this.AssertErrorResponse(CoapCode.NotAcceptable, Callback =>
+				this.client.GET("coap://127.0.0.1:5693/multi-format", true, this.clientCredentials, Callback, null,
+					new CoapOptionAccept(50)));  // application/json
+		}
+
+		private async Task AssertErrorResponse(CoapCode ExpectedCode, Func<EventHandlerAsync<CoapResponseEventArgs>, Task> Request)
+		{
+			ManualResetEvent Done = new(false);
+			CoapResponseEventArgs Response = null;
+
+			await Request((Sender, e) =>
+			{
+				Response = e;
+				Done.Set();
+				return Task.CompletedTask;
+			});
+
+			Assert.IsTrue(Done.WaitOne(10000), "No response received.");
+			Assert.IsFalse(Response.Ok);
+			Assert.AreEqual(CoapMessageType.ACK, Response.Message.Type);
+			Assert.AreEqual(ExpectedCode, Response.Message.Code);
 		}
 
 		/*

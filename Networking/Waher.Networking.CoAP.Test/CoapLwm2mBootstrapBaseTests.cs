@@ -20,7 +20,8 @@ namespace Waher.Networking.CoAP.Test
 			//
 			// The configuration contains the bootstrap server account (used by later
 			// bootstrap requests), and an account for the Leshan server, where the client
-			// registers after bootstrapping. Existing accounts are deleted first.
+			// registers after bootstrapping. Existing bootstrap information is deleted first,
+			// using a Bootstrap-Delete on the root (/), which is what the client supports.
 
 			using RandomNumberGenerator Rnd = RandomNumberGenerator.Create();
 			byte[] B = new byte[16];
@@ -30,7 +31,7 @@ namespace Waher.Networking.CoAP.Test
 			endpointName = Hashes.BinaryToString(B);
 
 			using HttpClient Client = new();
-			using StringContent Content = new("{\"toDelete\":[\"/0\",\"/1\"]," +
+			using StringContent Content = new("{\"toDelete\":[\"/\"]," +
 				"\"servers\":{\"0\":{\"shortId\":123,\"lifetime\":300,\"defaultMinPeriod\":1," +
 				"\"notifIfDisabled\":true,\"binding\":\"U\"}}," +
 				"\"security\":{" +

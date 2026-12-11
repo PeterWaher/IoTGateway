@@ -36,6 +36,13 @@ namespace Waher.Networking.LWM2M
 				catch (Exception)
 				{
 					await Database.Delete(Instance);
+					continue;
+				}
+
+				if (!(this.Client is null))
+				{
+					this.Client.Endpoint.Register(Instance);
+					await Instance.AfterRegister(this.Client);
 				}
 			}
 

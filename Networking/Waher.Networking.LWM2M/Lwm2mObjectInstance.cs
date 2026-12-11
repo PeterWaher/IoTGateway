@@ -71,6 +71,9 @@ namespace Waher.Networking.LWM2M
 				{
 					this.id = value;
 					this.Path = "/" + this.id.ToString() + "/" + this.instanceId.ToString();
+
+					foreach (Lwm2mResource Resource in this.Resources)
+						Resource.Id = value;
 				}
 			}
 		}
@@ -87,6 +90,9 @@ namespace Waher.Networking.LWM2M
 				{
 					this.instanceId = value;
 					this.Path = "/" + this.id.ToString() + "/" + this.instanceId.ToString();
+
+					foreach (Lwm2mResource Resource in this.Resources)
+						Resource.InstanceId = value;
 				}
 			}
 		}

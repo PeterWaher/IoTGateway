@@ -139,7 +139,9 @@ namespace Waher.Networking.CoAP
 		}
 
 		/// <summary>
-		/// Returns a reset message.
+		/// Returns a reset message, if <paramref name="Code"/> is <see cref="CoapCode.EmptyMessage"/>.
+		/// Reset messages must be empty (§4.2 and §4.3, RFC 7252), so any other code is returned
+		/// in a response instead.
 		/// </summary>
 		/// <param name="Code">CoAP message code.</param>
 		public Task RST(CoapCode Code)
@@ -147,10 +149,21 @@ namespace Waher.Networking.CoAP
 			if (this.message.Type == CoapMessageType.ACK || this.message.Type == CoapMessageType.RST)
 				throw new IOException("You cannot respond to ACK or RST messages.");
 
-			this.responded = true;
-			return this.endpoint.Transmit(this.client, this.message.From, this.client.IsEncrypted,
-				this.message.MessageId, CoapMessageType.RST, Code,
-				Code == CoapCode.EmptyMessage ? (ulong?)null : this.message.Token, false, null, 0, 64, this.resource, null, null, null, null);
+			if (Code == CoapCode.EmptyMessage)
+			{
+				this.responded = true;
+				return this.endpoint.Transmit(this.client, this.message.From, this.client.IsEncrypted,
+					this.message.MessageId, CoapMessageType.RST, Code, null, false, null, 0, 64, this.resource, null, null, null, null);
+			}
+			else
+			{
+				ushort? MessageId = this.responded ? (ushort?)null : this.message.MessageId;
+				CoapMessageType Type = this.responded ? this.message.Type : CoapMessageType.ACK;
+
+				this.responded = true;
+				return this.endpoint.Transmit(this.client, this.message.From, this.client.IsEncrypted,
+					MessageId, Type, Code, this.message.Token, false, null, 0, 64, this.resource, null, null, null, null);
+			}
 		}
 	}
 }

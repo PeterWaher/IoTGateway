@@ -76,7 +76,7 @@ namespace Waher.Mcp.Content
 		}
 
 		/// <summary>
-		/// Model Context Protocol (MCP) server resource for the Event Log.
+		/// MCP Server resource for access to Internet Content.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
 		/// <param name="Name">Name of server.</param>

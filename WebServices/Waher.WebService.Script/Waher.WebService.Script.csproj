@@ -54,6 +54,7 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.Formats.Asn1" Version="10.0.16" />
     <PackageReference Include="System.Text.RegularExpressions" Version="4.3.1" />
   </ItemGroup>
 </Project>

@@ -44,6 +44,9 @@
 		</None>
 	</ItemGroup>
 	<ItemGroup>
+	  <PackageReference Include="System.Formats.Asn1" Version="10.0.16" />
+	</ItemGroup>
+	<ItemGroup>
 	  <ProjectReference Include="..\..\Content\Waher.Content.Html\Waher.Content.Html.csproj" />
 	  <ProjectReference Include="..\..\Content\Waher.Content.Markdown\Waher.Content.Markdown.csproj" />
 	  <ProjectReference Include="..\..\Content\Waher.Content\Waher.Content.csproj" />

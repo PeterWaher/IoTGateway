@@ -54,6 +54,7 @@ using Waher.Mcp.Contract;
 using Waher.Mcp.Feedback;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
+using Waher.Mcp.Models;
 using Waher.Mcp.Xmpp;
 using Waher.Networking;
 using Waher.Networking.CoAP;
@@ -208,6 +209,7 @@ namespace Waher.IoTGateway
 		private static HttpxProxy httpxProxy = null;
 		private static HttpxServer httpxServer = null;
 		private static CoapEndpoint coapEndpoint = null;
+		private static McpModelsManager mcpModelsManager = null;
 		private static SystemConfiguration[] configurations;
 		private static LoginAuditor loginAuditor = null;
 		private static Scheduler scheduler = null;
@@ -1507,6 +1509,9 @@ namespace Waher.IoTGateway
 					FileStorageMcpServer, IdentityMcpServer, mcpSniffers));
 				webServer.Register(FeedbackMcpServer = new FeedbackMcpServer("/MCP/Feedback",
 					Icons, null, IdentityMcpServer, mcpSniffers));
+
+				mcpModelsManager = new McpModelsManager(webServer,
+					Path.Combine(appDataFolder, "MCP", "Models"));
 
 				FeedbackMcpServer.FeedbackReceived += async (sender, e) =>
 				{
@@ -3069,6 +3074,9 @@ namespace Waher.IoTGateway
 				coapEndpoint = null;
 
 				InternetContent.LocalDomainCheck -= InternetContent_LocalDomainCheck;
+
+				SafeDispose(mcpModelsManager);
+				mcpModelsManager = null;
 
 				if (!(webServer is null))
 				{

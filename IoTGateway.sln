@@ -226,6 +226,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.JWS", "Security\Waher.Security.JWS\Waher.Security.JWS.csproj", "{712709AC-748D-43D7-A369-3BEB829BF5E3}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.PKCS", "Security\Waher.Security.PKCS\Waher.Security.PKCS.csproj", "{C3442084-A298-4277-BE46-283644E2A1E6}"
+	ProjectSection(ProjectDependencies) = postProject
+		{4F09431B-CF6D-4617-9D91-DE32E5298F89} = {4F09431B-CF6D-4617-9D91-DE32E5298F89}
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Themes", "Themes", "{EFF8901B-9D53-4325-91C2-90ECBB50FFB1}"
 EndProject
@@ -328,6 +331,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.CallStack", "Security\Waher.Security.CallStack\Waher.Security.CallStack.csproj", "{6C1F5A5D-4E5B-4ADD-8E96-870978DD60EF}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Things.Snmp", "Things\Waher.Things.Snmp\Waher.Things.Snmp.csproj", "{06182E88-8A31-4200-AA07-960C82E33133}"
+	ProjectSection(ProjectDependencies) = postProject
+		{4F09431B-CF6D-4617-9D91-DE32E5298F89} = {4F09431B-CF6D-4617-9D91-DE32E5298F89}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Things.Mqtt", "Things\Waher.Things.Mqtt\Waher.Things.Mqtt.csproj", "{9E87E210-C942-4C80-B9C4-7A02C9BD3866}"
 EndProject

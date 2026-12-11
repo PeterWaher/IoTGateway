@@ -2233,7 +2233,7 @@ namespace Waher.Networking.XMPP.MUC
 		/// <returns>Response to request.</returns>
 		public Task<IqResultEventArgs> RevokeVoiceAsync(string RoomId, string Domain, string OccupantNickName)
 		{
-			return this.RevokeVoiceAsync(RoomId, Domain, OccupantNickName);
+			return this.RevokeVoiceAsync(RoomId, Domain, OccupantNickName, string.Empty);
 		}
 
 		/// <summary>
@@ -2887,7 +2887,7 @@ namespace Waher.Networking.XMPP.MUC
 		/// <returns>Response to request.</returns>
 		public Task<IqResultEventArgs> RevokeModeratorStatusAsync(string RoomId, string Domain, string OccupantNickName)
 		{
-			return this.RevokeModeratorStatusAsync(RoomId, Domain, OccupantNickName);
+			return this.RevokeModeratorStatusAsync(RoomId, Domain, OccupantNickName, string.Empty);
 		}
 
 		/// <summary>

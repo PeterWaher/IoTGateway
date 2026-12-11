@@ -480,6 +480,10 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Things.Xmpp", "Things\Waher.Things.Xmpp\Waher.Things.Xmpp.csproj", "{14B2E39E-2C61-45A7-9233-748C2BA16C29}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.WebService.Tesseract", "WebServices\Waher.WebService.Tesseract\Waher.WebService.Tesseract.csproj", "{0F500FA9-2E10-4CFB-8B59-D94F5C3C5F25}"
+	ProjectSection(ProjectDependencies) = postProject
+		{C73E3809-2F9E-4D31-A229-F14370154ACD} = {C73E3809-2F9E-4D31-A229-F14370154ACD}
+		{A9F8B7F7-671B-433F-9D8B-F3C01A64ACCF} = {A9F8B7F7-671B-433F-9D8B-F3C01A64ACCF}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.WebService.Tesseract.Test", "WebServices\Waher.WebService.Tesseract.Test\Waher.WebService.Tesseract.Test.csproj", "{8298B60C-D22A-4955-BA78-EA1824AAA05A}"
 EndProject

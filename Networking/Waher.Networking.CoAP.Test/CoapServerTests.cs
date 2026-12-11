@@ -1,9 +1,12 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Networking.CoAP.CoRE;
 using Waher.Networking.CoAP.Options;
+using Waher.Networking.Sniffers;
+using Waher.Networking.Sniffers.Model;
 
 namespace Waher.Networking.CoAP.Test
 {
@@ -199,6 +202,41 @@ namespace Waher.Networking.CoAP.Test
 			s += s;
 
 			await this.Put("coap://127.0.0.1:5693/large-update", Encoding.UTF8.GetBytes(s), 64, new CoapOptionContentFormat(0));
+		}
+
+		[TestMethod]
+		public async Task CoAP_Server_Test_23_EmptyMessages()
+		{
+			// §4.1, RFC 7252: Empty messages, such as the acknowledgement of a separate response,
+			// must not contain a token, options or payload. Some implementations treat them as
+			// message format errors otherwise.
+
+			InMemorySniffer Sniffer = new();
+			this.client.Add(Sniffer);
+
+			object Response = await this.Get("coap://127.0.0.1:5693/separate");
+			Assert.AreEqual(ResponseTest, Response);
+
+			DateTime Timeout = DateTime.Now.AddSeconds(10);
+			SnifferTxBinary Ack = null;
+
+			while (Ack is null && DateTime.Now < Timeout)
+			{
+				foreach (SnifferEvent Event in Sniffer.ToArray())
+				{
+					if (Event is SnifferTxBinary TxBinary && TxBinary.Count >= 4 && TxBinary.Data[TxBinary.Offset + 1] == 0)
+					{
+						Ack = TxBinary;
+						break;
+					}
+				}
+
+				if (Ack is null)
+					await Task.Delay(100);
+			}
+
+			Assert.IsNotNull(Ack, "No empty message sent.");
+			Assert.AreEqual(4, Ack.Count);
 		}
 
 		/*

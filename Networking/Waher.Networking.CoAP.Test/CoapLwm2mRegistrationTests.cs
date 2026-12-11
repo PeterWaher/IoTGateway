@@ -9,7 +9,7 @@ using Waher.Security.DTLS;
 namespace Waher.Networking.CoAP.Test
 {
 	[TestClass]
-	public class CoapLwm2mRegistrationTests
+	public class CoapLwm2mRegistrationTests : CoapsAuthBaseTests
 	{
 		private CoapEndpoint coapClient;
 		private Lwm2mClient lwm2mClient;
@@ -21,7 +21,9 @@ namespace Waher.Networking.CoAP.Test
 				[CoapEndpoint.DefaultCoapsPort], null, null, false, false,
 				new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine));
 
-			this.lwm2mClient = await Lwm2mClient.Create("Lwm2mTestClient", this.coapClient,
+			// The endpoint name must be the one registered with the pre-shared key.
+
+			this.lwm2mClient = await Lwm2mClient.Create(userName, this.coapClient,
 				new Lwm2mSecurityObject(),
 				new Lwm2mServerObject(),
 				new Lwm2mAccessControlObject(),
@@ -48,7 +50,7 @@ namespace Waher.Networking.CoAP.Test
 				await this.coapClient.DisposeAsync();
 				this.coapClient = null;
 
-				Assert.AreEqual(1, Resources.Length, "There are resources still registered on the CoAP client.");
+				Assert.HasCount(1, Resources, "There are resources still registered on the CoAP client.");
 			}
 		}
 
@@ -69,9 +71,8 @@ namespace Waher.Networking.CoAP.Test
 				return Task.CompletedTask;
 			};
 
-			//this.lwm2mClient.Register(20, new Lwm2mServerReference("leshan.eclipseprojects.io"));
 			await this.lwm2mClient.Register(20, new Lwm2mServerReference("leshan.eclipseprojects.io",
-				new PresharedKey("testid", [1, 2, 3, 4])));
+				new PresharedKey(userName, password)));
 
 			Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], 5000));
 		}

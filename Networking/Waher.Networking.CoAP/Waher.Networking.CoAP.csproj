@@ -7,7 +7,7 @@
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <Authors>Peter Waher</Authors>
     <Company>Waher Data AB</Company>
-    <Description>Class library for communication using the CoAP protocol. DTLS encryption available through the use of the Waher.Security.DTLS library.</Description>
+    <Description>Class library for communication using the CoAP protocol. DTLS encryption available through the use of the Waher.Security.DTLS library, including support for Connection Identifiers, as defined in RFC 9146.</Description>
     <Product>Waher.IoTGateway</Product>
     <Copyright>Copyright © Waher Data AB 2017-2026. All rights reserved.</Copyright>
     <PackageLicenseUrl></PackageLicenseUrl>

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Net;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Security.DTLS;
@@ -24,6 +25,20 @@ namespace Waher.Networking.CoAP.Transport
 		public override void BeginReceive()
 		{
 			this.Dtls.OnDatagramReceived += this.Dtls_OnDatagramReceived;
+			this.Dtls.DTLS.OnRemoteEndpointChanged += this.Dtls_OnRemoteEndpointChanged;
+		}
+
+		private async Task Dtls_OnRemoteEndpointChanged(object Sender, RemoteEndpointChangedEventArgs e)
+		{
+			try
+			{
+				if (e.OldRemoteEndpoint is IPEndPoint From && e.RemoteEndpoint is IPEndPoint To)
+					await this.Endpoint.RemoteEndpointChanged(this, From, To, e);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		private async Task Dtls_OnDatagramReceived(object Sender, UdpDatagramEventArgs e)

@@ -69,7 +69,7 @@ namespace Waher.Networking.LWM2M
 		/// In case client initiated bootstrap is supported by the LwM2M Client, this resource
 		/// MUST be supported.
 		/// </summary>
-		public Lwm2mResourceInteger clientHoldOffTimeSeconds;
+		private readonly Lwm2mResourceInteger clientHoldOffTimeSeconds;
 
 		/// <summary>
 		/// LWM2M Security object instance.

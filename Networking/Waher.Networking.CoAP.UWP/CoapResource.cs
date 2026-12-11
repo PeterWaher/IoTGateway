@@ -185,6 +185,48 @@ namespace Waher.Networking.CoAP
 			return Result;
 		}
 
+		/// <summary>
+		/// Moves observation registrations made through a DTLS session, when the remote endpoint
+		/// of the session has changed, as detected using Connection IDs (RFC 9146).
+		/// </summary>
+		/// <param name="Client">Client on which the registrations were received.</param>
+		/// <param name="From">Previous remote endpoint.</param>
+		/// <param name="To">New remote endpoint.</param>
+		/// <returns>Number of registrations moved.</returns>
+		internal int RemoteEndpointChanged(ClientBase Client, IPEndPoint From, IPEndPoint To)
+		{
+			LinkedList<KeyValuePair<string, ObservationRegistration>> ToMove = null;
+
+			lock (this.registrations)
+			{
+				foreach (KeyValuePair<string, ObservationRegistration> P in this.registrations)
+				{
+					if (P.Value.Client == Client && From.Equals(P.Value.Request.From))
+					{
+						if (ToMove is null)
+							ToMove = new LinkedList<KeyValuePair<string, ObservationRegistration>>();
+
+						ToMove.AddLast(P);
+					}
+				}
+
+				if (ToMove is null)
+					return 0;
+
+				foreach (KeyValuePair<string, ObservationRegistration> P in ToMove)
+				{
+					this.registrations.Remove(P.Key);
+
+					P.Value.Request.From = To;
+					this.registrations[To.ToString() + " " + P.Value.Request.Token.ToString()] = P.Value;
+				}
+
+				this.registeredMessages = null;
+			}
+
+			return ToMove.Count;
+		}
+
 		internal bool UnregisterSubscription(IPEndPoint RemoteEndpoint, ulong Token)
 		{
 			string Prefix = RemoteEndpoint.ToString() + " ";

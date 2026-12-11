@@ -52,22 +52,48 @@ namespace Waher.Networking.CoAP.Transport
 			if (IncomingMessage.Block2.More)
 			{
 				List<CoapOption> Options = new List<CoapOption>();
+				bool Notification = IncomingMessage.Observe.HasValue;
 
 				if (!(this.options is null))
 				{
 					foreach (CoapOption Option in this.options)
 					{
-						if (!(Option is CoapOptionBlock2))
+						if (!(Option is CoapOptionBlock2) && !(Notification && Option is CoapOptionObserve))
 							Options.Add(Option);
 					}
 				}
 
 				Options.Add(new CoapOptionBlock2(IncomingMessage.Block2.Number + 1, false, IncomingMessage.Block2.Size));
 
-				await this.endpoint.Transmit(Client, this.destination, Client.IsEncrypted, null,
-					this.messageType == CoapMessageType.ACK ? CoapMessageType.CON : this.messageType,
-					this.messageCode, this.token, true, null, 0, this.blockSize, this.resource, this.callback, this.state,
-					this.payloadResponseStream, this.credentials, Options.ToArray());
+				if (Notification)
+				{
+					// §2.6 & §3.4, RFC 7959: The remaining blocks of a notification are retrieved using normal
+					// GET requests, with a new token and without the Observe option. The observation keeps its
+					// token, and its callback receives the notification when all blocks have been received.
+
+					MemoryStream PayloadResponseStream = this.payloadResponseStream;
+					this.payloadResponseStream = null;
+
+					await this.endpoint.Transmit(Client, this.destination, Client.IsEncrypted, null,
+						CoapMessageType.CON, this.messageCode, null, true, null, 0, this.blockSize, this.resource,
+						async (Sender, e) =>
+						{
+							if (e.Ok)
+							{
+								IncomingMessage.Payload = e.Message.Payload;
+								IncomingMessage.BaseUri = e.Message.BaseUri;
+
+								await this.ResponseReceived(Client, IncomingMessage);
+							}
+						}, null, PayloadResponseStream, this.credentials, Options.ToArray());
+				}
+				else
+				{
+					await this.endpoint.Transmit(Client, this.destination, Client.IsEncrypted, null,
+						this.messageType == CoapMessageType.ACK ? CoapMessageType.CON : this.messageType,
+						this.messageCode, this.token, true, null, 0, this.blockSize, this.resource, this.callback, this.state,
+						this.payloadResponseStream, this.credentials, Options.ToArray());
+				}
 
 				return null;
 			}

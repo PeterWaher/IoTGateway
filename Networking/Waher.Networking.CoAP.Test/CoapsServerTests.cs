@@ -1,5 +1,8 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Networking.CoAP.CoRE;
@@ -17,12 +20,12 @@ namespace Waher.Networking.CoAP.Test
 
 		protected override void SetupClientServer()
 		{
-			this.users = new Users(new User("testid", "01020304", "HEX", "CoAP"));
+			this.users = new Users(new User(userName, Hashes.BinaryToString(password), "HEX", "CoAP"));
 			this.server = new CoapEndpoint(null, [CoapEndpoint.DefaultCoapsPort + 10], 
 				this.users, "CoAP", false, true);
 			this.client = new CoapEndpoint(null, [CoapEndpoint.DefaultCoapsPort + 12], 
 				null, null, true, false, new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine));
-			this.clientCredentials = new PresharedKey("testid", [1, 2, 3, 4]);
+			this.clientCredentials = new PresharedKey(userName, password);
 		}
 
 		[TestMethod]

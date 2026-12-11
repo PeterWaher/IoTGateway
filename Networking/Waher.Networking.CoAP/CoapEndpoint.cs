@@ -69,6 +69,7 @@ namespace Waher.Networking.CoAP
 		private uint tokenMsb = 0;
 		private ushort lastNonMsgId = 0;
 		private Message lastNonMsg = null;
+		private int? connectionIdLength = null;
 
 		static CoapEndpoint()
 		{
@@ -189,6 +190,53 @@ namespace Waher.Networking.CoAP
 		/// <summary>
 		/// CoAP client. CoAP is defined in RFC7252:
 		/// https://tools.ietf.org/html/rfc7252
+		/// 
+		/// Encrypted traffic uses Connection IDs (CID), as defined in RFC 9146, allowing DTLS 
+		/// sessions to survive changes in the address of the remote endpoint, for instance due 
+		/// to NAT rebinding.
+		/// </summary>
+		/// <param name="CoapsPort">CoAPs port number to listen for incoming encrypted traffic.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in DTLS records sent to it. A value of 0 
+		/// means Connection IDs are supported, without asking remote endpoints to include one. This
+		/// is a suitable choice for clients. See <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Optional set of sniffers to use.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public CoapEndpoint(int CoapsPort, IUserSource Users, int ConnectionIdLength, params ISniffer[] Sniffers)
+			: this(null, new int[] { CoapsPort }, Users, null, false, false, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// CoAP client. CoAP is defined in RFC7252:
+		/// https://tools.ietf.org/html/rfc7252
+		/// 
+		/// Encrypted traffic uses Connection IDs (CID), as defined in RFC 9146, allowing DTLS 
+		/// sessions to survive changes in the address of the remote endpoint, for instance due 
+		/// to NAT rebinding.
+		/// </summary>
+		/// <param name="CoapsPort">CoAPs port number to listen for incoming encrypted traffic.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="RequiredPrivilege">Required privilege, for the user to be acceptable
+		/// in PSK handshakes.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in DTLS records sent to it. A value of 0 
+		/// means Connection IDs are supported, without asking remote endpoints to include one. 
+		/// Servers typically use a positive value. See <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Optional set of sniffers to use.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public CoapEndpoint(int CoapsPort, IUserSource Users, string RequiredPrivilege, int ConnectionIdLength,
+			params ISniffer[] Sniffers)
+			: this(null, new int[] { CoapsPort }, Users, RequiredPrivilege, false, false, (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// CoAP client. CoAP is defined in RFC7252:
+		/// https://tools.ietf.org/html/rfc7252
 		/// </summary>
 		/// <param name="CoapPorts">CoAP port numbers, to listen for incoming unencrypted traffic.</param>
 		/// <param name="CoapsPorts">CoAPs port numbers, to listen for incoming encrypted traffic.</param>
@@ -200,14 +248,54 @@ namespace Waher.Networking.CoAP
 		/// <param name="Sniffers">Optional set of sniffers to use.</param>
 		public CoapEndpoint(int[] CoapPorts, int[] CoapsPorts, IUserSource Users, string RequiredPrivilege,
 			bool LoopbackTransmission, bool LoopbackReception, params ISniffer[] Sniffers)
+			: this(CoapPorts, CoapsPorts, Users, RequiredPrivilege, LoopbackTransmission, LoopbackReception,
+				  (int?)null, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// CoAP client. CoAP is defined in RFC7252:
+		/// https://tools.ietf.org/html/rfc7252
+		/// 
+		/// Encrypted traffic uses Connection IDs (CID), as defined in RFC 9146, allowing DTLS 
+		/// sessions to survive changes in the address of the remote endpoint, for instance due 
+		/// to NAT rebinding.
+		/// </summary>
+		/// <param name="CoapPorts">CoAP port numbers, to listen for incoming unencrypted traffic.</param>
+		/// <param name="CoapsPorts">CoAPs port numbers, to listen for incoming encrypted traffic.</param>
+		/// <param name="Users">User data source, if pre-shared keys should be allowed by a DTLS server endpoint.</param>
+		/// <param name="RequiredPrivilege">Required privilege, for the user to be acceptable
+		/// in PSK handshakes.</param>
+		/// <param name="LoopbackTransmission">If transmission on the loopback interface should be permitted.</param>
+		/// <param name="LoopbackReception">If reception on the loopback interface should be permitted.</param>
+		/// <param name="ConnectionIdLength">Length, in bytes (0-255), of the Connection IDs the endpoint 
+		/// generates and asks remote endpoints to include in DTLS records sent to it. A value of 0 
+		/// means Connection IDs are supported, without asking remote endpoints to include one. This
+		/// is a suitable choice for clients. Servers typically use a positive value. See 
+		/// <see cref="ConnectionIdLength"/> for details.</param>
+		/// <param name="Sniffers">Optional set of sniffers to use.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If <paramref name="ConnectionIdLength"/> is
+		/// outside of the valid range.</exception>
+		public CoapEndpoint(int[] CoapPorts, int[] CoapsPorts, IUserSource Users, string RequiredPrivilege,
+			bool LoopbackTransmission, bool LoopbackReception, int ConnectionIdLength, params ISniffer[] Sniffers)
+			: this(CoapPorts, CoapsPorts, Users, RequiredPrivilege, LoopbackTransmission, LoopbackReception,
+				  (int?)ConnectionIdLength, Sniffers)
+		{
+		}
+
+		private CoapEndpoint(int[] CoapPorts, int[] CoapsPorts, IUserSource Users, string RequiredPrivilege,
+			bool LoopbackTransmission, bool LoopbackReception, int? ConnectionIdLength, ISniffer[] Sniffers)
 			: base(false, Sniffers)
 		{
 			LinkedList<KeyValuePair<int, bool>> Ports = new LinkedList<KeyValuePair<int, bool>>();
 			UdpClient Outgoing;
 			UdpClient Incoming;
 
+			CheckConnectionIdLength(ConnectionIdLength);
+
 			this.users = Users;
 			this.requiredPrivilege = RequiredPrivilege;
+			this.connectionIdLength = ConnectionIdLength;
 
 			if (!(CoapPorts is null))
 			{
@@ -313,8 +401,7 @@ namespace Waher.Networking.CoAP
 
 							if (Encrypted)
 							{
-								DtlsOverUdp Dtls = new DtlsOverUdp(Outgoing, DtlsMode.Both,
-									this.users, this.requiredPrivilege, Sniffers);
+								DtlsOverUdp Dtls = this.CreateDtls(Outgoing, Sniffers);
 
 								OutgoingClient = new OutgoingDtlsClient()
 								{
@@ -356,8 +443,7 @@ namespace Waher.Networking.CoAP
 
 								if (Encrypted)
 								{
-									DtlsOverUdp Dtls = new DtlsOverUdp(Incoming, DtlsMode.Both,
-										this.users, this.requiredPrivilege, Sniffers);
+									DtlsOverUdp Dtls = this.CreateDtls(Incoming, Sniffers);
 
 									IncomingClient = new IncomingDtlsClient()
 									{
@@ -424,6 +510,129 @@ namespace Waher.Networking.CoAP
 			this.scheduler = new Scheduler();
 
 			this.Register(new CoreResource(this));
+		}
+
+		private DtlsOverUdp CreateDtls(UdpClient Client, ISniffer[] Sniffers)
+		{
+			if (this.connectionIdLength.HasValue)
+			{
+				return new DtlsOverUdp(Client, DtlsMode.Both, this.users, this.requiredPrivilege,
+					this.connectionIdLength.Value, Sniffers);
+			}
+			else
+				return new DtlsOverUdp(Client, DtlsMode.Both, this.users, this.requiredPrivilege, Sniffers);
+		}
+
+		private static void CheckConnectionIdLength(int? ConnectionIdLength)
+		{
+			if (ConnectionIdLength.HasValue && (ConnectionIdLength.Value < 0 || ConnectionIdLength.Value > byte.MaxValue))
+			{
+				throw new ArgumentOutOfRangeException(nameof(ConnectionIdLength),
+					"Valid Connection ID lengths lie between 0 and 255.");
+			}
+		}
+
+		/// <summary>
+		/// Controls the use of Connection IDs (CID), as defined in RFC 9146, for encrypted traffic
+		/// (CoAP over DTLS). Connection IDs allow DTLS sessions to survive changes in the address of 
+		/// the remote endpoint, for instance due to NAT rebinding. Active observation registrations 
+		/// and pending messages follow the remote endpoint to its new address.
+		/// 
+		/// The value is the length, in bytes (0-255), of the Connection IDs the endpoint generates
+		/// and asks remote endpoints to include in DTLS records they send to it. A value of 0 means 
+		/// the endpoint supports Connection IDs, and includes the Connection ID of the remote endpoint 
+		/// in records it sends, if the remote endpoint so requests, but does not ask the remote 
+		/// endpoint to include a Connection ID in records sent to it. This is a suitable choice for 
+		/// clients. Servers typically use a positive value.
+		/// 
+		/// The default value is null, meaning Connection IDs are not used. Changes only affect DTLS
+		/// handshakes made after the change.
+		/// </summary>
+		/// <exception cref="ArgumentOutOfRangeException">If set to a value outside of the valid range.</exception>
+		public int? ConnectionIdLength
+		{
+			get => this.connectionIdLength;
+			set
+			{
+				CheckConnectionIdLength(value);
+				this.connectionIdLength = value;
+
+				foreach (ClientBase Client in this.coapOutgoing)
+				{
+					if (Client is ClientDtlsBase DtlsClient)
+						DtlsClient.Dtls.DTLS.ConnectionIdLength = value;
+				}
+
+				foreach (ClientBase Client in this.coapIncoming)
+				{
+					if (Client is ClientDtlsBase DtlsClient)
+						DtlsClient.Dtls.DTLS.ConnectionIdLength = value;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Event raised when the remote endpoint of a DTLS session has changed, for instance due 
+		/// to NAT rebinding. Such changes are only detected if Connection IDs (CID) are used, as 
+		/// defined in RFC 9146 (see <see cref="ConnectionIdLength"/>). When the event is raised, 
+		/// active observation registrations and pending messages have been moved to the new remote 
+		/// endpoint. Applications keeping track of remote endpoints can use the event to update 
+		/// their references. Remote endpoints are of type <see cref="IPEndPoint"/>.
+		/// </summary>
+		public event EventHandlerAsync<RemoteEndpointChangedEventArgs> OnRemoteEndpointChanged = null;
+
+		/// <summary>
+		/// Called when the remote endpoint of a DTLS session has changed, as detected using 
+		/// Connection IDs (RFC 9146).
+		/// </summary>
+		/// <param name="Client">Client managing the DTLS session.</param>
+		/// <param name="From">Previous remote endpoint.</param>
+		/// <param name="To">New remote endpoint.</param>
+		/// <param name="e">Event arguments from the DTLS layer.</param>
+		internal async Task RemoteEndpointChanged(ClientBase Client, IPEndPoint From, IPEndPoint To,
+			RemoteEndpointChangedEventArgs e)
+		{
+			// Messages awaiting acknowledgement or response.
+
+			lock (this.outgoingMessages)
+			{
+				foreach (Message Message in this.outgoingMessages.Values)
+				{
+					if (From.Equals(Message.destination))
+						Message.destination = To;
+				}
+
+				Message Last = this.lastNonMsg;
+				if (!(Last is null) && From.Equals(Last.destination))
+					Last.destination = To;
+			}
+
+			lock (this.activeTokens)
+			{
+				foreach (Message Message in this.activeTokens.Values)
+				{
+					if (From.Equals(Message.destination))
+						Message.destination = To;
+				}
+			}
+
+			// Active observation registrations.
+
+			CoapResource[] Resources;
+
+			lock (this.resources)
+			{
+				Resources = new CoapResource[this.resources.Count];
+				this.resources.Values.CopyTo(Resources, 0);
+			}
+
+			foreach (CoapResource Resource in Resources)
+				Resource.RemoteEndpointChanged(Client, From, To);
+
+			if (this.HasSniffers)
+				this.Information("Remote endpoint changed from " + From.ToString() + " to " + To.ToString() + ".");
+
+			await this.OnRemoteEndpointChanged.Raise(this, e);
 		}
 
 		/// <summary>
@@ -949,6 +1158,15 @@ namespace Waher.Networking.CoAP
 						await OutgoingMessage.ResponseReceived(Client, IncomingMessage);
 					}
 				}
+				else if ((int)Code >= 64 || Code == CoapCode.EmptyMessage)
+				{
+					// §4.2, §4.3 & §5.3.2, RFC 7252: A response with an unknown token (for instance a notification
+					// of an observation that has ended), or an empty message, is rejected using an empty Reset message.
+
+					await this.Transmit(Client, From, Client.IsEncrypted, MessageId,
+						CoapMessageType.RST, CoapCode.EmptyMessage, Token, false,
+						null, 0, 64, null, null, null, null, null);
+				}
 				else
 				{
 					// TODO: Blocked messages (Block1)
@@ -1459,6 +1677,9 @@ namespace Waher.Networking.CoAP
 			b = 1 << 6; // Version
 			b |= (byte)((byte)Type << 4);
 
+			if (Code == CoapCode.EmptyMessage)
+				Token = 0;  // §4.1, RFC 7252: Empty messages must not contain a token.
+
 			Temp = Token;
 			b2 = 0;
 
@@ -1838,18 +2059,19 @@ namespace Waher.Networking.CoAP
 						continue;
 
 					P.BeginTransmit(Message);
-
-					if (Message.acknowledged || !(Message.callback is null))
-					{
-						this.scheduler.Add(DateTime.Now.AddMilliseconds(Message.timeoutMilliseconds),
-							this.CheckRetry, new object[] { P, Message });
-					}
-
 					Sent = true;
 				}
 
 				if (!Sent)
 					await this.Fail(Client, Message);
+				else if (Message.acknowledged || !(Message.callback is null))
+				{
+					// One retransmission timer for the message, even if it has been sent on several
+					// interfaces. Retransmissions are sent on all of them.
+
+					this.scheduler.Add(DateTime.Now.AddMilliseconds(Message.timeoutMilliseconds),
+						this.CheckRetry, new object[] { null, Message, Encrypted });
+				}
 			}
 		}
 
@@ -1883,7 +2105,11 @@ namespace Waher.Networking.CoAP
 			}
 
 			Message.timeoutMilliseconds *= 2;
-			await this.SendMessage(Client, Client.IsEncrypted, Message);
+
+			if (Client is null)
+				await this.SendMessage(null, (bool)P[2], Message);
+			else
+				await this.SendMessage(Client, Client.IsEncrypted, Message);
 		}
 
 		private Task Request(IPEndPoint Destination, bool Encrypted, bool Acknowledged, ulong? Token,

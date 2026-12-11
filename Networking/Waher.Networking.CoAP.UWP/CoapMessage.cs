@@ -18,7 +18,7 @@ namespace Waher.Networking.CoAP
 		private readonly CoapOption[] options;
 		private readonly CoapMessageType type;
 		private readonly CoapCode code;
-		private readonly IPEndPoint from;
+		private IPEndPoint from;
 		private readonly UdpEventArgs e;
 		private Uri baseUri = null;
 		private byte[] payload;
@@ -96,9 +96,14 @@ namespace Waher.Networking.CoAP
 		}
 
 		/// <summary>
-		/// From where the message came.
+		/// From where the message came. If Connection IDs (RFC 9146) are used, the remote
+		/// endpoint may change during the life-time of a DTLS session.
 		/// </summary>
-		public IPEndPoint From => this.from;
+		public IPEndPoint From
+		{
+			get => this.from;
+			internal set => this.from = value;
+		}
 
 		/// <summary>
 		/// UTF-8 encoded authenticated Identity, if available, null otherwise.

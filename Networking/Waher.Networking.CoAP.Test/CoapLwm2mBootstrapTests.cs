@@ -46,7 +46,7 @@ namespace Waher.Networking.CoAP.Test
 				await this.coapClient.DisposeAsync();
 				this.coapClient = null;
 
-				Assert.AreEqual(1, Resources.Length, "There are resources still registered on the CoAP client.");
+				Assert.HasCount(1, Resources, "There are resources still registered on the CoAP client.");
 			}
 		}
 

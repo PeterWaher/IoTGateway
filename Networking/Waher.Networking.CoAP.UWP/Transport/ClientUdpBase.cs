@@ -32,7 +32,28 @@ namespace Waher.Networking.CoAP.Transport
 					if (Client is null)
 						return;
 
-					UdpReceiveResult Data = await Client.ReceiveAsync();
+					UdpReceiveResult Data;
+
+					try
+					{
+						Data = await Client.ReceiveAsync();
+					}
+					catch (SocketException ex)
+					{
+						if (this.disposed)
+							return;
+
+						if (ex.SocketErrorCode == SocketError.ConnectionReset ||
+							ex.SocketErrorCode == SocketError.NetworkReset ||
+							ex.SocketErrorCode == SocketError.HostUnreachable ||
+							ex.SocketErrorCode == SocketError.NetworkUnreachable)
+						{
+							continue;   // ICMP errors reported on UDP sockets, for datagrams sent earlier.
+						}
+
+						throw;
+					}
+
 					if (this.disposed)
 						return;
 

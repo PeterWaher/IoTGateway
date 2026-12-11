@@ -11,7 +11,7 @@ using Waher.Security.DTLS;
 
 namespace Waher.Networking.CoAP.Test
 {
-	public abstract class CoapServerTestsBase
+	public abstract class CoapServerTestsBase : CoapsAuthBaseTests
 	{
 		protected CoapEndpoint server;
 		protected CoapEndpoint client;
@@ -297,8 +297,8 @@ namespace Waher.Networking.CoAP.Test
 				await Client.DisposeAsync();
 				Client = null;
 
-				Assert.AreEqual(0, Tokens.Length, "There are tokens that have not been unregistered properly.");
-				Assert.AreEqual(0, MessageIDs.Length, "There are message IDs that have not been unregistered properly.");
+				Assert.IsEmpty(Tokens, "There are tokens that have not been unregistered properly.");
+				Assert.IsEmpty(MessageIDs, "There are message IDs that have not been unregistered properly.");
 			}
 
 			return Client;

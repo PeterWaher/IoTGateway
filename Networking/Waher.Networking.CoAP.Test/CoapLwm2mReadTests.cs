@@ -47,7 +47,7 @@ namespace Waher.Networking.CoAP.Test
 				await this.coapClient.DisposeAsync();
 				this.coapClient = null;
 
-				Assert.AreEqual(1, Resources.Length, "There are resources still registered on the CoAP client.");
+				Assert.HasCount(1, Resources, "There are resources still registered on the CoAP client.");
 			}
 		}
 
@@ -64,10 +64,11 @@ namespace Waher.Networking.CoAP.Test
 			};
 			this.lwm2mClient.RequestBootstrap(new Lwm2mServerReference("leshan.eclipseprojects.io", 5783));
 
-			Task.Delay(10000).ContinueWith((_) => Timeout.Set());
+			Task.Delay(10000, this.TestContext.CancellationToken).ContinueWith((_) => Timeout.Set());
 
 			Assert.AreEqual(0, WaitHandle.WaitAny([Done, Timeout]));
 		}
 
+		public TestContext TestContext { get; set; }
 	}
 }

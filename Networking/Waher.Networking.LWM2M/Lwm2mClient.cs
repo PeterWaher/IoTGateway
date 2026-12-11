@@ -176,12 +176,12 @@ namespace Waher.Networking.LWM2M
 							Lwm2mServerReference Ref = SecurityInstance.GetServerReference(true);
 							if (!(Ref is null))
 							{
-								if (SecurityInstance.clientHoldOffTimeSeconds.IntegerValue.HasValue &&
-									SecurityInstance.clientHoldOffTimeSeconds.IntegerValue.Value > 0)
+								if (SecurityInstance.ClientHoldOffTimeSeconds.HasValue &&
+									SecurityInstance.ClientHoldOffTimeSeconds.Value > 0)
 								{
 									this.coapEndpoint.ScheduleEvent(
 										async (P) => await this.RequestBootstrap((Lwm2mServerReference)P, Callback, State),
-										DateTime.Now.AddSeconds(SecurityInstance.clientHoldOffTimeSeconds.IntegerValue.Value),
+										DateTime.Now.AddSeconds(SecurityInstance.ClientHoldOffTimeSeconds.Value),
 										Ref);
 								}
 								else

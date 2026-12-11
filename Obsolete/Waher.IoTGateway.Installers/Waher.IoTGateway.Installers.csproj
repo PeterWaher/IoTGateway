@@ -737,14 +737,14 @@
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Import Project="$(WixCATargetsPath)" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Runtime\Waher.Runtime.Inventory\*.cs" "$(ProjectDir).bak\Waher.Runtime.Inventory" /S /Y
-xcopy "$(SolutionDir)Runtime\Waher.Runtime.IO\*.cs" "$(ProjectDir).bak\Waher.Runtime.IO" /S /Y
-xcopy "$(SolutionDir)Runtime\Waher.Runtime.Temporary\*.cs" "$(ProjectDir).bak\Waher.Runtime.Temporary" /S /Y
-xcopy "$(SolutionDir)Runtime\Waher.Runtime.Text\*.cs" "$(ProjectDir).bak\Waher.Runtime.Text" /S /Y
-xcopy "$(SolutionDir)Events\Waher.Events\*.cs" "$(ProjectDir).bak\Waher.Events" /S /Y
-xcopy "$(SolutionDir)Content\Waher.Content\*.cs" "$(ProjectDir).bak\Waher.Content" /S /Y
-xcopy "$(SolutionDir)Content\Waher.Content.Xml\*.cs" "$(ProjectDir).bak\Waher.Content.Xml" /S /Y
-xcopy "$(SolutionDir)Script\Waher.Script\*.cs" "$(ProjectDir).bak\Waher.Script" /S /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Runtime\Waher.Runtime.Inventory\*.cs" "$(ProjectDir).bak\Waher.Runtime.Inventory" /S /Y /D
+xcopy "$(SolutionDir)Runtime\Waher.Runtime.IO\*.cs" "$(ProjectDir).bak\Waher.Runtime.IO" /S /Y /D
+xcopy "$(SolutionDir)Runtime\Waher.Runtime.Temporary\*.cs" "$(ProjectDir).bak\Waher.Runtime.Temporary" /S /Y /D
+xcopy "$(SolutionDir)Runtime\Waher.Runtime.Text\*.cs" "$(ProjectDir).bak\Waher.Runtime.Text" /S /Y /D
+xcopy "$(SolutionDir)Events\Waher.Events\*.cs" "$(ProjectDir).bak\Waher.Events" /S /Y /D
+xcopy "$(SolutionDir)Content\Waher.Content\*.cs" "$(ProjectDir).bak\Waher.Content" /S /Y /D
+xcopy "$(SolutionDir)Content\Waher.Content.Xml\*.cs" "$(ProjectDir).bak\Waher.Content.Xml" /S /Y /D
+xcopy "$(SolutionDir)Script\Waher.Script\*.cs" "$(ProjectDir).bak\Waher.Script" /S /Y /D
 </PreBuildEvent>
   </PropertyGroup>
   <PropertyGroup>

@@ -187,11 +187,11 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Security\Waher.Security.JWT\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Security\Waher.Security.JWT\Functions\*.cs" "$(ProjectDir)Functions" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Security\Waher.Security.JWT\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Security\Waher.Security.JWT\Functions\*.cs" "$(ProjectDir)Functions" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

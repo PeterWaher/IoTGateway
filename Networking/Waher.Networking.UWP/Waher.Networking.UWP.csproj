@@ -226,12 +226,12 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking\Schema\*.*" "$(ProjectDir)Schema" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking\Sniffers\*.cs" "$(ProjectDir)Sniffers" /S /R /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking\Schema\*.*" "$(ProjectDir)Schema" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking\Sniffers\*.cs" "$(ProjectDir)Sniffers" /S /R /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

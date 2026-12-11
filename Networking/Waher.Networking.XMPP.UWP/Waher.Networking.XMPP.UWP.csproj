@@ -352,24 +352,24 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Authentication\*.cs" "$(ProjectDir)Authentication" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\AuthenticationErrors\*.cs" "$(ProjectDir)AuthenticationErrors" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\DataForms\*.cs" "$(ProjectDir)DataForms" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Events\*.cs" "$(ProjectDir)Events" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Search\*.cs" "$(ProjectDir)Search" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\ServiceDiscovery\*.cs" "$(ProjectDir)ServiceDiscovery" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\SoftwareVersion\*.cs" "$(ProjectDir)SoftwareVersion" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\StanzaErrors\*.cs" "$(ProjectDir)StanzaErrors" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\StreamErrors\*.cs" "$(ProjectDir)StreamErrors" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\InBandBytestreams\*.cs" "$(ProjectDir)InBandBytestreams" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Abuse\*.cs" "$(ProjectDir)Abuse" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\BitsOfBinary\*.cs" "$(ProjectDir)BitsOfBinary" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\HttpFileUpload\*.cs" "$(ProjectDir)HttpFileUpload" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\ResultSetManagement\*.cs" "$(ProjectDir)ResultSetManagement" /S /R /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Authentication\*.cs" "$(ProjectDir)Authentication" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\AuthenticationErrors\*.cs" "$(ProjectDir)AuthenticationErrors" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\DataForms\*.cs" "$(ProjectDir)DataForms" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Events\*.cs" "$(ProjectDir)Events" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Search\*.cs" "$(ProjectDir)Search" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\ServiceDiscovery\*.cs" "$(ProjectDir)ServiceDiscovery" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\SoftwareVersion\*.cs" "$(ProjectDir)SoftwareVersion" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\StanzaErrors\*.cs" "$(ProjectDir)StanzaErrors" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\StreamErrors\*.cs" "$(ProjectDir)StreamErrors" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\InBandBytestreams\*.cs" "$(ProjectDir)InBandBytestreams" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\Abuse\*.cs" "$(ProjectDir)Abuse" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\BitsOfBinary\*.cs" "$(ProjectDir)BitsOfBinary" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\HttpFileUpload\*.cs" "$(ProjectDir)HttpFileUpload" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP\ResultSetManagement\*.cs" "$(ProjectDir)ResultSetManagement" /S /R /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

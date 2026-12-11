@@ -419,12 +419,12 @@ if not exist "$(TargetDir)AppX\Highlight" md "$(TargetDir)AppX\Highlight"
 if not exist "$(TargetDir)AppX\Root" md "$(TargetDir)AppX\Root"
 if not exist "$(TargetDir)AppX\Transforms" md "$(TargetDir)AppX\Transforms"
 
-xcopy "$(TargetDir)Graphics" "$(TargetDir)AppX\Graphics" /S /Y
-xcopy "$(TargetDir)Highlight" "$(TargetDir)AppX\Highlight" /S /Y
-xcopy "$(TargetDir)Root" "$(TargetDir)AppX\Root" /S /Y
-xcopy "$(TargetDir)Transforms" "$(TargetDir)AppX\Transforms" /S /Y
-xcopy "$(TargetDir)*.config" "$(TargetDir)AppX" /Y
-xcopy "$(TargetDir)*.manifest" "$(TargetDir)AppX" /Y
+xcopy "$(TargetDir)Graphics" "$(TargetDir)AppX\Graphics" /S /Y /D
+xcopy "$(TargetDir)Highlight" "$(TargetDir)AppX\Highlight" /S /Y /D
+xcopy "$(TargetDir)Root" "$(TargetDir)AppX\Root" /S /Y /D
+xcopy "$(TargetDir)Transforms" "$(TargetDir)AppX\Transforms" /S /Y /D
+xcopy "$(TargetDir)*.config" "$(TargetDir)AppX" /Y /D
+xcopy "$(TargetDir)*.manifest" "$(TargetDir)AppX" /Y /D
 </PostBuildEvent>
   </PropertyGroup>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 

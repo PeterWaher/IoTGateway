@@ -211,12 +211,12 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\ScriptExtensions\*.cs" "$(ProjectDir)"ScriptExtensions /Y
-xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\WebScript\*.cs" "$(ProjectDir)"WebScript /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\ScriptExtensions\*.cs" "$(ProjectDir)"ScriptExtensions /Y /D
+xcopy "$(SolutionDir)Content\Waher.Content.Markdown.Web\WebScript\*.cs" "$(ProjectDir)"WebScript /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

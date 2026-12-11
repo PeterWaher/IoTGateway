@@ -228,13 +228,13 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\ContentFormats\*.cs" "$(ProjectDir)ContentFormats" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\Events\*.cs" "$(ProjectDir)Events" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\Resources\*.cs" "$(ProjectDir)Resources" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\ContentFormats\*.cs" "$(ProjectDir)ContentFormats" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\Events\*.cs" "$(ProjectDir)Events" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.LWM2M\Resources\*.cs" "$(ProjectDir)Resources" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

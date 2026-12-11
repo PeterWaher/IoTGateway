@@ -212,13 +212,13 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\Events\*.cs" "$(ProjectDir)Events" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\SearchOperators\*.cs" "$(ProjectDir)SearchOperators" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\Cache\*.cs" "$(ProjectDir)Cache" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\Events\*.cs" "$(ProjectDir)Events" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\SearchOperators\*.cs" "$(ProjectDir)SearchOperators" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Provisioning\Cache\*.cs" "$(ProjectDir)Cache" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

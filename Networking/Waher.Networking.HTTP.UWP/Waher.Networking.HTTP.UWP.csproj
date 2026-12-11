@@ -421,27 +421,27 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Authentication\*.cs" "$(ProjectDir)Authentication" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ContentEncodings\*.cs" "$(ProjectDir)ContentEncodings" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\ClientErrors\*.cs" "$(ProjectDir)Exceptions\ClientErrors" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\Redirections\*.cs" "$(ProjectDir)Exceptions\Redirections" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\ServerErrors\*.cs" "$(ProjectDir)Exceptions\ServerErrors" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\HeaderFields\*.cs" "$(ProjectDir)HeaderFields" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\HTTP2\*.cs" "$(ProjectDir)HTTP2" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Interfaces\*.cs" "$(ProjectDir)Interfaces" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\*.cs" "$(ProjectDir)ScriptExtensions" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\*.cs" "$(ProjectDir)ScriptExtensions\Functions" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\ClientErrors\*.cs" "$(ProjectDir)ScriptExtensions\Functions\ClientErrors" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\Redirections\*.cs" "$(ProjectDir)ScriptExtensions\Functions\Redirections" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\Security\*.cs" "$(ProjectDir)ScriptExtensions\Functions\Security" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\ServerErrors\*.cs" "$(ProjectDir)ScriptExtensions\Functions\ServerErrors" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\TransferEncodings\*.cs" "$(ProjectDir)TransferEncodings" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Vanity\*.cs" "$(ProjectDir)Vanity" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\WebSockets\*.cs" "$(ProjectDir)WebSockets" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Authentication\*.cs" "$(ProjectDir)Authentication" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ContentEncodings\*.cs" "$(ProjectDir)ContentEncodings" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\ClientErrors\*.cs" "$(ProjectDir)Exceptions\ClientErrors" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\Redirections\*.cs" "$(ProjectDir)Exceptions\Redirections" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Exceptions\ServerErrors\*.cs" "$(ProjectDir)Exceptions\ServerErrors" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\HeaderFields\*.cs" "$(ProjectDir)HeaderFields" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\HTTP2\*.cs" "$(ProjectDir)HTTP2" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Interfaces\*.cs" "$(ProjectDir)Interfaces" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\*.cs" "$(ProjectDir)ScriptExtensions" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\*.cs" "$(ProjectDir)ScriptExtensions\Functions" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\ClientErrors\*.cs" "$(ProjectDir)ScriptExtensions\Functions\ClientErrors" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\Redirections\*.cs" "$(ProjectDir)ScriptExtensions\Functions\Redirections" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\Security\*.cs" "$(ProjectDir)ScriptExtensions\Functions\Security" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\ScriptExtensions\Functions\ServerErrors\*.cs" "$(ProjectDir)ScriptExtensions\Functions\ServerErrors" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\TransferEncodings\*.cs" "$(ProjectDir)TransferEncodings" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\Vanity\*.cs" "$(ProjectDir)Vanity" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.HTTP\WebSockets\*.cs" "$(ProjectDir)WebSockets" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

@@ -41,7 +41,7 @@
 	</ItemGroup>
 
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
-		<Exec Command="copy &quot;$(ProjectDir)..\Utilities\Waher.Utility.Install\Program.cs&quot; &quot;$(ProjectDir)UtilityInstall.cs&quot; /Y&#xD;&#xA;xcopy &quot;$(ProjectDir)..\..\IoTGateway.package&quot; /Y" />
+		<Exec Command="copy &quot;$(ProjectDir)..\Utilities\Waher.Utility.Install\Program.cs&quot; &quot;$(ProjectDir)UtilityInstall.cs&quot; /Y&#xD;&#xA;xcopy &quot;$(ProjectDir)..\..\IoTGateway.package&quot; /Y /D" />
 	</Target>
 
 </Project>

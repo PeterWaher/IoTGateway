@@ -230,15 +230,15 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\ContentFormats\*.cs" "$(ProjectDir)ContentFormats" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\CoRE\*.cs" "$(ProjectDir)CoRE" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Interfaces\*.cs" "$(ProjectDir)Interfaces" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Options\*.cs" "$(ProjectDir)Options" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Transport\*.cs" "$(ProjectDir)Transport" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\ContentFormats\*.cs" "$(ProjectDir)ContentFormats" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\CoRE\*.cs" "$(ProjectDir)CoRE" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Interfaces\*.cs" "$(ProjectDir)Interfaces" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Options\*.cs" "$(ProjectDir)Options" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Transport\*.cs" "$(ProjectDir)Transport" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

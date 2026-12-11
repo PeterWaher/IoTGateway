@@ -155,7 +155,7 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Interoperability\*.cs" "$(ProjectDir)" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Interoperability\*.cs" "$(ProjectDir)" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 

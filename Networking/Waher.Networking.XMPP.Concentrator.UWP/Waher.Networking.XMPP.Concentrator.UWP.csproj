@@ -260,12 +260,12 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Events\*.cs" "$(ProjectDir)Events" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Language\*.lng" "$(ProjectDir)Language" /S /R /Y
-xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Queries\*.cs" "$(ProjectDir)Queries" /S /R /Y</PreBuildEvent>
+    <PreBuildEvent>xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Events\*.cs" "$(ProjectDir)Events" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Language\*.lng" "$(ProjectDir)Language" /S /R /Y /D
+xcopy "$(SolutionDir)Networking\Waher.Networking.XMPP.Concentrator\Queries\*.cs" "$(ProjectDir)Queries" /S /R /Y /D</PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

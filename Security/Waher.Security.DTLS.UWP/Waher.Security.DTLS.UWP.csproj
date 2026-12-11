@@ -209,12 +209,12 @@
   </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <PropertyGroup>
-    <PreBuildEvent>xcopy "$(SolutionDir)Security\Waher.Security.DTLS\*.cs" "$(ProjectDir)" /Y
-xcopy "$(SolutionDir)Security\Waher.Security.DTLS\Ciphers\*.cs" "$(ProjectDir)Ciphers" /Y
-xcopy "$(SolutionDir)Security\Waher.Security.DTLS\Events\*.cs" "$(ProjectDir)Events" /Y
+    <PreBuildEvent>xcopy "$(SolutionDir)Security\Waher.Security.DTLS\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Security\Waher.Security.DTLS\Ciphers\*.cs" "$(ProjectDir)Ciphers" /Y /D
+xcopy "$(SolutionDir)Security\Waher.Security.DTLS\Events\*.cs" "$(ProjectDir)Events" /Y /D
 </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

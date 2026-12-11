@@ -1,8 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using Waher.Events;
+using Waher.Mcp.Models.Model;
 using Waher.Networking.HTTP;
-using Waher.Networking.HTTP.Mcp;
 
 namespace Waher.Mcp.Models
 {
@@ -13,7 +14,10 @@ namespace Waher.Mcp.Models
 	{
 		private readonly HttpServer server;
 		private readonly string modelsFolder;
-		private readonly LinkedList<HttpMcpServerResource> models = new LinkedList<HttpMcpServerResource>();
+		private readonly Dictionary<string, McpServerModel> models =
+			new Dictionary<string, McpServerModel>(StringComparer.CurrentCultureIgnoreCase);
+		private FileSystemWatcher? watcher = null;
+		private bool disposed = false;
 
 		/// <summary>
 		/// Manages MCP Server modules defined in files.
@@ -28,7 +32,26 @@ namespace Waher.Mcp.Models
 			if (!Directory.Exists(this.modelsFolder))
 				Directory.CreateDirectory(this.modelsFolder);
 
+			this.watcher = new FileSystemWatcher(this.modelsFolder, "*.mcp")
+			{
+				IncludeSubdirectories = false,
+				EnableRaisingEvents = true,
+				InternalBufferSize = 65536,
+				NotifyFilter =
+					NotifyFilters.Attributes |
+					NotifyFilters.CreationTime |
+					NotifyFilters.DirectoryName |
+					NotifyFilters.FileName |
+					NotifyFilters.LastAccess |
+					NotifyFilters.LastWrite |
+					NotifyFilters.Security |
+					NotifyFilters.Size
+			};
 
+			this.watcher.Created += this.FileCreated;
+			this.watcher.Renamed += this.FileRenamed;
+			this.watcher.Deleted += this.FileDeleted;
+			this.watcher.Changed += this.FileUpdated;
 		}
 
 		/// <summary>
@@ -38,16 +61,135 @@ namespace Waher.Mcp.Models
 		{
 			lock (this.models)
 			{
-				foreach (HttpMcpServerResource Resource in this.models)
+				if (this.disposed)
+					return;
+
+				this.disposed = true;
+
+				this.watcher?.Dispose();
+				this.watcher = null;
+
+				foreach (McpServerModel Model in this.models.Values)
 				{
-					this.server.Unregister(Resource);
-				
-					if (Resource is IDisposable Disposable)
-						Disposable.Dispose();
+					this.server.Unregister(Model);
+					Model.Dispose();
 				}
 
 				this.models.Clear();
 			}
 		}
+
+		private void FileCreated(object sender, FileSystemEventArgs e)
+		{
+			try
+			{
+				lock (this.models)
+				{
+					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
+					{
+						Log.Notice("Stopping MCP server model due to file change.", e.FullPath);
+
+						this.models.Remove(e.FullPath);
+						this.server.Unregister(Prev);
+						Prev.Dispose();
+					}
+
+					McpServerModel Mode = new McpServerModel(e.FullPath);
+					this.models[Mode.FileName] = Mode;
+
+					Log.Notice("Starting MCP server model.", e.FullPath);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Invalid MCP server model: " + ex.Message, e.FullPath);
+			}
+		}
+
+		private void FileDeleted(object sender, FileSystemEventArgs e)
+		{
+			try
+			{
+				lock (this.models)
+				{
+					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
+					{
+						Log.Notice("Stopping MCP server model due to file deletion.", e.FullPath);
+
+						this.models.Remove(e.FullPath);
+						this.server.Unregister(Prev);
+						Prev.Dispose();
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Unable to stop MCP server model: " + ex.Message, e.FullPath);
+			}
+		}
+
+		private void FileRenamed(object sender, RenamedEventArgs e)
+		{
+			try
+			{
+				lock (this.models)
+				{
+					if (this.models.TryGetValue(e.OldFullPath, out McpServerModel Prev))
+					{
+						Log.Notice("Stopping MCP server model due to file being renamed.", e.OldFullPath);
+
+						this.models.Remove(e.OldFullPath);
+						this.server.Unregister(Prev);
+						Prev.Dispose();
+					}
+
+					if (this.models.TryGetValue(e.FullPath, out Prev))
+					{
+						Log.Notice("Stopping MCP server model due to file conflict.", e.FullPath);
+
+						this.models.Remove(e.FullPath);
+						this.server.Unregister(Prev);
+						Prev.Dispose();
+					}
+
+					McpServerModel Mode = new McpServerModel(e.FullPath);
+					this.models[Mode.FileName] = Mode;
+
+					Log.Notice("Starting MCP server model.", e.FullPath);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Unable to start MCP server model: " + ex.Message, e.FullPath);
+			}
+		}
+
+		private void FileUpdated(object sender, FileSystemEventArgs e)
+		{
+			try
+			{
+				lock (this.models)
+				{
+					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
+					{
+						Log.Notice("Stopping MCP server model due to file update.", e.FullPath);
+
+						this.models.Remove(e.FullPath);
+						this.server.Unregister(Prev);
+						Prev.Dispose();
+					}
+
+					McpServerModel Mode = new McpServerModel(e.FullPath);
+					this.models[Mode.FileName] = Mode;
+
+					Log.Notice("Starting MCP server model.", e.FullPath);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Invalid MCP server model: " + ex.Message, e.FullPath);
+			}
+		}
+
 	}
 }

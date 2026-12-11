@@ -6113,7 +6113,7 @@ namespace Waher.IoTGateway
 		private static async Task<bool> RemoveScriptResource(string ResourceName, bool ConsiderNonexistantRemoved)
 		{
 			if (!webServer.TryGetResource(ref ResourceName, false, out HttpResource Resource, out string SubPath))
-				return false;
+				return ConsiderNonexistantRemoved;
 
 			if (!string.IsNullOrEmpty(SubPath))
 				return ConsiderNonexistantRemoved;

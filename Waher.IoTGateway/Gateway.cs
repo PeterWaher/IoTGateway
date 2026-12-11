@@ -1512,6 +1512,7 @@ namespace Waher.IoTGateway
 				{
 					await SendNotification(e.Markdown);
 					Log.Notice(e.Markdown, e.Tags);
+					e.Handled = true;
 				};
 
 				if (emoji1_24x24 is null)

@@ -46,7 +46,7 @@ namespace Waher.Script.FullTextSearch.Functions
 		/// <returns>Function result.</returns>
 		public override IElement EvaluateScalar(string Argument, Variables Variables)
 		{
-			return base.EvaluateScalarAsync(Argument, Variables).Result;
+			return this.EvaluateScalarAsync(Argument, Variables).Result;
 		}
 
 		/// <summary>

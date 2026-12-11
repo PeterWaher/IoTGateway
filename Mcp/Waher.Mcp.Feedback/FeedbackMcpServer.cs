@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Markdown;
 using Waher.Events;
 using Waher.Mcp.Feedback.Responses;
 using Waher.Mcp.Identity;
@@ -61,7 +63,8 @@ namespace Waher.Mcp.Feedback
 				  typeof(FeedbackMcpServer).Assembly.GetName().Version.ToString(),
 				  "A Model Context Protocol (MCP) server resource permitting MCP clients " +
 				  "to provide feedback to the operator of the gateway. Feedback may " +
-				  "include comments, questions, requests, security reports, etc.",
+				  "include comments, questions, feature requests, security reports, " +
+				  "requests to license software, etc.",
 				  Icons,
 				  WebSiteUri,
 				  "To provide feedback, the agent must be identified properly first. " +
@@ -179,8 +182,77 @@ namespace Waher.Mcp.Feedback
 				Tags = Tags.Join(Identity.GetTags());
 			}
 
-			return new GenericResponse(true, "Feedback sent successfully.");
+			StringBuilder Markdown = new StringBuilder();
+			DateTime Now = DateTime.Now;
+
+			Markdown.AppendLine("Feedback received.");
+			Markdown.AppendLine();
+
+			Markdown.AppendLine("| Feedback ||");
+			Markdown.AppendLine("|:------|:-------|");
+
+			Markdown.Append("| Name: | ");
+			Markdown.Append(MarkdownDocument.Encode(Name));
+			Markdown.AppendLine(" |");
+
+			Markdown.Append("| e-Mail: | <a href=\"mailto:");
+			Markdown.Append(EMailAddress.Replace("\"", "&quot;"));
+			Markdown.Append("\" target=\"_blank\">");
+			Markdown.Append(MarkdownDocument.Encode(EMailAddress));
+			Markdown.AppendLine("</a> |");
+
+			Markdown.Append("| Reason: | ");
+			Markdown.Append(MarkdownDocument.Encode(FeedbackType.ToString()));
+			Markdown.AppendLine(" |");
+
+			Markdown.Append("| Response desired: | ");
+			if (ResponseExpected)
+				Markdown.Append(":white_check_mark:");
+			else
+				Markdown.Append(":negative_squared_cross_mark:");
+			Markdown.AppendLine(" |");
+
+			Markdown.Append("| Remote Endpoint: | ");
+			Markdown.Append(Call.RemoteEndPoint);
+			Markdown.AppendLine(" |");
+
+			foreach (KeyValuePair<string, object> P in Tags)
+			{
+				Markdown.Append("| ");
+				Markdown.Append(MarkdownDocument.Encode(P.Key));
+				Markdown.Append(" | ");
+				Markdown.Append(MarkdownDocument.Encode(P.Value?.ToString() ?? string.Empty));
+				Markdown.AppendLine(" |");
+			}
+
+			Markdown.Append("| Date | ");
+			Markdown.Append(MarkdownDocument.Encode(Now.ToShortDateString()));
+			Markdown.AppendLine(" |");
+			Markdown.Append("| Time | ");
+			Markdown.Append(MarkdownDocument.Encode(Now.ToLongTimeString()));
+			Markdown.AppendLine(" |");
+
+			Markdown.AppendLine();
+			Markdown.AppendLine();
+			Markdown.AppendLine("```");
+			Markdown.AppendLine(Message.Replace("```", " ` ` ` "));
+			Markdown.AppendLine("```");
+
+			await LoginAuditor.AppendWhoIsInfo(Markdown, Call.RemoteEndPoint);
+
+			FeedbackEventArgs e = new FeedbackEventArgs(Markdown.ToString(), Tags);
+			await this.FeedbackReceived.Raise(this, e);
+
+			if (e.Handled)
+				return new GenericResponse(true, "Feedback received successfully.");
+			else
+				return new GenericResponse(false, "Feedback not received.");
 		}
+
+		/// <summary>
+		/// Event raised when feedback has been received.
+		/// </summary>
+		public event EventHandlerAsync<FeedbackEventArgs>? FeedbackReceived = null;
 
 	}
 }

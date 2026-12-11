@@ -1490,12 +1490,13 @@ namespace Waher.IoTGateway
 				FileStorageMcpServer FileStorageMcpServer;
 				IdentityMcpServer IdentityMcpServer;
 				XmppMcpServer XmppMcpServer;
+				FeedbackMcpServer FeedbackMcpServer;
 
 				webServer.Register(new Mcp.Content.InternetContentMcpServer("/MCP/Content", Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Events.EventLogMcpServer("/MCP/EventLog", Icons, null, mcpSniffers));
 				webServer.Register(FileStorageMcpServer = new FileStorageMcpServer("/MCP/Files",
 					Path.Combine(appDataFolder, "MCP", "Files"), Icons, null, mcpSniffers));
-				webServer.Register(new Mcp.Script.ScriptMcpServer("/MCP/Script", 
+				webServer.Register(new Mcp.Script.ScriptMcpServer("/MCP/Script",
 					Icons, null, mcpSniffers));
 				webServer.Register(new Mcp.Publish.PublishMcpServer("/MCP/Publish",
 					rootFolder, Icons, null, mcpSniffers));
@@ -1504,8 +1505,14 @@ namespace Waher.IoTGateway
 					Icons, null, XmppMcpServer, mcpSniffers));
 				webServer.Register(new ContractMcpServer("/MCP/Contract", Icons, null,
 					FileStorageMcpServer, IdentityMcpServer, mcpSniffers));
-				webServer.Register(new FeedbackMcpServer("/MCP/Feedback", Icons, null, 
-					IdentityMcpServer, mcpSniffers));
+				webServer.Register(FeedbackMcpServer = new FeedbackMcpServer("/MCP/Feedback",
+					Icons, null, IdentityMcpServer, mcpSniffers));
+
+				FeedbackMcpServer.FeedbackReceived += async (sender, e) =>
+				{
+					await SendNotification(e.Markdown);
+					Log.Notice(e.Markdown, e.Tags);
+				};
 
 				if (emoji1_24x24 is null)
 				{
@@ -3535,7 +3542,7 @@ namespace Waher.IoTGateway
 				if (CheckStartupToken(Request))
 				{
 					LoginAuditor.Success("User logged in by default, using startup token.",
-						string.Empty, Request.RemoteEndPoint, "Web", 
+						string.Empty, Request.RemoteEndPoint, "Web",
 						Request.Header.ResourcePart);
 
 					await Login.DoLogin(Request, From);
@@ -3574,7 +3581,7 @@ namespace Waher.IoTGateway
 				if (XmppConfiguration.Instance is null || !XmppConfiguration.Instance.Complete || configuring)
 #endif
 				{
-					LoginAuditor.Success("Local user logged in.", string.Empty, 
+					LoginAuditor.Success("Local user logged in.", string.Empty,
 						Request.RemoteEndPoint, "Web", Request.Header.ResourcePart);
 
 					await Login.DoLogin(Request, From);
@@ -3691,8 +3698,8 @@ namespace Waher.IoTGateway
 
 								if (P.SessionId == CurrentSession)
 								{
-									LoginAuditor.Success("Local user logged in.", 
-										string.Empty, Request.RemoteEndPoint, "Web", 
+									LoginAuditor.Success("Local user logged in.",
+										string.Empty, Request.RemoteEndPoint, "Web",
 										Request.Header.ResourcePart);
 
 									await Login.DoLogin(Request, From);
@@ -3722,7 +3729,7 @@ namespace Waher.IoTGateway
 
 								if (P.SessionId == CurrentSession)
 								{
-									LoginAuditor.Success("Local user logged in.", string.Empty, 
+									LoginAuditor.Success("Local user logged in.", string.Empty,
 										Request.RemoteEndPoint, "Web", Request.Header.ResourcePart);
 
 									await Login.DoLogin(Request, From);

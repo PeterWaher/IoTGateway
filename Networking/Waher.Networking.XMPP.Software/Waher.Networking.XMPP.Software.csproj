@@ -18,7 +18,7 @@
     <AssemblyVersion>4.1.4</AssemblyVersion>
     <FileVersion>4.1.4</FileVersion>
 		<Version>4.1.4</Version>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageIcon>Icon_64x64.png</PackageIcon>

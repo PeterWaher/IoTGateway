@@ -166,7 +166,7 @@
   <PropertyGroup>
     <PreBuildEvent>copy "$(SolutionDir)Events\Waher.Events.Socket\*.cs" "$(ProjectDir)"</PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PostBuildEvent>cd "$(ProjectDir)bin"
 "$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
   </PropertyGroup>

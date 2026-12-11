@@ -385,7 +385,6 @@ namespace Waher.Networking.CoAP
 							}
 
 							Outgoing.EnableBroadcast = !Encrypted;
-							Outgoing.Ttl = 30;
 							Outgoing.Client.Bind(new IPEndPoint(Address, 0));
 
 							if (!Encrypted)

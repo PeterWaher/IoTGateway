@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -8,7 +9,7 @@ using Waher.Networking.LWM2M;
 namespace Waher.Networking.CoAP.Test
 {
 	[TestClass]
-	public class CoapLwm2mReadTests
+	public class CoapLwm2mReadTests : CoapLwm2mBootstrapBaseTests
 	{
 		private CoapEndpoint coapClient;
 		private Lwm2mClient lwm2mClient;
@@ -20,7 +21,7 @@ namespace Waher.Networking.CoAP.Test
 				[CoapEndpoint.DefaultCoapsPort], null, null, false, false,
 				new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine));
 
-			this.lwm2mClient = await Lwm2mClient.Create("Lwm2mTestClient", this.coapClient,
+			this.lwm2mClient = await Lwm2mClient.Create(endpointName, this.coapClient,
 				new Lwm2mSecurityObject(),
 				new Lwm2mServerObject(),
 				new Lwm2mAccessControlObject(),
@@ -52,21 +53,48 @@ namespace Waher.Networking.CoAP.Test
 		}
 
 		[TestMethod]
-		public void LWM2M_Read_Test_01_WaitForReboot()
+		public async Task LWM2M_Read_Test_01_WaitForReboot()
 		{
 			ManualResetEvent Done = new(false);
-			ManualResetEvent Timeout = new(false);
+			ManualResetEvent Error = new(false);
+			ManualResetEvent Registered = new(false);
 
+			this.lwm2mClient.OnRegistrationSuccessful += (Sender, e) =>
+			{
+				Registered.Set();
+				return Task.CompletedTask;
+			};
+			this.lwm2mClient.OnRegistrationFailed += (Sender, e) =>
+			{
+				Error.Set();
+				return Task.CompletedTask;
+			};
 			this.lwm2mClient.OnRebootRequest += (Sender, e) =>
 			{
 				Done.Set();
 				return Task.CompletedTask;
 			};
-			this.lwm2mClient.RequestBootstrap(new Lwm2mServerReference("leshan.eclipseprojects.io", 5783));
 
-			Task.Delay(10000, this.TestContext.CancellationToken).ContinueWith((_) => Timeout.Set());
+			await this.lwm2mClient.RequestBootstrap(new Lwm2mServerReference("leshan.eclipseprojects.io", 5783));
 
-			Assert.AreEqual(0, WaitHandle.WaitAny([Done, Timeout]));
+			Assert.AreEqual(0, WaitHandle.WaitAny([Registered, Error], 20000));
+
+			// Requesting a reboot, by executing the Reboot resource (/3/0/4) of the client,
+			// using the REST API of the Leshan server:
+
+			using HttpClient Client = new();
+			using StringContent Content = new(string.Empty);
+			using HttpResponseMessage Response = await Client.PostAsync(
+				"https://leshan.eclipseprojects.io/api/clients/" + endpointName + "/3/0/4", Content,
+				this.TestContext.CancellationToken);
+
+			string ResponseContent = await Response.Content.ReadAsStringAsync(
+				this.TestContext.CancellationToken);
+
+			Assert.IsTrue(Response.IsSuccessStatusCode, Response.StatusCode.ToString() + " " +
+				Response.ReasonPhrase + ": " + ResponseContent);
+
+			Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], 10000));
 		}
 
 		public TestContext TestContext { get; set; }

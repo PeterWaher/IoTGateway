@@ -293,7 +293,6 @@ namespace Waher.Networking.CoAP.Test
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task CoAP_Client_Test_10_MultiFormat()
 		{
 			// Resource that exists in different content formats (text/plain utf8 and application/xml)

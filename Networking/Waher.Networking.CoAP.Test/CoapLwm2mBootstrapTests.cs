@@ -8,7 +8,7 @@ using Waher.Networking.LWM2M;
 namespace Waher.Networking.CoAP.Test
 {
 	[TestClass]
-	public class CoapLwm2mBootstrapTests
+	public class CoapLwm2mBootstrapTests : CoapLwm2mBootstrapBaseTests
 	{
 		private CoapEndpoint coapClient;
 		private Lwm2mClient lwm2mClient;
@@ -19,7 +19,7 @@ namespace Waher.Networking.CoAP.Test
 			this.coapClient = new CoapEndpoint([5783], [5784], null, null,
 				false, false, new ConsoleOutSniffer(BinaryPresentationMethod.Hexadecimal, LineEnding.NewLine));
 
-			this.lwm2mClient = await Lwm2mClient.Create("Lwm2mTestClient", this.coapClient,
+			this.lwm2mClient = await Lwm2mClient.Create(endpointName, this.coapClient,
 				new Lwm2mSecurityObject(),
 				new Lwm2mServerObject(),
 				new Lwm2mAccessControlObject(),
@@ -100,7 +100,6 @@ namespace Waher.Networking.CoAP.Test
 		}
 
 		[TestMethod]
-		[Ignore("Bootstrap URI not configured correctly by the Leshan demo server.")]
 		public async Task LWM2M_Bootstrap_Test_02_BootstrapRequest_LastServer()
 		{
 			ManualResetEvent Done = new(false);

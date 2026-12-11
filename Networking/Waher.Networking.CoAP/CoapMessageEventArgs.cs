@@ -85,7 +85,7 @@ namespace Waher.Networking.CoAP
 			if (!CoapEndpoint.HasOption(Options, 12))
 				Options = CoapEndpoint.Merge(Options, new CoapOptionContentFormat((ulong)ContentFormat));
 
-			await this.RespondAsync(Code, Data, BlockSize, Options);
+			await this.Respond(Code, Data, BlockSize, Options);
 		}
 
 		/// <summary>

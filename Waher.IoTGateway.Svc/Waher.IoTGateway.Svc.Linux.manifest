@@ -385,12 +385,15 @@
 	<Assembly fileName="Waher.Mcp.Content.dll" />
 	<Assembly fileName="Waher.Mcp.Content.pdb" />
 	<Assembly fileName="Waher.Mcp.Content.xml" />
-	<Assembly fileName="Waher.Mcp.Events.dll" />
 	<Assembly fileName="Waher.Mcp.Contract.dll" />
 	<Assembly fileName="Waher.Mcp.Contract.pdb" />
 	<Assembly fileName="Waher.Mcp.Contract.xml" />
+	<Assembly fileName="Waher.Mcp.Events.dll" />
 	<Assembly fileName="Waher.Mcp.Events.pdb" />
 	<Assembly fileName="Waher.Mcp.Events.xml" />
+	<Assembly fileName="Waher.Mcp.Feedback.dll" />
+	<Assembly fileName="Waher.Mcp.Feedback.pdb" />
+	<Assembly fileName="Waher.Mcp.Feedback.xml" />
 	<Assembly fileName="Waher.Mcp.Files.dll" />
 	<Assembly fileName="Waher.Mcp.Files.pdb" />
 	<Assembly fileName="Waher.Mcp.Files.xml" />

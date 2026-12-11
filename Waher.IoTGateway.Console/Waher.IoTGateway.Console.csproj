@@ -73,7 +73,8 @@
     <ProjectReference Include="..\Mcp\Waher.Mcp.Content\Waher.Mcp.Content.csproj" />
     <ProjectReference Include="..\Mcp\Waher.Mcp.Contract\Waher.Mcp.Contract.csproj" />
     <ProjectReference Include="..\Mcp\Waher.Mcp.Events\Waher.Mcp.Events.csproj" />
-    <ProjectReference Include="..\Mcp\Waher.Mcp.Files\Waher.Mcp.Files.csproj" />
+		<ProjectReference Include="..\Mcp\Waher.Mcp.Feedback\Waher.Mcp.Feedback.csproj" />
+		<ProjectReference Include="..\Mcp\Waher.Mcp.Files\Waher.Mcp.Files.csproj" />
     <ProjectReference Include="..\Mcp\Waher.Mcp.Identity\Waher.Mcp.Identity.csproj" />
     <ProjectReference Include="..\Mcp\Waher.Mcp.Publish\Waher.Mcp.Publish.csproj" />
     <ProjectReference Include="..\Mcp\Waher.Mcp.Script\Waher.Mcp.Script.csproj" />

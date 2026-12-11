@@ -51,6 +51,7 @@ using Waher.IoTGateway.WebResources;
 using Waher.IoTGateway.WebResources.ExportFormats;
 using Waher.Jobs;
 using Waher.Mcp.Contract;
+using Waher.Mcp.Feedback;
 using Waher.Mcp.Files;
 using Waher.Mcp.Identity;
 using Waher.Mcp.Xmpp;
@@ -1503,6 +1504,8 @@ namespace Waher.IoTGateway
 					Icons, null, XmppMcpServer, mcpSniffers));
 				webServer.Register(new ContractMcpServer("/MCP/Contract", Icons, null,
 					FileStorageMcpServer, IdentityMcpServer, mcpSniffers));
+				webServer.Register(new FeedbackMcpServer("/MCP/Feedback", Icons, null, 
+					mcpSniffers));
 
 				if (emoji1_24x24 is null)
 				{

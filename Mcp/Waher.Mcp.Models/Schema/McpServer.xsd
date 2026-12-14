@@ -139,7 +139,7 @@
 		</xs:complexType>
 	</xs:element>
 
-	<xs:complexType abstract="true" name="Argument">
+	<xs:complexType name="Argument" abstract="true">
 		<xs:attribute name="name" type="xs:string" use="required"/>
 		<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
 		<xs:attribute name="title" type="xs:string" use="required"/>

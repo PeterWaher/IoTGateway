@@ -56,12 +56,6 @@ namespace Waher.Networking.HTTP.Mcp.Model.Attributes
 			Log.Warning("Passwords in MCP forms should not be used. Use a better MCP Client.");
 
 			base.Annotate(Schema);
-
-			if (this.MinLength.HasValue)
-				Schema["minLength"] = this.MinLength.Value;
-
-			if (this.MaxLength.HasValue)
-				Schema["maxLength"] = this.MaxLength.Value;
 		}
 
 		/// <summary>

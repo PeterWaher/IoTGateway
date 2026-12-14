@@ -179,6 +179,15 @@ namespace Waher.Networking.DNS.Test
 		{
 			string[] Reasons = await DnsResolver.LookupBlackList(IPAddress.Parse("127.0.0.1"), "zen.spamhaus.org");
 			Assert.IsNull(Reasons);
+
+			// A look-up that fails also returns null. The block list must answer that the address is not listed: that
+			// its name does not exist.
+
+			string Name = DnsResolver.AddressToName(IPAddress.Parse("127.0.0.1"), "zen.spamhaus.org", null);
+			DnsResponse Response = await DnsResolver.Query(Name, QTYPE.A, QCLASS.IN);
+
+			Assert.IsNotNull(Response.Raw, "No response from the block list.");
+			Assert.AreEqual(RCode.NXDomain, new DnsMessage(Response.Raw).RCode);
 		}
 
 		[TestMethod]

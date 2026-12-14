@@ -33,6 +33,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("google.com", QTYPE.A, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -41,6 +42,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("google.com", QTYPE.AAAA, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -49,6 +51,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("dettanamnfinnsinte.se", QTYPE.A, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NXDomain, Message.RCode);
 			Print(Message);
 		}
 
@@ -57,6 +60,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("hotmail.com", QTYPE.MX, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -65,6 +69,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("_xmpp-client._tcp.jabber.org", QTYPE.SRV, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -73,6 +78,7 @@ namespace Waher.Networking.DNS.Test
 		{
 			DnsMessage Message = await this.client.QueryAsync("172.217.21.174.IN-ADDR.ARPA", QTYPE.PTR, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -107,6 +113,7 @@ namespace Waher.Networking.DNS.Test
 			sb.Append("IP6.ARPA");
 			DnsMessage Message = await this.client.QueryAsync(sb.ToString(), QTYPE.PTR, QCLASS.IN, null);
 			Assert.IsTrue(Message.Response);
+			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Print(Message);
 		}
 
@@ -118,6 +125,7 @@ namespace Waher.Networking.DNS.Test
 			ConsoleOut.WriteLine("Truncation: " + Message.Truncation);
 			ConsoleOut.WriteLine("RecursionDesired: " + Message.RecursionDesired);
 			ConsoleOut.WriteLine("RecursionAvailable: " + Message.RecursionAvailable);
+			ConsoleOut.WriteLine("RCode: " + Message.RCode);
 
 			ConsoleOut.WriteLine();
 			ConsoleOut.WriteLine("Questions");

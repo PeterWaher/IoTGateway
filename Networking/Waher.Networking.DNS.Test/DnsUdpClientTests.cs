@@ -24,11 +24,11 @@ namespace Waher.Networking.DNS.Test
 		public async Task Test_07_Receives_After_Connection_Reset()
 		{
 			// A question sent to a port nobody listens on, at the client's own address, makes Windows report a
-			// connection reset to the next receive on the client's socket. Responses must still be received
-			// after that. No network access is needed: both ports are on this machine.
+			// connection reset to the receive on the socket that sent it. Responses must still be received after
+			// that. No network access is needed: both ports are on this machine.
 
 			using DnsUdpClient Client = new();
-			IPAddress Local = ((IPEndPoint)ClientSocket(Client).LocalEndPoint).Address;
+			IPAddress Local = ClientAddress(Client);
 			IPEndPoint Closed;
 
 			using (UdpClient Released = new(new IPEndPoint(Local, 0)))
@@ -57,7 +57,7 @@ namespace Waher.Networking.DNS.Test
 			// on this machine.
 
 			using DnsUdpClient Client = new();
-			IPAddress Local = ((IPEndPoint)ClientSocket(Client).LocalEndPoint).Address;
+			IPAddress Local = ClientAddress(Client);
 			using UdpClient Silent = new(new IPEndPoint(Local, 0));
 			int NrReceived = 0;
 
@@ -94,14 +94,13 @@ namespace Waher.Networking.DNS.Test
 		[TestMethod]
 		public async Task Test_09_Sends_After_Failed_Send()
 		{
-			// The client's socket cannot send to an address of the other address family. Such a question fails at
-			// once, with a server failure, instead of when it times out, and questions after it are still sent. No
-			// network access is needed: the responder is on this machine.
+			// The client's sockets cannot send to an address of the other address family. Such a question fails
+			// at once, with a server failure, instead of when it times out, and questions after it are still sent.
+			// No network access is needed: the responder is on this machine.
 
 			using DnsUdpClient Client = new();
-			Socket Socket = ClientSocket(Client);
-			IPAddress Local = ((IPEndPoint)Socket.LocalEndPoint).Address;
-			IPEndPoint Unsendable = new(Socket.AddressFamily == AddressFamily.InterNetwork ?
+			IPAddress Local = ClientAddress(Client);
+			IPEndPoint Unsendable = new(Local.AddressFamily == AddressFamily.InterNetwork ?
 				IPAddress.Parse("2001:db8::1") : IPAddress.Parse("192.0.2.1"), 53);
 
 			using UdpClient Server = new(new IPEndPoint(Local, 0));
@@ -117,12 +116,39 @@ namespace Waher.Networking.DNS.Test
 			await Serving;
 		}
 
-		private static Socket ClientSocket(DnsUdpClient Client)
+		[TestMethod]
+		public async Task Test_10_New_Port_When_Sent_Again()
 		{
-			FieldInfo Field = typeof(DnsUdpClient).GetField("udp", BindingFlags.NonPublic | BindingFlags.Instance) ??
-				throw new MissingFieldException(nameof(DnsUdpClient), "udp");
+			// A question sent again comes from another port than the first time. Some networks drop the
+			// datagrams of a UDP flow that carries many DNS messages, for seconds at a time. No network access is
+			// needed: the port that receives the question is on this machine, and never answers. It reads what
+			// arrived after the time-out, so that it cannot wait forever.
 
-			return ((UdpClient)Field.GetValue(Client)).Client;
+			using DnsUdpClient Client = new();
+			using UdpClient Silent = new(new IPEndPoint(ClientAddress(Client), 0));
+			Question[] Questions = [new Question("www.example.test", QTYPE.A, QCLASS.IN)];
+
+			await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
+				Client.QueryAsync(Questions, (IPEndPoint)Silent.Client.LocalEndPoint, 3000));
+
+			// The question arrived at 0 and 2 seconds, and waits in the socket's buffer.
+
+			Assert.IsTrue(Silent.Available > 0, "Question not received.");
+			IPEndPoint First = (await Silent.ReceiveAsync()).RemoteEndPoint;
+
+			Assert.IsTrue(Silent.Available > 0, "Question not received again.");
+			IPEndPoint Again = (await Silent.ReceiveAsync()).RemoteEndPoint;
+
+			Assert.AreNotEqual(First.Port, Again.Port);
+		}
+
+		// The local address the client sends from.
+		private static IPAddress ClientAddress(DnsUdpClient Client)
+		{
+			FieldInfo Field = typeof(DnsUdpClient).GetField("localAddress", BindingFlags.NonPublic | BindingFlags.Instance) ??
+				throw new MissingFieldException(nameof(DnsUdpClient), "localAddress");
+
+			return (IPAddress)Field.GetValue(Client);
 		}
 
 		// Responds to one question, with a response that has the question's ID and no records.

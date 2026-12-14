@@ -14,7 +14,7 @@ namespace Waher.Networking.DNS.Test
 	{
 		protected override DnsClient CreateClient()
 		{
-			return new DnsHttpsClient(new Uri("https://cybercity.online/dns"));
+			return new DnsHttpsClient(new Uri("https://cybercity.online/dns-query"));
 		}
 	}
 }

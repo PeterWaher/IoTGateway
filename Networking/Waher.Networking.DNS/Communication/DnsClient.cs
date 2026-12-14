@@ -448,7 +448,8 @@ namespace Waher.Networking.DNS.Communication
 		/// <param name="State">State object to pass on to callback method.</param>
 		public void Query(Question[] Questions, IPEndPoint Destination, EventHandlerAsync<DnsMessageEventArgs> Callback, object State)
 		{
-			this.SendRequest(OpCode.Query, false, Questions, Destination, Callback, State);
+			// Recursion desired: without it, a recursive resolver, such as the default destination, answers from its cache only.
+			this.SendRequest(OpCode.Query, true, Questions, Destination, Callback, State);
 		}
 
 		/// <summary>
@@ -493,7 +494,8 @@ namespace Waher.Networking.DNS.Communication
 		/// <param name="Timeout">Timeout, in milliseconds.</param>
 		public Task<DnsMessage> QueryAsync(Question[] Questions, IPEndPoint Destination, int Timeout)
 		{
-			return this.SendRequestAsync(OpCode.Query, false, Questions, Destination, Timeout);
+			// Recursion desired: without it, a recursive resolver, such as the default destination, answers from its cache only.
+			return this.SendRequestAsync(OpCode.Query, true, Questions, Destination, Timeout);
 		}
 
 		private static Question[] ToQuestions(string QNAME, QTYPE[] QTYPEs, QCLASS QCLASS)

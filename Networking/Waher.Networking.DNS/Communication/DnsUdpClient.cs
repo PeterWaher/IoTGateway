@@ -20,8 +20,9 @@ namespace Waher.Networking.DNS.Communication
 			IPAddress.Parse("2001:4860:4860::8844")
 		};
 
+		private readonly LinkedList<UdpClient> sockets = new LinkedList<UdpClient>();
 		private readonly IPEndPoint dnsEndpoint;
-		private UdpClient udp = null;
+		private readonly IPAddress localAddress;
 
 		/// <summary>
 		/// Implements a DNS UDP-based client.
@@ -30,20 +31,10 @@ namespace Waher.Networking.DNS.Communication
 			: base()
 		{
 			KeyValuePair<IPAddress, IPAddress> P = this.FindDnsAddress();
-			IPAddress Address = P.Value;
-			AddressFamily Family = Address.AddressFamily;
 
 			this.dnsEndpoint = new IPEndPoint(P.Key, DnsResolver.DefaultDnsPort);
+			this.localAddress = P.Value;
 
-			this.udp = new UdpClient(Family)
-			{
-				//DontFragment = true,
-				MulticastLoopback = false,
-				Ttl = 30
-			};
-			this.udp.Client.Bind(new IPEndPoint(Address, 0));
-
-			this.BeginReceive();
 			this.Init();
 		}
 
@@ -94,54 +85,6 @@ namespace Waher.Networking.DNS.Communication
 			throw new NotSupportedException("No route to DNS server found.");
 		}
 
-		private async void BeginReceive()   // Starts parallel task
-		{
-			try
-			{
-				while (!this.disposed)
-				{
-					UdpReceiveResult Data;
-
-					try
-					{
-						Data = await this.udp.ReceiveAsync();
-					}
-					catch (SocketException ex) 
-					when (ex.SocketErrorCode == SocketError.ConnectionReset ||
-						ex.SocketErrorCode == SocketError.NetworkReset)
-					{
-						// Windows reports an ICMP error caused by an earlier datagram (port unreachable, or time to
-						// live exceeded) to the next receive on the socket. The socket still works.
-						this.Warning("An earlier datagram was not delivered (" + ex.SocketErrorCode.ToString() + ").");
-						continue;
-					}
-
-					if (this.disposed)
-						return;
-
-					this.ReceiveBinary(true, Data.Buffer);
-
-					try
-					{
-						DnsMessage Message = new DnsMessage(Data.Buffer);
-						await this.ProcessIncomingMessage(Message);
-					}
-					catch (Exception ex)
-					{
-						this.Error("Unable to process DNS packet: " + ex.Message);
-					}
-				}
-			}
-			catch (ObjectDisposedException)
-			{
-				// Closed.
-			}
-			catch (Exception ex)
-			{
-				this.Exception(ex);
-			}
-		}
-
 		/// <summary>
 		/// Sends a message to a destination.
 		/// </summary>
@@ -150,9 +93,96 @@ namespace Waher.Networking.DNS.Communication
 		/// <param name="Message">Message</param>
 		/// <param name="Destination">Destination. If null, default destination
 		/// is assumed.</param>
-		protected override Task SendAsync(bool ConstantBuffer, byte[] Message, IPEndPoint Destination)
+		protected override async Task SendAsync(bool ConstantBuffer, byte[] Message, IPEndPoint Destination)
 		{
-			return this.udp.SendAsync(Message, Message.Length, Destination ?? this.dnsEndpoint);
+			// Each message is sent from a socket of its own, with a port of its own. Some networks drop the
+			// datagrams of a UDP flow that carries many DNS messages, for seconds at a time. A new port for each
+			// message is also what RFC 5452 recommends, against forged responses.
+
+			UdpClient Udp = new UdpClient(this.localAddress.AddressFamily)
+			{
+				//DontFragment = true,
+				MulticastLoopback = false,
+				Ttl = 30
+			};
+
+			lock (this.sockets)
+			{
+				this.sockets.AddLast(Udp);
+			}
+
+			try
+			{
+				Udp.Client.Bind(new IPEndPoint(this.localAddress, 0));
+				await Udp.SendAsync(Message, Message.Length, Destination ?? this.dnsEndpoint);
+			}
+			catch (Exception)
+			{
+				this.Close(Udp);
+				throw;
+			}
+
+			this.BeginReceive(Udp);
+		}
+
+		private async void BeginReceive(UdpClient Udp)   // Starts parallel task
+		{
+			bool Closed = false;
+
+			try
+			{
+				Task<UdpReceiveResult> Receive = Udp.ReceiveAsync();
+
+				if (await Task.WhenAny(Receive, Task.Delay(DefaultTimeout)) != Receive)
+				{
+					Closed = true;
+					this.Close(Udp);    // No response. Closing the socket ends the receive.
+				}
+
+				UdpReceiveResult Data = await Receive;
+
+				if (this.disposed)
+					return;
+
+				this.ReceiveBinary(true, Data.Buffer);
+
+				try
+				{
+					DnsMessage Message = new DnsMessage(Data.Buffer);
+					await this.ProcessIncomingMessage(Message);
+				}
+				catch (Exception ex)
+				{
+					this.Error("Unable to process DNS packet: " + ex.Message);
+				}
+			}
+			catch (SocketException ex)
+			when (ex.SocketErrorCode == SocketError.ConnectionReset ||
+				ex.SocketErrorCode == SocketError.NetworkReset)
+			{
+				// Windows reports an ICMP error caused by the message (port unreachable, or time to live
+				// exceeded) to the receive on its socket.
+				this.Warning("The message was not delivered (" + ex.SocketErrorCode.ToString() + ").");
+			}
+			catch (Exception ex)
+			{
+				if (!Closed && !this.disposed)
+					this.Exception(ex);
+			}
+			finally
+			{
+				this.Close(Udp);
+			}
+		}
+
+		private void Close(UdpClient Udp)
+		{
+			lock (this.sockets)
+			{
+				this.sockets.Remove(Udp);
+			}
+
+			Udp.Dispose();
 		}
 
 		/// <inheritdoc/>
@@ -160,8 +190,17 @@ namespace Waher.Networking.DNS.Communication
 		{
 			base.Dispose();
 
-			this.udp?.Dispose();
-			this.udp = null;
+			UdpClient[] Sockets;
+
+			lock (this.sockets)
+			{
+				Sockets = new UdpClient[this.sockets.Count];
+				this.sockets.CopyTo(Sockets, 0);
+				this.sockets.Clear();
+			}
+
+			foreach (UdpClient Udp in Sockets)
+				Udp.Dispose();
 		}
 
 	}

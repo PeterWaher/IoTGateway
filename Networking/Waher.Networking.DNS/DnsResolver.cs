@@ -849,7 +849,7 @@ namespace Waher.Networking.DNS
 		/// RFC 5321, section 5.1).
 		/// </summary>
 		/// <param name="DomainName">Domain name.</param>
-		/// <returns>Mail Exchanges found related to the domain name.</returns>
+		/// <returns>Mail Exchanges found related to the domain name, most preferred first.</returns>
 		/// <exception cref="ArgumentException">If the name does not exist.</exception>
 		/// <exception cref="IOException">If the name could not be resolved.</exception>
 		public static Task<string[]> LookupMailExchange(string DomainName)
@@ -864,7 +864,7 @@ namespace Waher.Networking.DNS
 		/// <param name="ImplicitMx">If the domain itself is returned when it has no MX records, but has an
 		/// address: mail to it goes to that address (implicit MX, RFC 5321, section 5.1). The mx mechanism
 		/// of SPF does without it (RFC 7208, section 5.4).</param>
-		/// <returns>Mail Exchanges found related to the domain name.</returns>
+		/// <returns>Mail Exchanges found related to the domain name, most preferred first.</returns>
 		/// <exception cref="ArgumentException">If the name does not exist.</exception>
 		/// <exception cref="IOException">If the name could not be resolved.</exception>
 		public static Task<string[]> LookupMailExchange(string DomainName, bool ImplicitMx)
@@ -878,7 +878,7 @@ namespace Waher.Networking.DNS
 		/// RFC 5321, section 5.1).
 		/// </summary>
 		/// <param name="DomainName">Domain name.</param>
-		/// <returns>Mail Exchanges found related to the domain name, or null if not found.</returns>
+		/// <returns>Mail Exchanges found related to the domain name, most preferred first, or null if not found.</returns>
 		public static Task<string[]> TryLookupMailExchange(string DomainName)
 		{
 			return LookupMailExchange(DomainName, true, true);
@@ -891,7 +891,7 @@ namespace Waher.Networking.DNS
 		/// <param name="ImplicitMx">If the domain itself is returned when it has no MX records, but has an
 		/// address: mail to it goes to that address (implicit MX, RFC 5321, section 5.1). The mx mechanism
 		/// of SPF does without it (RFC 7208, section 5.4).</param>
-		/// <returns>Mail Exchanges found related to the domain name, or null if not found.</returns>
+		/// <returns>Mail Exchanges found related to the domain name, most preferred first, or null if not found.</returns>
 		public static Task<string[]> TryLookupMailExchange(string DomainName, bool ImplicitMx)
 		{
 			return LookupMailExchange(DomainName, ImplicitMx, true);
@@ -916,21 +916,31 @@ namespace Waher.Networking.DNS
 					throw UnableToResolve(DomainName, QTYPE.MX, QCLASS.IN);
 			}
 
-			List<MX> Records = new List<MX>();
+			// Most preferred first: the lowest preference value. Mail exchanges with the same preference come
+			// in random order, to spread the load among them (RFC 5321, section 5.1).
 
-			foreach (ResourceRecord RR in RRs)
+			List<KeyValuePair<MX, int>> Records = new List<KeyValuePair<MX, int>>();
+
+			lock (rnd)
 			{
-				if (RR is MX MX)
-					Records.Add(MX);
+				foreach (ResourceRecord RR in RRs)
+				{
+					if (RR is MX MX)
+						Records.Add(new KeyValuePair<MX, int>(MX, rnd.Next()));
+				}
 			}
 
-			Records.Sort((r1, r2) => r2.Preference - r1.Preference);    // Descending
+			Records.Sort((r1, r2) =>
+			{
+				int d = r1.Key.Preference - r2.Key.Preference;
+				return d != 0 ? d : r1.Value.CompareTo(r2.Value);
+			});
 
 			int i, c = Records.Count;
 			string[] Result = new string[c];
 
 			for (i = 0; i < c; i++)
-				Result[i] = Records[i].Exchange;
+				Result[i] = Records[i].Key.Exchange;
 
 			return Result;
 		}

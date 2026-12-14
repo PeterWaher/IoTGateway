@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Waher.Events;
@@ -140,6 +141,50 @@ namespace Waher.Networking.DNS.Test
 
 			Assert.IsNull(await DnsResolver.TryLookupMailExchange(Zone));
 			Assert.AreEqual(1, Ns1.NrQueries);
+		}
+
+		[TestMethod]
+		public async Task Test_09_Most_Preferred_First()
+		{
+			// The most preferred mail exchange, with the lowest preference value, comes first (RFC 5321,
+			// section 5.1).
+
+			string Zone = NewZone();
+
+			await this.Cache(Zone, QTYPE.MX, Answer: [MailExchange(Zone, 20, "mx2." + Zone),
+				MailExchange(Zone, 10, "mx1." + Zone), MailExchange(Zone, 30, "mx3." + Zone)]);
+
+			string[] Exchanges = await DnsResolver.TryLookupMailExchange(Zone);
+
+			Assert.IsNotNull(Exchanges, "No mail exchanges returned.");
+			Assert.AreEqual("mx1." + Zone + " mx2." + Zone + " mx3." + Zone, string.Join(" ", Exchanges));
+		}
+
+		[TestMethod]
+		public async Task Test_10_Same_Preference_In_Random_Order()
+		{
+			// Mail exchanges with the same preference come in random order, to spread the load among them
+			// (RFC 5321, section 5.1). In 50 look-ups, each of the two comes first at least once.
+
+			string Zone = NewZone();
+
+			await this.Cache(Zone, QTYPE.MX, Answer: [MailExchange(Zone, 20, "mx3." + Zone),
+				MailExchange(Zone, 10, "mx1." + Zone), MailExchange(Zone, 10, "mx2." + Zone)]);
+
+			HashSet<string> First = [];
+
+			for (int i = 0; i < 50; i++)
+			{
+				string[] Exchanges = await DnsResolver.TryLookupMailExchange(Zone);
+
+				Assert.IsNotNull(Exchanges, "No mail exchanges returned.");
+				Assert.AreEqual(3, Exchanges.Length);
+				Assert.AreEqual("mx3." + Zone, Exchanges[2]);
+
+				First.Add(Exchanges[0]);
+			}
+
+			Assert.AreEqual(2, First.Count, "Mail exchanges with the same preference always came in the same order.");
 		}
 
 		// The mail exchanges returned, in any order.

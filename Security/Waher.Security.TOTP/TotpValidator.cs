@@ -164,6 +164,7 @@ namespace Waher.Security.TOTP
 		/// <param name="Timestamp">Compute code for this point in time.</param>
 		/// <param name="TimeStepSeconds">Time step in seconds.</param>
 		/// <param name="PassCode">Pass code to validate.</param>
+		/// <param name="Resource">Resource being accessed.</param>
 		/// <param name="Auditor">Login auditor.</param>
 		/// <returns>Validation result.</returns>
 		public static Task<ValidationResult> Validate(byte[] Secret, string OtpEndpoint,

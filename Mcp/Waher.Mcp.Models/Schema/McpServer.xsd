@@ -1,0 +1,283 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xs:schema id="McpServer"
+           targetNamespace="http://waher.se/Schema/McpServer.xsd"
+           elementFormDefault="qualified"
+           xmlns="http://waher.se/Schema/McpServer.xsd"
+           xmlns:mstns="http://waher.se/Schema/McpServer.xsd"
+           xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+	<xs:element name="McpServer">
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="Tool" minOccurs="0" maxOccurs="unbounded">
+					<xs:annotation>
+						<xs:documentation>Defines an MCP Server Tool.</xs:documentation>
+					</xs:annotation>
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="RequiredPrivilege" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+							<xs:element name="Input">
+								<xs:complexType>
+									<xs:choice minOccurs="0" maxOccurs="unbounded">
+										<xs:element name="DateArgument" type="DateArgument"/>
+										<xs:element name="DateTimeArgument" type="DateTimeArgument"/>
+										<xs:element name="EMailArgument" type="EMailArgument"/>
+										<xs:element name="EnumArgument" type="EnumArgument"/>
+										<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
+										<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
+										<xs:element name="IntegerArgument" type="IntegerArgument"/>
+										<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
+										<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
+										<xs:element name="PasswordArgument" type="PasswordArgument"/>
+										<xs:element name="StringArgument" type="StringArgument"/>
+									</xs:choice>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="OnExecute">
+								<xs:complexType>
+									<xs:simpleContent>
+										<xs:extension base="xs:string">
+											<xs:attribute name="sessionVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="userVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="callVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="requestVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="responseVariable" type="xs:string" use="optional"/>
+										</xs:extension>
+									</xs:simpleContent>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="Output">
+								<xs:complexType>
+									<xs:sequence>
+										<xs:element name="Property" minOccurs="0" maxOccurs="unbounded">
+											<xs:complexType>
+												<xs:attribute name="name" type="xs:string" use="required"/>
+												<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
+												<xs:attribute name="variable" type="xs:string" use="required"/>
+												<xs:attribute name="title" type="xs:string" use="required"/>
+												<xs:attribute name="description" type="xs:string" use="required"/>
+											</xs:complexType>
+										</xs:element>
+									</xs:sequence>
+									<xs:attribute name="name" type="xs:string" use="required"/>
+									<xs:attribute name="title" type="xs:string" use="required"/>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="MetaData">
+								<xs:complexType>
+									<xs:attribute name="name" type="xs:string" use="required"/>
+									<xs:attribute name="value" type="xs:string" use="required"/>
+									<xs:attribute name="type" type="xs:anyURI" use="optional"/>
+								</xs:complexType>
+							</xs:element>
+						</xs:sequence>
+						<xs:attribute name="name" type="xs:string" use="required"/>
+						<xs:attribute name="title" type="xs:string" use="required"/>
+						<xs:attribute name="description" type="xs:string" use="required"/>
+						<xs:attribute name="iconsMethod" type="xs:string" use="optional"/>
+						<xs:attribute name="canModifyEnvironment" type="xs:boolean" use="required"/>
+						<xs:attribute name="canDestroyEnvironment" type="xs:boolean" use="required"/>
+						<xs:attribute name="idempotent" type="xs:boolean" use="required"/>
+						<xs:attribute name="openWorldAccess" type="xs:boolean" use="required"/>
+					</xs:complexType>
+				</xs:element>
+				<xs:element name="Prompt" minOccurs="0" maxOccurs="unbounded">
+					<xs:annotation>
+						<xs:documentation>Defines an MCP Server Prompt.</xs:documentation>
+					</xs:annotation>
+					<xs:complexType>
+						<xs:sequence>
+							<xs:element name="RequiredPrivilege" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+							<xs:element name="Input">
+								<xs:complexType>
+									<xs:choice minOccurs="0" maxOccurs="unbounded">
+										<xs:element name="DateArgument" type="DateArgument"/>
+										<xs:element name="DateTimeArgument" type="DateTimeArgument"/>
+										<xs:element name="EMailArgument" type="EMailArgument"/>
+										<xs:element name="EnumArgument" type="EnumArgument"/>
+										<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
+										<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
+										<xs:element name="IntegerArgument" type="IntegerArgument"/>
+										<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
+										<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
+										<xs:element name="PasswordArgument" type="PasswordArgument"/>
+										<xs:element name="StringArgument" type="StringArgument"/>
+									</xs:choice>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="PromptMessage" minOccurs="1" maxOccurs="unbounded">
+								<xs:complexType>
+									<xs:simpleContent>
+										<xs:extension base="xs:string">
+											<xs:attribute name="role" type="Role" use="required"/>
+											<xs:attribute name="sessionVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="userVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="callVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="requestVariable" type="xs:string" use="optional"/>
+											<xs:attribute name="responseVariable" type="xs:string" use="optional"/>
+										</xs:extension>
+									</xs:simpleContent>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="MetaData">
+								<xs:complexType>
+									<xs:attribute name="name" type="xs:string" use="required"/>
+									<xs:attribute name="value" type="xs:string" use="required"/>
+									<xs:attribute name="type" type="xs:anyURI" use="optional"/>
+								</xs:complexType>
+							</xs:element>
+						</xs:sequence>
+						<xs:attribute name="name" type="xs:string" use="required"/>
+						<xs:attribute name="title" type="xs:string" use="required"/>
+						<xs:attribute name="description" type="xs:string" use="required"/>
+						<xs:attribute name="iconsMethod" type="xs:string" use="optional"/>
+					</xs:complexType>
+				</xs:element>
+			</xs:sequence>
+			<xs:attribute name="resourceName" type="xs:string" use="required"/>
+			<xs:attribute name="scopeRoot" type="xs:string" use="required"/>
+		</xs:complexType>
+	</xs:element>
+
+	<xs:complexType abstract="true" name="Argument">
+		<xs:attribute name="name" type="xs:string" use="required"/>
+		<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
+		<xs:attribute name="title" type="xs:string" use="required"/>
+		<xs:attribute name="description" type="xs:string" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="DateArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:date" use="optional"/>
+				<xs:attribute name="min" type="xs:date" use="optional"/>
+				<xs:attribute name="max" type="xs:date" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="DateTimeArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:dateTime" use="optional"/>
+				<xs:attribute name="min" type="xs:dateTime" use="optional"/>
+				<xs:attribute name="max" type="xs:dateTime" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="EMailArgument">
+		<xs:complexContent>
+			<xs:extension base="StringArgument"/>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="EnumArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:sequence>
+					<xs:element name="EnumValue" minOccurs="1" maxOccurs="unbounded">
+						<xs:complexType>
+							<xs:attribute name="value" type="xs:string" use="required"/>
+							<xs:attribute name="title" type="xs:string" use="required"/>
+						</xs:complexType>
+					</xs:element>
+				</xs:sequence>
+				<xs:attribute name="default" type="xs:string" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="FileUploadArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="accept" type="xs:string" use="required"/>
+				<xs:attribute name="capture" use="optional">
+					<xs:simpleType>
+						<xs:restriction base="xs:string">
+							<xs:enumeration value="User"/>
+							<xs:enumeration value="Environment"/>
+						</xs:restriction>
+					</xs:simpleType>
+				</xs:attribute>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="FloatingPointArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:double" use="optional"/>
+				<xs:attribute name="min" type="xs:double" use="optional"/>
+				<xs:attribute name="max" type="xs:double" use="optional"/>
+				<xs:attribute name="step" type="xs:double" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="IntegerArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:integer" use="optional"/>
+				<xs:attribute name="min" type="xs:integer" use="optional"/>
+				<xs:attribute name="max" type="xs:integer" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="MetaDataArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument"/>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="MultiSelectArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="minItems" type="xs:nonNegativeInteger" use="optional"/>
+				<xs:attribute name="maxItems" type="xs:positiveInteger" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="PasswordArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="pattern" type="xs:string" use="optional"/>
+				<xs:attribute name="minLength" type="xs:nonNegativeInteger" use="optional"/>
+				<xs:attribute name="maxLength" type="xs:nonNegativeInteger" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="StringArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:string" use="optional"/>
+				<xs:attribute name="pattern" type="xs:string" use="optional"/>
+				<xs:attribute name="minLength" type="xs:nonNegativeInteger" use="optional"/>
+				<xs:attribute name="maxLength" type="xs:nonNegativeInteger" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="UriArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:anyURI" use="optional"/>
+				<xs:attribute name="contentType" type="xs:string" use="optional"/>
+				<xs:attribute name="pattern" type="xs:string" use="optional"/>
+				<xs:attribute name="minLength" type="xs:nonNegativeInteger" use="optional"/>
+				<xs:attribute name="maxLength" type="xs:nonNegativeInteger" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:simpleType name="Role">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="Assistant"/>
+			<xs:enumeration value="User"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+</xs:schema>

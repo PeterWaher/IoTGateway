@@ -23,6 +23,9 @@
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 	</PropertyGroup>
+	<ItemGroup>
+	  <EmbeddedResource Include="Schema\McpServer.xsd" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<None Include="..\..\Images\Icon_64x64.png">
@@ -38,10 +41,6 @@
 		<ProjectReference Include="..\..\Networking\Waher.Networking.HTTP.OAuth\Waher.Networking.HTTP.OAuth.csproj" />
 		<ProjectReference Include="..\..\Networking\Waher.Networking.HTTP\Waher.Networking.HTTP.csproj" />
 		<ProjectReference Include="..\..\Runtime\Waher.Runtime.IO\Waher.Runtime.IO.csproj" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Folder Include="Schema\" />
 	</ItemGroup>
 
 </Project>

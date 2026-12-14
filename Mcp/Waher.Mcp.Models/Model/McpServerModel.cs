@@ -1,14 +1,11 @@
 ﻿using System;
 using System.IO;
-using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
-using Waher.Content.Html.Elements;
 using Waher.Content.Xml;
 using Waher.Content.Xsl;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
-using Waher.Runtime.IO;
 
 namespace Waher.Mcp.Models.Model
 {
@@ -37,6 +34,23 @@ namespace Waher.Mcp.Models.Model
 
 			XmlDocument Xml = XML.ParseXml(s, false);
 			XSL.Validate(FileName, Xml, rootLocalName, rootNamespace, modelSchema);
+
+			foreach (XmlNode N in Xml.DocumentElement.ChildNodes)
+			{
+				if (N is XmlElement E)
+				{
+					switch (E.LocalName)
+					{
+						case "Tool":
+							break;
+
+						case "Prompt":
+							break;
+
+						// TODO: Resources
+					}
+				}
+			}
 		}
 
 		/// <summary>

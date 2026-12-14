@@ -16,23 +16,7 @@
 					<xs:complexType>
 						<xs:sequence>
 							<xs:element name="RequiredPrivilege" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
-							<xs:element name="Input">
-								<xs:complexType>
-									<xs:choice minOccurs="0" maxOccurs="unbounded">
-										<xs:element name="DateArgument" type="DateArgument"/>
-										<xs:element name="DateTimeArgument" type="DateTimeArgument"/>
-										<xs:element name="EMailArgument" type="EMailArgument"/>
-										<xs:element name="EnumArgument" type="EnumArgument"/>
-										<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
-										<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
-										<xs:element name="IntegerArgument" type="IntegerArgument"/>
-										<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
-										<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
-										<xs:element name="PasswordArgument" type="PasswordArgument"/>
-										<xs:element name="StringArgument" type="StringArgument"/>
-									</xs:choice>
-								</xs:complexType>
-							</xs:element>
+							<xs:element name="Input" type="Input"/>
 							<xs:element name="OnExecute">
 								<xs:complexType>
 									<xs:simpleContent>
@@ -59,17 +43,11 @@
 											</xs:complexType>
 										</xs:element>
 									</xs:sequence>
-									<xs:attribute name="name" type="xs:string" use="required"/>
 									<xs:attribute name="title" type="xs:string" use="required"/>
+									<xs:attribute name="description" type="xs:string" use="required"/>
 								</xs:complexType>
 							</xs:element>
-							<xs:element name="MetaData">
-								<xs:complexType>
-									<xs:attribute name="name" type="xs:string" use="required"/>
-									<xs:attribute name="value" type="xs:string" use="required"/>
-									<xs:attribute name="type" type="xs:anyURI" use="optional"/>
-								</xs:complexType>
-							</xs:element>
+							<xs:element name="MetaData" type="MetaData" minOccurs="0" maxOccurs="unbounded"/>
 						</xs:sequence>
 						<xs:attribute name="name" type="xs:string" use="required"/>
 						<xs:attribute name="title" type="xs:string" use="required"/>
@@ -88,23 +66,7 @@
 					<xs:complexType>
 						<xs:sequence>
 							<xs:element name="RequiredPrivilege" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
-							<xs:element name="Input">
-								<xs:complexType>
-									<xs:choice minOccurs="0" maxOccurs="unbounded">
-										<xs:element name="DateArgument" type="DateArgument"/>
-										<xs:element name="DateTimeArgument" type="DateTimeArgument"/>
-										<xs:element name="EMailArgument" type="EMailArgument"/>
-										<xs:element name="EnumArgument" type="EnumArgument"/>
-										<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
-										<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
-										<xs:element name="IntegerArgument" type="IntegerArgument"/>
-										<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
-										<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
-										<xs:element name="PasswordArgument" type="PasswordArgument"/>
-										<xs:element name="StringArgument" type="StringArgument"/>
-									</xs:choice>
-								</xs:complexType>
-							</xs:element>
+							<xs:element name="Input" type="Input"/>
 							<xs:element name="PromptMessage" minOccurs="1" maxOccurs="unbounded">
 								<xs:complexType>
 									<xs:simpleContent>
@@ -119,13 +81,7 @@
 									</xs:simpleContent>
 								</xs:complexType>
 							</xs:element>
-							<xs:element name="MetaData">
-								<xs:complexType>
-									<xs:attribute name="name" type="xs:string" use="required"/>
-									<xs:attribute name="value" type="xs:string" use="required"/>
-									<xs:attribute name="type" type="xs:anyURI" use="optional"/>
-								</xs:complexType>
-							</xs:element>
+							<xs:element name="MetaData" type="MetaData" minOccurs="0" maxOccurs="unbounded"/>
 						</xs:sequence>
 						<xs:attribute name="name" type="xs:string" use="required"/>
 						<xs:attribute name="title" type="xs:string" use="required"/>
@@ -133,11 +89,28 @@
 						<xs:attribute name="iconsMethod" type="xs:string" use="optional"/>
 					</xs:complexType>
 				</xs:element>
+				<xs:element name="Common" type="xs:string" minOccurs="0" maxOccurs="1"/>
 			</xs:sequence>
 			<xs:attribute name="resourceName" type="xs:string" use="required"/>
 			<xs:attribute name="scopeRoot" type="xs:string" use="required"/>
 		</xs:complexType>
 	</xs:element>
+
+	<xs:complexType name="Input">
+		<xs:choice minOccurs="0" maxOccurs="unbounded">
+			<xs:element name="DateArgument" type="DateArgument"/>
+			<xs:element name="DateTimeArgument" type="DateTimeArgument"/>
+			<xs:element name="EMailArgument" type="EMailArgument"/>
+			<xs:element name="EnumArgument" type="EnumArgument"/>
+			<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
+			<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
+			<xs:element name="IntegerArgument" type="IntegerArgument"/>
+			<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
+			<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
+			<xs:element name="PasswordArgument" type="PasswordArgument"/>
+			<xs:element name="StringArgument" type="StringArgument"/>
+		</xs:choice>
+	</xs:complexType>
 
 	<xs:complexType name="Argument" abstract="true">
 		<xs:attribute name="name" type="xs:string" use="required"/>
@@ -279,5 +252,11 @@
 			<xs:enumeration value="User"/>
 		</xs:restriction>
 	</xs:simpleType>
+
+	<xs:complexType name="MetaData">
+		<xs:attribute name="name" type="xs:string" use="required"/>
+		<xs:attribute name="value" type="xs:string" use="required"/>
+		<xs:attribute name="type" type="xs:string" use="optional"/>
+	</xs:complexType>
 
 </xs:schema>

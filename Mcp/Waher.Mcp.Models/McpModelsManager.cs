@@ -32,6 +32,25 @@ namespace Waher.Mcp.Models
 			if (!Directory.Exists(this.modelsFolder))
 				Directory.CreateDirectory(this.modelsFolder);
 
+			foreach (string FileName in Directory.GetFiles(this.modelsFolder, "*.mcp",
+				SearchOption.TopDirectoryOnly))
+			{
+				try
+				{
+					lock (this.models)
+					{
+						McpServerModel Model = new McpServerModel(FileName);
+						this.models[FileName] = Model;
+
+						Log.Notice("Starting MCP server model.", FileName);
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Error("Invalid MCP server model: " + ex.Message, FileName);
+				}
+			}
+
 			this.watcher = new FileSystemWatcher(this.modelsFolder, "*.mcp")
 			{
 				IncludeSubdirectories = false,
@@ -94,8 +113,8 @@ namespace Waher.Mcp.Models
 						Prev.Dispose();
 					}
 
-					McpServerModel Mode = new McpServerModel(e.FullPath);
-					this.models[Mode.FileName] = Mode;
+					McpServerModel Model = new McpServerModel(e.FullPath);
+					this.models[Model.FileName] = Model;
 
 					Log.Notice("Starting MCP server model.", e.FullPath);
 				}
@@ -152,8 +171,8 @@ namespace Waher.Mcp.Models
 						Prev.Dispose();
 					}
 
-					McpServerModel Mode = new McpServerModel(e.FullPath);
-					this.models[Mode.FileName] = Mode;
+					McpServerModel Model = new McpServerModel(e.FullPath);
+					this.models[Model.FileName] = Model;
 
 					Log.Notice("Starting MCP server model.", e.FullPath);
 				}
@@ -179,8 +198,8 @@ namespace Waher.Mcp.Models
 						Prev.Dispose();
 					}
 
-					McpServerModel Mode = new McpServerModel(e.FullPath);
-					this.models[Mode.FileName] = Mode;
+					McpServerModel Model = new McpServerModel(e.FullPath);
+					this.models[Model.FileName] = Model;
 
 					Log.Notice("Starting MCP server model.", e.FullPath);
 				}

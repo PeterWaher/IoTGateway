@@ -10,7 +10,7 @@ using Waher.Script;
 using Waher.Security;
 using Waher.Things.Http;
 
-namespace Waher.Networking.HTTP.JsonRpc
+namespace Waher.Networking.HTTP.JsonRpc.Methods
 {
 	/// <summary>
 	/// Information about a protected method.
@@ -20,10 +20,10 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <summary>
 		/// Information about a protected method.
 		/// </summary>
-		/// <param name="Method">bMethod information.</param>
+		/// <param name="Method">Method information.</param>
 		/// <param name="CaseSensitive">If names are case sensitive.</param>
-		public ProtectedMethod(MethodInfo Method, bool CaseSensitive)
-			: this(Method, CaseSensitive, JsonRpcWebService.GetRequiredPrivileges(Method))
+		public ProtectedMethod(IProtectedMethodInfo Method, bool CaseSensitive)
+			: this(Method, CaseSensitive, Method.GetRequiredPrivileges())
 		{
 		}
 
@@ -33,10 +33,10 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <param name="Method">bMethod information.</param>
 		/// <param name="CaseSensitive">If names are case sensitive.</param>
 		/// <param name="RequiredPrivileges">Required privileges</param>
-		public ProtectedMethod(MethodInfo Method,
+		public ProtectedMethod(IProtectedMethodInfo Method,
 			bool CaseSensitive, string[]? RequiredPrivileges)
 		{
-			ParameterInfo[] Arguments = Method.GetParameters();
+			IProtectedParameterInfo[] Arguments = Method.GetParameters();
 			bool IsSpecialArgument;
 			bool IsMetaDataArgument;
 			bool IsIdArgument;
@@ -52,7 +52,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 			else
 				this.NamedArguments = new Dictionary<string, int>(StringComparer.InvariantCultureIgnoreCase);
 
-			foreach (ParameterInfo P in Arguments)
+			foreach (IProtectedParameterInfo P in Arguments)
 			{
 				IsMetaDataArgument = false;
 				IsIdArgument = false;
@@ -68,8 +68,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 					else
 						throw new ArgumentException("Only one argument of type IJsonRpcCall is allowed.", nameof(Method));
 				}
-				else if (P.ParameterType == typeof(Dictionary<string, object?>) &&
-					P.IsDefined(typeof(JsonRpcMetaDataArgumentAttribute), true))
+				else if (P.IsMetaDataArgument)
 				{
 					if (this.MetaDataArgument is null)
 					{
@@ -81,7 +80,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 					else
 						throw new ArgumentException("Only one meta-data argument is allowed.", nameof(Method));
 				}
-				else if (P.IsDefined(typeof(JsonRpcIdAttribute), true))
+				else if (P.IsIdArgument)
 				{
 					if (this.IdArgument is null)
 					{
@@ -104,18 +103,17 @@ namespace Waher.Networking.HTTP.JsonRpc
 					IsMetaDataArgument, IsIdArgument);
 			}
 
-			this.Documentation = GetDocumentation(Method);
+			this.Documentation = Method.GetMethodDocumentation();
 
 			this.HasReturnValue = Method.ReturnType != typeof(Task) &&
 				!Expression.IsVoid(Method.ReturnType);
 
 			if (this.HasReturnValue)
-				this.ReturnValueDocumentation = GetDocumentation(Method.ReturnParameter);
+				this.ReturnValueDocumentation = Method.GetReturnValueDocumentation();
 			else
 				this.ReturnValueDocumentation = Array.Empty<KeyValuePair<bool, string>>();
 
-			JsonRpcDocNameAttribute? DocName = Method.GetCustomAttribute<JsonRpcDocNameAttribute>(true);
-			this.Name = DocName?.Name ?? this.Method.Name;
+			this.Name = Method.DocumentationName;
 		}
 
 		/// <summary>
@@ -127,15 +125,19 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <returns>Array of documentation entries.</returns>
 		public static KeyValuePair<bool, string>[] GetDocumentation(ICustomAttributeProvider Object)
 		{
-			ChunkedList<KeyValuePair<bool, string>> Documentation = new ChunkedList<KeyValuePair<bool, string>>();
+			ChunkedList<KeyValuePair<bool, string>>? Documentation = null;
 
-			foreach (object Attribute in Object.GetCustomAttributes(typeof(JsonRpcDocumentationAttribute), true))
+			foreach (object Attribute in Object.GetCustomAttributes(
+				typeof(JsonRpcDocumentationAttribute), true))
 			{
 				if (Attribute is JsonRpcDocumentationAttribute DocAttribute)
+				{
+					Documentation ??= new ChunkedList<KeyValuePair<bool, string>>();
 					Documentation.Add(new KeyValuePair<bool, string>(DocAttribute.IsMarkdown, DocAttribute.Documentation));
+				}
 			}
 
-			return Documentation.ToArray();
+			return Documentation?.ToArray() ?? Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		/// <summary>
@@ -147,7 +149,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <summary>
 		/// Method information.
 		/// </summary>
-		public MethodInfo Method { get; }
+		public IProtectedMethodInfo Method { get; }
 
 		/// <summary>
 		/// Number of arguments
@@ -221,7 +223,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <summary>
 		/// Full name of method.
 		/// </summary>
-		public string FullName => this.Method.DeclaringType.FullName + "." + this.Method.Name;
+		public string FullName => this.Method.FullName;
 
 		/// <summary>
 		/// Checks if a user is authorized to call the method.

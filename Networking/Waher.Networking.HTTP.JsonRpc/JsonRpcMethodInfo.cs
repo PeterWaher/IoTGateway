@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 
 namespace Waher.Networking.HTTP.JsonRpc
 {
@@ -13,7 +14,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <param name="Method">Method information.</param>
 		/// <param name="CaseSensitive">If names are case sensitive.</param>
 		/// <param name="RequiredPrivileges">Required privileges</param>
-		public JsonRpcMethodInfo(MethodInfo Method, 
+		public JsonRpcMethodInfo(IProtectedMethodInfo Method, 
 			bool CaseSensitive, string[]? RequiredPrivileges)
 			: base(Method, CaseSensitive, RequiredPrivileges)
 		{

@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Reflection;
 
-namespace Waher.Networking.HTTP.JsonRpc
+namespace Waher.Networking.HTTP.JsonRpc.Methods
 {
 	/// <summary>
 	/// Information about an argument in a protected method.
@@ -17,7 +17,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <param name="DefaultValue">Default value of argument, if defined.</param>
 		/// <param name="IsMetaDataArgument">If the argument represents a meta-data argument.</param>
 		/// <param name="IsIdArgument">If the argument represents an ID argument.</param>
-		public ProtectedMethodArgumentInfo(ParameterInfo Parameter, bool IsSpecialArgument, 
+		public ProtectedMethodArgumentInfo(IProtectedParameterInfo Parameter, bool IsSpecialArgument, 
 			bool HasDefaultValue, object? DefaultValue, bool IsMetaDataArgument,
 			bool IsIdArgument)
 		{
@@ -27,13 +27,13 @@ namespace Waher.Networking.HTTP.JsonRpc
 			this.DefaultValue = DefaultValue;
 			this.IsMetaDataArgument = IsMetaDataArgument;
 			this.IsIdArgument = IsIdArgument;
-			this.Documentation = ProtectedMethod.GetDocumentation(Parameter);
+			this.Documentation = Parameter.GetDocumentation();
 		}
 
 		/// <summary>
 		/// Parameter information.
 		/// </summary>
-		public ParameterInfo Parameter { get; }
+		public IProtectedParameterInfo Parameter { get; }
 
 		/// <summary>
 		/// If the argument has a default value.

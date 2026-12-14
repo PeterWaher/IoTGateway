@@ -10,7 +10,7 @@ using Waher.Content.Binary;
 using Waher.Content.Html;
 using Waher.Content.Markdown;
 using Waher.Events;
-using Waher.Networking.HTTP.JsonRpc.MetaData;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.HTTP.OAuth.MetaData;
@@ -78,28 +78,9 @@ namespace Waher.Networking.HTTP.JsonRpc
 				if (!Method.IsDefined(typeof(JsonRpcMethodAttribute), true))
 					continue;
 
-				this.RegisterMethod(Method, GetRequiredPrivileges(Method));
+				this.RegisterMethod(new ProtectedMethodInfo(Method, this), 
+					ProtectedMethodInfo.GetRequiredPrivileges(Method));
 			}
-		}
-
-		/// <summary>
-		/// Gets required privileges for the user calling the method, if any.
-		/// If no privilege requirements are found, null is returned.
-		/// </summary>
-		/// <param name="Method">Method information.</param>
-		/// <returns>Array of required privileges, or null if none.</returns>
-		public static string[]? GetRequiredPrivileges(MethodInfo Method)
-		{
-			ChunkedList<string>? RequiredPrivileges = null;
-
-			foreach (RequiredPrivilegeAttribute Attribute in
-				Method.GetCustomAttributes<RequiredPrivilegeAttribute>(true))
-			{
-				RequiredPrivileges ??= new ChunkedList<string>();
-				RequiredPrivileges.Add(Attribute.Privilege);
-			}
-
-			return RequiredPrivileges?.ToArray();
 		}
 
 		/// <summary>
@@ -184,7 +165,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// </summary>
 		/// <param name="Method">Method to register.</param>
 		/// <param name="RequiredPrivileges">Required privileges for accessing the method.</param>
-		public void RegisterMethod(MethodInfo Method, params string[]? RequiredPrivileges)
+		public void RegisterMethod(IProtectedMethodInfo Method, params string[]? RequiredPrivileges)
 		{
 			JsonRpcMethodInfo MethodInfo;
 
@@ -208,7 +189,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// </summary>
 		/// <param name="Method">Method to unregister.</param>
 		/// <returns>True if the method was successfully unregistered, false otherwise.</returns>
-		public bool Unregister(MethodInfo Method)
+		public bool Unregister(IProtectedMethodInfo Method)
 		{
 			lock (this.methods)
 			{
@@ -1149,7 +1130,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 				Markdown.Append("| ");
 				AppendType(Method.Method.ReturnType, Markdown, TypesToDocument);
 				Markdown.Append(" | ");
-				AppendCell(Notes, this.GetMemberDocumentation(Method.Method.ReturnParameter), Markdown);
+				AppendCell(Notes, Method.Method.GetReturnValueDocumentation(), Markdown);
 				Markdown.AppendLine(" |");
 				Markdown.AppendLine();
 			}
@@ -1183,23 +1164,10 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// Gets documentation for a member.
 		/// </summary>
 		/// <returns>The documentation for the member.</returns>
-		protected virtual KeyValuePair<bool, string>[] GetMemberDocumentation(
+		public virtual KeyValuePair<bool, string>[] GetMemberDocumentation(
 			ICustomAttributeProvider Member)
 		{
-			ChunkedList<KeyValuePair<bool, string>>? PropertyDoc = null;
-
-			foreach (object Attribute in
-				Member.GetCustomAttributes(typeof(JsonRpcDocumentationAttribute), true))
-			{
-				if (Attribute is JsonRpcDocumentationAttribute TypedAttribute)
-				{
-					PropertyDoc ??= new ChunkedList<KeyValuePair<bool, string>>();
-					PropertyDoc.Add(new KeyValuePair<bool, string>(
-						TypedAttribute.IsMarkdown, TypedAttribute.Documentation));
-				}
-			}
-
-			return PropertyDoc?.ToArray() ?? Array.Empty<KeyValuePair<bool, string>>();
+			return ProtectedMethod.GetDocumentation(Member);
 		}
 
 		/// <summary>

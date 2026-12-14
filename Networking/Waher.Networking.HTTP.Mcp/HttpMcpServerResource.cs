@@ -18,6 +18,7 @@ using Waher.Events;
 using Waher.Networking.HTTP.HeaderFields;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.MetaData;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
@@ -245,13 +246,15 @@ namespace Waher.Networking.HTTP.Mcp
 				if (Method.GetCustomAttribute<McpServerToolAttribute>() is
 					McpServerToolAttribute McpServerToolAttribute)
 				{
-					this.RegisterToolNoNotification(Method, McpServerToolAttribute);
+					this.RegisterToolNoNotification(new ProtectedMethodInfo(Method, this),
+						McpServerToolAttribute);
 				}
 
 				if (Method.GetCustomAttribute<McpServerPromptAttribute>() is
 					McpServerPromptAttribute McpServerPromptAttribute)
 				{
-					this.RegisterPromptNoNotification(Method, McpServerPromptAttribute);
+					this.RegisterPromptNoNotification(new ProtectedMethodInfo(Method, this),
+						McpServerPromptAttribute);
 				}
 			}
 		}
@@ -879,7 +882,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// </summary>
 		/// <param name="Method">Method to call when tool is invoked.</param>
 		/// <param name="Attributes">Attributes associated with tool</param>
-		private void RegisterToolNoNotification(MethodInfo Method, McpServerToolAttribute Attributes)
+		private void RegisterToolNoNotification(IProtectedMethodInfo Method, McpServerToolAttribute Attributes)
 		{
 			lock (this.tools)
 			{
@@ -915,7 +918,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// </summary>
 		/// <param name="Method">Method to call when tool is invoked.</param>
 		/// <param name="Attributes">Attributes associated with tool</param>
-		public Task RegisterTool(MethodInfo Method, McpServerToolAttribute Attributes)
+		public Task RegisterTool(IProtectedMethodInfo Method, McpServerToolAttribute Attributes)
 		{
 			this.RegisterToolNoNotification(Method, Attributes);
 
@@ -958,7 +961,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// </summary>
 		/// <param name="Method">Method to call when prompt is invoked.</param>
 		/// <param name="Attributes">Attributes associated with prompt</param>
-		private void RegisterPromptNoNotification(MethodInfo Method, McpServerPromptAttribute Attributes)
+		private void RegisterPromptNoNotification(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes)
 		{
 			lock (this.prompts)
 			{
@@ -994,7 +997,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// </summary>
 		/// <param name="Method">Method to call when prompt is invoked.</param>
 		/// <param name="Attributes">Attributes associated with prompt</param>
-		public Task RegisterPrompt(MethodInfo Method, McpServerPromptAttribute Attributes)
+		public Task RegisterPrompt(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes)
 		{
 			this.RegisterPromptNoNotification(Method, Attributes);
 
@@ -1580,8 +1583,7 @@ namespace Waher.Networking.HTTP.Mcp
 				if (Tool.TryBuildRequest(Id, Arguments, Call, MetaData,
 					out string? Reason, out object?[]? Arguments2))
 				{
-					ToolResult = await ScriptNode.WaitPossibleTask(
-						Tool.Method.Invoke(this, Arguments2));
+					ToolResult = await Tool.Method.Execute(this, Arguments2);
 				}
 				else
 				{
@@ -1875,8 +1877,7 @@ namespace Waher.Networking.HTTP.Mcp
 				if (Prompt.TryBuildRequest(Id, Arguments, Call, MetaData,
 					out string? Reason, out object?[]? Arguments2))
 				{
-					PromptResult = await ScriptNode.WaitPossibleTask(
-						Prompt.Method.Invoke(this, Arguments2));
+					PromptResult = await Prompt.Method.Execute(this, Arguments2);
 				}
 				else
 				{
@@ -2498,7 +2499,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// Gets documentation for a member.
 		/// </summary>
 		/// <returns>The documentation for the member.</returns>
-		protected override KeyValuePair<bool, string>[] GetMemberDocumentation(
+		public override KeyValuePair<bool, string>[] GetMemberDocumentation(
 			ICustomAttributeProvider Member)
 		{
 			ChunkedList<KeyValuePair<bool, string>>? PropertyDoc = null;
@@ -2555,36 +2556,30 @@ namespace Waher.Networking.HTTP.Mcp
 		{
 			ChunkedList<KeyValuePair<bool, string>>? Result = null;
 
-			foreach (object Attribute in Parameter.Parameter.
-				GetCustomAttributes(typeof(McpParameterAttribute), true))
+			foreach (McpParameterAttribute Attribute in Parameter.Parameter.
+				GetCustomAttributes<McpParameterAttribute>())
 			{
-				if (Attribute is McpParameterAttribute McpParameterAttribute)
-				{
-					Result ??= new ChunkedList<KeyValuePair<bool, string>>();
-					Result.Add(new KeyValuePair<bool, string>(true,
-						McpParameterAttribute.AnnotatedDescription));
-				}
+				Result ??= new ChunkedList<KeyValuePair<bool, string>>();
+				Result.Add(new KeyValuePair<bool, string>(true,
+					Attribute.AnnotatedDescription));
 			}
 
 			StringBuilder? Values = null;
 
-			foreach (object Attribute in Parameter.Parameter.
-				GetCustomAttributes(typeof(McpEnumValueAttribute), true))
+			foreach (McpEnumValueAttribute Attribute in Parameter.Parameter.
+				GetCustomAttributes<McpEnumValueAttribute>())
 			{
-				if (Attribute is McpEnumValueAttribute McpEnumValueAttribute)
+				if (Values is null)
 				{
-					if (Values is null)
-					{
-						Values = new StringBuilder();
-						Values.AppendLine("Possible values:");
-						Values.AppendLine();
-					}
-
-					Values.Append("* `\"");
-					Values.Append(McpEnumValueAttribute.Value.ToString());
-					Values.Append("\"` - ");
-					Values.AppendLine(McpEnumValueAttribute.Title);
+					Values = new StringBuilder();
+					Values.AppendLine("Possible values:");
+					Values.AppendLine();
 				}
+
+				Values.Append("* `\"");
+				Values.Append(Attribute.Value.ToString());
+				Values.Append("\"` - ");
+				Values.AppendLine(Attribute.Title);
 			}
 
 			if (!(Values is null))

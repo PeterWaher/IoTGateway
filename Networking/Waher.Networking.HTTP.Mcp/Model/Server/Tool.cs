@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading.Tasks;
 using Waher.Content.Binary;
-using Waher.Networking.HTTP.JsonRpc;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.Mcp.Model.ContentBlocks;
@@ -32,7 +32,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// <param name="Method">Method to invoke when tool is executed.</param>
 		/// <param name="Attributes">Attributes associated with tool.</param>
 		/// <param name="MetaData">Meta-data associated with tool.</param>
-		public Tool(MethodInfo Method, McpServerToolAttribute Attributes,
+		public Tool(IProtectedMethodInfo Method, McpServerToolAttribute Attributes,
 			params KeyValuePair<string, object>[] MetaData)
 			: base(Method, false)
 		{
@@ -175,9 +175,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if (this.HasStructuredReturnValue)
 			{
-				McpParameterAttribute ReturnInfo = this.Method.ReturnParameter.GetCustomAttribute<McpParameterAttribute>(true);
+				McpParameterAttribute ReturnInfo = this.Method.ReturnParameter.GetCustomAttribute<McpParameterAttribute>();
 				IEnumerable<McpEnumValueAttribute> EnumValues =
-					this.Method.ReturnParameter.GetCustomAttributes<McpEnumValueAttribute>(true);
+					this.Method.ReturnParameter.GetCustomAttributes<McpEnumValueAttribute>();
 
 				Result.Add("outputSchema", await GenerateOutputSchema(this.Method.ReturnType,
 					ReturnInfo, EnumValues));
@@ -242,9 +242,10 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// </summary>
 		/// <param name="Method">Method information.</param>
 		/// <returns>Input Schema</returns>
-		internal static async Task<Dictionary<string, object>> GenerateSchema(MethodInfo Method)
+		internal static async Task<Dictionary<string, object>> GenerateSchema(
+			IProtectedMethodInfo Method)
 		{
-			ParameterInfo[] Parameters = Method.GetParameters();
+			IProtectedParameterInfo[] Parameters = Method.GetParameters();
 			Dictionary<string, object> Result = new Dictionary<string, object>()
 			{
 				{ "type", "object" }
@@ -257,7 +258,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 				Dictionary<string, object> Properties = new Dictionary<string, object>();
 				ChunkedList<string> Required = new ChunkedList<string>();
 
-				foreach (ParameterInfo Parameter in Parameters)
+				foreach (IProtectedParameterInfo Parameter in Parameters)
 				{
 					Type ParameterType = Parameter.ParameterType;
 					if (ParameterType == typeof(IJsonRpcCall))
@@ -266,9 +267,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 					if (!Parameter.IsOptional && !Parameter.HasDefaultValue)
 						Required.Add(Parameter.Name);
 
-					McpParameterAttribute ParameterInfo = Parameter.GetCustomAttribute<McpParameterAttribute>(true);
+					McpParameterAttribute ParameterInfo = Parameter.GetCustomAttribute<McpParameterAttribute>();
 					IEnumerable<McpEnumValueAttribute> EnumValues =
-						Parameter.GetCustomAttributes<McpEnumValueAttribute>(true);
+						Parameter.GetCustomAttributes<McpEnumValueAttribute>();
 
 					Properties[Parameter.Name] = await GenerateSchema(ParameterType,
 						Parameter.HasDefaultValue, Parameter.DefaultValue, ParameterInfo,

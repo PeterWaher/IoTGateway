@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Events;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Script;
 using Waher.Script.Model;
@@ -320,8 +321,8 @@ namespace Waher.Networking.HTTP.JsonRpc
 							if (Call.ResponseSent)
 								return true;
 
-							this.Result = await ScriptNode.WaitPossibleTask(
-								this.MethodInfo.Method.Invoke(WebService, Parameters));
+							this.Result = await this.MethodInfo.Method.Execute(
+								WebService, Parameters);
 
 							if (HasSniffer)
 							{

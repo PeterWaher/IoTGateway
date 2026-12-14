@@ -2,7 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading.Tasks;
-using Waher.Networking.HTTP.JsonRpc;
+using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Runtime.Collections;
@@ -22,7 +22,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// <param name="Method">Method to invoke when prompt is executed.</param>
 		/// <param name="Attributes">Attributes associated with prompt.</param>
 		/// <param name="MetaData">Meta-data associated with prompt.</param>
-		public Prompt(MethodInfo Method, McpServerPromptAttribute Attributes, 
+		public Prompt(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes, 
 			params KeyValuePair<string, object>[] MetaData)
 			: base(Method, false)
 		{
@@ -104,14 +104,14 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			return Result;
 		}
 
-		private static void PopulateArguments(MethodInfo Method,
+		private static void PopulateArguments(IProtectedMethodInfo Method,
 			Dictionary<string, object> Result)
 		{
-			ParameterInfo[] Parameters = Method.GetParameters();
+			IProtectedParameterInfo[] Parameters = Method.GetParameters();
 
 			ChunkedList<Dictionary<string, object?>>? Arguments = null;
 
-			foreach (ParameterInfo Parameter in Parameters)
+			foreach (IProtectedParameterInfo Parameter in Parameters)
 			{
 				Dictionary<string, object?> PromptArgument = new Dictionary<string, object?>()
 				{

@@ -44,7 +44,7 @@ namespace Waher.Networking.DNS.Communication
 
 				b = (byte)ms.ReadByte();
 				this.recursionAvailable = (b & 128) != 0;
-				this.rCode = (RCode)(b & 31);
+				this.rCode = (RCode)(b & 15);	// The bits above it are RA, Z, AD and CD.
 
 				ushort QDCOUNT = DnsClient.ReadUInt16(ms);
 				ushort ANCOUNT = DnsClient.ReadUInt16(ms);

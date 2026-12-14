@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Net;
 using Waher.Networking.DNS.Communication;
+using Waher.Networking.DNS.Enumerations;
 using Waher.Networking.DNS.ResourceRecords;
 
 namespace Waher.Networking.DNS.Test
@@ -95,6 +96,45 @@ namespace Waher.Networking.DNS.Test
 		public void Test_09_Label_Cut_Off()
 		{
 			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 07 65 78 61 6D");
+		}
+
+		[TestMethod]
+		public void Test_10_TTL_86400()
+		{
+			// The TTL is 32 bits: 00 01 51 80. Earlier versions kept only the lower 16 bits, and read 20864.
+
+			DnsMessage Message = Parse("12 34 81 80 00 01 00 01 00 00 00 00 " +
+				"07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 01 00 01 " +
+				"C0 0C 00 01 00 01 00 01 51 80 00 04 0A 00 00 01");
+
+			Assert.AreEqual(1, Message.Answer.Length);
+			Assert.AreEqual(86400u, Message.Answer[0].Ttl);
+		}
+
+		[TestMethod]
+		public void Test_11_TTL_65536()
+		{
+			// Only the upper 16 bits are set: 00 01 00 00. Earlier versions read 0.
+
+			DnsMessage Message = Parse("12 34 81 80 00 01 00 01 00 00 00 00 " +
+				"07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 01 00 01 " +
+				"C0 0C 00 01 00 01 00 01 00 00 00 04 0A 00 00 01");
+
+			Assert.AreEqual(1, Message.Answer.Length);
+			Assert.AreEqual(65536u, Message.Answer[0].Ttl);
+		}
+
+		[TestMethod]
+		public void Test_12_Checking_Disabled()
+		{
+			// The response code is the lower 4 bits of the fourth byte. The CD bit (0x10) above it is not part of
+			// it. Earlier versions read these responses as BADVERS (16) and BADMODE (19).
+
+			DnsMessage Message = Parse("12 34 81 90 00 00 00 00 00 00 00 00");
+			Assert.AreEqual(RCode.NoError, Message.RCode);
+
+			Message = Parse("12 34 81 93 00 00 00 00 00 00 00 00");
+			Assert.AreEqual(RCode.NXDomain, Message.RCode);
 		}
 
 		private static DnsMessage Parse(string Hex)

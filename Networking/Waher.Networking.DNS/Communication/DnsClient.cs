@@ -291,17 +291,12 @@ namespace Waher.Networking.DNS.Communication
 					return;
 			}
 
-			DnsMessage Message = new DnsMessage(new byte[]
-			{
-					(byte)(ID >> 8),
-					(byte)(ID & 255),
-					0x80,	// Response
-					(byte)RCode.ServFail,
-					0, 0,	// QDCOUNT
-					0, 0,	// ANCOUNT
-					0, 0,	// NSCOUNT
-					0, 0    // ARCOUNT
-			});
+			// The request, with its ID and questions, made into a response. (It has no other records.)
+			byte[] Response = (byte[])Rec.Output.Clone();
+			Response[2] |= 0x80;					// Response
+			Response[3] = (byte)RCode.ServFail;
+
+			DnsMessage Message = new DnsMessage(Response);
 
 			await Rec.Callback.Raise(this, new DnsMessageEventArgs(Message, Rec.State));
 		}
@@ -511,7 +506,7 @@ namespace Waher.Networking.DNS.Communication
 
 		internal static uint ReadUInt32(Stream Data)
 		{
-			ushort Result = ReadUInt16(Data);
+			uint Result = ReadUInt16(Data);
 			Result <<= 16;
 			Result |= ReadUInt16(Data);
 

@@ -95,8 +95,8 @@ namespace Waher.Networking.DNS.Test
 		public async Task Test_09_Sends_After_Failed_Send()
 		{
 			// The client's sockets cannot send to an address of the other address family. Such a question fails
-			// at once, with a server failure, instead of when it times out, and questions after it are still sent.
-			// No network access is needed: the responder is on this machine.
+			// at once, with a server failure that repeats the question, instead of when it times out, and
+			// questions after it are still sent. No network access is needed: the responder is on this machine.
 
 			using DnsUdpClient Client = new();
 			IPAddress Local = ClientAddress(Client);
@@ -108,7 +108,12 @@ namespace Waher.Networking.DNS.Test
 			Question[] Questions = [new Question("www.example.test", QTYPE.A, QCLASS.IN)];
 
 			DnsMessage Failed = await Client.QueryAsync(Questions, Unsendable, 5000);
+			Assert.IsTrue(Failed.Response);
 			Assert.AreEqual(RCode.ServFail, Failed.RCode);
+			Assert.AreEqual(1, Failed.Questions.Length);
+			Assert.AreEqual("www.example.test", Failed.Questions[0].QNAME);
+			Assert.AreEqual(QTYPE.A, Failed.Questions[0].QTYPE);
+			Assert.AreEqual(QCLASS.IN, Failed.Questions[0].QCLASS);
 
 			DnsMessage Response = await Client.QueryAsync(Questions, (IPEndPoint)Server.Client.LocalEndPoint, 5000);
 			Assert.IsTrue(Response.Response);

@@ -7,6 +7,7 @@ using Waher.Content.Xsl;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Runtime.Collections;
+using Waher.Script;
 
 namespace Waher.Mcp.Models.Model
 {
@@ -21,6 +22,9 @@ namespace Waher.Mcp.Models.Model
 
 		private readonly string fileName;
 		private readonly DynamicTool[] tools;
+		private readonly DynamicPrompt[] prompts;
+		private readonly string commonScript;
+		private readonly Expression? commonParsed;
 		private bool disposed = false;
 
 		/// <summary>
@@ -31,6 +35,7 @@ namespace Waher.Mcp.Models.Model
 			: base("", "", "", "", "", Array.Empty<Icon>(), null, "")
 		{
 			this.fileName = FileName;
+			this.commonScript = string.Empty;
 
 			string s = File.ReadAllText(FileName);
 
@@ -38,6 +43,7 @@ namespace Waher.Mcp.Models.Model
 			XSL.Validate(FileName, Xml, rootLocalName, rootNamespace, modelSchema);
 
 			ChunkedList<DynamicTool> Tools = new ChunkedList<DynamicTool>();
+			ChunkedList<DynamicPrompt> Prompts = new ChunkedList<DynamicPrompt>();
 
 			foreach (XmlNode N in Xml.DocumentElement.ChildNodes)
 			{
@@ -50,11 +56,14 @@ namespace Waher.Mcp.Models.Model
 							break;
 
 						case "Prompt":
-							// TODO
+							Prompts.Add(new DynamicPrompt(E));
 							break;
 
 						case "Common":
-							// TODO
+							if (!string.IsNullOrEmpty(this.commonScript))
+								throw new ArgumentException("Common script already defined.", nameof(Xml));
+
+							this.commonScript = E.InnerText.Trim();
 							break;
 
 						// TODO: Resources
@@ -62,7 +71,13 @@ namespace Waher.Mcp.Models.Model
 				}
 			}
 
+			if (string.IsNullOrEmpty(this.commonScript))
+				this.commonParsed = null;
+			else
+				this.commonParsed = new Expression(this.commonScript);
+
 			this.tools = Tools.ToArray();
+			this.prompts = Prompts.ToArray();
 		}
 
 		/// <summary>

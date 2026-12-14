@@ -46,6 +46,7 @@ namespace Waher.Networking.HTTP
 		private readonly HttpServer server;
 		private BinaryTcpClient client;
 		private HttpRequestHeader header = null;
+		private TaskCompletionSource<bool> http1Responded = null;	// Response to the HTTP/1.x request being processed.
 		private WebSocket webSocket = null;
 		private Encoding rxEncoding = null;
 		private HTTP2.BinaryReader reader = null;
@@ -125,7 +126,19 @@ namespace Waher.Networking.HTTP
 			int i, c;
 			byte b;
 
-			c = Offset + NrRead;
+			if (!(this.http1Responded is null))
+			{
+				// Responses are sent in the order the requests are received (RFC 9112, §9.3.2). The next request is read
+				// when the previous request has been responded to.
+
+				bool KeepOpen = await this.http1Responded.Task;
+				this.http1Responded = null;
+
+				if (!KeepOpen)
+					return false;
+			}
+
+			c = Offset + NrRead;	// End of the received bytes. A request can start after the start of the buffer (pipelining).
 
 			for (i = Offset; i < c; i++)
 			{
@@ -236,8 +249,8 @@ namespace Waher.Networking.HTTP
 						this.server.Http2EnablePush,
 						this.server.Http2NoRfc7540Priorities);
 
-					if (i + 1 < NrRead)
-						return await this.Client_OnReceivedHttp2Init(null, ConstantBuffer, Data, i + 1, NrRead - i - 1);
+					if (i + 1 < c)
+						return await this.Client_OnReceivedHttp2Init(null, ConstantBuffer, Data, i + 1, c - i - 1);
 					else
 						return true;
 				}
@@ -291,8 +304,8 @@ namespace Waher.Networking.HTTP
 									await Response.SendResponse();
 								}
 
-								if (i + 1 < NrRead)
-									return await this.Client_OnReceivedHttp2Live(null, ConstantBuffer, Data, i + 1, NrRead - i - 1);
+								if (i + 1 < c)
+									return await this.Client_OnReceivedHttp2Live(null, ConstantBuffer, Data, i + 1, c - i - 1);
 								else
 									return true;
 							}
@@ -303,8 +316,21 @@ namespace Waher.Networking.HTTP
 						}
 					}
 
-					if (i + 1 < NrRead)
-						return await this.BinaryData1Received(ConstantBuffer, Data, i + 1, NrRead - i - 1);
+					if (i + 1 < c)
+					{
+						// Without Content-Length and Transfer-Encoding, the request has no content (RFC 9112, §6.3), and the
+						// bytes that follow are the next request (pipelining, RFC 9112, §9.3.2).
+
+						if (this.header.ContentLength is null && this.header.TransferEncoding is null)
+						{
+							if (!await this.RequestReceived())
+								return false;
+
+							return await this.BinaryHeader1Received(ConstantBuffer, Data, i + 1, c - i - 1);
+						}
+						else
+							return await this.BinaryData1Received(ConstantBuffer, Data, i + 1, c - i - 1);
+					}
 
 					if (!this.header.HasMessageBody)
 						return await this.RequestReceived();
@@ -783,6 +809,8 @@ namespace Waher.Networking.HTTP
 
 				this.client?.DisposeWhenDone();
 				this.client = null;
+
+				this.http1Responded?.TrySetResult(false);
 
 				await this.server.Remove(this);
 
@@ -1282,35 +1310,42 @@ namespace Waher.Networking.HTTP
 									return false;
 							}
 						}
-						else if (this.http2FrameType == FrameType.Continuation)
+						else if (EndHeaders)
 						{
-							if (EndHeaders)
-							{
-								if (!await this.RequestReceived(Stream.Headers, Stream.InputDataStream, Stream))
-									return false;
-							}
-						}
-						else if (EndHeaders && Stream.Headers.Method == "CONNECT")
-						{
-							if (Stream.Protocol != "websocket" ||
-								!this.server.TryGetResource(Stream.Headers, out HttpResource Resource, out string SubPath) ||
-								!(Resource is WebSocketListener WebSocketListener) ||
-								(!string.IsNullOrEmpty(SubPath) && !Resource.HandlesSubPaths))
-							{
-								this.flowControl.RemoveStream(Stream);
-								return await this.ReturnHttp2Error(Http2Error.Cancel, this.http2StreamId, "Unrecognized protocol, or not a web socket resource.", StreamThread);
-							}
-
 							if (this.http2HeaderWriter is null)
 							{
 								this.http2HeaderWriter = new HeaderWriter(this.localSettings.HeaderTableSize,
 									this.localSettings.HeaderTableSize);
 							}
 
-							if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
-								Stream.InputDataStream, Stream))
+							if (Stream.State == StreamState.HalfClosedRemote)
 							{
-								return false;
+								// END_STREAM was set on the HEADERS frame, and the header block ends with this CONTINUATION frame.
+
+								if (!await this.RequestReceived(Stream.Headers, Stream.InputDataStream, Stream))
+									return false;
+							}
+							else if (Stream.Headers.Method == "CONNECT")
+							{
+								if (Stream.Protocol != "websocket" ||
+									!this.server.TryGetResource(Stream.Headers, out HttpResource Resource, out string SubPath) ||
+									!(Resource is WebSocketListener WebSocketListener) ||
+									(!string.IsNullOrEmpty(SubPath) && !Resource.HandlesSubPaths))
+								{
+									this.flowControl.RemoveStream(Stream);
+									return await this.ReturnHttp2Error(Http2Error.Cancel, this.http2StreamId, "Unrecognized protocol, or not a web socket resource.", StreamThread);
+								}
+
+								if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
+									Stream.InputDataStream, Stream))
+								{
+									return false;
+								}
+							}
+							else if (Stream.Headers.Expect?.Continue100 ?? false)
+							{
+								// Content is to come. The request is processed when the stream ends (RFC 9113, §8.1).
+								await this.SendContinue(Stream);
 							}
 						}
 						break;
@@ -2110,13 +2145,16 @@ namespace Waher.Networking.HTTP
 
 		private async Task<bool> RequestReceived()
 		{
-			bool Result = await this.RequestReceived(this.header, this.dataStream, null);
+			HttpRequestHeader Header = this.header;
+			Stream DataStream = this.dataStream;
 
+			// Cleared before the request is processed: a request waiting for its content, after 100 (Continue), sets
+			// the header again.
 			this.header = null;
 			this.dataStream = null;
 			this.transferEncoding = null;
 
-			return Result;
+			return await this.RequestReceived(Header, DataStream, null);
 		}
 
 		private async Task<bool> RequestReceived(HttpRequestHeader Header, Stream DataStream, Http2Stream Http2Stream)
@@ -2138,8 +2176,25 @@ namespace Waher.Networking.HTTP
 				return true;
 		}
 
+		/// <summary>
+		/// Sends 100 (Continue) on an HTTP/2 stream, when the header block of a request with content has been received
+		/// (RFC 9110, §10.1.1). The stream is not ended, as the final response follows.
+		/// </summary>
+		/// <param name="Stream">HTTP/2 stream.</param>
+		private Task SendContinue(Http2Stream Stream)
+		{
+			HttpRequest Request = new HttpRequest(this.server, Stream.Headers, null,
+				this.client.RemoteEndPoint, this.client.LocalEndPoint, Stream);
+			Request.clientConnection = this;
+
+			return this.SendResponse(Request, null, new HttpException(100, "Continue", Request, null), false);
+		}
+
 		private async Task<bool?> QueueRequest(HttpRequest Request)
 		{
+			// HTTP/1.x content that has not been read, as the request waits for 100 (Continue). After a final response,
+			// the connection is closed, as the content would otherwise be read as the next request (RFC 9112, §9.3).
+			bool ContentUnread = ContentToCome(Request);
 			bool Result;
 
 			try
@@ -2193,7 +2248,7 @@ namespace Waher.Networking.HTTP
 
 						case WafResult.Ignore:
 							Request.Dispose();
-							return true;
+							return !ContentUnread;
 
 						case WafResult.Close:
 							Request.Dispose();
@@ -2202,12 +2257,12 @@ namespace Waher.Networking.HTTP
 
 						default:
 							if (this.webApplicationFirewall.TryGetRedirection(WafResult, out HttpException Redirection))
-								await this.SendResponse(Request, null, Redirection, false);
+								await this.SendResponse(Request, null, Redirection, ContentUnread);
 							else
 								await this.SendResponse(Request, null, new ForbiddenException(), this.http1);
 
 							Request.Dispose();
-							return true;
+							return !ContentUnread;
 					}
 				}
 
@@ -2215,10 +2270,10 @@ namespace Waher.Networking.HTTP
 				{
 					this.server.RequestReceived(Request, this.client.RemoteEndPoint, null, Request.Header.Resource);
 
-					await this.SendResponse(Request, null, new NotFoundException("Resource not found: " + this.server.CheckResourceOverride(Request.Header.Resource)), false);
+					await this.SendResponse(Request, null, new NotFoundException("Resource not found: " + this.server.CheckResourceOverride(Request.Header.Resource)), ContentUnread);
 
 					Request.Dispose();
-					return true;
+					return !ContentUnread;
 				}
 
 				this.server.RequestReceived(Request, this.client.RemoteEndPoint, Resource, SubPath);
@@ -2337,9 +2392,9 @@ namespace Waher.Networking.HTTP
 						}
 
 						await this.SendResponse(Request, null, new HttpException(401, UnauthorizedException.StatusMessage, Request,
-							(await Resource.DefaultErrorContent(401)) ?? "Unauthorized access prohibited."), false, Challenges.ToArray());
+							(await Resource.DefaultErrorContent(401)) ?? "Unauthorized access prohibited."), ContentUnread, Challenges.ToArray());
 						Request.Dispose();
-						return true;
+						return !ContentUnread;
 					}
 				}
 
@@ -2349,8 +2404,17 @@ namespace Waher.Networking.HTTP
 				{
 					if (Request.Header.Expect.Continue100)
 					{
-						if (!Request.HasData)
+						// 100 (Continue) is sent only if content is to come. A request without content, according to its
+						// framing, is processed directly (RFC 9110, §10.1.1). Content follows after 100 (Continue), or
+						// earlier, if the client does not wait. (In HTTP/2, 100 (Continue) is sent when the header block
+						// has been received, and the request is processed when the stream ends.)
+
+						if (ContentUnread)
 						{
+							this.header = Request.Header;	// The content is read as the content of this request.
+
+							Request.Header.continue100Sent = true;
+
 							await this.SendResponse(Request, null, new HttpException(100, "Continue", Request, null), false);
 							return null;
 						}
@@ -2364,17 +2428,23 @@ namespace Waher.Networking.HTTP
 					}
 				}
 
+				if (Request.Http2Stream is null)
+				{
+					this.http1Responded = Request.responded = new TaskCompletionSource<bool>(
+						TaskCreationOptions.RunContinuationsAsynchronously);
+				}
+
 				Task _ = Task.Run(() => this.ProcessRequest(Request, Resource));
 				return true;
 			}
 			catch (HttpException ex)
 			{
-				Result = Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData;
+				Result = !ContentUnread;
 				await this.SendResponse(Request, null, ex, !Result, ex.HeaderFields);
 			}
 			catch (System.NotImplementedException ex)
 			{
-				Result = Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData;
+				Result = !ContentUnread;
 
 				this.Exception(ex);
 
@@ -2397,7 +2467,7 @@ namespace Waher.Networking.HTTP
 			}
 			catch (XmlException ex)
 			{
-				Result = Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData;
+				Result = !ContentUnread;
 
 				ex = XML.AnnotateException(ex);
 				this.Exception(ex);
@@ -2406,7 +2476,7 @@ namespace Waher.Networking.HTTP
 			}
 			catch (Exception ex)
 			{
-				Result = Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData;
+				Result = !ContentUnread;
 
 				this.Exception(ex);
 
@@ -2415,6 +2485,21 @@ namespace Waher.Networking.HTTP
 
 			Request.Dispose();
 			return Result;
+		}
+
+		/// <summary>
+		/// If HTTP/1.x content of a request is to come: it has content, according to its framing, and none has been
+		/// received. Content is declared by Content-Length or Transfer-Encoding (RFC 9112, §6.3). (HTTP/2 requests
+		/// with content are processed when their streams end, RFC 9113, §8.1.)
+		/// </summary>
+		/// <param name="Request">Request</param>
+		/// <returns>If content is to come.</returns>
+		private static bool ContentToCome(HttpRequest Request)
+		{
+			if (Request.HasData || !(Request.Http2Stream is null))
+				return false;
+			else
+				return (Request.Header.ContentLength?.ContentLength ?? 0) > 0 || !(Request.Header.TransferEncoding is null);
 		}
 
 		private async Task ProcessRequest(HttpRequest Request, HttpResource Resource)
@@ -2585,6 +2670,8 @@ namespace Waher.Networking.HTTP
 		{
 			this.client?.DisposeWhenDone();
 			this.client = null;
+
+			this.http1Responded?.TrySetResult(false);
 		}
 
 		private async Task SendResponse(HttpRequest Request, HttpResponse Response, HttpException ex,
@@ -2627,7 +2714,11 @@ namespace Waher.Networking.HTTP
 					Response.SetHeader("Connection", "close");
 				}
 
-				if (Request?.Http2Stream is null)
+				// HTTP/2 responses are sent from a separate task, as flow control can wait for frames received on the
+				// connection. An interim (1xx) response is only a HEADERS frame, which is not flow controlled. It is sent
+				// directly, before the frames that follow are processed, so it precedes the final response.
+
+				if (Request?.Http2Stream is null || Response.StatusCode < 200)
 				{
 					if (ex is null)
 						await Response.SendResponse();

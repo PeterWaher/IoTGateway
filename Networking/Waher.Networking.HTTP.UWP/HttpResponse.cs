@@ -47,6 +47,7 @@ namespace Waher.Networking.HTTP
 		private bool txText = false;
 
 		private TransferEncoding transferEncoding = null;
+		private ContentLengthEncoding contentLengthEncoding = null;	// HTTP/1.x content, without content encoding, sent with Content-Length.
 		private IBinaryTransmission responseStream;
 		private ICodecProgress progress;
 		private TransferEncoding desiredTransferEncoding = null;
@@ -494,6 +495,8 @@ namespace Waher.Networking.HTTP
 
 			this.transferEncoding?.Dispose();
 			this.transferEncoding = null;
+
+			this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
 		}
 
 		/// <summary>
@@ -618,12 +621,17 @@ namespace Waher.Networking.HTTP
 			}
 			finally
 			{
-				Http2Stream Stream = this.httpRequest?.Http2Stream;
-
-				if (!(Stream is null) && !Stream.UpgradedToWebSocket)
+				if (!this.Interim)		// After an interim response, the request is not yet responded to.
 				{
-					Stream.State = StreamState.Closed;
-					this.clientConnection.FlowControl?.RemoveStream(Stream);
+					Http2Stream Stream = this.httpRequest?.Http2Stream;
+
+					if (!(Stream is null) && !Stream.UpgradedToWebSocket)
+					{
+						Stream.State = StreamState.Closed;
+						this.clientConnection.FlowControl?.RemoveStream(Stream);
+					}
+
+					this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
 				}
 			}
 		}
@@ -830,6 +838,12 @@ namespace Waher.Networking.HTTP
 		private bool ContentAllowed => (this.statusCode < 100 || this.statusCode > 199) &&
 			this.statusCode != 204 && this.statusCode != 304;
 
+		/// <summary>
+		/// If the response is interim: an informational (1xx) response, sent before the final response (RFC 9110, §15.2).
+		/// 101 (Switching Protocols) ends the HTTP/1.1 exchange on the connection, and is not used in HTTP/2.
+		/// </summary>
+		private bool Interim => this.statusCode >= 100 && this.statusCode <= 199 && this.statusCode != 101;
+
 		internal byte[] GenerateHttp11ResponseHeader(bool ExpectContent)
 		{
 			StringBuilder Output = new StringBuilder();
@@ -918,7 +932,7 @@ namespace Waher.Networking.HTTP
 				Output.Append("\r\nContent-Length: ");
 				Output.Append(this.contentLength.Value.ToString());
 
-				this.transferEncoding = new ContentLengthEncoding(this.onlyHeader ? null : this.responseStream,
+				this.transferEncoding = this.contentLengthEncoding = new ContentLengthEncoding(this.onlyHeader ? null : this.responseStream,
 					this.contentLength.Value, this.clientConnection, TxText, this.encoding);
 			}
 			else if (ExpectContent || (this.onlyHeader && this.ContentAllowed))
@@ -1156,7 +1170,9 @@ namespace Waher.Networking.HTTP
 					return Array.Empty<byte>();
 
 				this.CompleteHeaderOnlyRecord(ExpectContent);
-				if (!await this.http2Stream.WriteHeaders(HeaderBin, !this.onlyHeader && (ExpectContent || LeaveOpen)))
+
+				// An interim response does not end the stream, as the final response follows (RFC 9113, §8.1).
+				if (!await this.http2Stream.WriteHeaders(HeaderBin, this.Interim || (!this.onlyHeader && (ExpectContent || LeaveOpen))))
 					return Array.Empty<byte>();
 
 				if (this.clientConnection.HasSniffers && !(sb is null))
@@ -1447,6 +1463,12 @@ namespace Waher.Networking.HTTP
 			}
 
 			await this.transferEncoding.EncodeAsync(ConstantBuffer, Data, Offset, Count, false);
+
+			// When the last Content-Length byte has been sent, the client has the complete response, and can send the next
+			// request on the connection, even if the resource has not finished processing (RFC 9112, §9.3.2).
+
+			if (!(this.contentLengthEncoding is null) && this.contentLengthEncoding.BytesLeft == 0)
+				this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
 
 			if (!(this.httpServer is null) && ((TP = DateTime.UtcNow) - this.lastPing).TotalSeconds >= 1)
 			{

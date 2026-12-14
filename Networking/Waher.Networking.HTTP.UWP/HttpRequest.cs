@@ -35,6 +35,7 @@ namespace Waher.Networking.HTTP
 		private Guid? requestId = null;
 		private ContentResponse decoded = null;
 		internal HttpClientConnection clientConnection = null;
+		internal TaskCompletionSource<bool> responded = null;	// HTTP/1.x: Completed when the request has been responded to, with true, if the connection is kept open.
 		internal bool tempSession = false;
 		internal bool defaultEncrypted = false;
 

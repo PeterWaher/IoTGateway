@@ -491,7 +491,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test15/Text.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test15/Text.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 			Request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(100, 119);
 
 			using HttpResponseMessage Response = await Client.SendAsync(Request, CancellationToken.None);
@@ -524,7 +528,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test16/Text.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test16/Text.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 			Request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(980, null);
 
 			using HttpResponseMessage Response = await Client.SendAsync(Request, CancellationToken.None);
@@ -557,7 +565,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test17/Text.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test17/Text.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 			Request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(null, 20);
 
 			using HttpResponseMessage Response = await Client.SendAsync(Request, CancellationToken.None);
@@ -590,7 +602,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test18/Text.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Test18/Text.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 			Request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(100, 199);
 			Request.Headers.Range.Ranges.Add(new System.Net.Http.Headers.RangeItemHeaderValue(null, 100));
 
@@ -629,7 +645,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Put, "http://localhost:8081/Test19/String2.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Put, "http://localhost:8081/Test19/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			byte[] Data = new byte[20];
 			int i;
@@ -646,7 +666,11 @@ namespace Waher.Networking.HTTP.Test
 			for (i = 0; i < 20; i++)
 				Data[i] = (byte)'2';
 
-			using HttpRequestMessage Request2 = new(HttpMethod.Put, "http://localhost:8081/Test19/String2.txt");
+			using HttpRequestMessage Request2 = new(HttpMethod.Put, "http://localhost:8081/Test19/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			Request2.Content = new ByteArrayContent(Data);
 			Request2.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(0, 19, 40);
@@ -654,7 +678,11 @@ namespace Waher.Networking.HTTP.Test
 			using HttpResponseMessage Response2 = await Client.SendAsync(Request2, CancellationToken.None);
 			Response2.EnsureSuccessStatusCode();
 
-			using HttpRequestMessage Request3 = new(HttpMethod.Get, "http://localhost:8081/Test19/String2.txt");
+			using HttpRequestMessage Request3 = new(HttpMethod.Get, "http://localhost:8081/Test19/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			using HttpResponseMessage Response3 = await Client.SendAsync(Request3, CancellationToken.None);
 			Response3.EnsureSuccessStatusCode();
@@ -687,7 +715,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Patch, "http://localhost:8081/Test20/String2.txt");
+			using HttpRequestMessage Request = new(HttpMethod.Patch, "http://localhost:8081/Test20/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			byte[] Data = new byte[20];
 			int i;
@@ -704,7 +736,11 @@ namespace Waher.Networking.HTTP.Test
 			for (i = 0; i < 20; i++)
 				Data[i] = (byte)'2';
 
-			using HttpRequestMessage Request2 = new(HttpMethod.Patch, "http://localhost:8081/Test20/String2.txt");
+			using HttpRequestMessage Request2 = new(HttpMethod.Patch, "http://localhost:8081/Test20/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			Request2.Content = new ByteArrayContent(Data);
 			Request2.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(0, 19, 40);
@@ -712,7 +748,11 @@ namespace Waher.Networking.HTTP.Test
 			using HttpResponseMessage Response2 = await Client.SendAsync(Request2, CancellationToken.None);
 			Response2.EnsureSuccessStatusCode();
 
-			using HttpRequestMessage Request3 = new(HttpMethod.Get, "http://localhost:8081/Test20/String2.txt");
+			using HttpRequestMessage Request3 = new(HttpMethod.Get, "http://localhost:8081/Test20/String2.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			using HttpResponseMessage Response3 = await Client.SendAsync(Request3, CancellationToken.None);
 			Response3.EnsureSuccessStatusCode();
@@ -748,7 +788,11 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
 			};
 
-			using HttpRequestMessage Request = new(HttpMethod.Head, "http://localhost:8081/test21.png");
+			using HttpRequestMessage Request = new(HttpMethod.Head, "http://localhost:8081/test21.png")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 
 			using HttpResponseMessage Response = await Client.SendAsync(Request, CancellationToken.None);
 			Response.EnsureSuccessStatusCode();
@@ -1054,6 +1098,8 @@ namespace Waher.Networking.HTTP.Test
 			};
 			using HttpRequestMessage Request = new(HttpMethod.Post, "http://localhost:8081/Proxy31/test31/SetA")
 			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact,
 				Content = new StringContent("hej")
 			};
 
@@ -1062,6 +1108,8 @@ namespace Waher.Networking.HTTP.Test
 
 			using HttpRequestMessage Request2 = new(HttpMethod.Post, "http://localhost:8081/Proxy31/test31/SetB")
 			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact,
 				Content = new StringContent("på")
 			};
 
@@ -1070,13 +1118,19 @@ namespace Waher.Networking.HTTP.Test
 
 			using HttpRequestMessage Request3 = new(HttpMethod.Post, "http://localhost:8081/Proxy31/test31/SetC")
 			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact,
 				Content = new StringContent("dej")
 			};
 
 			using HttpResponseMessage Response3 = await Client.SendAsync(Request3, CancellationToken.None);
 			Response3.EnsureSuccessStatusCode();
 
-			using HttpRequestMessage Request4 = new(HttpMethod.Get, "http://localhost:8081/Proxy31/test31.txt");
+			using HttpRequestMessage Request4 = new(HttpMethod.Get, "http://localhost:8081/Proxy31/test31.txt")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact
+			};
 			using HttpResponseMessage Response4 = await Client.SendAsync(Request4, CancellationToken.None);
 			Response4.EnsureSuccessStatusCode();
 

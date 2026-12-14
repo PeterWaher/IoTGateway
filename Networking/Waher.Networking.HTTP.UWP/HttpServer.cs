@@ -2274,25 +2274,31 @@ namespace Waher.Networking.HTTP
 			HttpFieldUserAgent UserAgent;
 			HttpFieldFrom From;
 
-			lock (this.statSynch)
+			// A request that waits for 100 (Continue) is registered twice, before and after its content is received,
+			// but counted once.
+
+			if (!Request.Header.continue100Sent)
 			{
-				this.nrCalls++;
-
-				this.IncLocked(Request.Header.Method, this.callsPerMethod);
-
-				if (!(Resource is null))
-					this.IncLocked(Resource.ResourceName, this.callsPerResource);
-
-				if (!((UserAgent = Request.Header.UserAgent) is null) &&
-					!string.IsNullOrEmpty(UserAgent.Value))
+				lock (this.statSynch)
 				{
-					this.IncLocked(UserAgent.Value, this.callsPerUserAgent);
-				}
+					this.nrCalls++;
 
-				if (!((From = Request.Header.From) is null))
-					this.IncLocked(From.Value, this.callsPerFrom);
-				else
-					this.IncLocked(Request.RemoteEndPoint.RemovePortNumber(), this.callsPerFrom);
+					this.IncLocked(Request.Header.Method, this.callsPerMethod);
+
+					if (!(Resource is null))
+						this.IncLocked(Resource.ResourceName, this.callsPerResource);
+
+					if (!((UserAgent = Request.Header.UserAgent) is null) &&
+						!string.IsNullOrEmpty(UserAgent.Value))
+					{
+						this.IncLocked(UserAgent.Value, this.callsPerUserAgent);
+					}
+
+					if (!((From = Request.Header.From) is null))
+						this.IncLocked(From.Value, this.callsPerFrom);
+					else
+						this.IncLocked(Request.RemoteEndPoint.RemovePortNumber(), this.callsPerFrom);
+				}
 			}
 
 			RequestInfo Info = new RequestInfo()
@@ -2382,7 +2388,7 @@ namespace Waher.Networking.HTTP
 					Info.StatusCode = StatusCode;
 					this.currentRequests.Remove(Request);
 				}
-				else if (StatusCode != 0)
+				else if (StatusCode >= 200)		// Interim responses, as 100 (Continue) in HTTP/2, can precede the registration of the request.
 				{
 					Log.Warning("Late response.", Request.Header.Resource,
 						Request.RemoteEndPoint, "LateResponse",
@@ -2673,7 +2679,7 @@ namespace Waher.Networking.HTTP
 					Log.Exception(ex);
 					Record?.Dispose();
 				}
-
+			
 				return false;
 			}
 		}

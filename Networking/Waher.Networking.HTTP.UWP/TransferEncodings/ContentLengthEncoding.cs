@@ -36,6 +36,11 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		}
 
 		/// <summary>
+		/// Number of bytes left of the content.
+		/// </summary>
+		internal long BytesLeft => this.bytesLeft;
+
+		/// <summary>
 		/// Is called when new binary data has been received that needs to be decoded.
 		/// </summary>
 		/// <param name="ConstantBuffer">If the contents of the buffer remains constant (true),
@@ -52,9 +57,6 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		{
 			ulong NrAccepted;
 
-			if (this.output is null || !await this.output.SendAsync(ConstantBuffer, Data, Offset, NrRead))
-				this.transferError = true;
-
 			if (NrRead >= this.bytesLeft)
 			{
 				NrAccepted = (uint)this.bytesLeft;
@@ -65,6 +67,11 @@ namespace Waher.Networking.HTTP.TransferEncodings
 				NrAccepted = (uint)NrRead;
 				this.bytesLeft -= NrRead;
 			}
+
+			// Only the accepted bytes are content. Any bytes after them belong to the next message.
+
+			if (this.output is null || !await this.output.SendAsync(ConstantBuffer, Data, Offset, (int)NrAccepted))
+				this.transferError = true;
 
 			if (this.bytesLeft == 0)
 				NrAccepted |= 0x100000000UL;

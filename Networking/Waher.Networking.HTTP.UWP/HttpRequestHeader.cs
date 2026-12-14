@@ -43,6 +43,7 @@ namespace Waher.Networking.HTTP
 		private string fragment = string.Empty;
 		private string uriScheme = string.Empty;
 		private double httpVersion = -1;
+		internal bool continue100Sent = false;	// If 100 (Continue) has been sent, and the content of the request is waited for.
 
 		/// <summary>
 		/// Contains information about all fields in an HTTP request header.
@@ -506,7 +507,8 @@ namespace Waher.Networking.HTTP
 				if (this.method == "TRACE")
 					return false;
 
-				if (!(this.expect is null) && this.expect.Continue100)
+				// The content is read after 100 (Continue). In HTTP/1.0, the expectation is ignored (RFC 9110, §10.1.1).
+				if (!(this.expect is null) && this.expect.Continue100 && this.httpVersion >= 1.1)
 					return false;
 
 				if (!(this.ContentLength is null) && this.ContentLength.ContentLength > 0)

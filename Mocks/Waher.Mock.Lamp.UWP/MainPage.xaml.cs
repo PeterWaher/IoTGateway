@@ -76,7 +76,7 @@ namespace Waher.Mock.Lamp.UWP
 			if (!(eventSink is null) && eventSink.ListView == this.EventsListView)
 			{
 				Log.Unregister(eventSink);
-				eventSink.Dispose();
+				eventSink.DisposeAsync().Wait();
 				eventSink = null;
 			}
 

@@ -76,7 +76,7 @@ namespace Waher.Security.JWT.Test
 			Assert.AreEqual(true, Token.TryGetClaim("admin", out object Admin));
 			Assert.AreEqual(true, Admin);
 
-			using JwtFactory Factory = JwtFactory.CreateHmacSha256(Encoding.ASCII.GetBytes("secret"));
+			using JwtFactory Factory = JwtFactory.CreateHmacSha256(Encoding.ASCII.GetBytes("secret"), "Test");
 			Assert.AreEqual(true, Factory.IsValid(Token));
 		}
 
@@ -98,14 +98,14 @@ namespace Waher.Security.JWT.Test
 			Assert.AreEqual(true, Token.TryGetClaim("admin", out object Admin));
 			Assert.AreEqual(true, Admin);
 
-			using JwtFactory Factory = JwtFactory.CreateHmacSha256(Encoding.ASCII.GetBytes("wrong secret"));
+			using JwtFactory Factory = JwtFactory.CreateHmacSha256(Encoding.ASCII.GetBytes("wrong secret"), "Test");
 			Assert.AreEqual(false, Factory.IsValid(Token));
 		}
 
 		[TestMethod]
 		public void JWT_Test_05_CreateToken_HS256()
 		{
-			using JwtFactory Factory = JwtFactory.CreateHmacSha256();
+			using JwtFactory Factory = JwtFactory.CreateHmacSha256("Test");
 			DateTime Expires = DateTime.Today.ToUniversalTime().AddDays(2);
 			string TokenStr = Factory.Create(
 				new KeyValuePair<string, object>(JwtClaims.Subject, "test user"),
@@ -127,7 +127,7 @@ namespace Waher.Security.JWT.Test
 		[TestMethod]
 		public void JWT_Test_06_CreateToken_RS256()
 		{
-			using JwtFactory Factory = JwtFactory.CreateRsa256();
+			using JwtFactory Factory = JwtFactory.CreateRsa256("Test");
 			DateTime Expires = DateTime.Today.ToUniversalTime().AddDays(2);
 			string TokenStr = Factory.Create(
 				new KeyValuePair<string, object>(JwtClaims.Subject, "test user"),

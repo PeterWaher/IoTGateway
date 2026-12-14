@@ -357,7 +357,7 @@ namespace Waher.Mock.Lamp.UWP
 				this.xmppClient = null;
 			}
 
-			Log.Terminate();
+			Log.TerminateAsync().Wait();
 
 			deferral.Complete();
 		}

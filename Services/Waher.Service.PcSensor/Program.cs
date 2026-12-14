@@ -208,7 +208,7 @@ namespace Waher.Service.PcSensor
 					Fields.Add(new StringField(ThingReference.Empty, Now, "OS Version", Environment.OSVersion.VersionString, FieldType.Identity, FieldQoS.AutomaticReadout));
 					Fields.Add(new Int32Field(ThingReference.Empty, Now, "Processor Count", Environment.ProcessorCount, FieldType.Status, FieldQoS.AutomaticReadout));
 
-					string[] InstanceNames;
+					string[]? InstanceNames;
 					string FieldName;
 					string Unit;
 					double Value;

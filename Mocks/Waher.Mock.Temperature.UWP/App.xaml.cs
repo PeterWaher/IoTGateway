@@ -550,7 +550,7 @@ namespace Waher.Mock.Temperature.UWP
 				this.xmppClient = null;
 			}
 
-			Log.Terminate();
+			Log.TerminateAsync().Wait();
 
 			deferral.Complete();
 		}

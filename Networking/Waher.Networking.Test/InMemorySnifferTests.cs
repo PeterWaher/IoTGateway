@@ -11,7 +11,7 @@ namespace Waher.Networking.Test
 		[TestInitialize]
 		public void TestInitialize()
 		{
-			this.sniffer = new InMemorySniffer();
+			this.sniffer = new InMemorySniffer("Test");
 		}
 
 		[TestCleanup]
@@ -32,7 +32,7 @@ namespace Waher.Networking.Test
 			StringBuilder sb = new();
 
 			using StringWriter Writer = new(sb);
-			using TextWriterSniffer Output = new(Writer, BinaryPresentationMethod.Hexadecimal)
+			using TextWriterSniffer Output = new(Writer, BinaryPresentationMethod.Hexadecimal, "Test")
 			{
 				IncludeTimestamp = IncludeTimestamp
 			};

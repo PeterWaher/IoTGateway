@@ -22,6 +22,7 @@ namespace Waher.Mock
 		/// </summary>
 		/// <param name="ListView">Component receiving incoming events.</param>
 		public ListViewSniffer(ListView ListView)
+			: base("Mock List View")
 		{
 			this.listView = ListView;
 		}

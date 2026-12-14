@@ -213,7 +213,7 @@ namespace Waher.Networking.CoAP.Test
 			// must not contain a token, options or payload. Some implementations treat them as
 			// message format errors otherwise.
 
-			InMemorySniffer Sniffer = new();
+			InMemorySniffer Sniffer = new("Test");
 			this.client.Add(Sniffer);
 
 			object Response = await this.Get("coap://127.0.0.1:5693/separate");

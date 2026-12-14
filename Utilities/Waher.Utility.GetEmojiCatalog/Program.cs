@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
-using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
 using System.Xml.Xsl;
 using Waher.Content.Xsl;
 using Waher.Events;
@@ -12,7 +13,7 @@ namespace Waher.Utility.GetEmojiCatalog
 {
 	public class Program
 	{
-		static void Main(string[] _)
+		static async Task Main(string[] _)
 		{
 			string Html;
 
@@ -34,8 +35,9 @@ namespace Waher.Utility.GetEmojiCatalog
 				{
 					Log.Informational("Downloading table.");
 
-					WebClient Client = new();
-					Client.DownloadFile("http://unicodey.com/emoji-data/table.htm", "table.htm");
+					using HttpClient Client = new();
+					byte[] Data = await Client.GetByteArrayAsync("http://unicodey.com/emoji-data/table.htm");
+					File.WriteAllBytes("table.htm", Data);
 
 					Log.Informational("Loading table");
 					Html = File.ReadAllText("table.htm");
@@ -77,7 +79,7 @@ namespace Waher.Utility.GetEmojiCatalog
 			finally
 			{
 				ConsoleOut.Flush(true);
-				Log.TerminateAsync().Wait();
+				await Log.TerminateAsync();
 			}
 		}
 	}

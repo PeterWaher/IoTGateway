@@ -1,6 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Runtime.Console;
@@ -108,23 +107,28 @@ namespace Waher.Runtime.Threading.Test
 			CheckLockStackTrace(obj);
 		}
 
+		private static Task StartWorker(Func<Task> Worker)
+		{
+			// These workers deliberately sleep while holding locks. Start each on a dedicated thread.
+			return Task.Factory.StartNew(Worker, CancellationToken.None,
+				TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+		}
+
 		[TestMethod]
 		public async Task Test_04_ReadWrite()
 		{
 			using MultiReadSingleWriteObject obj = new();
 			CheckCreatorStackTrace(obj);
 
-			TaskCompletionSource<bool> Done1 = new();
-			TaskCompletionSource<bool> Done2 = new();
 			long Token = obj.Token;
 
-			Thread T1 = new(async () =>
+			Task Reader = StartWorker(async () =>
 			{
+				Assert.AreEqual(0, obj.NrReaders);
+
+				await obj.BeginRead();
 				try
 				{
-					Assert.AreEqual(0, obj.NrReaders);
-
-					await obj.BeginRead();
 					Assert.AreEqual(1, obj.NrReaders);
 					Assert.IsFalse(obj.IsWriting);
 					Assert.AreEqual(Token + 1, obj.Token);
@@ -135,29 +139,26 @@ namespace Waher.Runtime.Threading.Test
 					Assert.IsFalse(obj.IsWriting);
 					Assert.AreEqual(Token + 1, obj.Token);
 					CheckLockStackTrace(obj);
-
-					await obj.EndRead();
-					Assert.AreEqual(0, obj.NrReaders);
-					CheckLockStackTrace(obj);
-
-					Done1.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done1.SetException(ex);
+					await obj.EndRead();
 				}
+
+				Assert.AreEqual(0, obj.NrReaders);
+				CheckLockStackTrace(obj);
 			});
 
-			Thread T2 = new(async () =>
+			Task Writer = StartWorker(async () =>
 			{
+				Thread.Sleep(1000);
+				Assert.AreEqual(1, obj.NrReaders);
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
+
+				await obj.BeginWrite();
 				try
 				{
-					Thread.Sleep(1000);
-					Assert.AreEqual(1, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					await obj.BeginWrite();
 					Assert.AreEqual(0, obj.NrReaders);
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(Token + 3, obj.Token);
@@ -167,24 +168,17 @@ namespace Waher.Runtime.Threading.Test
 					Assert.AreEqual(0, obj.NrReaders);
 					Assert.IsTrue(obj.IsWriting);
 					CheckLockStackTrace(obj);
-
-					await obj.EndWrite();
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					Done2.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done2.SetException(ex);
+					await obj.EndWrite();
 				}
+
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
 			});
 
-			T1.Start();
-			T2.Start();
-
-			Assert.IsTrue(await Done1.Task);
-			Assert.IsTrue(await Done2.Task);
+			await Task.WhenAll(Reader, Writer);
 			Assert.AreEqual(Token + 4, obj.Token);
 		}
 
@@ -194,17 +188,15 @@ namespace Waher.Runtime.Threading.Test
 			using MultiReadSingleWriteObject obj = new();
 			CheckCreatorStackTrace(obj);
 
-			TaskCompletionSource<bool> Done1 = new();
-			TaskCompletionSource<bool> Done2 = new();
 			long Token = obj.Token;
 
-			Thread T1 = new(async () =>
+			Task Writer = StartWorker(async () =>
 			{
+				Assert.IsFalse(obj.IsWriting);
+
+				await obj.BeginWrite();
 				try
 				{
-					Assert.IsFalse(obj.IsWriting);
-
-					await obj.BeginWrite();
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(0, obj.NrReaders);
 					Assert.AreEqual(Token + 1, obj.Token);
@@ -214,29 +206,26 @@ namespace Waher.Runtime.Threading.Test
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(0, obj.NrReaders);
 					CheckLockStackTrace(obj);
-
-					await obj.EndWrite();
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					Done1.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done1.SetException(ex);
+					await obj.EndWrite();
 				}
+
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
 			});
 
-			Thread T2 = new(async () =>
+			Task Reader = StartWorker(async () =>
 			{
+				Thread.Sleep(1000);
+				Assert.IsTrue(obj.IsWriting);
+				Assert.AreEqual(0, obj.NrReaders);
+				CheckLockStackTrace(obj);
+
+				await obj.BeginRead();
 				try
 				{
-					Thread.Sleep(1000);
-					Assert.IsTrue(obj.IsWriting);
-					Assert.AreEqual(0, obj.NrReaders);
-					CheckLockStackTrace(obj);
-
-					await obj.BeginRead();
 					Assert.IsFalse(obj.IsWriting);
 					Assert.AreEqual(1, obj.NrReaders);
 					Assert.AreEqual(Token + 3, obj.Token);
@@ -246,24 +235,17 @@ namespace Waher.Runtime.Threading.Test
 					Assert.IsFalse(obj.IsWriting);
 					Assert.AreEqual(1, obj.NrReaders);
 					CheckLockStackTrace(obj);
-
-					await obj.EndRead();
-					Assert.AreEqual(0, obj.NrReaders);
-					CheckLockStackTrace(obj);
-
-					Done2.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done2.SetException(ex);
+					await obj.EndRead();
 				}
+
+				Assert.AreEqual(0, obj.NrReaders);
+				CheckLockStackTrace(obj);
 			});
 
-			T1.Start();
-			T2.Start();
-
-			Assert.IsTrue(await Done1.Task);
-			Assert.IsTrue(await Done2.Task);
+			await Task.WhenAll(Writer, Reader);
 			Assert.AreEqual(Token + 4, obj.Token);
 		}
 
@@ -273,17 +255,15 @@ namespace Waher.Runtime.Threading.Test
 			using MultiReadSingleWriteObject obj = new();
 			CheckCreatorStackTrace(obj);
 
-			TaskCompletionSource<bool> Done1 = new();
-			TaskCompletionSource<bool> Done2 = new();
 			long Token = obj.Token;
 
-			Thread T1 = new(async () =>
+			Task FirstWriter = StartWorker(async () =>
 			{
+				Assert.IsFalse(obj.IsWriting);
+
+				await obj.BeginWrite();
 				try
 				{
-					Assert.IsFalse(obj.IsWriting);
-
-					await obj.BeginWrite();
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(0, obj.NrReaders);
 					Assert.AreEqual(Token + 1, obj.Token);
@@ -293,51 +273,41 @@ namespace Waher.Runtime.Threading.Test
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(0, obj.NrReaders);
 					CheckLockStackTrace(obj);
-
-					await obj.EndWrite();
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					Done1.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done1.SetException(ex);
+					await obj.EndWrite();
 				}
+
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
 			});
 
-			Thread T2 = new(async () =>
+			Task SecondWriter = StartWorker(async () =>
 			{
+				Thread.Sleep(1000);
+				Assert.IsTrue(obj.IsWriting);
+				Assert.AreEqual(0, obj.NrReaders);
+				CheckLockStackTrace(obj);
+
+				await obj.BeginWrite();
 				try
 				{
-					Thread.Sleep(1000);
-					Assert.IsTrue(obj.IsWriting);
-					Assert.AreEqual(0, obj.NrReaders);
-					CheckLockStackTrace(obj);
-
-					await obj.BeginWrite();
 					Assert.IsTrue(obj.IsWriting);
 					Assert.AreEqual(0, obj.NrReaders);
 					Assert.AreEqual(Token + 3, obj.Token);
 					CheckLockStackTrace(obj);
-
-					await obj.EndWrite();
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					Done2.SetResult(true);
 				}
-				catch (Exception ex)
+				finally
 				{
-					Done2.SetException(ex);
+					await obj.EndWrite();
 				}
+
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
 			});
 
-			T1.Start();
-			T2.Start();
-
-			Assert.IsTrue(await Done1.Task);
-			Assert.IsTrue(await Done2.Task);
+			await Task.WhenAll(FirstWriter, SecondWriter);
 			Assert.AreEqual(Token + 4, obj.Token);
 		}
 
@@ -347,130 +317,91 @@ namespace Waher.Runtime.Threading.Test
 			using MultiReadSingleWriteObject obj = new();
 			CheckCreatorStackTrace(obj);
 
-			TaskCompletionSource<bool> Done1 = new();
-			TaskCompletionSource<bool> Done2 = new();
 			long Token = obj.Token;
 
-			Thread T1 = new(async () =>
+			Task Reader = StartWorker(async () =>
 			{
+				Assert.AreEqual(0, obj.NrReaders);
+
+				await obj.BeginRead();
 				try
 				{
-					Assert.AreEqual(0, obj.NrReaders);
-
-					await obj.BeginRead();
 					Assert.AreEqual(1, obj.NrReaders);
 					Assert.IsFalse(obj.IsWriting);
 					Assert.AreEqual(Token + 1, obj.Token);
 					CheckLockStackTrace(obj);
 
 					await obj.BeginRead();
-					Assert.AreEqual(2, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					Assert.AreEqual(Token + 1, obj.Token);
-					CheckLockStackTrace(obj);
-
-					Thread.Sleep(2000);
-					Assert.AreEqual(2, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					Assert.AreEqual(Token + 1, obj.Token);
-					CheckLockStackTrace(obj);
-
-					await obj.EndRead();
-					Assert.AreEqual(1, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					Assert.AreEqual(Token + 1, obj.Token);
-					CheckLockStackTrace(obj);
-
-					Thread.Sleep(2000);
-					Assert.AreEqual(1, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					Assert.AreEqual(Token + 1, obj.Token);
-					CheckLockStackTrace(obj);
-
-					await obj.EndRead();
-					Assert.AreEqual(0, obj.NrReaders);
-					CheckLockStackTrace(obj);
-
-					Done1.SetResult(true);
-				}
-				catch (Exception ex)
-				{
-					Done1.SetException(ex);
-				}
-			});
-
-			Thread T2 = new(async () =>
-			{
-				try
-				{
-					Thread.Sleep(1000);
-					Assert.AreEqual(2, obj.NrReaders);
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					await obj.BeginWrite();
-					Assert.AreEqual(0, obj.NrReaders);
-					Assert.IsTrue(obj.IsWriting);
-					Assert.AreEqual(Token + 3, obj.Token);
-					CheckLockStackTrace(obj);
-
-					Thread.Sleep(2000);
-					Assert.AreEqual(0, obj.NrReaders);
-					Assert.IsTrue(obj.IsWriting);
-					Assert.AreEqual(Token + 3, obj.Token);
-					CheckLockStackTrace(obj);
-
-					await obj.EndWrite();
-					Assert.IsFalse(obj.IsWriting);
-					CheckLockStackTrace(obj);
-
-					Done2.SetResult(true);
-				}
-				catch (Exception ex)
-				{
-					Done2.SetException(ex);
-				}
-			});
-
-			T1.Start();
-			T2.Start();
-
-			Assert.IsTrue(await Done1.Task);
-			Assert.IsTrue(await Done2.Task);
-			Assert.AreEqual(Token + 4, obj.Token);
-		}
-
-		private class Counter(long StartValue)
-		{
-			private readonly object synchObj = new();
-			private long token = StartValue;
-
-			public long Token
-			{
-				get
-				{
-					lock (this.synchObj)
+					try
 					{
-						return this.token;
+						Assert.AreEqual(2, obj.NrReaders);
+						Assert.IsFalse(obj.IsWriting);
+						Assert.AreEqual(Token + 1, obj.Token);
+						CheckLockStackTrace(obj);
+
+						Thread.Sleep(2000);
+						Assert.AreEqual(2, obj.NrReaders);
+						Assert.IsFalse(obj.IsWriting);
+						Assert.AreEqual(Token + 1, obj.Token);
+						CheckLockStackTrace(obj);
 					}
-				}
-			}
+					finally
+					{
+						await obj.EndRead();
+					}
 
-			public long PreInc()
-			{
-				lock (this.synchObj)
-				{
-					return ++this.token;
-				}
-			}
+					Assert.AreEqual(1, obj.NrReaders);
+					Assert.IsFalse(obj.IsWriting);
+					Assert.AreEqual(Token + 1, obj.Token);
+					CheckLockStackTrace(obj);
 
-			public long PostInc()
-			{
-				lock (this.synchObj)
-				{
-					return this.token++;
+					Thread.Sleep(2000);
+					Assert.AreEqual(1, obj.NrReaders);
+					Assert.IsFalse(obj.IsWriting);
+					Assert.AreEqual(Token + 1, obj.Token);
+					CheckLockStackTrace(obj);
 				}
-			}
+				finally
+				{
+					await obj.EndRead();
+				}
+
+				Assert.AreEqual(0, obj.NrReaders);
+				CheckLockStackTrace(obj);
+			});
+
+			Task Writer = StartWorker(async () =>
+			{
+				Thread.Sleep(1000);
+				Assert.AreEqual(2, obj.NrReaders);
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
+
+				await obj.BeginWrite();
+				try
+				{
+					Assert.AreEqual(0, obj.NrReaders);
+					Assert.IsTrue(obj.IsWriting);
+					Assert.AreEqual(Token + 3, obj.Token);
+					CheckLockStackTrace(obj);
+
+					Thread.Sleep(2000);
+					Assert.AreEqual(0, obj.NrReaders);
+					Assert.IsTrue(obj.IsWriting);
+					Assert.AreEqual(Token + 3, obj.Token);
+					CheckLockStackTrace(obj);
+				}
+				finally
+				{
+					await obj.EndWrite();
+				}
+
+				Assert.IsFalse(obj.IsWriting);
+				CheckLockStackTrace(obj);
+			});
+
+			await Task.WhenAll(Reader, Writer);
+			Assert.AreEqual(Token + 4, obj.Token);
 		}
 
 		[TestMethod]
@@ -479,104 +410,94 @@ namespace Waher.Runtime.Threading.Test
 			using MultiReadSingleWriteObject obj = new();
 			CheckCreatorStackTrace(obj);
 
-			LinkedList<TaskCompletionSource<bool>> Tasks = new();
+			Task[] Tasks = new Task[100];
 			Random rnd = new();
-			int i;
 			int NrReads = 0;
 			int NrWrites = 0;
-			Counter Counter = new(obj.Token);
+			long ExpectedToken = obj.Token;
 
-			for (i = 0; i < 100; i++)
+			// Count both transitions on entry. A waiter can acquire the next lock
+			// before EndRead or EndWrite returns to the releasing worker.
+			long BeginLockCycle() => Interlocked.Add(ref ExpectedToken, 2) - 1;
+
+			for (int i = 0; i < Tasks.Length; i++)
 			{
-				TaskCompletionSource<bool> Result = new();
-				Thread T = new(async (P) =>
+				Tasks[i] = StartWorker(async () =>
 				{
-					try
+					DateTime Start = DateTime.Now;
+					int j;
+
+					while ((DateTime.Now - Start).TotalSeconds < 30)
 					{
-						DateTime Start = DateTime.Now;
-						int j;
-
-						while ((DateTime.Now - Start).TotalSeconds < 30)
+						lock (rnd)
 						{
-							lock (rnd)
-							{
-								j = rnd.Next(1, 200);
-							}
+							j = rnd.Next(1, 200);
+						}
 
-							if (j > 100)
+						if (j > 100)
+						{
+							await obj.BeginWrite();
+							try
 							{
-								await obj.BeginWrite();
+								long WriteToken = BeginLockCycle();
 								Assert.AreEqual(0, obj.NrReaders);
 								Assert.IsTrue(obj.IsWriting);
-								Assert.AreEqual(Counter.PreInc(), obj.Token);
+								Assert.AreEqual(WriteToken, obj.Token);
 								CheckLockStackTrace(obj);
 								NrWrites++;
 
 								Thread.Sleep(10);
 								Assert.AreEqual(0, obj.NrReaders);
 								Assert.IsTrue(obj.IsWriting);
-								Assert.AreEqual(Counter.PostInc(), obj.Token);
+								Assert.AreEqual(WriteToken, obj.Token);
 								CheckLockStackTrace(obj);
-
-								await obj.EndWrite();
-
-								Thread.Sleep(j - 100);
 							}
-							else
+							finally
 							{
-								int NrReaders = await obj.BeginRead();
+								await obj.EndWrite();
+							}
+
+							Thread.Sleep(j - 100);
+						}
+						else
+						{
+							int NrReaders = await obj.BeginRead();
+							long ReadToken;
+							try
+							{
 								Assert.IsFalse(obj.IsWriting);
+								Assert.IsTrue(NrReaders > 0);
 
-								switch (NrReaders)
-								{
-									case 0:
-										Assert.Fail();
-										break;
+								// A later reader can resume before the first has updated ExpectedToken.
+								ReadToken = obj.Token;
+								if (NrReaders == 1)
+									Assert.AreEqual(BeginLockCycle(), ReadToken);
 
-									case 1:
-										Assert.AreEqual(Counter.PreInc(), obj.Token);
-										break;
-
-									default:
-										Assert.AreEqual(Counter.Token, obj.Token);
-										break;
-								}
-								NrReads++;
-
+								Interlocked.Increment(ref NrReads);
 								Thread.Sleep(10);
 								Assert.IsFalse(obj.IsWriting);
 								Assert.IsTrue(obj.NrReaders > 0);
-
-								NrReaders = await obj.EndRead();
-
-								if (NrReaders == 0)
-									Assert.AreEqual(Counter.PreInc(), obj.Token);
-								else
-									Assert.AreEqual(Counter.Token, obj.Token);
-
-								Thread.Sleep(j);
+								Assert.AreEqual(ReadToken, obj.Token);
 							}
-						}
+							finally
+							{
+								NrReaders = await obj.EndRead();
+							}
 
-						((TaskCompletionSource<bool>)P).TrySetResult(true);
-					}
-					catch (Exception ex)
-					{
-						((TaskCompletionSource<bool>)P).TrySetException(ex);
+							if (NrReaders == 0)
+								Assert.IsTrue(obj.Token > ReadToken);
+
+							Thread.Sleep(j);
+						}
 					}
 				});
-
-				Tasks.AddLast(Result);
-				T.Start(Result);
 			}
 
-			foreach (TaskCompletionSource<bool> Task in Tasks)
-				Assert.IsTrue(await Task.Task);
+			await Task.WhenAll(Tasks);
 
 			ConsoleOut.WriteLine("Nr reads: " + NrReads.ToString());
 			ConsoleOut.WriteLine("Nr writes: " + NrWrites.ToString());
-			Assert.AreEqual(Counter.Token, obj.Token);
+			Assert.AreEqual(ExpectedToken, obj.Token);
 		}
-
 	}
 }

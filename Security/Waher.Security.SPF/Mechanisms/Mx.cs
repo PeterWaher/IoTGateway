@@ -31,8 +31,11 @@ namespace Waher.Security.SPF.Mechanisms
 			if (this.term.dnsLookupsLeft-- <= 0)
 				throw new Exception("DNS Lookup maximum reached.");
 
+			// A domain without MX records does not match, even if it has an address: the implicit MX of
+			// mail delivery does not apply here (RFC 7208, section 5.4).
+
 			string TargetDomain = this.TargetDomain;
-			string[] Exchanges = await DnsResolver.TryLookupMailExchange(TargetDomain);
+			string[] Exchanges = await DnsResolver.TryLookupMailExchange(TargetDomain, false);
 			if (Exchanges is null)
 				return SpfResult.Fail;
 

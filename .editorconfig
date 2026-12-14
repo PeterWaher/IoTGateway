@@ -2,3 +2,10 @@
 
 # DV2001: No Dependency Diagram linked
 dotnet_diagnostic.DV2001.severity = silent
+
+[Waher.IoTGateway.Setup.Windows/UtilityInstall.cs]
+
+# Setup copies Program.cs from Waher.Utility.Install, which builds without nullable analysis.
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8625.severity = none

@@ -123,18 +123,16 @@ namespace Waher.Networking.DNS.Test
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_10_Resolve_Service_Endpoint_2()
 		{
-			SRV Endpoint = await DnsResolver.LookupServiceEndpoint("cibernotar.io", "xmpp-client", "tcp");
+			SRV Endpoint = await DnsResolver.LookupServiceEndpoint("cybercity.online", "xmpp-client", "tcp");
 			ConsoleOut.WriteLine(Endpoint.ToString());
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_11_Resolve_Service_Endpoint_3()
 		{
-			SRV Endpoint = await DnsResolver.LookupServiceEndpoint("cibernotar.io", "xmpp-server", "tcp");
+			SRV Endpoint = await DnsResolver.LookupServiceEndpoint("cybercity.online", "xmpp-server", "tcp");
 			ConsoleOut.WriteLine(Endpoint.ToString());
 		}
 
@@ -155,7 +153,6 @@ namespace Waher.Networking.DNS.Test
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_14_Resolve_Mail_Exchange_3()
 		{
 			await TestExchange("waher.se");
@@ -168,35 +165,35 @@ namespace Waher.Networking.DNS.Test
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_16_Resolve_Mail_Exchange_5()
 		{
-			await TestExchange("littlesister.se");
+			await TestExchange("lils.is");
 		}
 
+		// Every block list must answer two test addresses (RFC 5782, section 5): 127.0.0.1 is never listed, and
+		// 127.0.0.2 always is. Spamhaus refuses queries that come through large public DNS resolvers, such as
+		// 8.8.8.8: it answers them with an error address, which looks like a listing.
+
 		[TestMethod]
-		[Ignore]
 		public async Task Test_17_Resolve_DNSBL_Lookup_OK_IP()
 		{
-			string[] Reasons = await DnsResolver.LookupBlackList(IPAddress.Parse("194.9.95.112"), "zen.spamhaus.org");
+			string[] Reasons = await DnsResolver.LookupBlackList(IPAddress.Parse("127.0.0.1"), "zen.spamhaus.org");
 			Assert.IsNull(Reasons);
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_18_Resolve_DNSBL_Lookup_Spam_IP()
 		{
-			string[] Reasons = await DnsResolver.LookupBlackList(IPAddress.Parse("179.49.7.95"), "zen.spamhaus.org");
+			string[] Reasons = await DnsResolver.LookupBlackList(IPAddress.Parse("127.0.0.2"), "zen.spamhaus.org");
 			Assert.IsNotNull(Reasons);
 			foreach (string Reason in Reasons)
 				ConsoleOut.WriteLine(Reason);
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_19_Resolve_Reverse_IP4_Lookup()
 		{
-			string[] DomainNames = await DnsResolver.LookupDomainName(IPAddress.Parse("90.224.165.60"));
+			string[] DomainNames = await DnsResolver.LookupDomainName(IPAddress.Parse("1.1.1.1"));
 			foreach (string DomainName in DomainNames)
 				ConsoleOut.WriteLine(DomainName);
 		}
@@ -210,7 +207,6 @@ namespace Waher.Networking.DNS.Test
 		}
 
 		[TestMethod]
-		[Ignore]
 		public async Task Test_21_Resolve_TXT_2()
 		{
 			string[] Text = await DnsResolver.LookupText("waher.se");

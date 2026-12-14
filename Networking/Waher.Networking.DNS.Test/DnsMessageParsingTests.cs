@@ -1,0 +1,123 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.IO;
+using System.Net;
+using Waher.Networking.DNS.Communication;
+using Waher.Networking.DNS.ResourceRecords;
+
+namespace Waher.Networking.DNS.Test
+{
+	/// <summary>
+	/// Parses DNS messages built by hand, without network access. Malformed names must be rejected
+	/// with an exception. Earlier versions recursed until the process died of a stack overflow.
+	/// </summary>
+	[TestClass]
+	public class DnsMessageParsingTests
+	{
+		[TestMethod]
+		public void Test_01_Query()
+		{
+			DnsMessage Message = Parse("12 34 01 00 00 01 00 00 00 00 00 00 " +
+				"07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 01 00 01");
+
+			Assert.AreEqual(1, Message.Questions.Length);
+			Assert.AreEqual("example.com", Message.Questions[0].QNAME);
+		}
+
+		[TestMethod]
+		public void Test_02_Compressed_Names()
+		{
+			// Question: example.com MX, at offset 12.
+			// Answer: owner name is a pointer to the question name. The MX exchange name is the label
+			// "mail" (offset 43) followed by a pointer to offset 12.
+			// Additional: A record whose owner name points to offset 43, i.e. a chain of two pointers.
+
+			DnsMessage Message = Parse("12 34 81 80 00 01 00 01 00 00 00 01 " +
+				"07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 0F 00 01 " +
+				"C0 0C 00 0F 00 01 00 00 0E 10 00 09 00 0A 04 6D 61 69 6C C0 0C " +
+				"C0 2B 00 01 00 01 00 00 0E 10 00 04 0A 00 00 01");
+
+			Assert.AreEqual("example.com", Message.Questions[0].QNAME);
+
+			Assert.AreEqual(1, Message.Answer.Length);
+			MX Mx = Message.Answer[0] as MX;
+			Assert.IsNotNull(Mx);
+			Assert.AreEqual("example.com", Mx.Name);
+			Assert.AreEqual((ushort)10, Mx.Preference);
+			Assert.AreEqual("mail.example.com", Mx.Exchange);
+
+			Assert.AreEqual(1, Message.Additional.Length);
+			A Rec = Message.Additional[0] as A;
+			Assert.IsNotNull(Rec);
+			Assert.AreEqual("mail.example.com", Rec.Name);
+			Assert.AreEqual(IPAddress.Parse("10.0.0.1"), Rec.Address);
+		}
+
+		[TestMethod]
+		public void Test_03_Missing_Question()
+		{
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00");
+		}
+
+		[TestMethod]
+		public void Test_04_Missing_Answer()
+		{
+			AssertRejected("12 34 81 80 00 01 00 01 00 00 00 00 " +
+				"07 65 78 61 6D 70 6C 65 03 63 6F 6D 00 00 01 00 01");
+		}
+
+		[TestMethod]
+		public void Test_05_Pointer_To_Itself()
+		{
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 C0 0C 00 01 00 01");
+		}
+
+		[TestMethod]
+		public void Test_06_Pointer_Into_Own_Name()
+		{
+			// Label "a", then a pointer back to that label: a loop made of a backwards pointer.
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 01 61 C0 0C 00 01 00 01");
+		}
+
+		[TestMethod]
+		public void Test_07_Forward_Pointer()
+		{
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 C0 0E 00 00 01 00 01");
+		}
+
+		[TestMethod]
+		public void Test_08_Pointer_Cut_Off()
+		{
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 C0");
+		}
+
+		[TestMethod]
+		public void Test_09_Label_Cut_Off()
+		{
+			AssertRejected("00 00 01 00 00 01 00 00 00 00 00 00 07 65 78 61 6D");
+		}
+
+		private static DnsMessage Parse(string Hex)
+		{
+			return new DnsMessage(FromHex(Hex));
+		}
+
+		private static void AssertRejected(string Hex)
+		{
+			byte[] Bin = FromHex(Hex);
+			Assert.ThrowsExactly<IOException>(() => { new DnsMessage(Bin); });
+		}
+
+		private static byte[] FromHex(string Hex)
+		{
+			string[] Parts = Hex.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+			byte[] Result = new byte[Parts.Length];
+			int i;
+
+			for (i = 0; i < Parts.Length; i++)
+				Result[i] = Convert.ToByte(Parts[i], 16);
+
+			return Result;
+		}
+	}
+}

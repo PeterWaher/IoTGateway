@@ -35,6 +35,9 @@ namespace Waher.Networking.DNS.Communication
 		private static MethodInfo getUnicode = null;
 		private static bool initialized = false;
 
+		// A valid name has at most 127 labels, and needs at most one compression pointer per label.
+		private const int MaxNameCompressionPointers = 128;
+
 		private readonly Dictionary<ushort, Rec> outgoingMessages = new Dictionary<ushort, Rec>();
 		private readonly LinkedList<KeyValuePair<byte[], IPEndPoint>> outputQueue = new LinkedList<KeyValuePair<byte[], IPEndPoint>>();
 		private ProfilerThread thread = null;
@@ -112,6 +115,11 @@ namespace Waher.Networking.DNS.Communication
 				this.scheduler.Add(DateTime.Now.AddSeconds(2), this.CheckRetry, Rec);
 			}
 
+			await this.Transmit(ConstantBuffer, Message, Destination);
+		}
+
+		private async Task Transmit(bool ConstantBuffer, byte[] Message, IPEndPoint Destination)
+		{
 			lock (this.outputQueue)
 			{
 				if (this.isWriting)
@@ -123,39 +131,72 @@ namespace Waher.Networking.DNS.Communication
 					this.isWriting = true;
 			}
 
-			try
+			while (!(Message is null))
 			{
-				while (!(Message is null))
+				try
 				{
 					this.thread?.Event("Tx");
 					this.TransmitBinary(ConstantBuffer, Message);
 
 					await this.SendAsync(ConstantBuffer, Message, Destination);
+				}
+				catch (Exception ex)
+				{
+					// The messages after it are still sent.
+					await this.TransmissionFailed(Message, ex);
+				}
 
-					if (this.disposed)
-						return;
+				if (this.disposed)
+					return;
 
-					lock (this.outputQueue)
+				lock (this.outputQueue)
+				{
+					if (this.outputQueue.First is null)
 					{
-						if (this.outputQueue.First is null)
-						{
-							this.isWriting = false;
-							Message = null;
-						}
-						else
-						{
-							Message = this.outputQueue.First.Value.Key;
-							Destination = this.outputQueue.First.Value.Value;
-							this.outputQueue.RemoveFirst();
-						}
+						this.isWriting = false;
+						Message = null;
+					}
+					else
+					{
+						Message = this.outputQueue.First.Value.Key;
+						Destination = this.outputQueue.First.Value.Value;
+						this.outputQueue.RemoveFirst();
 					}
 				}
 			}
-			catch (Exception ex)
+		}
+
+		/// <summary>
+		/// Logs a message that could not be sent. If it is a request, the request fails at once, instead of when
+		/// it times out.
+		/// </summary>
+		/// <param name="Message">Encoded message.</param>
+		/// <param name="ex">Exception raised when sending it.</param>
+		private async Task TransmissionFailed(byte[] Message, Exception ex)
+		{
+			try
 			{
 				ex = Log.UnnestException(ex);
 				this.thread?.Exception(ex);
 				this.Exception(ex);
+
+				if (Message.Length < 2)
+					return;
+
+				ushort ID = (ushort)((Message[0] << 8) | Message[1]);
+				bool IsRequest;
+
+				lock (this.outgoingMessages)
+				{
+					IsRequest = this.outgoingMessages.TryGetValue(ID, out Rec Rec) && Rec.Output == Message;
+				}
+
+				if (IsRequest)
+					await this.ProcessMessageFailure(ID);
+			}
+			catch (Exception ex2)
+			{
+				Log.Exception(ex2);
 			}
 		}
 
@@ -172,13 +213,42 @@ namespace Waher.Networking.DNS.Communication
 		{
 			Rec Rec = (Rec)P;
 
+			// A request is sent again until it is no longer registered: when it is answered, when it fails, or
+			// when nobody waits for its response any longer. Retries also stop if a newer request takes its ID.
+			// The record is not registered anew for each retry, so removing it stops the retries at any time.
 			lock (this.outgoingMessages)
 			{
-				if (!this.outgoingMessages.ContainsKey(Rec.ID))
+				if (!this.outgoingMessages.TryGetValue(Rec.ID, out Rec Registered) ||
+					Registered != Rec)
+				{
 					return Task.CompletedTask;
+				}
 			}
 
-			return this.BeginTransmit(Rec.ID, Rec.ConstantBuffer, Rec.Output, Rec.Destination, Rec.Callback, Rec.State);
+			if (this.disposed)
+				return Task.CompletedTask;
+
+			this.scheduler?.Add(DateTime.Now.AddSeconds(2), this.CheckRetry, Rec);
+
+			return this.Transmit(Rec.ConstantBuffer, Rec.Output, Rec.Destination);
+		}
+
+		/// <summary>
+		/// Forgets a request nobody waits for any longer, so it is not sent again.
+		/// </summary>
+		/// <param name="ID">Request ID.</param>
+		/// <param name="State">State object of the request, to make sure a newer request with the same ID
+		/// is not forgotten.</param>
+		private void Forget(ushort ID, object State)
+		{
+			lock (this.outgoingMessages)
+			{
+				if (this.outgoingMessages.TryGetValue(ID, out Rec Rec) &&
+					Rec.State == State)
+				{
+					this.outgoingMessages.Remove(ID);
+				}
+			}
 		}
 
 		/// <summary>
@@ -260,8 +330,15 @@ namespace Waher.Networking.DNS.Communication
 		public Task SendRequest(OpCode OpCode, bool Recursive, Question[] Questions,
 			IPEndPoint Destination, EventHandlerAsync<DnsMessageEventArgs> Callback, object State)
 		{
+			byte[] Packet = EncodeRequest(OpCode, Recursive, Questions, out ushort ID);
+
+			return this.BeginTransmit(ID, true, Packet, Destination, Callback, State);
+		}
+
+		private static byte[] EncodeRequest(OpCode OpCode, bool Recursive, Question[] Questions, out ushort ID)
+		{
 			using MemoryStream Request = new MemoryStream();
-			ushort ID = DnsResolver.NextID;
+			ID = DnsResolver.NextID;
 
 			WriteUInt16(ID, Request);
 
@@ -293,9 +370,7 @@ namespace Waher.Networking.DNS.Communication
 				WriteUInt16((ushort)Q.QCLASS, Request);
 			}
 
-			byte[] Packet = Request.ToArray();
-
-			return this.BeginTransmit(ID, true, Packet, Destination, Callback, State);
+			return Request.ToArray();
 		}
 
 		/// <summary>
@@ -312,20 +387,26 @@ namespace Waher.Networking.DNS.Communication
 		{
 			TaskCompletionSource<DnsMessage> Result = new TaskCompletionSource<DnsMessage>();
 			DateTime TP = DateTime.MinValue;
+			byte[] Packet = EncodeRequest(OpCode, Recursive, Questions, out ushort ID);
 
-			await this.SendRequest(OpCode, Recursive, Questions, Destination, (Sender, e) =>
+			await this.BeginTransmit(ID, true, Packet, Destination, (Sender, e) =>
 			{
 				this.scheduler?.Remove(TP);
 				((TaskCompletionSource<DnsMessage>)e.State).TrySetResult(e.Message);
 				return Task.CompletedTask;
 			}, Result);
 
-			TP = DateTime.Now.AddMilliseconds(Timeout);
-			TP = this.scheduler.Add(TP, (P) =>
+			if (!Result.Task.IsCompleted)	// A request that could not be sent has already failed.
 			{
-				((TaskCompletionSource<DnsMessage>)P).TrySetException(
-					new TimeoutException("No DNS response returned within the given time."));
-			}, Result);
+				TP = DateTime.Now.AddMilliseconds(Timeout);
+				TP = this.scheduler.Add(TP, (P) =>
+				{
+					this.Forget(ID, P);
+
+					((TaskCompletionSource<DnsMessage>)P).TrySetException(
+						new TimeoutException("No DNS response returned within the given time."));
+				}, Result);
+			}
 
 			return await Result.Task;
 		}
@@ -451,13 +532,18 @@ namespace Waher.Networking.DNS.Communication
 
 			StringBuilder sb = null;
 			string s;
-			bool Continue = true;
+			long ResumePosition = -1;
+			long PointerLimit = 0;
+			int NrPointers = 0;
 
-			while (Continue)
+			while (true)
 			{
 				int Len = Data.ReadByte();
 				if (Len == 0)
 					break;
+
+				if (Len < 0)
+					throw new IOException("Unexpected end of stream.");
 
 				switch (Len & 192)
 				{
@@ -470,34 +556,48 @@ namespace Waher.Networking.DNS.Communication
 						if (!(getUnicode is null))
 							s = (string)getUnicode.Invoke(idnMapping, new object[] { s });
 
+						if (sb is null)
+							sb = new StringBuilder();
+						else
+							sb.Append('.');
+
+						sb.Append(s);
 						break;
 
 					case 192:
-						ushort Offset = (byte)(Len & 63);
-						Offset <<= 8;
-						Offset |= (byte)(Data.ReadByte());
+						int b = Data.ReadByte();
+						if (b < 0)
+							throw new IOException("Unexpected end of stream.");
 
-						long Bak = Data.Position;
+						int Offset = ((Len & 63) << 8) | b;
 
+						if (ResumePosition < 0)
+						{
+							ResumePosition = Data.Position;
+							PointerLimit = ResumePosition - 2;	// Position of the first pointer.
+						}
+
+						// A pointer must point to a prior occurrence of a name (RFC 1035, section 4.1.4).
+						// Requiring each pointer to point before the previous one means pointers cannot
+						// form a loop, so the name always ends.
+
+						if (Offset >= PointerLimit)
+							throw new IOException("Invalid DNS name compression pointer.");
+
+						if (++NrPointers > MaxNameCompressionPointers)
+							throw new IOException("Too many DNS name compression pointers.");
+
+						PointerLimit = Offset;
 						Data.Position = Offset;
-
-						s = ReadName(Data);
-
-						Data.Position = Bak;
-						Continue = false;
 						break;
 
 					default:
 						throw new NotSupportedException("Unsupported Label Type.");
 				}
-
-				if (sb is null)
-					sb = new StringBuilder();
-				else
-					sb.Append('.');
-
-				sb.Append(s);
 			}
+
+			if (ResumePosition >= 0)
+				Data.Position = ResumePosition;
 
 			return sb?.ToString() ?? string.Empty;
 		}

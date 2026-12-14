@@ -100,7 +100,22 @@ namespace Waher.Networking.DNS.Communication
 			{
 				while (!this.disposed)
 				{
-					UdpReceiveResult Data = await this.udp.ReceiveAsync();
+					UdpReceiveResult Data;
+
+					try
+					{
+						Data = await this.udp.ReceiveAsync();
+					}
+					catch (SocketException ex) 
+					when (ex.SocketErrorCode == SocketError.ConnectionReset ||
+						ex.SocketErrorCode == SocketError.NetworkReset)
+					{
+						// Windows reports an ICMP error caused by an earlier datagram (port unreachable, or time to
+						// live exceeded) to the next receive on the socket. The socket still works.
+						this.Warning("An earlier datagram was not delivered (" + ex.SocketErrorCode.ToString() + ").");
+						continue;
+					}
+
 					if (this.disposed)
 						return;
 

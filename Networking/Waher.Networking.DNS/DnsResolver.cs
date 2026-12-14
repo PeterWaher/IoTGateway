@@ -24,6 +24,7 @@ namespace Waher.Networking.DNS
 	/// RFC 1035: https://tools.ietf.org/html/rfc1035: DOMAIN NAMES - IMPLEMENTATION AND SPECIFICATION
 	/// RFC 2782: https://tools.ietf.org/html/rfc2782: A DNS RR for specifying the location of services (DNS SRV)
 	/// RFC 3596: https://tools.ietf.org/html/rfc3596: DNS Extensions to Support IP Version 6
+	/// RFC 5321: https://tools.ietf.org/html/rfc5321: Simple Mail Transfer Protocol (section 5.1: Locating the Target Host)
 	/// RFC 5782: https://tools.ietf.org/html/rfc5782: DNS Blacklists and Whitelists
 	/// RFC 7208: https://tools.ietf.org/html/rfc7208: Sender Policy Framework (SPF) for Authorizing Use of Domains in Email, Version 1
 	/// RFC 8484: https://tools.ietf.org/html/rfc8484: DNS Queries over HTTPS (DoH)
@@ -43,6 +44,24 @@ namespace Waher.Networking.DNS
 		private static DnsUdpClient udpClient = null;
 		private static bool networkChanged = false;
 		private static int nestingDepth = 0;
+
+		// Limits for one resolution, including the look-ups of name server addresses it starts when it
+		// follows referrals. Without them, a referral cycle recurses, or loops, without end.
+		private const int MaxReferralDepth = 7;             // Nested name server address look-ups (as in BIND).
+		private const int MaxQueriesPerResolution = 32;     // Queries in total, answered from the cache or not.
+
+		private class QueryBudget
+		{
+			public int QueriesLeft = MaxQueriesPerResolution;
+		}
+
+		// Why a resolution found no answer.
+		private class ResolutionStatus
+		{
+			// A server answered that the name exists, but has no records of the type asked for (NODATA,
+			// RFC 2308, section 2.2). Not set if the name does not exist, or the look-up failed.
+			public bool NoData = false;
+		}
 
 		static DnsResolver()
 		{
@@ -186,16 +205,27 @@ namespace Waher.Networking.DNS
 		/// <param name="CLASS">Resource Record Class of interest.</param>
 		/// <param name="Thread">Optional profiling thread.</param>
 		/// <returns>Answer to the query, if able, null otherwise.</returns>
-		public static async Task<ResourceRecord[]> Resolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread)
+		public static Task<ResourceRecord[]> Resolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread)
 		{
-			ResourceRecord[] Result = await TryResolve(Name, TYPE, ExceptionType, CLASS, Thread)
-				?? throw new GenericException("Unable to resolve DNS query: " + Name,
+			return Resolve(Name, TYPE, ExceptionType, CLASS, Thread, 0, new QueryBudget());
+		}
+
+		private static async Task<ResourceRecord[]> Resolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread,
+			int Depth, QueryBudget Budget)
+		{
+			ResourceRecord[] Result = await TryResolve(Name, TYPE, ExceptionType, CLASS, Thread, Depth, Budget)
+				?? throw UnableToResolve(Name, TYPE, CLASS);
+
+			return Result;
+		}
+
+		private static GenericException UnableToResolve(string Name, QTYPE TYPE, QCLASS CLASS)
+		{
+			return new GenericException("Unable to resolve DNS query: " + Name,
 				null, Name, null, null, null, null, null,
 				new KeyValuePair<string, object>("Name", Name),
 				new KeyValuePair<string, object>("TYPE", TYPE),
 				new KeyValuePair<string, object>("CLASS", CLASS));
-
-			return Result;
 		}
 
 		/// <summary>
@@ -245,8 +275,20 @@ namespace Waher.Networking.DNS
 		/// <param name="CLASS">Resource Record Class of interest.</param>
 		/// <param name="Thread">Optional profiling thread.</param>
 		/// <returns>Answer to the query, if able, null otherwise.</returns>
-		public static async Task<ResourceRecord[]> TryResolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread)
+		public static Task<ResourceRecord[]> TryResolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread)
 		{
+			return TryResolve(Name, TYPE, ExceptionType, CLASS, Thread, 0, new QueryBudget());
+		}
+
+		// Depth: how many name server address look-ups this resolution is nested in.
+		// Budget: queries left for the whole resolution, shared with the look-ups nested in it.
+		// Status: if given, it tells why the resolution found no answer. It is not shared with nested look-ups.
+		private static async Task<ResourceRecord[]> TryResolve(string Name, QTYPE TYPE, TYPE? ExceptionType, QCLASS CLASS, ProfilerThread Thread,
+			int Depth, QueryBudget Budget, ResolutionStatus Status = null)
+		{
+			if (Depth > MaxReferralDepth)
+				return null;
+
 			LinkedList<KeyValuePair<string, IPEndPoint>> Backup = null;
 			TYPE? ExpectedType;
 			IPEndPoint Destination = null;
@@ -278,6 +320,9 @@ namespace Waher.Networking.DNS
 			{
 				while (true)
 				{
+					if (--Budget.QueriesLeft < 0)
+						return null;
+
 					Thread?.NewState("Query");
 
 					DnsResponse Response = await TryQuery(Name, TYPE, CLASS, Timeout, Destination, false, Thread);
@@ -285,7 +330,7 @@ namespace Waher.Networking.DNS
 
 					if (Response is null)
 					{
-						Destination = await NextDestination(Backup);
+						Destination = await NextDestination(Backup, Depth, Budget);
 						if (Destination is null)
 							return null;
 
@@ -319,35 +364,23 @@ namespace Waher.Networking.DNS
 						{
 							Name = CName;
 							Backup = null;
+							Destination = null;     // The new name is looked up from the start: the cache, then the default server.
+
+							if (!(Status is null))
+								Status.NoData = false;  // Only what is found out about the new name counts.
+
 							continue;
 						}
 					}
 
-					if (!(Response.Authority is null))
+					if (IsReferral(Response))
 					{
 						foreach (ResourceRecord RR in Response.Authority)
 						{
 							if (RR is NS NS)
 							{
 								string Authority = NS.Name2;
-								IPAddress AuthorityAddress = null;
-
-								if (!(Response.Additional is null))
-								{
-									foreach (ResourceRecord RR2 in Response.Additional)
-									{
-										if (RR2 is A A)
-										{
-											AuthorityAddress = A.Address;
-											break;
-										}
-										else if (RR2 is AAAA AAAA)
-										{
-											AuthorityAddress = AAAA.Address;
-											break;
-										}
-									}
-								}
+								IPAddress AuthorityAddress = FindGlue(Response.Additional, Authority);
 
 								if (Backup is null)
 									Backup = new LinkedList<KeyValuePair<string, IPEndPoint>>();
@@ -359,8 +392,10 @@ namespace Waher.Networking.DNS
 							}
 						}
 					}
+					else if (!(Status is null))
+						Status.NoData = true;   // An answer (no error) without the records asked for, and without name servers to ask instead.
 
-					Destination = await NextDestination(Backup);
+					Destination = await NextDestination(Backup, Depth, Budget);
 					if (Destination is null)
 						return null;
 
@@ -470,18 +505,15 @@ namespace Waher.Networking.DNS
 			DnsResponse Response;
 			DnsMessage Message;
 
-			if (Database.HasProvider)
+			// A question to a given name server, when following a referral, needs that server's response, not
+			// what the cache holds for the question: that may be the referral itself.
+			if (Database.HasProvider && Destination is null)
 			{
 				try
 				{
 					Thread?.NewState("Search");
 
-					IEnumerable<DnsResponse> Records = await Database.Find<DnsResponse>();
-
-					Response = await Database.FindFirstDeleteRest<DnsResponse>(new FilterAnd(
-						new FilterFieldEqualTo("Name", Name),
-						new FilterFieldEqualTo("Type", TYPE),
-						new FilterFieldEqualTo("Class", CLASS)));
+					Response = await Database.FindFirstDeleteRest<DnsResponse>(QuestionFilter(Name, TYPE, CLASS));
 
 					if (!(Response is null) && (Response.Expires <= DateTime.Now || Response.Raw is null))
 					{
@@ -579,6 +611,8 @@ namespace Waher.Networking.DNS
 					Thread?.NewState("Store");
 					try
 					{
+						// The response replaces what is stored for the question, such as the referral that led to it.
+						await Database.FindDelete<DnsResponse>(QuestionFilter(Name, TYPE, CLASS));
 						await Database.Insert(Response);
 					}
 					catch (Exception ex)
@@ -591,7 +625,7 @@ namespace Waher.Networking.DNS
 			return Response;
 		}
 
-		private static async Task<IPEndPoint> NextDestination(LinkedList<KeyValuePair<string, IPEndPoint>> Backup)
+		private static async Task<IPEndPoint> NextDestination(LinkedList<KeyValuePair<string, IPEndPoint>> Backup, int Depth, QueryBudget Budget)
 		{
 			IPEndPoint Destination = null;
 
@@ -608,7 +642,7 @@ namespace Waher.Networking.DNS
 
 					try
 					{
-						Addresses = await LookupIP4Addresses(P.Key);
+						Addresses = await LookupIP4Addresses(P.Key, true, Depth + 1, Budget);
 					}
 					catch (Exception)
 					{
@@ -619,7 +653,7 @@ namespace Waher.Networking.DNS
 					{
 						try
 						{
-							Addresses = await LookupIP6Addresses(P.Key);
+							Addresses = await LookupIP6Addresses(P.Key, true, Depth + 1, Budget);
 						}
 						catch (Exception)
 						{
@@ -650,6 +684,59 @@ namespace Waher.Networking.DNS
 			return Destination;
 		}
 
+		private static Filter QuestionFilter(string Name, QTYPE TYPE, QCLASS CLASS)
+		{
+			return new FilterAnd(
+				new FilterFieldEqualTo("Name", Name),
+				new FilterFieldEqualTo("Type", TYPE),
+				new FilterFieldEqualTo("Class", CLASS));
+		}
+
+		// A referral has no answer, and names the name servers to ask instead. A negative answer (NODATA)
+		// has no answer either, but has an SOA record in its authority section (RFC 2308, section 2.2).
+		private static bool IsReferral(DnsResponse Response)
+		{
+			if ((Response.Answer?.Length ?? 0) > 0 || Response.Authority is null)
+				return false;
+
+			bool NameServers = false;
+
+			foreach (ResourceRecord RR in Response.Authority)
+			{
+				if (RR is SOA)
+					return false;
+
+				if (RR is NS)
+					NameServers = true;
+			}
+
+			return NameServers;
+		}
+
+		// The address of a name server, if the referral gives it in its additional section (glue). IPv4 comes
+		// first, as when the resolver looks the address up itself.
+		private static IPAddress FindGlue(ResourceRecord[] Additional, string NameServer)
+		{
+			IPAddress IPv6 = null;
+
+			if (!(Additional is null))
+			{
+				foreach (ResourceRecord RR in Additional)
+				{
+					if (!string.Equals(RR.Name, NameServer, StringComparison.OrdinalIgnoreCase))
+						continue;
+
+					if (RR is A A)
+						return A.Address;
+
+					if (IPv6 is null && RR is AAAA AAAA)
+						IPv6 = AAAA.Address;
+				}
+			}
+
+			return IPv6;
+		}
+
 		private static ResourceRecord[] CheckTtl(ref uint Ttl, ResourceRecord[] Records)
 		{
 			if (!(Records is null))
@@ -673,7 +760,7 @@ namespace Waher.Networking.DNS
 		/// <exception cref="IOException">If the name could not be resolved.</exception>
 		public static Task<IPAddress[]> LookupIP4Addresses(string DomainName)
 		{
-			return LookupIP4Addresses(DomainName, false);
+			return LookupIP4Addresses(DomainName, false, 0, new QueryBudget());
 		}
 
 		/// <summary>
@@ -683,21 +770,21 @@ namespace Waher.Networking.DNS
 		/// <returns>IPv4 address found related to the domain name, or null if not found.</returns>
 		public static Task<IPAddress[]> TryLookupIP4Addresses(string DomainName)
 		{
-			return LookupIP4Addresses(DomainName, true);
+			return LookupIP4Addresses(DomainName, true, 0, new QueryBudget());
 		}
 
-		private static async Task<IPAddress[]> LookupIP4Addresses(string DomainName, bool Try)
+		private static async Task<IPAddress[]> LookupIP4Addresses(string DomainName, bool Try, int Depth, QueryBudget Budget)
 		{
 			ResourceRecord[] Records;
 
 			if (Try)
 			{
-				Records = await TryResolve(DomainName, QTYPE.A, QCLASS.IN);
+				Records = await TryResolve(DomainName, QTYPE.A, null, QCLASS.IN, null, Depth, Budget);
 				if (Records is null)
 					return null;
 			}
 			else
-				Records = await Resolve(DomainName, QTYPE.A, QCLASS.IN);
+				Records = await Resolve(DomainName, QTYPE.A, null, QCLASS.IN, null, Depth, Budget);
 
 			List<IPAddress> Result = new List<IPAddress>();
 
@@ -719,7 +806,7 @@ namespace Waher.Networking.DNS
 		/// <exception cref="IOException">If the name could not be resolved.</exception>
 		public static Task<IPAddress[]> LookupIP6Addresses(string DomainName)
 		{
-			return LookupIP6Addresses(DomainName, false);
+			return LookupIP6Addresses(DomainName, false, 0, new QueryBudget());
 		}
 
 		/// <summary>
@@ -729,25 +816,25 @@ namespace Waher.Networking.DNS
 		/// <returns>IPv6 address found related to the domain name, or null if not found.</returns>
 		public static Task<IPAddress[]> TryLookupIP6Addresses(string DomainName)
 		{
-			return LookupIP6Addresses(DomainName, true);
+			return LookupIP6Addresses(DomainName, true, 0, new QueryBudget());
 		}
 
-		private static async Task<IPAddress[]> LookupIP6Addresses(string DomainName, bool Try)
+		private static async Task<IPAddress[]> LookupIP6Addresses(string DomainName, bool Try, int Depth, QueryBudget Budget)
 		{
 			ResourceRecord[] Records;
 
 			if (Try)
 			{
-				Records = await TryResolve(DomainName, QTYPE.AAAA, QCLASS.IN);
+				Records = await TryResolve(DomainName, QTYPE.AAAA, null, QCLASS.IN, null, Depth, Budget);
 				if (Records is null)
 					return null;
 			}
 			else
-				Records = await Resolve(DomainName, QTYPE.AAAA, QCLASS.IN);
+				Records = await Resolve(DomainName, QTYPE.AAAA, null, QCLASS.IN, null, Depth, Budget);
 
 			List<IPAddress> Result = new List<IPAddress>();
 
-			foreach (ResourceRecord RR in await Resolve(DomainName, QTYPE.AAAA, QCLASS.IN))
+			foreach (ResourceRecord RR in Records)
 			{
 				if (RR is AAAA AAAA)
 					Result.Add(AAAA.Address);
@@ -757,7 +844,9 @@ namespace Waher.Networking.DNS
 		}
 
 		/// <summary>
-		/// Looks up the Mail Exchanges related to a given domain name.
+		/// Looks up the Mail Exchanges related to a given domain name. If the domain has no MX records, but
+		/// has an address, the domain itself is returned: mail to it goes to that address (implicit MX,
+		/// RFC 5321, section 5.1).
 		/// </summary>
 		/// <param name="DomainName">Domain name.</param>
 		/// <returns>Mail Exchanges found related to the domain name.</returns>
@@ -765,31 +854,67 @@ namespace Waher.Networking.DNS
 		/// <exception cref="IOException">If the name could not be resolved.</exception>
 		public static Task<string[]> LookupMailExchange(string DomainName)
 		{
-			return LookupMailExchange(DomainName, false);
+			return LookupMailExchange(DomainName, true, false);
+		}
+
+		/// <summary>
+		/// Looks up the Mail Exchanges related to a given domain name.
+		/// </summary>
+		/// <param name="DomainName">Domain name.</param>
+		/// <param name="ImplicitMx">If the domain itself is returned when it has no MX records, but has an
+		/// address: mail to it goes to that address (implicit MX, RFC 5321, section 5.1). The mx mechanism
+		/// of SPF does without it (RFC 7208, section 5.4).</param>
+		/// <returns>Mail Exchanges found related to the domain name.</returns>
+		/// <exception cref="ArgumentException">If the name does not exist.</exception>
+		/// <exception cref="IOException">If the name could not be resolved.</exception>
+		public static Task<string[]> LookupMailExchange(string DomainName, bool ImplicitMx)
+		{
+			return LookupMailExchange(DomainName, ImplicitMx, false);
+		}
+
+		/// <summary>
+		/// Tries to look up the Mail Exchanges related to a given domain name. If the domain has no MX records,
+		/// but has an address, the domain itself is returned: mail to it goes to that address (implicit MX,
+		/// RFC 5321, section 5.1).
+		/// </summary>
+		/// <param name="DomainName">Domain name.</param>
+		/// <returns>Mail Exchanges found related to the domain name, or null if not found.</returns>
+		public static Task<string[]> TryLookupMailExchange(string DomainName)
+		{
+			return LookupMailExchange(DomainName, true, true);
 		}
 
 		/// <summary>
 		/// Tries to look up the Mail Exchanges related to a given domain name.
 		/// </summary>
 		/// <param name="DomainName">Domain name.</param>
+		/// <param name="ImplicitMx">If the domain itself is returned when it has no MX records, but has an
+		/// address: mail to it goes to that address (implicit MX, RFC 5321, section 5.1). The mx mechanism
+		/// of SPF does without it (RFC 7208, section 5.4).</param>
 		/// <returns>Mail Exchanges found related to the domain name, or null if not found.</returns>
-		public static Task<string[]> TryLookupMailExchange(string DomainName)
+		public static Task<string[]> TryLookupMailExchange(string DomainName, bool ImplicitMx)
 		{
-			return LookupMailExchange(DomainName, true);
+			return LookupMailExchange(DomainName, ImplicitMx, true);
 		}
 
-		private static async Task<string[]> LookupMailExchange(string DomainName, bool Try)
+		private static async Task<string[]> LookupMailExchange(string DomainName, bool ImplicitMx, bool Try)
 		{
-			ResourceRecord[] RRs;
+			ResolutionStatus Status = new ResolutionStatus();
+			ResourceRecord[] RRs = await TryResolve(DomainName, QTYPE.MX, null, QCLASS.IN, null, 0, new QueryBudget(), Status);
 
-			if (Try)
+			if (RRs is null)
 			{
-				RRs = await TryResolve(DomainName, QTYPE.MX, TYPE.A, QCLASS.IN);
-				if (RRs is null)
+				// Only if the domain exists and has no MX records. Not if the look-up failed: the domain may
+				// have MX records that could not be fetched.
+
+				if (ImplicitMx && Status.NoData && await HasAddress(DomainName))
+					return new string[] { DomainName };
+
+				if (Try)
 					return null;
+				else
+					throw UnableToResolve(DomainName, QTYPE.MX, QCLASS.IN);
 			}
-			else
-				RRs = await Resolve(DomainName, QTYPE.MX, TYPE.A, QCLASS.IN);
 
 			List<MX> Records = new List<MX>();
 
@@ -799,16 +924,7 @@ namespace Waher.Networking.DNS
 					Records.Add(MX);
 			}
 
-			if (Records.Count == 0)
-			{
-				foreach (ResourceRecord RR in RRs)
-				{
-					if (RR is A A)
-						Records.Add(new MX() { Exchange = A.Address.ToString() });
-				}
-			}
-			else
-				Records.Sort((r1, r2) => r2.Preference - r1.Preference);    // Descending
+			Records.Sort((r1, r2) => r2.Preference - r1.Preference);    // Descending
 
 			int i, c = Records.Count;
 			string[] Result = new string[c];
@@ -817,6 +933,16 @@ namespace Waher.Networking.DNS
 				Result[i] = Records[i].Exchange;
 
 			return Result;
+		}
+
+		private static async Task<bool> HasAddress(string DomainName)
+		{
+			IPAddress[] Addresses = await TryLookupIP4Addresses(DomainName);
+
+			if ((Addresses?.Length ?? 0) == 0)
+				Addresses = await TryLookupIP6Addresses(DomainName);
+
+			return (Addresses?.Length ?? 0) > 0;
 		}
 
 		/// <summary>

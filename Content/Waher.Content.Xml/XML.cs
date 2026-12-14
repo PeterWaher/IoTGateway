@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Reflection;
 using System.Text;
 using System.Xml;
@@ -1134,6 +1135,26 @@ namespace Waher.Content.Xml
 			if (E.HasAttribute(Name))
 			{
 				if (long.TryParse(E.GetAttribute(Name), out long Result))
+					return Result;
+				else
+					return DefaultValue;
+			}
+			else
+				return DefaultValue;
+		}
+
+		/// <summary>
+		/// Gets the value of an XML attribute.
+		/// </summary>
+		/// <param name="E">XML Element</param>
+		/// <param name="Name">Name of attribute</param>
+		/// <param name="DefaultValue">Default value.</param>
+		/// <returns>Value of attribute, if found, or the default value, if not found.</returns>
+		public static BigInteger Attribute(XmlElement E, string Name, BigInteger DefaultValue)
+		{
+			if (E.HasAttribute(Name))
+			{
+				if (BigInteger.TryParse(E.GetAttribute(Name), out BigInteger Result))
 					return Result;
 				else
 					return DefaultValue;

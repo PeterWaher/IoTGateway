@@ -20,31 +20,32 @@ namespace Waher.Script.Graphs.Functions.Plots
 			DrawingArea DrawingArea)
 		{
 			SKPaint Pen = null;
-			SKPath Path = null;
+			SKPathBuilder Builder = null;
 			bool First = true;
 
 			try
 			{
 				Pen = Graph.ToPen(Parameters[0], Parameters[1]);
-				Path = new SKPath();
+				Builder = new SKPathBuilder();
 
 				foreach (SKPoint Point in Points)
 				{
 					if (First)
 					{
 						First = false;
-						Path.MoveTo(Point);
+						Builder.MoveTo(Point);
 					}
 					else
-						Path.LineTo(Point);
+						Builder.LineTo(Point);
 				}
 
-				Canvas.DrawPath(Path, Pen);
+				using (SKPath Path = Builder.Detach())
+					Canvas.DrawPath(Path, Pen);
 			}
 			finally
 			{
 				Pen?.Dispose();
-				Path?.Dispose();
+				Builder?.Dispose();
 			}
 		}
 

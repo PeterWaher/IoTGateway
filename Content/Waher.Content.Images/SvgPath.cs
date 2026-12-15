@@ -53,16 +53,16 @@ namespace Waher.Content.Images
 				SKCanvas Canvas = Surface.Canvas;
 				Canvas.Clear(Background);
 
-				SKPath Path = Parse(SvgPath, OffsetX, OffsetY, ScaleX, ScaleY);
-
-				SKPaint IconFill = new SKPaint()
+				using (SKPath Path = Parse(SvgPath, OffsetX, OffsetY, ScaleX, ScaleY))
+				using (SKPaint IconFill = new SKPaint()
 				{
 					IsAntialias = true,
 					Style = SKPaintStyle.Fill,
 					Color = Foreground
-				};
-
-				Canvas.DrawPath(Path, IconFill);
+				})
+				{
+					Canvas.DrawPath(Path, IconFill);
+				}
 
 				return Surface.Snapshot();
 			}
@@ -136,7 +136,16 @@ namespace Waher.Content.Images
 		/// <returns>Parsed path</returns>
 		public static SKPath Parse(string Path, float OffsetX, float OffsetY, float ScaleX, float ScaleY)
 		{
-			SKPath Result = new SKPath();
+			using (SKPathBuilder Result = new SKPathBuilder())
+			{
+				ParseCommands(Result, Path, OffsetX, OffsetY, ScaleX, ScaleY);
+				return Result.Detach();
+			}
+		}
+
+		private static void ParseCommands(SKPathBuilder Result, string Path,
+			float OffsetX, float OffsetY, float ScaleX, float ScaleY)
+		{
 			SvgPathState State = SvgPathState.ExpectCommand;
 			StringBuilder sb = new StringBuilder();
 			float[] Numbers = new float[7];
@@ -231,7 +240,6 @@ namespace Waher.Content.Images
 									break;
 
 								default:
-									Result.Dispose();
 									throw new Exception("Unexpected draw command: " + Command);
 							}
 							break;
@@ -249,10 +257,7 @@ namespace Waher.Content.Images
 								case '\n':
 								case ',':
 									if (!float.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float f))
-									{
-										Result.Dispose();
 										throw new Exception("Invalid number: " + sb.ToString());
-									}
 
 									sb.Clear();
 									Numbers[NumberIndex++] = f;
@@ -285,10 +290,7 @@ namespace Waher.Content.Images
 
 								default:
 									if (!float.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out f))
-									{
-										Result.Dispose();
 										throw new Exception("Invalid number: " + sb.ToString());
-									}
 
 									sb.Clear();
 									Numbers[NumberIndex++] = f;
@@ -306,17 +308,14 @@ namespace Waher.Content.Images
 							break;
 
 						default:
-							Result.Dispose();
 							throw new Exception("Unexpected state: " + State.ToString());
 					}
 				}
 				while (Again);
 			}
-
-			return Result;
 		}
 
-		private static void AddCommand(SKPath Path, char Command, float[] Numbers,
+		private static void AddCommand(SKPathBuilder Path, char Command, float[] Numbers,
 			ref float LastX, ref float LastY, float OffsetX, float OffsetY, float ScaleX, float ScaleY)
 		{
 			switch (Command)

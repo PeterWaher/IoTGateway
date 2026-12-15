@@ -57,10 +57,10 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		{
 			if (this.defined)
 			{
-				this.P1 = Path.LastPoint;
+				this.P1 = PathState.GetLastPoint(Path);
 				PathState.Set(this.xCoordinate, this.yCoordinate);
-				Path.LineTo(this.xCoordinate, this.yCoordinate);
-				this.P2 = Path.LastPoint;
+				PathState.Append(Path, Builder => Builder.LineTo(this.xCoordinate, this.yCoordinate));
+				this.P2 = PathState.GetLastPoint(Path);
 			}
 		
 			return Task.CompletedTask;

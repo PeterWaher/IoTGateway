@@ -61,7 +61,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		{
 			if (this.defined)
 			{
-				this.P0 = Path.LastPoint;
+				this.P0 = PathState.GetLastPoint(Path);
 				this.P1 = new SKPoint(this.xCoordinate, this.yCoordinate);
 				this.P2 = new SKPoint(this.xCoordinate2, this.yCoordinate2);
 				this.P3 = new SKPoint(this.xCoordinate3, this.yCoordinate3);
@@ -69,7 +69,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 				PathState.Set(this.xCoordinate, this.yCoordinate);
 				PathState.Set(this.xCoordinate2, this.yCoordinate2);
 				PathState.Set(this.xCoordinate3, this.yCoordinate3);
-				Path.CubicTo(this.P1, this.P2, this.P3);
+				PathState.Append(Path, Builder => Builder.CubicTo(this.P1, this.P2, this.P3));
 			}
 		
 			return Task.CompletedTask;

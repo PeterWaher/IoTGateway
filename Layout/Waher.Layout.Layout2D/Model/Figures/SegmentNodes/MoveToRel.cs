@@ -56,7 +56,10 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		public override Task Draw(DrawingState State, PathState PathState, SKPath Path)
 		{
 			if (this.defined)
-				Path.MoveTo(PathState.Add0(this.xCoordinate, this.yCoordinate));
+			{
+				SKPoint P = PathState.Add0(this.xCoordinate, this.yCoordinate);
+				PathState.Append(Path, Builder => Builder.MoveTo(P));
+			}
 	
 			return Task.CompletedTask;
 		}

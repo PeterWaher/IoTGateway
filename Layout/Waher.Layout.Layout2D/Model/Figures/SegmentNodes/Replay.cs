@@ -119,7 +119,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		public virtual Task Draw(DrawingState State, PathState PathState, SKPath Path)
 		{
 			if (this.defined)
-				this.reference.Draw(State, PathState, Path);
+				return PathState.DrawSegment(State, this.reference, Path);
 		
 			return Task.CompletedTask;
 		}

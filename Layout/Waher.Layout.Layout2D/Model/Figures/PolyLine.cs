@@ -136,7 +136,7 @@ namespace Waher.Layout.Layout2D.Model.Figures
 			{
 				SKPaint Pen = await this.GetPen(State);
 
-				using (SKPath Path = new SKPath())
+				using (SKPathBuilder Builder = new SKPathBuilder())
 				{
 					bool First = true;
 
@@ -144,14 +144,15 @@ namespace Waher.Layout.Layout2D.Model.Figures
 					{
 						if (First)
 						{
-							Path.MoveTo(V.XCoordinate, V.YCoordinate);
+							Builder.MoveTo(V.XCoordinate, V.YCoordinate);
 							First = false;
 						}
 						else
-							Path.LineTo(V.XCoordinate, V.YCoordinate);
+							Builder.LineTo(V.XCoordinate, V.YCoordinate);
 					}
 
-					State.Canvas.DrawPath(Path, Pen);
+					using (SKPath Path = Builder.Detach())
+						State.Canvas.DrawPath(Path, Pen);
 				}
 
 				if (!(this.tailElement is null) || !(this.headElement is null))

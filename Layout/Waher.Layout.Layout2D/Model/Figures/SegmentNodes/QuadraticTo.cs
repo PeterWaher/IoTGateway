@@ -60,13 +60,13 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		{
 			if (this.defined)
 			{
-				this.P0 = Path.LastPoint;
+				this.P0 = PathState.GetLastPoint(Path);
 				this.P1 = new SKPoint(this.xCoordinate, this.yCoordinate);
 				this.P2 = new SKPoint(this.xCoordinate2, this.yCoordinate2);
 
 				PathState.Set(this.xCoordinate, this.yCoordinate);
 				PathState.Set(this.xCoordinate2, this.yCoordinate2);
-				Path.QuadTo(this.P1, this.P2);
+				PathState.Append(Path, Builder => Builder.QuadTo(this.P1, this.P2));
 			}
 		
 			return Task.CompletedTask;

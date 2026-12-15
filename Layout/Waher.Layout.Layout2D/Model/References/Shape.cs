@@ -83,7 +83,7 @@ namespace Waher.Layout.Layout2D.Model.References
 				foreach (ILayoutElement E in this.Children)
 				{
 					if (E.IsVisible && E is ISegment Segment)
-						await Segment.Draw(State, PathState, Path);
+						await PathState.DrawSegment(State, Segment, Path);
 				}
 			}
 		}
@@ -170,9 +170,9 @@ namespace Waher.Layout.Layout2D.Model.References
 
 								PathState.Set0(X, Y);
 								PathState.TurnTowards(Direction);
-								Path.MoveTo(X, Y);
+								PathState.Append(Path, Builder => Builder.MoveTo(X, Y));
 
-								await Segment.Draw(State, PathState, Path);
+								await PathState.DrawPath(State, Segment);
 							}
 							else
 							{

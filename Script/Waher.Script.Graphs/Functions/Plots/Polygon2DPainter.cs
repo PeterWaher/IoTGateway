@@ -21,33 +21,32 @@ namespace Waher.Script.Graphs.Functions.Plots
 			DrawingArea DrawingArea)
 		{
 			SKColor Color = Graph.ToColor(Parameters[0]);
-			SKPaint Brush = new SKPaint
+			using (SKPaint Brush = new SKPaint
 			{
 				IsAntialias = true,
 				Style = SKPaintStyle.Fill,
 				Color = Color
-			};
-
-			SKPath Path = new SKPath();
-			bool First = true;
-
-			foreach (SKPoint P in Points)
+			})
+			using (SKPathBuilder Builder = new SKPathBuilder())
 			{
-				if (First)
+				bool First = true;
+
+				foreach (SKPoint P in Points)
 				{
-					First = false;
-					Path.MoveTo(P);
+					if (First)
+					{
+						First = false;
+						Builder.MoveTo(P);
+					}
+					else
+						Builder.LineTo(P);
 				}
-				else
-					Path.LineTo(P);
+
+				Builder.Close();
+
+				using (SKPath Path = Builder.Detach())
+					Canvas.DrawPath(Path, Brush);
 			}
-
-			Path.Close();
-
-			Canvas.DrawPath(Path, Brush);
-
-			Brush.Dispose();
-			Path.Dispose();
 		}
 	}
 }

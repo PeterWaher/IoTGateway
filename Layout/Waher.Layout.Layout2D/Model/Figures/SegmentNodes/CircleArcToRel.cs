@@ -58,9 +58,9 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 			if (this.defined)
 			{
 				SKPoint P = PathState.Add(this.xCoordinate, this.yCoordinate);
-				Path.ArcTo(this.r, this.r, 0, SKPathArcSize.Small,
+				PathState.Append(Path, Builder => Builder.ArcTo(this.r, this.r, 0, SKPathArcSize.Small,
 					this.clockDir ? SKPathDirection.Clockwise : SKPathDirection.CounterClockwise,
-					P.X, P.Y);
+					P.X, P.Y));
 			}
 
 			return Task.CompletedTask;

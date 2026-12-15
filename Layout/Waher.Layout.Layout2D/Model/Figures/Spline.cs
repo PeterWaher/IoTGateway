@@ -3,6 +3,7 @@ using System;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Layout.Layout2D.Model.Attributes;
+using Waher.Layout.Layout2D.Model.Figures.SegmentNodes;
 using Waher.Layout.Layout2D.Model.References;
 
 namespace Waher.Layout.Layout2D.Model.Figures
@@ -156,48 +157,48 @@ namespace Waher.Layout.Layout2D.Model.Figures
 			if (c == 0)
 				throw new ArgumentException("No points provided.", nameof(Points));
 
-			if (AppendTo is null)
+			using (SKPathBuilder Builder = AppendTo is null ? new SKPathBuilder() : new SKPathBuilder(AppendTo))
 			{
-				AppendTo = new SKPath();
-				AppendTo.MoveTo(Points[0]);
+				if (AppendTo is null)
+					Builder.MoveTo(Points[0]);
+				else
+				{
+					SKPoint P = AppendTo.LastPoint;
+
+					if (P.X != Points[0].X || P.Y != Points[0].Y)
+						Builder.LineTo(Points[0]);
+				}
+
+				if (c == 1)
+				{
+					Ax = Ay = Bx = By = null;
+					return PathState.FinishPath(Builder, AppendTo);
+				}
+
+				if (c == 2)
+				{
+					Builder.LineTo(Points[1]);
+					Ax = Ay = Bx = By = null;
+					return PathState.FinishPath(Builder, AppendTo);
+				}
+
+				float[] V = new float[c];
+
+				for (i = 0; i < c; i++)
+					V[i] = Points[i].X;
+
+				GetCubicBezierCoefficients(V, out Ax, out Bx);
+
+				for (i = 0; i < c; i++)
+					V[i] = Points[i].Y;
+
+				GetCubicBezierCoefficients(V, out Ay, out By);
+
+				for (i = 0; i < c - 1; i++)
+					Builder.CubicTo(Ax[i], Ay[i], Bx[i], By[i], Points[i + 1].X, Points[i + 1].Y);
+
+				return PathState.FinishPath(Builder, AppendTo);
 			}
-			else
-			{
-				SKPoint P = AppendTo.LastPoint;
-
-				if (P.X != Points[0].X || P.Y != Points[0].Y)
-					AppendTo.LineTo(Points[0]);
-			}
-
-			if (c == 1)
-			{
-				Ax = Ay = Bx = By = null;
-				return AppendTo;
-			}
-
-			if (c == 2)
-			{
-				AppendTo.LineTo(Points[1]);
-				Ax = Ay = Bx = By = null;
-				return AppendTo;
-			}
-
-			float[] V = new float[c];
-
-			for (i = 0; i < c; i++)
-				V[i] = Points[i].X;
-
-			GetCubicBezierCoefficients(V, out Ax, out Bx);
-
-			for (i = 0; i < c; i++)
-				V[i] = Points[i].Y;
-
-			GetCubicBezierCoefficients(V, out Ay, out By);
-
-			for (i = 0; i < c - 1; i++)
-				AppendTo.CubicTo(Ax[i], Ay[i], Bx[i], By[i], Points[i + 1].X, Points[i + 1].Y);
-
-			return AppendTo;
 		}
 
 		/// <summary>

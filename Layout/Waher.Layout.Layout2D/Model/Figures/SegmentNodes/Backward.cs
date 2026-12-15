@@ -59,8 +59,9 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		{
 			if (this.defined)
 			{
-				this.P1 = Path.LastPoint;
-				Path.LineTo(this.P2 = PathState.Backward(this.dist));
+				this.P1 = PathState.GetLastPoint(Path);
+				this.P2 = PathState.Backward(this.dist);
+				PathState.Append(Path, Builder => Builder.LineTo(this.P2));
 			}
 	
 			return Task.CompletedTask;

@@ -26,7 +26,7 @@ namespace Waher.Script.Graphs.Functions.Plots
 			DrawingArea DrawingArea)
 		{
 			SKPaint Brush = null;
-			SKPath Path = null;
+			SKPathBuilder Builder = null;
 			bool First = true;
 
 			try
@@ -36,17 +36,17 @@ namespace Waher.Script.Graphs.Functions.Plots
 					Style = SKPaintStyle.Fill,
 					Color = Graph.ToColor(Parameters[0])
 				};
-				Path = new SKPath();
+				Builder = new SKPathBuilder();
 
 				foreach (SKPoint Point in Points)
 				{
 					if (First)
 					{
 						First = false;
-						Path.MoveTo(Point);
+						Builder.MoveTo(Point);
 					}
 					else
-						Path.LineTo(Point);
+						Builder.LineTo(Point);
 				}
 
 				IElement Zero;
@@ -72,16 +72,17 @@ namespace Waher.Script.Graphs.Functions.Plots
 				int i = PrevPoints.Length;
 
 				while (--i >= 0)
-					Path.LineTo(PrevPoints[i]);
+					Builder.LineTo(PrevPoints[i]);
 
-				Path.LineTo(Points[0]);
+				Builder.LineTo(Points[0]);
 
-				Canvas.DrawPath(Path, Brush);
+				using (SKPath Path = Builder.Detach())
+					Canvas.DrawPath(Path, Brush);
 			}
 			finally
 			{
 				Brush?.Dispose();
-				Path?.Dispose();
+				Builder?.Dispose();
 			}
 		}
 

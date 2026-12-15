@@ -43,7 +43,7 @@ namespace Waher.Layout.Layout2D.Model.Figures
 		{
 			if (this.defined)
 			{
-				using (SKPath Path = new SKPath())
+				using (SKPathBuilder Builder = new SKPathBuilder())
 				{
 					Vertex First = null;
 
@@ -51,22 +51,25 @@ namespace Waher.Layout.Layout2D.Model.Figures
 					{
 						if (First is null)
 						{
-							Path.MoveTo(V.XCoordinate, V.YCoordinate);
+							Builder.MoveTo(V.XCoordinate, V.YCoordinate);
 							First = V;
 						}
 						else
-							Path.LineTo(V.XCoordinate, V.YCoordinate);
+							Builder.LineTo(V.XCoordinate, V.YCoordinate);
 					}
 
-					Path.Close();
+					Builder.Close();
 
-					SKPaint Fill = await this.TryGetFill(State);
-					if (!(Fill is null))
-						State.Canvas.DrawPath(Path, Fill);
+					using (SKPath Path = Builder.Detach())
+					{
+						SKPaint Fill = await this.TryGetFill(State);
+						if (!(Fill is null))
+							State.Canvas.DrawPath(Path, Fill);
 
-					SKPaint Pen = await this.TryGetPen(State);
-					if (!(Pen is null))
-						State.Canvas.DrawPath(Path, Pen);
+						SKPaint Pen = await this.TryGetPen(State);
+						if (!(Pen is null))
+							State.Canvas.DrawPath(Path, Pen);
+					}
 				}
 			}
 

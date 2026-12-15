@@ -206,7 +206,7 @@ namespace Waher.Layout.Layout2D.Model.Figures
 				{
 					PathState PathState = new PathState(this, Path, CalcStart, CalcEnd);
 
-					await this.Draw(State, PathState, Path);
+					await PathState.DrawPath(State, this);
 
 					PathState.FlushSpline();
 
@@ -263,7 +263,7 @@ namespace Waher.Layout.Layout2D.Model.Figures
 				{
 					if (Segment.IsVisible)
 					{
-						await Segment .Draw(State, PathState, Path);
+						await PathState.DrawSegment(State, Segment, Path);
 
 						if (CalcStart &&
 							Segment is IDirectedElement DirectedElement &&

@@ -26,7 +26,7 @@ namespace Waher.Script.Graphs.Functions.Plots
 			DrawingArea DrawingArea)
 		{
 			SKPaint Brush = null;
-			SKPath Path = null;
+			SKPathBuilder Builder = null;
 
 			try
 			{
@@ -35,9 +35,9 @@ namespace Waher.Script.Graphs.Functions.Plots
 					Style = SKPaintStyle.Fill,
 					Color = Graph.ToColor(Parameters[0])
 				};
-				Path = new SKPath();
+				Builder = new SKPathBuilder();
 
-				Path = Plot2DCurvePainter.CreateSpline(Points);
+				Plot2DCurvePainter.AppendSpline(Builder, false, Points);
 
 				IElement Zero;
 				ISet Set = DrawingArea.MinY.AssociatedSet;
@@ -61,16 +61,17 @@ namespace Waher.Script.Graphs.Functions.Plots
 
 				PrevPoints = (SKPoint[])PrevPoints.Clone();
 				Array.Reverse(PrevPoints);
-				Plot2DCurvePainter.CreateSpline(Path, PrevPoints);
+				Plot2DCurvePainter.AppendSpline(Builder, true, PrevPoints);
 
-				Path.LineTo(Points[0]);
+				Builder.LineTo(Points[0]);
 
-				Canvas.DrawPath(Path, Brush);
+				using (SKPath Path = Builder.Detach())
+					Canvas.DrawPath(Path, Brush);
 			}
 			finally
 			{
 				Brush?.Dispose();
-				Path?.Dispose();
+				Builder?.Dispose();
 			}
 		}
 	}

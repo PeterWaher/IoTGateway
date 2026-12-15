@@ -58,7 +58,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 			if (this.defined)
 			{
 				PathState.Set0(this.xCoordinate, this.yCoordinate);
-				Path.MoveTo(this.xCoordinate, this.yCoordinate);
+				PathState.Append(Path, Builder => Builder.MoveTo(this.xCoordinate, this.yCoordinate));
 			}
 		
 			return Task.CompletedTask;

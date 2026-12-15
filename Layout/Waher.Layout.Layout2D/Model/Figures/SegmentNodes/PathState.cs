@@ -1,5 +1,6 @@
 ﻿using SkiaSharp;
 using System;
+using System.Threading.Tasks;
 
 namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 {
@@ -12,6 +13,8 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		private readonly SKPath path;
 		private readonly bool calcStart;
 		private readonly bool calcEnd;
+		private SKPathBuilder builder;
+		private bool buffering;
 		private float x0, y0;
 		private float x, y;
 		private float xPrev, yPrev;
@@ -33,6 +36,87 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 			this.path = Path;
 			this.calcStart = CalcStart;
 			this.calcEnd = CalcEnd;
+		}
+
+		internal async Task DrawPath(DrawingState State, ISegment Segment)
+		{
+			// Only buffer commands during a draw that owns the path.
+			this.buffering = true;
+
+			try
+			{
+				await this.DrawSegment(State, Segment, this.path);
+			}
+			finally
+			{
+				this.buffering = false;
+				this.FlushPath();
+			}
+		}
+
+		internal Task DrawSegment(DrawingState State, ISegment Segment, SKPath Path)
+		{
+			// Extension segments can inspect and modify the supplied SKPath directly.
+			if (this.buffering && Segment.GetType().Assembly != typeof(PathState).Assembly)
+			{
+				this.buffering = false;
+				this.FlushPath();
+			}
+
+			return Segment.Draw(State, this, Path);
+		}
+
+		internal void Append(SKPath Path, Action<SKPathBuilder> Command)
+		{
+			if (Path is null)
+				return;
+
+			if (this.buffering && ReferenceEquals(this.path, Path))
+			{
+				if (this.builder is null)
+					this.builder = new SKPathBuilder(Path);
+
+				Command(this.builder);
+			}
+			else
+			{
+				using (SKPathBuilder Builder = new SKPathBuilder(Path))
+				{
+					Command(Builder);
+					FinishPath(Builder, Path);
+				}
+			}
+		}
+
+		internal static SKPath FinishPath(SKPathBuilder Builder, SKPath AppendTo)
+		{
+			if (AppendTo is null)
+				return Builder.Detach();
+
+			// Copy the geometry back without replacing the caller's SKPath.
+			using (SKPath Result = Builder.Detach())
+				Result.Transform(in SKMatrix.Identity, AppendTo);
+
+			return AppendTo;
+		}
+
+		private void FlushPath()
+		{
+			if (!(this.builder is null))
+			{
+				using (SKPathBuilder Builder = this.builder)
+				{
+					this.builder = null;
+					FinishPath(Builder, this.path);
+				}
+			}
+		}
+
+		internal SKPoint GetLastPoint(SKPath Path)
+		{
+			// The logical coordinates can be ahead of the path while a spline is pending.
+			this.FlushPath();
+			return Path.LastPoint;
 		}
 
 		/// <summary>
@@ -123,7 +207,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		public void CloseLine()
 		{
 			this.Set(this.x0, this.y0);
-			this.path?.Close();
+			this.Append(this.path, Builder => Builder.Close());
 			this.nonSpline = false;
 		}
 
@@ -138,11 +222,12 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 				{
 					this.AddSplineVertex(this.x0, this.y0);
 					this.FlushSpline();
-					this.path?.Close();
+					this.Append(this.path, Builder => Builder.Close());
 					this.nonSpline = false;
 				}
 				else
 				{
+					this.FlushPath();
 					Loop.CreateLoop(this.path, this.currentSpline.ToArray());
 					this.currentSpline = null;
 				}
@@ -291,6 +376,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 			{
 				this.drawingSpline = false;
 
+				this.FlushPath();
 				Spline.CreateSpline(this.path, this.currentSpline.ToArray());
 				this.currentSpline = null;
 				this.nonSpline = false;

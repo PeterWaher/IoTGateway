@@ -55,25 +55,39 @@ namespace Waher.Script.Graphs.Functions.Plots
 		/// <returns>Spline path.</returns>
 		public static SKPath CreateSpline(SKPath AppendTo, params SKPoint[] Points)
 		{
+			using (SKPathBuilder Builder = AppendTo is null ? new SKPathBuilder() : new SKPathBuilder(AppendTo))
+			{
+				AppendSpline(Builder, !(AppendTo is null), Points);
+
+				if (AppendTo is null)
+					return Builder.Detach();
+
+				// Keep the path instance supplied by the caller.
+				using (SKPath Result = Builder.Detach())
+					Result.Transform(in SKMatrix.Identity, AppendTo);
+
+				return AppendTo;
+			}
+		}
+
+		internal static void AppendSpline(SKPathBuilder Builder, bool Connect, SKPoint[] Points)
+		{
 			int i, c = Points.Length;
 			if (c == 0)
 				throw new ArgumentException("No points provided.", nameof(Points));
 
-			if (AppendTo is null)
-			{
-				AppendTo = new SKPath();
-				AppendTo.MoveTo(Points[0]);
-			}
+			if (Connect)
+				Builder.LineTo(Points[0]);
 			else
-				AppendTo.LineTo(Points[0]);
+				Builder.MoveTo(Points[0]);
 
 			if (c == 1)
-				return AppendTo;
+				return;
 
 			if (c == 2)
 			{
-				AppendTo.LineTo(Points[1]);
-				return AppendTo;
+				Builder.LineTo(Points[1]);
+				return;
 			}
 
 			double[] V = new double[c];
@@ -90,11 +104,9 @@ namespace Waher.Script.Graphs.Functions.Plots
 
 			for (i = 0; i < c - 1; i++)
 			{
-				AppendTo.CubicTo((float)Ax[i], (float)Ay[i], (float)Bx[i], (float)By[i],
+				Builder.CubicTo((float)Ax[i], (float)Ay[i], (float)Bx[i], (float)By[i],
 					Points[i + 1].X, Points[i + 1].Y);
 			}
-
-			return AppendTo;
 		}
 
 		/// <summary>

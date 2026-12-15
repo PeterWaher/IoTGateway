@@ -21,7 +21,7 @@ namespace Waher.Script.Graphs.Functions.Plots
 			DrawingArea DrawingArea)
 		{
 			SKPaint Pen = null;
-			SKPath Path = null;
+			SKPathBuilder Builder = null;
 			SKPoint Last = default;
 			bool First = true;
 			int Mode = Math.Sign(Expression.ToDouble(Parameters[0]));
@@ -29,51 +29,52 @@ namespace Waher.Script.Graphs.Functions.Plots
 			try
 			{
 				Pen = Graph.ToPen(Parameters[1], Parameters[2]);
-				Path = new SKPath();
+				Builder = new SKPathBuilder();
 
 				foreach (SKPoint Point in Points)
 				{
 					if (First)
 					{
 						First = false;
-						Path.MoveTo(Point);
+						Builder.MoveTo(Point);
 					}
 					else if (Point.Y == Last.Y || Point.X == Last.X)
-						Path.LineTo(Point);
+						Builder.LineTo(Point);
 					else
 					{
 						switch (Mode)
 						{
 							case -1:
-								Path.LineTo(Last.X, Point.Y);
-								Path.LineTo(Point);
+								Builder.LineTo(Last.X, Point.Y);
+								Builder.LineTo(Point);
 								break;
 
 							case 0:
 								float xm = (Last.X + Point.X) / 2;
-								Path.LineTo(xm, Last.Y);
-								Path.LineTo(xm, Point.Y);
-								Path.LineTo(Point);
+								Builder.LineTo(xm, Last.Y);
+								Builder.LineTo(xm, Point.Y);
+								Builder.LineTo(Point);
 								break;
 
 							case 1:
-								Path.LineTo(Point.X, Last.Y);
-								Path.LineTo(Point);
+								Builder.LineTo(Point.X, Last.Y);
+								Builder.LineTo(Point);
 								break;
 						}
 
-						Path.LineTo(Point);
+						Builder.LineTo(Point);
 					}
 
 					Last = Point;
 				}
 
-				Canvas.DrawPath(Path, Pen);
+				using (SKPath Path = Builder.Detach())
+					Canvas.DrawPath(Path, Pen);
 			}
 			finally
 			{
 				Pen?.Dispose();
-				Path?.Dispose();
+				Builder?.Dispose();
 			}
 		}
 

@@ -12,6 +12,7 @@ using Waher.Runtime.Console;
 using Waher.Runtime.Inventory;
 using Waher.Security.ACME;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Utility.Acme
 {

@@ -3,6 +3,7 @@ using System.Formats.Asn1;
 using System.Numerics;
 using System.Security.Cryptography;
 using Waher.Security.PKCS.Certificates.PKCS5v2_1;
+using Waher.Security.PKCS.HashAlgorithms;
 
 namespace Waher.Security.PKCS.Passwords
 {
@@ -18,7 +19,7 @@ namespace Waher.Security.PKCS.Passwords
 		/// </summary>
 		public const int SaltSize = 8;
 
-		private readonly HashFunction hashFunction;
+		private readonly IHashAlgorithm hashAlgorithm;
 		private readonly int keySize;
 		private readonly int ivSize;
 
@@ -29,9 +30,9 @@ namespace Waher.Security.PKCS.Passwords
 		/// <param name="Iterations">Number of iterations</param>
 		/// <param name="KeySize">Size of derived keys, in bytes.</param>
 		/// <param name="IvSize">Size of derived initialization vectors, in bytes.</param>
-		/// <param name="HashFunction">Hash function used when deriving keys and initialization
-		/// vectors.</param>
-		public PbePkcs12(string Password, int Iterations, int KeySize, int IvSize, HashFunction HashFunction)
+		/// <param name="HashAlgorithm">Hash algorithm used when deriving keys and
+		/// initialization vectors.</param>
+		public PbePkcs12(string Password, int Iterations, int KeySize, int IvSize, IHashAlgorithm HashAlgorithm)
 			: base(Password, Iterations)
 		{
 			if (KeySize <= 0)
@@ -42,7 +43,7 @@ namespace Waher.Security.PKCS.Passwords
 
 			this.keySize = KeySize;
 			this.ivSize = IvSize;
-			this.hashFunction = HashFunction;
+			this.hashAlgorithm = HashAlgorithm ?? throw new ArgumentNullException(nameof(HashAlgorithm));
 		}
 
 		/// <summary>
@@ -56,9 +57,9 @@ namespace Waher.Security.PKCS.Passwords
 		public int IvSize => this.ivSize;
 
 		/// <summary>
-		/// Hash function used when deriving keys and initialization vectors.
+		/// Hash algorithm used when deriving keys and initialization vectors.
 		/// </summary>
-		public HashFunction HashFunction => this.hashFunction;
+		public IHashAlgorithm HashAlgorithm => this.hashAlgorithm;
 
 		/// <summary>
 		/// Creates the symmetric cipher used to encrypt and decrypt data.
@@ -67,16 +68,17 @@ namespace Waher.Security.PKCS.Passwords
 		protected abstract SymmetricAlgorithm CreateCipher();
 
 		/// <summary>
-		/// If the algorithm should be supported by the operating system, for instance, when
-		/// PKCS#12 (PFX) files protected using the algorithm are loaded using
-		/// <see cref="System.Security.Cryptography.X509Certificates.X509Certificate2"/>.
-		/// The password-based encryption algorithms of PKCS#12 are supported, if the cipher
-		/// is available on the platform.
+		/// If the algorithm should be supported by the operating system. The password-based
+		/// encryption algorithms of PKCS#12 are supported, if the cipher is available on the
+		/// platform, and the hash algorithm is supported by the operating system.
 		/// </summary>
 		public override bool SupportedByOS
 		{
 			get
 			{
+				if (!this.hashAlgorithm.SupportedByOS)
+					return false;
+
 				try
 				{
 					using (SymmetricAlgorithm Cipher = this.CreateCipher())
@@ -141,9 +143,9 @@ namespace Waher.Security.PKCS.Passwords
 
 			try
 			{
-				Key = PfxEncoder.DeriveKey(this.hashFunction, FormattedPassword, Salt, Iterations,
+				Key = PfxEncoder.DeriveKey(this.hashAlgorithm, FormattedPassword, Salt, Iterations,
 					PfxEncoder.KeyMaterial, this.keySize);
-				IV = PfxEncoder.DeriveKey(this.hashFunction, FormattedPassword, Salt, Iterations,
+				IV = PfxEncoder.DeriveKey(this.hashAlgorithm, FormattedPassword, Salt, Iterations,
 					PfxEncoder.InitializationVector, this.ivSize);
 
 				using (SymmetricAlgorithm Cipher = this.CreateCipher())

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Waher.Security.PKCS.Certificates.PKCS_12;
+using Waher.Security.PKCS.HashAlgorithms;
 
 namespace Waher.Security.PKCS.Passwords
 {
@@ -30,7 +31,7 @@ namespace Waher.Security.PKCS.Passwords
 		/// <param name="Password">Password</param>
 		/// <param name="Iterations">Number of iterations</param>
 		public PbeWithShaAnd128BitRc2Cbc(string Password, int Iterations)
-			: base(Password, Iterations, 16, 8, HashFunction.SHA1)
+			: base(Password, Iterations, 16, 8, new Sha1())
 		{
 		}
 

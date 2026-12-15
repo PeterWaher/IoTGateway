@@ -48,9 +48,10 @@ namespace Waher.Security.PKCS.Passwords
 		}
 
 		/// <summary>
-		/// If the algorithm should be supported by the operating system, for instance, when
-		/// PKCS#12 (PFX) files protected using the algorithm are loaded using
-		/// <see cref="System.Security.Cryptography.X509Certificates.X509Certificate2"/>.
+		/// If the algorithm should be supported by the operating system, i.e. if the
+		/// primitives it uses are available on the platform. If the operating system can load
+		/// PKCS#12 (PFX) files protected using the algorithm is given by
+		/// <see cref="IPfxEncryption.SupportedByOS"/>.
 		/// </summary>
 		public abstract bool SupportedByOS
 		{
@@ -141,21 +142,16 @@ namespace Waher.Security.PKCS.Passwords
 		public static bool TryCreate(ObjectId AlgorithmOID, string Password, int Iterations,
 			out IPasswordEncryption Encryption)
 		{
-			IPasswordEncryption Algorithm;
-
-			if (AlgorithmOID is null || !Types.IsInitialized)
-				Algorithm = null;
+			if (Primitives.TryFindAlgorithm(AlgorithmOID, out IPasswordEncryption Algorithm))
+			{
+				Encryption = Algorithm.Create(Password, Iterations);
+				return true;
+			}
 			else
-				Algorithm = Types.FindBest<IPasswordEncryption, ObjectId>(AlgorithmOID);
-
-			if (Algorithm is null)
 			{
 				Encryption = null;
 				return false;
 			}
-
-			Encryption = Algorithm.Create(Password, Iterations);
-			return true;
 		}
 
 		/// <summary>

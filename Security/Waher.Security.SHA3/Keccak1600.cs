@@ -1,16 +1,27 @@
 ﻿using System;
+using System.Formats.Asn1;
 using System.IO;
+using Waher.Content.Asn1;
+using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
+using Waher.Security.PKCS.HashAlgorithms;
 
 namespace Waher.Security.SHA3
 {
 	/// <summary>
-	/// Implementation of the KECCAK-p permutations, with a bitsize of 1600 bits, 
-	/// as defined in section 3 in the NIST FIPS 202: 
+	/// Implementation of the KECCAK-p permutations, with a bitsize of 1600 bits,
+	/// as defined in section 3 in the NIST FIPS 202:
 	/// https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
 	/// </summary>
-	public abstract class Keccak1600
+	/// <remarks>
+	/// Functions with an Object Identity (see <see cref="AlgorithmOID"/>) are found by Object
+	/// Identifier among the hash algorithms in the inventory of types maintained by
+	/// <see cref="Types"/>, for instance, when used in signatures or by pseudo-random
+	/// functions. (See <see cref="PKCS.Primitives.TryFindAlgorithm{T}(ObjectId, out T)"/>.)
+	/// </remarks>
+	public abstract class Keccak1600 : IHashAlgorithm
 	{
+		private readonly object synchObject = new object();
 		private static readonly bool[] rcs = GetRcs();
 		private static readonly ulong[] RCs = new ulong[] { 0x01, 0x02, 0x08, 0x80, 0x8000, 0x80000000, 0x8000000000000000 };
 		private static readonly ulong[] RC_ir = GetRcIr();
@@ -506,6 +517,120 @@ namespace Waher.Security.SHA3
 				S = this.ComputeFixed(S);
 			}
 		}
+
+		#region IHashAlgorithm
+
+		/// <summary>
+		/// Object Identity of the function, or null, if the function, as configured, has no
+		/// Object Identity.
+		/// </summary>
+		public virtual string AlgorithmOID => null;
+
+		/// <summary>
+		/// Size of hash values, in bytes.
+		/// </summary>
+		public int HashSize => this.dByteSize;
+
+		/// <summary>
+		/// Size of the blocks of data processed by the function, in bytes, i.e. the rate of
+		/// the sponge function. HMAC uses the rate as block size (NIST SP 800-224).
+		/// </summary>
+		public int BlockSize => this.r8;
+
+		/// <summary>
+		/// If the function should be supported by the operating system. The function is
+		/// implemented in managed code, and is supported on all platforms.
+		/// </summary>
+		public bool SupportedByOS => true;
+
+		/// <summary>
+		/// Computes the hash value of data, using the SPONGE function. Hash values can be
+		/// computed by multiple threads, using the same object.
+		/// </summary>
+		/// <param name="Data">Data to hash.</param>
+		/// <returns>Hash value.</returns>
+		public byte[] ComputeHash(byte[] Data)
+		{
+			lock (this.synchObject)
+			{
+				return this.ComputeVariable(Data);
+			}
+		}
+
+		/// <summary>
+		/// Computes a message authentication code of data, using HMAC (RFC 2104) with the
+		/// function, as defined for the SHA-3 hash functions in NIST SP 800-224.
+		/// </summary>
+		/// <param name="Key">Key.</param>
+		/// <param name="Data">Data to authenticate.</param>
+		/// <returns>Message authentication code.</returns>
+		public byte[] ComputeHmac(byte[] Key, byte[] Data)
+		{
+			if (Key is null)
+				throw new ArgumentNullException(nameof(Key));
+
+			if (Data is null)
+				throw new ArgumentNullException(nameof(Data));
+
+			int B = this.r8;
+			byte[] K = new byte[B];
+			byte[] Inner = new byte[B + Data.Length];
+			byte[] Outer = new byte[B + this.dByteSize];
+			int i;
+
+			if (Key.Length > B)
+				Key = this.ComputeHash(Key);
+
+			Buffer.BlockCopy(Key, 0, K, 0, Key.Length);
+
+			for (i = 0; i < B; i++)
+			{
+				Inner[i] = (byte)(K[i] ^ 0x36);
+				Outer[i] = (byte)(K[i] ^ 0x5c);
+			}
+
+			Buffer.BlockCopy(Data, 0, Inner, B, Data.Length);
+
+			byte[] InnerHash = this.ComputeHash(Inner);
+			Buffer.BlockCopy(InnerHash, 0, Outer, B, this.dByteSize);
+
+			byte[] Result = this.ComputeHash(Outer);
+
+			Array.Clear(K, 0, B);
+			Array.Clear(Inner, 0, Inner.Length);
+			Array.Clear(Outer, 0, Outer.Length);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// How well the function supports an Object Identifier. The function supports its own
+		/// Object Identity, if it has one. (See <see cref="AlgorithmOID"/>.)
+		/// </summary>
+		/// <param name="Oid">Object Identifier</param>
+		/// <returns>How well the function supports the Object Identifier.</returns>
+		public virtual Grade Supports(ObjectId Oid)
+		{
+			string AlgorithmOID = this.AlgorithmOID;
+
+			if (Oid is null || AlgorithmOID is null || Oid.Oid != AlgorithmOID)
+				return Grade.NotAtAll;
+			else
+				return Grade.Ok;
+		}
+
+		/// <summary>
+		/// Creates a new object instance of the same type, and decodes its associated ASN.1
+		/// encoded data. Functions have no parameters to decode.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <returns>null, as functions are not created from encoded data.</returns>
+		public virtual IIdentifiableType CreateInstance(AsnReader Reader)
+		{
+			return null;
+		}
+
+		#endregion
 
 		/// <summary>
 		/// Event raised when the internal state has changed. You can use this event in unit tests

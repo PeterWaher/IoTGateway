@@ -1,4 +1,5 @@
-using Waher.Security.PKCS.Certificates.PKCS5v2_1;
+using Waher.Security.PKCS.EncryptionSchemes;
+using Waher.Security.PKCS.PseudoRandomFunctions;
 
 namespace Waher.Security.PKCS.Passwords
 {
@@ -33,7 +34,7 @@ namespace Waher.Security.PKCS.Passwords
 		/// used as input to PBKDF2.</param>
 		/// <param name="Iterations">Number of iterations</param>
 		public Pbes2Aes128Cbc(string Password, int Iterations)
-			: this(Password, Iterations, HashFunction.SHA256)
+			: this(Password, Iterations, new HmacWithSha256())
 		{
 		}
 
@@ -44,10 +45,10 @@ namespace Waher.Security.PKCS.Passwords
 		/// <param name="Password">Password. The password is encoded using UTF-8 before being
 		/// used as input to PBKDF2.</param>
 		/// <param name="Iterations">Number of iterations</param>
-		/// <param name="PseudoRandomFunction">Hash function of the HMAC pseudo-random function
-		/// used by PBKDF2 when encrypting data: SHA-1, SHA-256, SHA-384 or SHA-512.</param>
-		public Pbes2Aes128Cbc(string Password, int Iterations, HashFunction PseudoRandomFunction)
-			: base(Password, Iterations, _DefinedValues.aes128_CBC_PAD, PseudoRandomFunction)
+		/// <param name="PseudoRandomFunction">Pseudo-random function used by PBKDF2 when
+		/// encrypting data.</param>
+		public Pbes2Aes128Cbc(string Password, int Iterations, IPseudoRandomFunction PseudoRandomFunction)
+			: base(Password, Iterations, new Aes128Cbc(), PseudoRandomFunction)
 		{
 		}
 

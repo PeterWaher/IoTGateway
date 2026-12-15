@@ -58,7 +58,7 @@ namespace Waher.Content
 		/// <returns>Base32-encoded string.</returns>
 		public static string Encode(byte[] Data)
 		{
-			if (Data == null || Data.Length == 0)
+			if (Data is null || Data.Length == 0)
 				return string.Empty;
 
 			int Nr8CharBlocks = ((Data.Length << 3) + 39) / 40;

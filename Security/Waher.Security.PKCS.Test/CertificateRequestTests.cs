@@ -25,11 +25,13 @@ namespace Waher.Security.PKCS.Test
 		public static void AssemblyInitialize(TestContext _)
 		{
 			// Types identified by Object Identifiers are found using the inventory of
-			// types, when decoding values identified by Object Identifiers.
+			// types, when decoding values identified by Object Identifiers. The test
+			// assembly defines password-based encryption algorithms, found the same way.
 
 			Types.Initialize(
 				typeof(Construct).Assembly,
-				typeof(CertificateRequest).Assembly);
+				typeof(CertificateRequest).Assembly,
+				typeof(CertificateRequestTests).Assembly);
 		}
 
 		[TestInitialize]

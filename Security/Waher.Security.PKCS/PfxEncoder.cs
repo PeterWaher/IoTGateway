@@ -166,6 +166,12 @@ namespace Waher.Security.PKCS
 		}
 
 		/// <summary>
+		/// If the operating system should support files protected using the selected
+		/// algorithms. (See <see cref="IPasswordEncryption.SupportedByOS"/>.)
+		/// </summary>
+		public bool SupportedByOS => this.CreatePasswordEncryption().SupportedByOS;
+
+		/// <summary>
 		/// Adds a certificate (certBag, §4.2.3 RFC 7292) that is not linked to a private key.
 		/// </summary>
 		/// <param name="Certificate">Certificate.</param>

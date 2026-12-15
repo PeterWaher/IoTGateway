@@ -67,6 +67,31 @@ namespace Waher.Security.PKCS.Passwords
 		protected abstract SymmetricAlgorithm CreateCipher();
 
 		/// <summary>
+		/// If the algorithm should be supported by the operating system, for instance, when
+		/// PKCS#12 (PFX) files protected using the algorithm are loaded using
+		/// <see cref="System.Security.Cryptography.X509Certificates.X509Certificate2"/>.
+		/// The password-based encryption algorithms of PKCS#12 are supported, if the cipher
+		/// is available on the platform.
+		/// </summary>
+		public override bool SupportedByOS
+		{
+			get
+			{
+				try
+				{
+					using (SymmetricAlgorithm Cipher = this.CreateCipher())
+					{
+						return true;
+					}
+				}
+				catch (PlatformNotSupportedException)
+				{
+					return false;
+				}
+			}
+		}
+
+		/// <summary>
 		/// Encrypts data. A new random salt is generated for each call.
 		/// </summary>
 		/// <param name="PlainText">Data to encrypt.</param>

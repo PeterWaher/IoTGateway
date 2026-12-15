@@ -11,6 +11,16 @@ namespace Waher.Security.PKCS.Passwords
 	public class PbeWithShaAnd3KeyTripleDesCbc : PbePkcs12
 	{
 		/// <summary>
+		/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC (§C, RFC 7292). The password is empty:
+		/// Instances protected by a password are created using <see cref="Create(string, int)"/>,
+		/// when the algorithm is found by Object Identifier.
+		/// </summary>
+		public PbeWithShaAnd3KeyTripleDesCbc()
+			: this(string.Empty, PfxEncoder.DefaultIterations)
+		{
+		}
+
+		/// <summary>
 		/// Implements pbeWithSHAAnd3-KeyTripleDES-CBC (§C, RFC 7292).
 		/// </summary>
 		/// <param name="Password">Password</param>
@@ -24,6 +34,17 @@ namespace Waher.Security.PKCS.Passwords
 		/// Object Identity for the algorithm.
 		/// </summary>
 		public override string AlgorithmOID => _DefinedValues.pbeWithSHAAnd3_KeyTripleDES_CBC.Oid;
+
+		/// <summary>
+		/// Creates a new instance of the algorithm.
+		/// </summary>
+		/// <param name="Password">Password</param>
+		/// <param name="Iterations">Number of iterations</param>
+		/// <returns>New instance of the algorithm.</returns>
+		public override IPasswordEncryption Create(string Password, int Iterations)
+		{
+			return new PbeWithShaAnd3KeyTripleDesCbc(Password, Iterations);
+		}
 
 		/// <summary>
 		/// Creates the symmetric cipher used to encrypt and decrypt data.

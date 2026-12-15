@@ -1,22 +1,28 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Mcp.Models.Model;
 using Waher.Networking.HTTP;
+using Waher.Networking.Sniffers;
+using Waher.Runtime.Queue;
 
 namespace Waher.Mcp.Models
 {
 	/// <summary>
 	/// Manages MCP Server modules defined in files.
 	/// </summary>
-	public class McpModelsManager : IDisposable
+	public class McpModelsManager : IDisposableAsync
 	{
 		private readonly HttpServer server;
 		private readonly string modelsFolder;
+		private readonly ISnifferSet? snifferSet;
 		private readonly Dictionary<string, McpServerModel> models =
 			new Dictionary<string, McpServerModel>(StringComparer.CurrentCultureIgnoreCase);
 		private FileSystemWatcher? watcher = null;
+		private AsyncProcessor<WorkItem>? processor;
 		private bool disposed = false;
 
 		/// <summary>
@@ -24,33 +30,37 @@ namespace Waher.Mcp.Models
 		/// </summary>
 		/// <param name="Server">HTTP server on which MCP servers are registered.</param>
 		/// <param name="ModelsFolder">Path to the folder containing MCP model files.</param>
-		public McpModelsManager(HttpServer Server, string ModelsFolder)
+		/// <param name="SnifferSet">Set of sniffers to use.</param>
+		public static async Task<McpModelsManager> Create(HttpServer Server,
+			string ModelsFolder, ISnifferSet? SnifferSet)
+		{
+			if (!Directory.Exists(ModelsFolder))
+				Directory.CreateDirectory(ModelsFolder);
+
+			McpModelsManager Result = new McpModelsManager(Server, ModelsFolder, SnifferSet);
+
+			foreach (string FileName in Directory.GetFiles(ModelsFolder, "*.mcp",
+				SearchOption.TopDirectoryOnly))
+			{
+				await Result.Load(FileName);
+			}
+
+			Result.StartWatcher();
+
+			return Result;
+		}
+
+		private McpModelsManager(HttpServer Server, string ModelsFolder,
+			ISnifferSet? SnifferSet)
 		{
 			this.server = Server;
 			this.modelsFolder = ModelsFolder;
+			this.snifferSet = SnifferSet;
+			this.processor = new AsyncProcessor<WorkItem>(1, "MCP Models in " + ModelsFolder);
+		}
 
-			if (!Directory.Exists(this.modelsFolder))
-				Directory.CreateDirectory(this.modelsFolder);
-
-			foreach (string FileName in Directory.GetFiles(this.modelsFolder, "*.mcp",
-				SearchOption.TopDirectoryOnly))
-			{
-				try
-				{
-					lock (this.models)
-					{
-						McpServerModel Model = new McpServerModel(FileName);
-						this.models[FileName] = Model;
-
-						Log.Notice("Starting MCP server model.", FileName);
-					}
-				}
-				catch (Exception ex)
-				{
-					Log.Error("Invalid MCP server model: " + ex.Message, FileName);
-				}
-			}
-
+		private void StartWatcher()
+		{
 			this.watcher = new FileSystemWatcher(this.modelsFolder, "*.mcp")
 			{
 				IncludeSubdirectories = false,
@@ -73,10 +83,39 @@ namespace Waher.Mcp.Models
 			this.watcher.Changed += this.FileUpdated;
 		}
 
+		private async Task Load(string FileName)
+		{
+			try
+			{
+				McpServerModel Model = await McpServerModel.Create(FileName,
+					this.server, this.snifferSet);
+
+				lock (this.models)
+				{
+					this.models[FileName] = Model;
+
+					Log.Notice("Starting MCP server model.", FileName);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Invalid MCP server model: " + ex.Message, FileName);
+			}
+		}
+
 		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
 		/// </summary>
+		[Obsolete("Use DisposeAsync instead.")]
 		public void Dispose()
+		{
+			this.DisposeAsync().Wait();
+		}
+
+		/// <summary>
+		/// Disposes of the object, asynchronously.
+		/// </summary>
+		public async Task DisposeAsync()
 		{
 			lock (this.models)
 			{
@@ -84,129 +123,220 @@ namespace Waher.Mcp.Models
 					return;
 
 				this.disposed = true;
-
-				this.watcher?.Dispose();
-				this.watcher = null;
-
-				foreach (McpServerModel Model in this.models.Values)
-				{
-					this.server.Unregister(Model);
-					Model.Dispose();
-				}
-
-				this.models.Clear();
 			}
+
+			if (!(this.processor is null))
+			{
+				await this.processor.DisposeAsync();
+				this.processor = null;
+			}
+
+			this.watcher?.Dispose();
+			this.watcher = null;
+
+			foreach (McpServerModel Model in this.models.Values)
+			{
+				this.server.Unregister(Model);
+				Model.Dispose();
+			}
+
+			this.models.Clear();
 		}
 
 		private void FileCreated(object sender, FileSystemEventArgs e)
 		{
-			try
+			this.processor?.Queue(new FileCreatedRec(e.FullPath, this));
+		}
+
+		private class FileCreatedRec : WorkItem
+		{
+			private readonly McpModelsManager manager;
+			private readonly string fileName;
+
+			public FileCreatedRec(string FileName, McpModelsManager Manger)
 			{
-				lock (this.models)
-				{
-					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
-					{
-						Log.Notice("Stopping MCP server model due to file change.", e.FullPath);
-
-						this.models.Remove(e.FullPath);
-						this.server.Unregister(Prev);
-						Prev.Dispose();
-					}
-
-					McpServerModel Model = new McpServerModel(e.FullPath);
-					this.models[Model.FileName] = Model;
-
-					Log.Notice("Starting MCP server model.", e.FullPath);
-				}
+				this.manager = Manger;
+				this.fileName = FileName;
 			}
-			catch (Exception ex)
+
+			public override async Task Execute(CancellationToken Cancel)
 			{
-				Log.Error("Invalid MCP server model: " + ex.Message, e.FullPath);
+				try
+				{
+					McpServerModel Model = await McpServerModel.Create(this.fileName,
+						this.manager.server, this.manager.snifferSet);
+
+					lock (this.manager.models)
+					{
+						if (this.manager.models.TryGetValue(this.fileName, 
+							out McpServerModel Prev))
+						{
+							Log.Notice("Stopping MCP server model due to file change.", 
+								this.fileName);
+
+							this.manager.models.Remove(this.fileName);
+							this.manager.server.Unregister(Prev);
+							Prev.Dispose();
+						}
+
+						this.manager.models[Model.FileName] = Model;
+
+						Log.Notice("Starting MCP server model.", this.fileName);
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Error("Invalid MCP server model: " + ex.Message, this.fileName);
+				}
 			}
 		}
 
 		private void FileDeleted(object sender, FileSystemEventArgs e)
 		{
-			try
-			{
-				lock (this.models)
-				{
-					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
-					{
-						Log.Notice("Stopping MCP server model due to file deletion.", e.FullPath);
+			this.processor?.Queue(new FileDeletedRec(e.FullPath, this));
+		}
 
-						this.models.Remove(e.FullPath);
-						this.server.Unregister(Prev);
-						Prev.Dispose();
+		private class FileDeletedRec : WorkItem
+		{
+			private readonly McpModelsManager manager;
+			private readonly string fileName;
+
+			public FileDeletedRec(string FileName, McpModelsManager Manger)
+			{
+				this.manager = Manger;
+				this.fileName = FileName;
+			}
+
+			public override Task Execute(CancellationToken Cancel)
+			{
+				try
+				{
+					lock (this.manager.models)
+					{
+						if (this.manager.models.TryGetValue(this.fileName,
+							out McpServerModel Prev))
+						{
+							Log.Notice("Stopping MCP server model due to file deletion.", 
+								this.fileName);
+
+							this.manager.models.Remove(this.fileName);
+							this.manager.server.Unregister(Prev);
+							Prev.Dispose();
+						}
 					}
 				}
-			}
-			catch (Exception ex)
-			{
-				Log.Error("Unable to stop MCP server model: " + ex.Message, e.FullPath);
+				catch (Exception ex)
+				{
+					Log.Error("Unable to stop MCP server model: " + ex.Message, this.fileName);
+				}
+
+				return Task.CompletedTask;
 			}
 		}
 
 		private void FileRenamed(object sender, RenamedEventArgs e)
 		{
-			try
+			this.processor?.Queue(new FileRenamedRec(e.OldFullPath, e.FullPath, this));
+		}
+
+		private class FileRenamedRec : WorkItem
+		{
+			private readonly McpModelsManager manager;
+			private readonly string fromFileName;
+			private readonly string toFileName;
+
+			public FileRenamedRec(string FromFileName, string ToFileName, 
+				McpModelsManager Manger)
 			{
-				lock (this.models)
-				{
-					if (this.models.TryGetValue(e.OldFullPath, out McpServerModel Prev))
-					{
-						Log.Notice("Stopping MCP server model due to file being renamed.", e.OldFullPath);
-
-						this.models.Remove(e.OldFullPath);
-						this.server.Unregister(Prev);
-						Prev.Dispose();
-					}
-
-					if (this.models.TryGetValue(e.FullPath, out Prev))
-					{
-						Log.Notice("Stopping MCP server model due to file conflict.", e.FullPath);
-
-						this.models.Remove(e.FullPath);
-						this.server.Unregister(Prev);
-						Prev.Dispose();
-					}
-
-					McpServerModel Model = new McpServerModel(e.FullPath);
-					this.models[Model.FileName] = Model;
-
-					Log.Notice("Starting MCP server model.", e.FullPath);
-				}
+				this.manager = Manger;
+				this.fromFileName = FromFileName;
+				this.toFileName = ToFileName;
 			}
-			catch (Exception ex)
+
+			public override async Task Execute(CancellationToken Cancel)
 			{
-				Log.Error("Unable to start MCP server model: " + ex.Message, e.FullPath);
+				try
+				{
+					McpServerModel Model = await McpServerModel.Create(this.toFileName, 
+						this.manager.server, this.manager.snifferSet);
+
+					lock (this.manager.models)
+					{
+						if (this.manager.models.TryGetValue(this.fromFileName, out McpServerModel Prev))
+						{
+							Log.Notice("Stopping MCP server model due to file being renamed.", this.fromFileName);
+
+							this.manager.models.Remove(this.fromFileName);
+							this.manager.server.Unregister(Prev);
+							Prev.Dispose();
+						}
+
+						if (this.manager.models.TryGetValue(this.toFileName, out Prev))
+						{
+							Log.Notice("Stopping MCP server model due to file conflict.", this.toFileName);
+
+							this.manager.models.Remove(this.toFileName);
+							this.manager.server.Unregister(Prev);
+							Prev.Dispose();
+						}
+
+						this.manager.models[Model.FileName] = Model;
+
+						Log.Notice("Starting MCP server model.", this.toFileName);
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Error("Unable to start MCP server model: " + ex.Message, this.toFileName);
+				}
 			}
 		}
 
 		private void FileUpdated(object sender, FileSystemEventArgs e)
 		{
-			try
+			this.processor?.Queue(new FileUpdatedRec(e.FullPath, this));
+		}
+
+		private class FileUpdatedRec : WorkItem
+		{
+			private readonly McpModelsManager manager;
+			private readonly string fileName;
+
+			public FileUpdatedRec(string FileName, McpModelsManager Manger)
 			{
-				lock (this.models)
-				{
-					if (this.models.TryGetValue(e.FullPath, out McpServerModel Prev))
-					{
-						Log.Notice("Stopping MCP server model due to file update.", e.FullPath);
-
-						this.models.Remove(e.FullPath);
-						this.server.Unregister(Prev);
-						Prev.Dispose();
-					}
-
-					McpServerModel Model = new McpServerModel(e.FullPath);
-					this.models[Model.FileName] = Model;
-
-					Log.Notice("Starting MCP server model.", e.FullPath);
-				}
+				this.manager = Manger;
+				this.fileName = FileName;
 			}
-			catch (Exception ex)
+
+			public override async Task Execute(CancellationToken Cancel)
 			{
-				Log.Error("Invalid MCP server model: " + ex.Message, e.FullPath);
+				try
+				{
+					McpServerModel Model = await McpServerModel.Create(this.fileName,
+						this.manager.server, this.manager.snifferSet);
+
+					lock (this.manager.models)
+					{
+						if (this.manager.models.TryGetValue(this.fileName, 
+							out McpServerModel Prev))
+						{
+							Log.Notice("Stopping MCP server model due to file update.", 
+								this.fileName);
+
+							this.manager.models.Remove(this.fileName);
+							this.manager.server.Unregister(Prev);
+							Prev.Dispose();
+						}
+
+						this.manager.models[Model.FileName] = Model;
+
+						Log.Notice("Starting MCP server model.", this.fileName);
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Error("Invalid MCP server model: " + ex.Message, this.fileName);
+				}
 			}
 		}
 

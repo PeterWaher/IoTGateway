@@ -9,6 +9,13 @@
 	<xs:element name="McpServer">
 		<xs:complexType>
 			<xs:sequence>
+				<xs:element name="Name" type="xs:string"/>
+				<xs:element name="Title" type="xs:string"/>
+				<xs:element name="Version" type="xs:string"/>
+				<xs:element name="Description" type="xs:string"/>
+				<xs:element name="Icon" type="xs:anyURI" minOccurs="0" maxOccurs="unbounded"/>
+				<xs:element name="WebSite" type="xs:anyURI" minOccurs="0"/>
+				<xs:element name="Instructions" type="xs:string"/>
 				<xs:element name="Tool" minOccurs="0" maxOccurs="unbounded">
 					<xs:annotation>
 						<xs:documentation>Defines an MCP Server Tool.</xs:documentation>

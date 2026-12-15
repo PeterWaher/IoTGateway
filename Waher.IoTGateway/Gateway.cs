@@ -1510,8 +1510,8 @@ namespace Waher.IoTGateway
 				webServer.Register(FeedbackMcpServer = new FeedbackMcpServer("/MCP/Feedback",
 					Icons, null, IdentityMcpServer, mcpSniffers));
 
-				mcpModelsManager = new McpModelsManager(webServer,
-					Path.Combine(appDataFolder, "MCP", "Models"));
+				mcpModelsManager = await McpModelsManager.Create(webServer,
+					Path.Combine(appDataFolder, "MCP", "Models"), mcpSniffers);
 
 				FeedbackMcpServer.FeedbackReceived += async (sender, e) =>
 				{
@@ -3075,7 +3075,7 @@ namespace Waher.IoTGateway
 
 				InternetContent.LocalDomainCheck -= InternetContent_LocalDomainCheck;
 
-				SafeDispose(mcpModelsManager);
+				await SafeDispose(mcpModelsManager);
 				mcpModelsManager = null;
 
 				if (!(webServer is null))

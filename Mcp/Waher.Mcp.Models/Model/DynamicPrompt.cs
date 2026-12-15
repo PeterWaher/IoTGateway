@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Xml;
 using Waher.Content.Xml;
 using Waher.Events.XMPP;
+using Waher.Networking.HTTP.Mcp;
 using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Models.Model
@@ -101,5 +102,14 @@ namespace Waher.Mcp.Models.Model
 		/// Required privileges.
 		/// </summary>
 		public string[] RequiredPrivileges { get; }
+
+		/// <summary>
+		/// Registers the tool on the MCP Server.
+		/// </summary>
+		/// <param name="McpServer">MCP Server.</param>
+		public void Register(HttpMcpServerResource McpServer)
+		{
+			// TODO
+		}
 	}
 }

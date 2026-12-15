@@ -1523,8 +1523,10 @@ namespace Waher.IoTGateway.Setup
 		/// <summary>
 		/// Creates a PFX container in memory, containing a certificate, its private key and
 		/// the certificates of its issuers. Contents are protected using AES-256 and SHA-256.
-		/// If such a container cannot be loaded on the machine (as is the case on older
-		/// versions of Windows), contents are protected using TripleDES and SHA-1 instead.
+		/// If such containers are not supported by the operating system (as is the case on
+		/// older versions of Windows), contents are protected using TripleDES and SHA-1 instead.
+		/// Support is determined by <see cref="PfxEncoder.SupportedByOS"/>, and confirmed by
+		/// loading the container.
 		/// </summary>
 		/// <param name="Key">Private key of certificate.</param>
 		/// <param name="Certificates">Certificate, followed by the certificates of its
@@ -1547,6 +1549,13 @@ namespace Waher.IoTGateway.Setup
 			{
 				PfxEncoder Encoder = new PfxEncoder(Password, Encryption);
 
+				if (!Encoder.SupportedByOS)
+				{
+					await Status.Raise(this, "PFX containers protected using " + Encryption.ToString() +
+						" are not supported by the operating system.");
+					continue;
+				}
+
 				Encoder.AddPrivateKey(Key, LocalKeyId, this.domain);
 				Encoder.AddCertificate(Certificates[0], LocalKeyId, this.domain);
 
@@ -1555,8 +1564,11 @@ namespace Waher.IoTGateway.Setup
 
 				byte[] Pfx = Encoder.Encode();
 
-				if (CanLoadPfx(Pfx, Password))
+				if (CanLoadPfx(Pfx, Password))   // Backup, in case the operating system does not support the container after all.
+				{
+					await Status.Raise(this, "PFX container protected using " + Encryption.ToString() + ".");
 					return Pfx;
+				}
 
 				await Status.Raise(this, "PFX container protected using " + Encryption.ToString() +
 					" cannot be loaded on this machine.");

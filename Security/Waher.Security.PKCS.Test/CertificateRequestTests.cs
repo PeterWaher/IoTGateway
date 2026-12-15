@@ -15,6 +15,7 @@ using Waher.Security.PKCS.Certificates.PKCS_10;
 using Waher.Security.PKCS.Certificates.PKCS_9;
 using Waher.Security.PKCS.Certificates.SelectedAttributeTypes;
 using Waher.Security.PKCS.Certificates.UsefulDefinitions;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.PKCS.Test
 {

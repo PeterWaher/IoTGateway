@@ -6,6 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using Waher.Security.ACME.Test.Responders;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.ACME.Test
 {

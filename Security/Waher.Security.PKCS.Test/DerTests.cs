@@ -4,6 +4,7 @@ using System.Collections;
 using System.Security.Cryptography;
 using System.Text;
 using Waher.Runtime.Console;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.PKCS.Test
 {

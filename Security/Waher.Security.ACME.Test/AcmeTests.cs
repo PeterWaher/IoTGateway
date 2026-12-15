@@ -7,6 +7,7 @@ using Waher.Runtime.Console;
 using Waher.Runtime.Inventory;
 using Waher.Security.PKCS;
 using Waher.Security.PKCS.Decoders;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.ACME.Test
 {

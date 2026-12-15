@@ -1378,6 +1378,92 @@ namespace Waher.Content.Asn1.Test
 			Assert.AreEqual("a@example.org", GetField(Value, "Value"));
 		}
 
+		[TestMethod]
+		public async Task Test_42_Identifiable_Types_Requiring_Arguments()
+		{
+			// Identifiable types are instantiated when searched. Types requiring arguments
+			// to be created, such as algorithms created with keys, can implement
+			// IIdentifiableType, but are not searched, as the inventory of types would
+			// create them with arguments of its own.
+
+			const string Namespace = "Test_42_IdentifiableTypes";
+
+			CSharpTests.CSharpResults Compiled = await CSharpTests.GenerateCSharp(
+				"IdentifiableTypes.asn1", Namespace);
+			Assembly Generated = Assembly.Load(Compiled.Dll, Compiled.Pdb);
+
+			byte[] Extension = CSharpTests.Compile("Test_42_Extensions", """
+				using System.Formats.Asn1;
+				using Waher.Content.Asn1;
+				using Waher.Runtime.Inventory;
+				using Test_42_IdentifiableTypes.IdentifiableTypes;
+
+				namespace Test_42_Extensions
+				{
+					public class KeyedPbeParameters : PbeParameters
+					{
+						public static int NrCreated = 0;
+
+						public KeyedPbeParameters(byte[] Key)
+						{
+							NrCreated++;
+						}
+
+						public override Grade Supports(ObjectId Oid)
+						{
+							return base.Supports(Oid) == Grade.Ok ? Grade.Perfect : Grade.NotAtAll;
+						}
+
+						public override IIdentifiableType CreateInstance(AsnReader Reader)
+						{
+							KeyedPbeParameters Result = new KeyedPbeParameters(null);
+							Result.Read(Reader);
+							return Result;
+						}
+					}
+				}
+				""", Compiled.Dll);
+
+			ResolveEventHandler Resolver = (Sender, e) =>
+				new AssemblyName(e.Name).Name == Namespace ? Generated : null;
+
+			AppDomain.CurrentDomain.AssemblyResolve += Resolver;
+			try
+			{
+				Assembly Extensions = Assembly.Load(Extension);
+				Types.Initialize(Generated, Extensions);
+
+				Type AlgorithmIdentifier = Generated.GetType(Namespace + ".IdentifiableTypes.AlgorithmIdentifier");
+				Type KeyedParameters = Extensions.GetType("Test_42_Extensions.KeyedPbeParameters");
+
+				Assert.IsNotNull(AlgorithmIdentifier);
+				Assert.IsNotNull(KeyedParameters);
+
+				// The type requiring arguments reports a higher grade of support, but is
+				// neither created nor selected.
+
+				Construct Parsed = (Construct)Create(AlgorithmIdentifier,
+					Convert.FromHexString("3016060A2B06010401868D1F0102300804020102020203E8"),
+					AsnEncodingRules.DER);
+
+				object Parameters = GetField(Parsed, "parameters");
+				Assert.AreEqual("PbeParameters", Parameters.GetType().Name);
+				Assert.AreEqual("1000", GetField(Parameters, "iterations").ToString());
+				Assert.AreEqual(0, KeyedParameters.GetField("NrCreated").GetValue(null));
+
+				Type[] Candidates = IdentifiableType.GetInstantiableTypes(typeof(IIdentifiableType));
+
+				CollectionAssert.Contains(Candidates, Parameters.GetType());
+				CollectionAssert.DoesNotContain(Candidates, KeyedParameters);
+				CollectionAssert.Contains(Types.GetTypesImplementingInterface(typeof(IIdentifiableType)),
+					KeyedParameters);
+			}
+			finally
+			{
+				AppDomain.CurrentDomain.AssemblyResolve -= Resolver;
+			}
+		}
+
 		internal static async Task<byte[][]> GetPkcs15TestVector(string Section)
 		{
 			// DER encodings in the test vectors of PKCS #15 v1.1 (testvectors.txt, RSA

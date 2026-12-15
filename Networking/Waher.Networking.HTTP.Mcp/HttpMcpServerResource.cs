@@ -35,7 +35,6 @@ using Waher.Runtime.Counters;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
 using Waher.Script;
-using Waher.Script.Model;
 using Waher.Security;
 using Waher.Security.JWT;
 
@@ -188,6 +187,29 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <param name="Title">Title of server.</param>
 		/// <param name="Version">Version of server.</param>
 		/// <param name="Description">Description of server.</param>
+		/// <param name="Icons">Icons of server.</param>
+		/// <param name="WebSiteUri">Website URI of server.</param>
+		/// <param name="Instructions">Instructions for server.</param>
+		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
+		/// with MCP service.</param>
+		/// <param name="ScopeRoots">Explicit array of scope root strings.</param>
+		public HttpMcpServerResource(string ResourceName, string Name, string Title,
+			string Version, string Description, Icon[] Icons, Uri? WebSiteUri,
+			string Instructions, ISnifferSet? SnifferSet, string[] ScopeRoots)
+			: this(ResourceName, Name, Title, Version, Description,
+				  MarkdownDocument.Encode(Description), Icons,
+				  WebSiteUri, Instructions, SnifferSet, ScopeRoots)
+		{
+		}
+
+		/// <summary>
+		/// Abstract base class for HTTP-based Model Context Protocol (MCP) server resource.
+		/// </summary>
+		/// <param name="ResourceName">Name of resource.</param>
+		/// <param name="Name">Name of server.</param>
+		/// <param name="Title">Title of server.</param>
+		/// <param name="Version">Version of server.</param>
+		/// <param name="Description">Description of server.</param>
 		/// <param name="MarkdownDescription">Markdown version of description.</param>
 		/// <param name="Icons">Icons of server.</param>
 		/// <param name="WebSiteUri">Website URI of server.</param>
@@ -197,6 +219,30 @@ namespace Waher.Networking.HTTP.Mcp
 		public HttpMcpServerResource(string ResourceName, string Name, string Title,
 			string Version, string Description, string MarkdownDescription, Icon[] Icons,
 			Uri? WebSiteUri, string Instructions, ISnifferSet? SnifferSet)
+			: this(ResourceName, Name, Title, Version, Description, MarkdownDescription, 
+				  Icons, WebSiteUri, Instructions, SnifferSet, null)
+		{
+		}
+
+		/// <summary>
+		/// Abstract base class for HTTP-based Model Context Protocol (MCP) server resource.
+		/// </summary>
+		/// <param name="ResourceName">Name of resource.</param>
+		/// <param name="Name">Name of server.</param>
+		/// <param name="Title">Title of server.</param>
+		/// <param name="Version">Version of server.</param>
+		/// <param name="Description">Description of server.</param>
+		/// <param name="MarkdownDescription">Markdown version of description.</param>
+		/// <param name="Icons">Icons of server.</param>
+		/// <param name="WebSiteUri">Website URI of server.</param>
+		/// <param name="Instructions">Instructions for server.</param>
+		/// <param name="SnifferSet">Optional sniffer set used to log agent interaction 
+		/// with MCP service.</param>
+		/// <param name="ScopeRoots">Explicit array of scope root strings.</param>
+		public HttpMcpServerResource(string ResourceName, string Name, string Title,
+			string Version, string Description, string MarkdownDescription, Icon[] Icons,
+			Uri? WebSiteUri, string Instructions, ISnifferSet? SnifferSet, 
+			string[]? ScopeRoots)
 			: base(ResourceName, false, false)
 		{
 			this.Name = Name;
@@ -217,13 +263,18 @@ namespace Waher.Networking.HTTP.Mcp
 					this.Icons = new Icons(DefaultIcons);
 			}
 
-			ChunkedList<string> ScopeRoots = new ChunkedList<string>();
+			if (ScopeRoots is null)
+			{
+				ChunkedList<string> ScopeRoots2 = new ChunkedList<string>();
 
-			foreach (McpScopeRootAttribute ScopeRoot in this.GetType().GetCustomAttributes<McpScopeRootAttribute>())
-				ScopeRoots.Add(ScopeRoot.ScopeRoot);
+				foreach (McpScopeRootAttribute ScopeRoot in this.GetType().GetCustomAttributes<McpScopeRootAttribute>())
+					ScopeRoots2.Add(ScopeRoot.ScopeRoot);
 
-			this.hasScopes = ScopeRoots.Count > 0;
-			this.rootScopes = ScopeRoots.ToArray();
+				ScopeRoots = ScopeRoots2.ToArray();
+			}
+
+			this.rootScopes = ScopeRoots;
+			this.hasScopes = this.rootScopes.Length > 0;
 
 			int i, j, c = this.rootScopes.Length;
 
@@ -257,6 +308,16 @@ namespace Waher.Networking.HTTP.Mcp
 						McpServerPromptAttribute);
 				}
 			}
+		}
+
+		private static string[] GetScopeRoots(Type T)
+		{
+			ChunkedList<string> ScopeRoots = new ChunkedList<string>();
+
+			foreach (McpScopeRootAttribute ScopeRoot in T.GetCustomAttributes<McpScopeRootAttribute>())
+				ScopeRoots.Add(ScopeRoot.ScopeRoot);
+
+			return ScopeRoots.ToArray();
 		}
 
 		/// <summary>

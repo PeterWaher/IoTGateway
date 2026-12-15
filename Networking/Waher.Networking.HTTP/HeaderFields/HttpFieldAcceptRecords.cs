@@ -253,16 +253,53 @@ namespace Waher.Networking.HTTP.HeaderFields
 				else
 					continue;
 
-				if (Record.Quality > Quality)
+				if (CurrentAcceptance > Acceptance ||
+					(CurrentAcceptance == Acceptance && Record.Quality > Quality))
 				{
 					Quality = Record.Quality;
 					Acceptance = CurrentAcceptance;
 				}
-				else if (Record.Quality == Quality && CurrentAcceptance > Acceptance)
-					Acceptance = CurrentAcceptance;
 			}
 
 			return Quality > 0;
+		}
+
+		/// <summary>
+		/// If the Accept record has a main type defined.
+		/// </summary>
+		public bool HasMainType => !string.IsNullOrEmpty(this.MainType);
+
+		/// <summary>
+		/// Main type indicated by the Accept record, if defined. Empty string, if not
+		/// defined.
+		/// </summary>
+		public string MainType
+		{
+			get
+			{
+				string Result = string.Empty;
+				string s;
+				int i;
+
+				foreach (AcceptRecord Record in this.Records)
+				{
+					s = Record.Item;
+					i = s.IndexOf('/');
+					if (i < 0)
+						continue;
+
+					s = s.Substring(0, i);
+					if (s == "*")
+						continue;
+
+					if (string.IsNullOrEmpty(Result))
+						Result = s;
+					else if (string.Compare(Result, s, true) != 0)
+						return string.Empty;
+				}
+
+				return Result;
+			}
 		}
 
 		/// <summary>

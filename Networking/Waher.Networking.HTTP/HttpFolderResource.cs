@@ -1,15 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using System.Net;
+using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Events;
 using Waher.Networking.HTTP.HeaderFields;
+using Waher.Networking.HTTP.Interfaces;
+using Waher.Runtime.IO;
 using Waher.Runtime.Temporary;
 using Waher.Script;
-using Waher.Runtime.IO;
-using Waher.Networking.HTTP.Interfaces;
 
 namespace Waher.Networking.HTTP
 {
@@ -38,8 +38,8 @@ namespace Waher.Networking.HTTP
 	/// Publishes a folder with all its files and subfolders through HTTP GET, with optional support for PUT, PATCH and DELETE.
 	/// If PUT, PATCH and DELETE are allowed, users (if authenticated) can update the contents of the folder.
 	/// </summary>
-	public class HttpFolderResource : HttpAsynchronousResource, IHttpGetMethod, 
-		IHttpGetRangesMethod, IHttpPutMethod, IHttpPutRangesMethod, IHttpPatchMethod, 
+	public class HttpFolderResource : HttpAsynchronousResource, IHttpGetMethod,
+		IHttpGetRangesMethod, IHttpPutMethod, IHttpPutRangesMethod, IHttpPatchMethod,
 		IHttpPatchRangesMethod, IHttpDeleteMethod, IHttpPostMethod, IFolderResource
 	{
 		internal const int BufferSize = 32768;
@@ -567,8 +567,8 @@ namespace Waher.Networking.HTTP
 
 				Rec.IsDynamic = AcceptableResponse.Dynamic;
 
-				await SendResponse(AcceptableResponse.Stream, FullPath, 
-					AcceptableResponse.ContentType, Rec.IsDynamic, Rec.ETag, 
+				await SendResponse(AcceptableResponse.Stream, FullPath,
+					AcceptableResponse.ContentType, Rec.IsDynamic, Rec.ETag,
 					AcceptableResponse.LastModified, AcceptableResponse.LastModifiedUpdated,
 					Response, Request, this.defaultResponseHeaders);
 			}
@@ -607,7 +607,7 @@ namespace Waher.Networking.HTTP
 		/// <param name="LastModifiedUpdated">If <paramref name="LastModified"/> has
 		/// been updated during the processing of the resource.</param>
 		/// <param name="Response">HTTP response object.</param>
-		public static Task SendResponse(string FullPath, string ContentType, string ETag, 
+		public static Task SendResponse(string FullPath, string ContentType, string ETag,
 			DateTime LastModified, bool LastModifiedUpdated, HttpResponse Response)
 		{
 			return SendResponse(null, FullPath, ContentType, false, ETag, LastModified,
@@ -625,8 +625,8 @@ namespace Waher.Networking.HTTP
 		/// been updated during the processing of the resource.</param>
 		/// <param name="Response">HTTP response object.</param>
 		/// <param name="Request">HTTP request object.</param>
-		public static Task SendResponse(string FullPath, string ContentType, string ETag, 
-			DateTime LastModified, bool LastModifiedUpdated, HttpResponse Response, 
+		public static Task SendResponse(string FullPath, string ContentType, string ETag,
+			DateTime LastModified, bool LastModifiedUpdated, HttpResponse Response,
 			HttpRequest Request)
 		{
 			return SendResponse(null, FullPath, ContentType, false, ETag, LastModified,
@@ -651,7 +651,7 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
-		private static async Task SendResponse(Stream f, string FullPath, string ContentType, 
+		private static async Task SendResponse(Stream f, string FullPath, string ContentType,
 			bool IsDynamic, string ETag, DateTime LastModified, bool LastModifiedUpdated,
 			HttpResponse Response, HttpRequest Request, LinkedList<KeyValuePair<string, string>> DefaultResponseHeaders)
 		{
@@ -884,6 +884,17 @@ namespace Waher.Networking.HTTP
 				Acceptable = Accept.IsAcceptable(ContentType, out Quality, out TypeAcceptance, null);
 				CheckConversion = !Acceptable ||
 					(TypeAcceptance == AcceptanceLevel.Wildcard && IsProtected(ContentType));
+
+				if (!CheckConversion && TypeAcceptance == AcceptanceLevel.Wildcard)
+				{
+					string MainType = Accept.MainType;
+					if (!string.IsNullOrEmpty(MainType))
+					{
+						int i = ContentType.IndexOf('/');
+						if (i > 0 && string.Compare(ContentType.Substring(0, i), MainType, true) != 0)
+							CheckConversion = true;
+					}
+				}
 			}
 
 			if (!(this.allowTypeConversionFrom is null) &&
@@ -901,7 +912,7 @@ namespace Waher.Networking.HTTP
 				foreach (AcceptRecord AcceptRecord in Accept.Records)
 				{
 					NewContentType = AcceptRecord.Item;
-					if (NewContentType.EndsWith("/*"))
+					if (AcceptRecord.Quality <= 0 || NewContentType.EndsWith("/*"))
 					{
 						NewContentType = null;
 						continue;
@@ -943,10 +954,10 @@ namespace Waher.Networking.HTTP
 
 							foreach (string ToContentType in Converter2.ToContentTypes)
 							{
-								if (Accept.IsAcceptable(ToContentType, out double Quality2) && Quality > BestQuality)
+								if (Accept.IsAcceptable(ToContentType, out double Quality2) && Quality2 > BestQuality)
 								{
 									BestContentType = ToContentType;
-									BestQuality = Quality;
+									BestQuality = Quality2;
 									Best = Converter2;
 								}
 								else if (BestQuality == 0 && ToContentType == "*")
@@ -983,7 +994,9 @@ namespace Waher.Networking.HTTP
 
 						foreach (AcceptRecord AcceptRecord in Accept.Records)
 						{
-							if (AcceptRecord.Item.EndsWith("/*") || AcceptRecord.Item == NewContentType)
+							if (AcceptRecord.Quality <= 0 ||
+								AcceptRecord.Item.EndsWith("/*") || 
+								AcceptRecord.Item == NewContentType)
 								continue;
 
 							if (All || Array.IndexOf(Range, AcceptRecord.Item) >= 0)

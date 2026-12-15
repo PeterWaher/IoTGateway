@@ -581,6 +581,36 @@ namespace Waher.Security.PKCS
 		}
 
 		/// <summary>
+		/// Starts a content section, with a given tag number, such as the explicitly tagged
+		/// field [1] in a context-specific class.
+		/// </summary>
+		/// <param name="Class">Class</param>
+		/// <param name="Tag">Tag number, between 0 and 30.</param>
+		public void StartContent(Asn1TypeClass Class, int Tag)
+		{
+			this.Start(GetContentTag(Class, Tag));
+		}
+
+		/// <summary>
+		/// Ends the current Content section, started using
+		/// <see cref="StartContent(Asn1TypeClass, int)"/>.
+		/// </summary>
+		/// <param name="Class">Class</param>
+		/// <param name="Tag">Tag number, between 0 and 30.</param>
+		public void EndContent(Asn1TypeClass Class, int Tag)
+		{
+			this.End(GetContentTag(Class, Tag));
+		}
+
+		private static byte GetContentTag(Asn1TypeClass Class, int Tag)
+		{
+			if (Tag < 0 || Tag > 30)
+				throw new ArgumentOutOfRangeException(nameof(Tag), "Tag numbers must be between 0 and 30.");
+
+			return (byte)((((int)Class) << 6) | 0x20 | Tag);
+		}
+
+		/// <summary>
 		/// Adds DER-encoded bytes to the output.
 		/// </summary>
 		/// <param name="DerEncodedBytes">DER encoded bytes.</param>

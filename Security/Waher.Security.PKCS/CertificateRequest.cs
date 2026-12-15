@@ -4,6 +4,7 @@ using System.Formats.Asn1;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using Waher.Content.Asn1;
 using Waher.Security.PKCS.Certificates.AuthenticationFramework;
 using Waher.Security.PKCS.Certificates.CertificateExtensions;
@@ -11,6 +12,7 @@ using Waher.Security.PKCS.Certificates.PKCS_10;
 using Waher.Security.PKCS.Certificates.PKCS_9;
 using Waher.Security.PKCS.Certificates.SelectedAttributeTypes;
 using Waher.Security.PKCS.Certificates.UsefulDefinitions;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.PKCS
 {
@@ -41,7 +43,7 @@ namespace Waher.Security.PKCS
 		private static readonly int ubEMailAddress = (int)Certificates.PKCS_9._DefinedValues.pkcs_9_ub_emailAddress;
 		private static readonly string[] lineBreaks = new string[] { "\r\n", "\n", "\r" };
 
-		private readonly SignatureAlgorithm signatureAlgorithm;
+		private readonly ISignatureAlgorithm signatureAlgorithm;
 		private string commonName = null;                   // 2.5.4.3		CN
 		private string surname = null;                      // 2.5.4.4
 		private string serialNumber = null;                 // 2.5.4.5
@@ -73,15 +75,33 @@ namespace Waher.Security.PKCS
 		/// Contains information about a Certificate Signing Request (CSR).
 		/// </summary>
 		/// <param name="SignatureAlgorithm">Signature algorithm.</param>
-		public CertificateRequest(SignatureAlgorithm SignatureAlgorithm)
+		public CertificateRequest(ISignatureAlgorithm SignatureAlgorithm)
 		{
 			this.signatureAlgorithm = SignatureAlgorithm;
 		}
 
 		/// <summary>
+		/// Contains information about a Certificate Signing Request (CSR), signed using a key.
+		/// The signature algorithm best supporting the key is selected automatically. (See
+		/// <see cref="SignatureAlgorithms.SignatureAlgorithm.TryCreate(AsymmetricAlgorithm, out ISignatureAlgorithm)"/>.)
+		/// RSA keys use RSA with SHA-256, and elliptic curve keys use ECDSA on their named
+		/// curve, if the curve is implemented by a library in the inventory of types, such as
+		/// Waher.Security.EllipticCurves.
+		/// </summary>
+		/// <param name="Key">Key.</param>
+		/// <exception cref="ArgumentNullException">If <paramref name="Key"/> is null.</exception>
+		/// <exception cref="NotSupportedException">If no signature algorithm supports the key.</exception>
+		/// <exception cref="CryptographicException">If the private key cannot be exported
+		/// from the key, when required by the algorithm selected.</exception>
+		public CertificateRequest(AsymmetricAlgorithm Key)
+			: this(SignatureAlgorithms.SignatureAlgorithm.CreateFromKey(Key))
+		{
+		}
+
+		/// <summary>
 		/// Signature algorithm.
 		/// </summary>
-		public SignatureAlgorithm SignatureAlgorithm => this.signatureAlgorithm;
+		public ISignatureAlgorithm SignatureAlgorithm => this.signatureAlgorithm;
 
 		/// <summary>
 		/// Common Name (OID 2.5.4.3), at most 64 characters.
@@ -350,8 +370,17 @@ namespace Waher.Security.PKCS
 		/// <returns>CSR</returns>
 		/// <exception cref="ArgumentException">If a property has a value that cannot be
 		/// encoded in accordance with the syntax of the corresponding attribute.</exception>
+		/// <exception cref="NotSupportedException">If the signature algorithm cannot create
+		/// signatures for Public Key Infrastructure (PKI), such as keys used for key agreement
+		/// only.</exception>
 		public byte[] BuildCSR()
 		{
+			if (this.signatureAlgorithm.HashAlgorithmOID is null)
+			{
+				throw new NotSupportedException("The signature algorithm (" + this.signatureAlgorithm.GetType().FullName +
+					") cannot sign certificate requests.");
+			}
+
 			Certificates.UsefulDefinitions.Name Subject = this.GetSubject();
 			CertificationRequestInfo Info = new CertificationRequestInfo()
 			{
@@ -366,7 +395,7 @@ namespace Waher.Security.PKCS
 				certificationRequestInfo = Info,
 				signatureAlgorithm = GetAlgorithmIdentifier(this.signatureAlgorithm.HashAlgorithmOID,
 					this.signatureAlgorithm.ExportHashAlgorithmParameters),
-				signature = this.signatureAlgorithm.Sign(Encode(Info))
+				signature = this.signatureAlgorithm.SignPki(Encode(Info))
 			};
 
 			return Encode(Request);

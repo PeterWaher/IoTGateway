@@ -6,6 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Waher.Content.Asn1;
 using Waher.Security.PKCS.Certificates.PKCS_12;
+using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
 
 namespace Waher.Security.PKCS
@@ -17,9 +18,10 @@ namespace Waher.Security.PKCS
 	/// <remarks>
 	/// Certificates are placed in an encrypted SafeContents, and private keys in
 	/// pkcs8ShroudedKeyBag bags, each encrypted using the password-based encryption scheme
-	/// selected by <see cref="PfxEncryption"/>. The integrity of the file is protected using
-	/// a password-based message authentication code (§5.1, RFC 7292). A private key and its
-	/// certificate are linked by setting the same local key identifier on both.
+	/// selected by <see cref="IPfxEncryption"/>. The integrity of the file is protected using
+	/// a password-based message authentication code (§5.1, RFC 7292), using the hash
+	/// algorithm selected by <see cref="IPfxEncryption"/>. A private key and its certificate
+	/// are linked by setting the same local key identifier on both.
 	/// </remarks>
 	public class PfxEncoder
 	{
@@ -58,16 +60,16 @@ namespace Waher.Security.PKCS
 		private readonly List<SafeBag> certificateBags = new List<SafeBag>();
 		private readonly List<SafeBag> keyBags = new List<SafeBag>();
 		private readonly string password;
-		private readonly PfxEncryption encryption;
+		private readonly IPfxEncryption encryption;
 		private readonly int iterations;
 
 		/// <summary>
 		/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in
-		/// RFC 7292. Contents are protected using <see cref="PfxEncryption.Aes256Sha256"/>.
+		/// RFC 7292. Contents are protected using <see cref="PfxAes256Sha256"/>.
 		/// </summary>
 		/// <param name="Password">Password protecting the contents of the file.</param>
 		public PfxEncoder(string Password)
-			: this(Password, PfxEncryption.Aes256Sha256)
+			: this(Password, new PfxAes256Sha256())
 		{
 		}
 
@@ -77,7 +79,7 @@ namespace Waher.Security.PKCS
 		/// </summary>
 		/// <param name="Password">Password protecting the contents of the file.</param>
 		/// <param name="Encryption">Algorithms used to protect the contents of the file.</param>
-		public PfxEncoder(string Password, PfxEncryption Encryption)
+		public PfxEncoder(string Password, IPfxEncryption Encryption)
 			: this(Password, Encryption, DefaultIterations)
 		{
 		}
@@ -90,20 +92,20 @@ namespace Waher.Security.PKCS
 		/// <param name="Encryption">Algorithms used to protect the contents of the file.</param>
 		/// <param name="Iterations">Number of iterations used when deriving keys from the
 		/// password.</param>
-		public PfxEncoder(string Password, PfxEncryption Encryption, int Iterations)
+		public PfxEncoder(string Password, IPfxEncryption Encryption, int Iterations)
 		{
 			if (Iterations <= 0)
 				throw new ArgumentException("Must be positive.", nameof(Iterations));
 
 			this.password = Password ?? throw new ArgumentNullException(nameof(Password));
-			this.encryption = Encryption;
+			this.encryption = Encryption ?? throw new ArgumentNullException(nameof(Encryption));
 			this.iterations = Iterations;
 		}
 
 		/// <summary>
 		/// Algorithms used to protect the contents of the file.
 		/// </summary>
-		public PfxEncryption Encryption => this.encryption;
+		public IPfxEncryption Encryption => this.encryption;
 
 		/// <summary>
 		/// Number of iterations used when deriving keys from the password.
@@ -131,45 +133,15 @@ namespace Waher.Security.PKCS
 		/// the file.
 		/// </summary>
 		/// <returns>Password-based encryption algorithm.</returns>
-		public PasswordEncryption CreatePasswordEncryption()
+		public IPasswordEncryption CreatePasswordEncryption()
 		{
-			switch (this.encryption)
-			{
-				case PfxEncryption.Aes256Sha256:
-					return new Pbes2Aes256Cbc(this.password, this.iterations);
-
-				case PfxEncryption.TripleDesSha1:
-					return new PbeWithShaAnd3KeyTripleDesCbc(this.password, this.iterations);
-
-				default:
-					throw new NotSupportedException("Encryption not supported: " + this.encryption.ToString());
-			}
+			return this.encryption.CreatePasswordEncryption(this.password, this.iterations);
 		}
 
 		/// <summary>
-		/// Hash function used to compute the message authentication code of the file.
+		/// Hash algorithm used to compute the message authentication code of the file.
 		/// </summary>
-		public HashFunction MacHashFunction
-		{
-			get
-			{
-				switch (this.encryption)
-				{
-					case PfxEncryption.TripleDesSha1:
-						return HashFunction.SHA1;
-
-					case PfxEncryption.Aes256Sha256:
-					default:
-						return HashFunction.SHA256;
-				}
-			}
-		}
-
-		/// <summary>
-		/// If the operating system should support files protected using the selected
-		/// algorithms. (See <see cref="IPasswordEncryption.SupportedByOS"/>.)
-		/// </summary>
-		public bool SupportedByOS => this.CreatePasswordEncryption().SupportedByOS;
+		public IHashAlgorithm MacAlgorithm => this.encryption.MacAlgorithm;
 
 		/// <summary>
 		/// Adds a certificate (certBag, §4.2.3 RFC 7292) that is not linked to a private key.
@@ -239,9 +211,42 @@ namespace Waher.Security.PKCS
 		/// <param name="PrivateKey">Algorithm containing the private key.</param>
 		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
 		/// certificate.</param>
-		public void AddPrivateKey(SignatureAlgorithm PrivateKey, byte[] LocalKeyId)
+		public void AddPrivateKey(SignatureAlgorithms.ISignatureAlgorithm PrivateKey, byte[] LocalKeyId)
 		{
 			this.AddPrivateKey(PrivateKey, LocalKeyId, null);
+		}
+
+		/// <summary>
+		/// Adds a private key, protected by the password (pkcs8ShroudedKeyBag, §4.2.2 RFC 7292).
+		/// The algorithm encoding the key is selected automatically. (See
+		/// <see cref="SignatureAlgorithms.SignatureAlgorithm.TryCreate(AsymmetricAlgorithm, out SignatureAlgorithms.ISignatureAlgorithm)"/>.)
+		/// </summary>
+		/// <param name="PrivateKey">Private key.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
+		/// certificate.</param>
+		/// <exception cref="ArgumentNullException">If <paramref name="PrivateKey"/> is null.</exception>
+		/// <exception cref="NotSupportedException">If no algorithm supports the key.</exception>
+		/// <exception cref="CryptographicException">If the private key cannot be exported.</exception>
+		public void AddPrivateKey(AsymmetricAlgorithm PrivateKey, byte[] LocalKeyId)
+		{
+			this.AddPrivateKey(PrivateKey, LocalKeyId, null);
+		}
+
+		/// <summary>
+		/// Adds a private key, protected by the password (pkcs8ShroudedKeyBag, §4.2.2 RFC 7292).
+		/// The algorithm encoding the key is selected automatically. (See
+		/// <see cref="SignatureAlgorithms.SignatureAlgorithm.TryCreate(AsymmetricAlgorithm, out SignatureAlgorithms.ISignatureAlgorithm)"/>.)
+		/// </summary>
+		/// <param name="PrivateKey">Private key.</param>
+		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
+		/// certificate.</param>
+		/// <param name="FriendlyName">Optional friendly name of the private key.</param>
+		/// <exception cref="ArgumentNullException">If <paramref name="PrivateKey"/> is null.</exception>
+		/// <exception cref="NotSupportedException">If no algorithm supports the key.</exception>
+		/// <exception cref="CryptographicException">If the private key cannot be exported.</exception>
+		public void AddPrivateKey(AsymmetricAlgorithm PrivateKey, byte[] LocalKeyId, string FriendlyName)
+		{
+			this.AddPrivateKey(SignatureAlgorithms.SignatureAlgorithm.CreateFromKey(PrivateKey), LocalKeyId, FriendlyName);
 		}
 
 		/// <summary>
@@ -251,7 +256,7 @@ namespace Waher.Security.PKCS
 		/// <param name="LocalKeyId">Local key identifier, linking the private key to its
 		/// certificate.</param>
 		/// <param name="FriendlyName">Optional friendly name of the private key.</param>
-		public void AddPrivateKey(SignatureAlgorithm PrivateKey, byte[] LocalKeyId, string FriendlyName)
+		public void AddPrivateKey(SignatureAlgorithms.ISignatureAlgorithm PrivateKey, byte[] LocalKeyId, string FriendlyName)
 		{
 			if (PrivateKey is null)
 				throw new ArgumentNullException(nameof(PrivateKey));
@@ -260,7 +265,7 @@ namespace Waher.Security.PKCS
 
 			try
 			{
-				PasswordEncryption Protection = this.CreatePasswordEncryption();
+				IPasswordEncryption Protection = this.CreatePasswordEncryption();
 				byte[] Encrypted = Protection.Encrypt(PrivateKeyInfo, out byte[] Parameters);
 
 				this.keyBags.Add(new SafeBag()
@@ -289,7 +294,7 @@ namespace Waher.Security.PKCS
 		/// </summary>
 		/// <param name="PrivateKey">Algorithm containing the private key.</param>
 		/// <returns>DER encoding of the PrivateKeyInfo.</returns>
-		public static byte[] EncodePrivateKeyInfo(SignatureAlgorithm PrivateKey)
+		public static byte[] EncodePrivateKeyInfo(SignatureAlgorithms.ISignatureAlgorithm PrivateKey)
 		{
 			if (PrivateKey is null)
 				throw new ArgumentNullException(nameof(PrivateKey));
@@ -381,7 +386,7 @@ namespace Waher.Security.PKCS
 
 			if (this.certificateBags.Count > 0)
 			{
-				PasswordEncryption Protection = this.CreatePasswordEncryption();
+				IPasswordEncryption Protection = this.CreatePasswordEncryption();
 				byte[] SafeContents = Encode(new SafeContentsValue()
 				{
 					Value = this.certificateBags.ToArray()
@@ -432,7 +437,7 @@ namespace Waher.Security.PKCS
 
 			byte[] AuthSafe = Writer.Encode();
 			byte[] MacSalt = GetRandomBytes(MacSaltSize);
-			HashFunction MacFunction = this.MacHashFunction;
+			IHashAlgorithm MacAlgorithm = this.encryption.MacAlgorithm;
 
 			PFX Pfx = new PFX()
 			{
@@ -448,10 +453,10 @@ namespace Waher.Security.PKCS
 					{
 						digestAlgorithm = new Certificates.AuthenticationFramework.AlgorithmIdentifier()
 						{
-							algorithm = GetHashAlgorithmOID(MacFunction),
+							algorithm = new ObjectId(MacAlgorithm.AlgorithmOID),
 							_rawparameters = Asn1Null
 						},
-						digest = ComputeMac(MacFunction, this.password, MacSalt, this.iterations, AuthSafe)
+						digest = ComputeMac(MacAlgorithm, this.password, MacSalt, this.iterations, AuthSafe)
 					},
 					macSalt = MacSalt,
 					iterations = this.iterations
@@ -464,7 +469,7 @@ namespace Waher.Security.PKCS
 		/// <summary>
 		/// Computes the message authentication code of a PKCS#12 file (§5.1, RFC 7292).
 		/// </summary>
-		/// <param name="HashFunction">Hash function used by the HMAC algorithm, and when
+		/// <param name="HashAlgorithm">Hash algorithm used by the HMAC algorithm, and when
 		/// deriving the integrity key.</param>
 		/// <param name="Password">Password.</param>
 		/// <param name="Salt">Salt used when deriving the integrity key.</param>
@@ -473,18 +478,21 @@ namespace Waher.Security.PKCS
 		/// <param name="AuthenticatedSafe">DER encoding of the AuthenticatedSafe, i.e. the
 		/// contents of the authSafe of the file.</param>
 		/// <returns>Message authentication code.</returns>
-		public static byte[] ComputeMac(HashFunction HashFunction, string Password, byte[] Salt,
+		public static byte[] ComputeMac(IHashAlgorithm HashAlgorithm, string Password, byte[] Salt,
 			int Iterations, byte[] AuthenticatedSafe)
 		{
+			if (HashAlgorithm is null)
+				throw new ArgumentNullException(nameof(HashAlgorithm));
+
 			byte[] FormattedPassword = FormatPassword(Password);
 			byte[] Key = null;
 
 			try
 			{
-				Key = DeriveKey(HashFunction, FormattedPassword, Salt, Iterations, IntegrityKey,
-					GetHashSize(HashFunction));
+				Key = DeriveKey(HashAlgorithm, FormattedPassword, Salt, Iterations, IntegrityKey,
+					HashAlgorithm.HashSize);
 
-				return Hashes.ComputeHMACHash(HashFunction, Key, AuthenticatedSafe);
+				return HashAlgorithm.ComputeHmac(Key, AuthenticatedSafe);
 			}
 			finally
 			{
@@ -492,21 +500,6 @@ namespace Waher.Security.PKCS
 
 				if (!(Key is null))
 					Array.Clear(Key, 0, Key.Length);
-			}
-		}
-
-		private static ObjectId GetHashAlgorithmOID(HashFunction HashFunction)
-		{
-			switch (HashFunction)
-			{
-				case HashFunction.SHA1:
-					return Certificates.AlgorithmObjectIdentifiers._DefinedValues.id_sha1;
-
-				case HashFunction.SHA256:
-					return Certificates.AlgorithmObjectIdentifiers._DefinedValues.id_sha256;
-
-				default:
-					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
 			}
 		}
 
@@ -534,7 +527,7 @@ namespace Waher.Security.PKCS
 		/// Derives keys, initialization vectors or integrity keys from a password, using the
 		/// key derivation function defined in §B.2, RFC 7292.
 		/// </summary>
-		/// <param name="HashFunction">Hash function.</param>
+		/// <param name="HashAlgorithm">Hash algorithm.</param>
 		/// <param name="Password">Password, formatted as defined in §B.1, RFC 7292. (See
 		/// <see cref="FormatPassword(string)"/>.)</param>
 		/// <param name="Salt">Salt.</param>
@@ -550,9 +543,12 @@ namespace Waher.Security.PKCS
 		/// </param>
 		/// <param name="NrBytes">Number of bytes to derive.</param>
 		/// <returns>Derived bytes.</returns>
-		public static byte[] DeriveKey(HashFunction HashFunction, byte[] Password, byte[] Salt,
+		public static byte[] DeriveKey(IHashAlgorithm HashAlgorithm, byte[] Password, byte[] Salt,
 			int Iterations, byte Purpose, int NrBytes)
 		{
+			if (HashAlgorithm is null)
+				throw new ArgumentNullException(nameof(HashAlgorithm));
+
 			if (Password is null)
 				throw new ArgumentNullException(nameof(Password));
 
@@ -565,8 +561,8 @@ namespace Waher.Security.PKCS
 			if (NrBytes < 0)
 				throw new ArgumentException("Must be non-negative.", nameof(NrBytes));
 
-			int u = GetHashSize(HashFunction);   // Output size of hash function, in bytes.
-			int v = GetBlockSize(HashFunction);   // Block size of hash function, in bytes.
+			int u = HashAlgorithm.HashSize;   // Output size of hash function, in bytes.
+			int v = HashAlgorithm.BlockSize;   // Block size of hash function, in bytes.
 			byte[] D = new byte[v];
 			byte[] S = Extend(Salt, v);
 			byte[] P = Extend(Password, v);
@@ -589,10 +585,10 @@ namespace Waher.Security.PKCS
 				{
 					Buffer.BlockCopy(I, 0, DI, v, I.Length);
 
-					byte[] A = Hashes.ComputeHash(HashFunction, DI);
+					byte[] A = HashAlgorithm.ComputeHash(DI);
 
 					for (i = 1; i < Iterations; i++)
-						A = Hashes.ComputeHash(HashFunction, A);
+						A = HashAlgorithm.ComputeHash(A);
 
 					j = Math.Min(u, NrBytes - Pos);
 					Buffer.BlockCopy(A, 0, Result, Pos, j);
@@ -651,58 +647,6 @@ namespace Waher.Security.PKCS
 				Sum += Dest[Offset + i] + B[i];
 				Dest[Offset + i] = (byte)Sum;
 				Sum >>= 8;
-			}
-		}
-
-		/// <summary>
-		/// Gets the output size of a hash function, in bytes.
-		/// </summary>
-		/// <param name="HashFunction">Hash function.</param>
-		/// <returns>Output size, in bytes.</returns>
-		public static int GetHashSize(HashFunction HashFunction)
-		{
-			switch (HashFunction)
-			{
-				case HashFunction.MD5:
-					return 16;
-
-				case HashFunction.SHA1:
-					return 20;
-
-				case HashFunction.SHA256:
-					return 32;
-
-				case HashFunction.SHA384:
-					return 48;
-
-				case HashFunction.SHA512:
-					return 64;
-
-				default:
-					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
-			}
-		}
-
-		/// <summary>
-		/// Gets the block size of a hash function, in bytes.
-		/// </summary>
-		/// <param name="HashFunction">Hash function.</param>
-		/// <returns>Block size, in bytes.</returns>
-		public static int GetBlockSize(HashFunction HashFunction)
-		{
-			switch (HashFunction)
-			{
-				case HashFunction.MD5:
-				case HashFunction.SHA1:
-				case HashFunction.SHA256:
-					return 64;
-
-				case HashFunction.SHA384:
-				case HashFunction.SHA512:
-					return 128;
-
-				default:
-					throw new NotSupportedException("Hash function not supported: " + HashFunction.ToString());
 			}
 		}
 

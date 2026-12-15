@@ -20,6 +20,7 @@ using Waher.Script;
 using Waher.Security;
 using Waher.Security.ACME;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.IoTGateway.Setup
 {
@@ -1522,11 +1523,11 @@ namespace Waher.IoTGateway.Setup
 
 		/// <summary>
 		/// Creates a PFX container in memory, containing a certificate, its private key and
-		/// the certificates of its issuers. Contents are protected using AES-256 and SHA-256.
-		/// If such containers are not supported by the operating system (as is the case on
-		/// older versions of Windows), contents are protected using TripleDES and SHA-1 instead.
-		/// Support is determined by <see cref="PfxEncoder.SupportedByOS"/>, and confirmed by
-		/// loading the container.
+		/// the certificates of its issuers. Contents are protected using the strongest
+		/// algorithms available (see <see cref="PfxEncryption.GetAlgorithms()"/>) that are
+		/// supported by the operating system, for instance AES-256 and SHA-256, or TripleDES
+		/// and SHA-1 on older versions of Windows. Support is determined by
+		/// <see cref="IPfxEncryption.SupportedByOS"/>, and confirmed by loading the container.
 		/// </summary>
 		/// <param name="Key">Private key of certificate.</param>
 		/// <param name="Certificates">Certificate, followed by the certificates of its
@@ -1535,26 +1536,22 @@ namespace Waher.IoTGateway.Setup
 		/// <param name="Status">Status is reported to this event handler, if provided.</param>
 		/// <returns>PFX container, or null, if a container that can be loaded on the machine
 		/// could not be created.</returns>
-		private async Task<byte[]> CreatePfx(SignatureAlgorithm Key, X509Certificate2[] Certificates,
+		private async Task<byte[]> CreatePfx(ISignatureAlgorithm Key, X509Certificate2[] Certificates,
 			string Password, EventHandlerAsync<string> Status)
 		{
 			byte[] LocalKeyId = Certificates[0].GetCertHash();
 			int i, c = Certificates.Length;
 
-			foreach (PfxEncryption Encryption in new PfxEncryption[]
+			foreach (IPfxEncryption Encryption in PfxEncryption.GetAlgorithms())
 			{
-				PfxEncryption.Aes256Sha256,
-				PfxEncryption.TripleDesSha1
-			})
-			{
-				PfxEncoder Encoder = new PfxEncoder(Password, Encryption);
-
-				if (!Encoder.SupportedByOS)
+				if (!Encryption.SupportedByOS)
 				{
 					await Status.Raise(this, "PFX containers protected using " + Encryption.ToString() +
 						" are not supported by the operating system.");
 					continue;
 				}
+
+				PfxEncoder Encoder = new PfxEncoder(Password, Encryption);
 
 				Encoder.AddPrivateKey(Key, LocalKeyId, this.domain);
 				Encoder.AddCertificate(Certificates[0], LocalKeyId, this.domain);

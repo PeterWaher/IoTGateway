@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using Waher.Networking.DNS;
+using Waher.Networking.DNS.Enumerations;
+using DnsRecords = Waher.Networking.DNS.ResourceRecords;
 using Waher.Security.SPF.Mechanisms;
 
 namespace Waher.Security.SPF
@@ -54,14 +56,16 @@ namespace Waher.Security.SPF
 
 			try
 			{
-				string[] TXT = await DnsResolver.TryLookupText(Term.domain);
-				if (TXT is null)
-					TermStrings = null;
-				else
+				DnsRecords.ResourceRecord[] Records = await DnsResolver.TryResolve(Term.domain, QTYPE.TXT, QCLASS.IN);
+				if (!(Records is null))
 				{
-					foreach (string Row in TXT)
+					foreach (DnsRecords.ResourceRecord Record in Records)
 					{
-						s = Row.Trim();
+						if (!(Record is DnsRecords.TXT Txt))
+							continue;
+
+						// Join strings within each TXT record without adding spaces (RFC 7208, section 3.3).
+						s = string.Concat(Txt.Text).Trim();
 
 						if (s.Length > 1 && s[0] == '"' && s[s.Length - 1] == '"')
 							s = s.Substring(1, s.Length - 2);

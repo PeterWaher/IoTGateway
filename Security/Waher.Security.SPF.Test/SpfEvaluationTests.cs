@@ -65,10 +65,40 @@ namespace Waher.Security.SPF.Test
 		[TestMethod]
 		public async Task Test_03_SPF_Evaluation_3()
 		{
-			await TestSpfString("v=spf1 ptr:yahoo.com ~all",
-				"att.net", "testaccount@att.net",
-				IPAddress.Parse("74.6.128.85"), "sonic312-23.consmr.mail.bf2.yahoo.com",
-                "cybercity.online");
+			string Domain = Guid.NewGuid().ToString("N") + ".test";
+			IPAddress Address = IPAddress.Parse("192.0.2.85");
+			string Reverse = DnsResolver.AddressToName(Address, "IN-ADDR.ARPA", "IP6.ARPA");
+			const string Caller = "smtp.provider.test";
+
+			try
+			{
+				// No published SPF record, so CheckHost evaluates the supplied ptr mechanism.
+				await CacheResponse(Domain, QTYPE.TXT, null);
+				await CacheResponse(Reverse, QTYPE.PTR, new PTR()
+				{
+					Name = Reverse,
+					Type = TYPE.PTR,
+					Class = CLASS.IN,
+					Ttl = 3600,
+					Name2 = Caller
+				});
+				await CacheResponse(Caller, QTYPE.A, new A()
+				{
+					Name = Caller,
+					Type = TYPE.A,
+					Class = CLASS.IN,
+					Ttl = 3600,
+					Address = Address
+				});
+
+				await TestSpfString("v=spf1 ptr:provider.test ~all", Domain, "test@" + Domain,
+					Address, Caller, "localhost");
+			}
+			finally
+			{
+				foreach (string Name in new[] { Domain, Reverse, Caller })
+					await Database.FindDelete<DnsResponse>(new FilterFieldEqualTo("Name", Name));
+			}
 		}
 
 		[TestMethod]
@@ -103,6 +133,33 @@ namespace Waher.Security.SPF.Test
 				Result = await SpfResolver.CheckHost(
 					Address, Domain, "test@" + Domain, "mail." + Domain, "localhost",
 					new SpfExpression(Domain, false, "v=spf1 a -all"));
+
+				Assert.AreEqual(SpfResult.Pass, Result.Key, Result.Value);
+			}
+			finally
+			{
+				await Database.FindDelete<DnsResponse>(new FilterFieldEqualTo("Name", Domain));
+			}
+		}
+
+		[TestMethod]
+		public async Task Test_05_SPF_Multiple_Strings_In_One_Txt_Record()
+		{
+			string Domain = Guid.NewGuid().ToString("N") + ".test";
+
+			try
+			{
+				await CacheResponse(Domain, QTYPE.TXT, new TXT()
+				{
+					Name = Domain,
+					Type = TYPE.TXT,
+					Class = CLASS.IN,
+					Ttl = 3600,
+					Text = ["v=spf1 ip4:192.0.2.", "0/24 -all"]
+				});
+
+				KeyValuePair<SpfResult, string> Result = await SpfResolver.CheckHost(
+					IPAddress.Parse("192.0.2.85"), Domain, "test@" + Domain, "mail." + Domain, "localhost");
 
 				Assert.AreEqual(SpfResult.Pass, Result.Key, Result.Value);
 			}

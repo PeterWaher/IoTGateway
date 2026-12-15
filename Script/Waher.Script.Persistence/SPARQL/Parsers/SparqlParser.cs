@@ -677,6 +677,13 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 							ISparqlPattern Left = this.currentPattern;
 							ISparqlPattern Pattern = this.ParsePattern(Parser);
 
+							// A group and its UNION alternatives form one operand of the join.
+							while (string.Compare(Parser.PeekNextToken(), "UNION", true) == 0)
+							{
+								Parser.NextToken();
+								Pattern = new UnionPattern(Pattern, this.ParsePattern(Parser));
+							}
+
 							if (Left.IsEmpty)
 							{
 								this.currentPattern = Pattern;

@@ -89,7 +89,9 @@ namespace Waher.Script.Test
 		[DataRow("Test_028.ttl", "Test_028.rq", null, "Test_028.srx")]
 		[DataRow("Test_029.ttl", "Test_029.rq", null, "Test_029.srx")]
 		[DataRow("Test_030.ttl", "Test_030.rq", null, "Test_030.srx")]
-		[DataRow("Test_031.ttl", "Test_031.rq", null, "Test_031.srx")]
+		// SPARQL 1.1 section 8.3.3. Use the data's prefix for the published result table.
+		// Query_031_DistinctNamespaces also evaluates the query exactly as printed.
+		[DataRow("Test_031.ttl", "Test_031b.rq", null, "Test_031.srx")]
 		[DataRow("Test_032.ttl", "Test_032.rq", null, "Test_032.srx")]
 		[DataRow("Test_032.ttl", "Test_032b.rq", null, "Test_032.srx")]
 		[DataRow("Test_033.ttl", "Test_033.rq", null, "Test_033.srx")]
@@ -150,6 +152,48 @@ namespace Waher.Script.Test
 			await Test(v, QueryFileName, ResultName, SourceUris, [.. Docs]);
 		}
 
+		[TestMethod]
+		public async Task Query_031_DistinctNamespaces()
+		{
+			// Section 8.3.3 prints http://example/ in the MINUS query and http://example.com/
+			// in the data. The two :p IRIs are distinct, so the left pattern has no matches.
+			Expression Exp = new(LoadTextResource("Query.Test_031.rq"));
+			SparqlResultSet Result = await Exp.EvaluateAsync(new Variables
+			{
+				[" Default Graph "] = LoadTurtleResource("Test_031.ttl")
+			}) as SparqlResultSet;
+
+			Assert.IsNotNull(Result);
+			Assert.IsFalse(Result.BooleanResult.HasValue);
+			Assert.IsEmpty(Result.Records);
+		}
+
+		[TestMethod]
+		[DataRow("<", true)]
+		[DataRow("<=", true)]
+		[DataRow(">", false)]
+		[DataRow(">=", false)]
+		public async Task RelationalComparison(string Operator, bool Expected)
+		{
+			Expression Exp = new("SELECT ?a ?b ?c ?d WHERE { VALUES ?x { 1 } " +
+				"BIND(?x " + Operator + " \"2\" AS ?a) " +
+				"BIND(\"2\" " + Operator + " ?x AS ?b) " +
+				"BIND(?x " + Operator + " 2.0 AS ?c) " +
+				"BIND(\"a\" " + Operator + " \"b\" AS ?d) }");
+			SparqlResultSet Result = await Exp.EvaluateAsync(new Variables
+			{
+				[" Default Graph "] = new InMemorySemanticCube()
+			}) as SparqlResultSet;
+
+			Assert.IsNotNull(Result);
+			Assert.HasCount(1, Result.Records);
+			ISparqlResultRecord Record = Result.Records[0];
+			Assert.IsNull(Record["a"]);
+			Assert.IsNull(Record["b"]);
+			Assert.AreEqual(Expected, Record["c"]?.AssociatedObjectValue);
+			Assert.AreEqual(Expected, Record["d"]?.AssociatedObjectValue);
+		}
+
 		private static async Task Test(Variables v, string QueryFileName, string ResultName,
 			string[] SourceUris, TurtleDocument[] Docs)
 		{
@@ -188,33 +232,38 @@ namespace Waher.Script.Test
 					if (Expected.BooleanResult.HasValue)
 						Assert.AreEqual(Expected.BooleanResult.Value, ResultSet.BooleanResult.Value);
 
-					int i, c;// = Expected.Variables?.Length ?? 0;
-							 //Assert.AreEqual(c, ResultSet.Variables?.Length ?? 0, "Variable count not as expected.");
-							 //
-							 //for (i = 0; i < c; i++)
-							 //	Assert.AreEqual(Expected.Variables[i], ResultSet.Variables[i]);
-
-					c = Expected.Records?.Length ?? 0;
+					int c = Expected.Records?.Length ?? 0;
 					Assert.AreEqual(c, ResultSet.Records?.Length ?? 0, "Record count not as expected.");
+
+					if (c > 1 && Exp.Root is SparqlQuery Q && !Q.HasOrderBy)
+					{
+						Assert.IsTrue(Matches(Expected.Records, 0, [.. ResultSet.Records], [],
+							(ExpectedRecord, Record, Map) =>
+							{
+								foreach (string Name in Expected.Variables)
+								{
+									if (!Matches(ExpectedRecord[Name], Record[Name], Map))
+										return false;
+								}
+
+								return true;
+							}), "Result records differ from the expected records.");
+						return;
+					}
 
 					Dictionary<string, string> BlankNodeDictionary = [];
 
-					for (i = 0; i < c; i++)
+					for (int i = 0; i < c; i++)
 					{
-						ISparqlResultRecord ExpectedRecord = Expected.Records[i];
-						ISparqlResultRecord Record = ResultSet.Records[i];
-
-						foreach (string VariableName in Expected.Variables)
+						foreach (string Name in Expected.Variables)
 						{
-							ISemanticElement e1 = ExpectedRecord[VariableName];
-							ISemanticElement e2 = Record[VariableName];
+							ISemanticElement e1 = Expected.Records[i][Name];
+							ISemanticElement e2 = ResultSet.Records[i][Name];
 
-							Assert.IsFalse((e1 is null) ^ (e2 is null));
-
-							if (e1 is null)
-								continue;
-
-							AssertEqual(e1, e2, BlankNodeDictionary);
+							if (e1 is BlankNode && e2 is BlankNode)
+								Assert.IsTrue(Matches(e1, e2, BlankNodeDictionary), "Blank node inconsistency.");
+							else
+								Assert.AreEqual(e1, e2, "Unexpected value for ?" + Name + " in record " + (i + 1));
 						}
 					}
 				}
@@ -230,40 +279,63 @@ namespace Waher.Script.Test
 				{
 					TurtleDocument Expected = LoadTurtleResource(ResultName);
 
-					Dictionary<string, string> BlankNodeDictionary = [];
-					IEnumerator<ISemanticTriple> e1 = Expected.GetEnumerator();
-					IEnumerator<ISemanticTriple> e2 = Model.GetEnumerator();
-					bool b1 = e1.MoveNext();
-					bool b2 = e2.MoveNext();
+					ISemanticTriple[] ExpectedTriples = [.. Expected];
+					List<ISemanticTriple> Triples = [.. Model];
 
-					while (b1 && b2)
-					{
-						AssertEqual(e1.Current.Subject, e2.Current.Subject, BlankNodeDictionary);
-						AssertEqual(e1.Current.Predicate, e2.Current.Predicate, BlankNodeDictionary);
-						AssertEqual(e1.Current.Object, e2.Current.Object, BlankNodeDictionary);
-
-						b1 = e1.MoveNext();
-						b2 = e2.MoveNext();
-					}
-
-					Assert.IsFalse(b1);
-					Assert.IsFalse(b2);
+					Assert.AreEqual(ExpectedTriples.Length, Triples.Count, "Triple count not as expected.");
+					Assert.IsTrue(Matches(ExpectedTriples, 0, Triples, [], (T, T2, Map) =>
+						Matches(T.Subject, T2.Subject, Map) &&
+						Matches(T.Predicate, T2.Predicate, Map) &&
+						Matches(T.Object, T2.Object, Map)),
+						"Constructed graph differs from the expected graph.");
 				}
 			}
 		}
 
-		private static void AssertEqual(ISemanticElement e1, ISemanticElement e2,
+		private static bool Matches<T>(T[] Expected, int Index, List<T> Remaining,
+			Dictionary<string, string> BlankNodeDictionary, Func<T, T, Dictionary<string, string>, bool> Match)
+		{
+			if (Index == Expected.Length)
+				return Remaining.Count == 0;
+
+			for (int i = 0; i < Remaining.Count; i++)
+			{
+				T Item = Remaining[i];
+
+				// A later record or triple can disambiguate two possible blank node mappings.
+				Dictionary<string, string> Map = new(BlankNodeDictionary);
+				if (!Match(Expected[Index], Item, Map))
+					continue;
+
+				Remaining.RemoveAt(i);
+				if (Matches(Expected, Index + 1, Remaining, Map, Match))
+					return true;
+
+				Remaining.Insert(i, Item);
+			}
+
+			return false;
+		}
+
+		private static bool Matches(ISemanticElement e1, ISemanticElement e2,
 			Dictionary<string, string> BlankNodeDictionary)
 		{
+			if (e1 is null || e2 is null)
+				return e1 is null && e2 is null;
+
 			if (e1 is BlankNode bn1 && e2 is BlankNode bn2)
 			{
 				if (BlankNodeDictionary.TryGetValue(bn1.NodeId, out string s))
-					Assert.AreEqual(s, bn2.NodeId);
-				else
-					BlankNodeDictionary[bn1.NodeId] = bn2.NodeId;
+					return s == bn2.NodeId;
+
+				if (BlankNodeDictionary.ContainsValue(bn2.NodeId))
+					return false;
+
+				BlankNodeDictionary[bn1.NodeId] = bn2.NodeId;
+				return true;
 			}
 			else
-				Assert.AreEqual(e1, e2);
+				return e1.Equals(e2);
 		}
 
 		[TestMethod]

@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Content.Semantic;
+using Waher.Content.Semantic.Model.Literals;
 using Waher.Runtime.Collections;
 
 namespace Waher.Script.Persistence.SPARQL.Patterns
@@ -35,24 +36,27 @@ namespace Waher.Script.Persistence.SPARQL.Patterns
 			if (ExistingMatches is null)
 				return null;
 
+			// MINUS evaluates the right pattern independently of the left solutions.
+			IEnumerable<Possibility> RightMatches = await this.Right.Search(Cube, Variables, null, Query);
+			if (RightMatches is null)
+				return ExistingMatches;
+
 			ChunkedList<Possibility> Result = null;
 
 			foreach (Possibility P in ExistingMatches)
 			{
-				IEnumerable<Possibility> NewMatches = await this.Right.Search(Cube, Variables,
-					new Possibility[] { P }, Query);
-				bool Empty = NewMatches is null;
+				bool Remove = false;
 
-				if (!Empty)
+				foreach (Possibility P2 in RightMatches)
 				{
-					using (IEnumerator<Possibility> e = NewMatches.GetEnumerator())
+					if (HasCompatibleBindings(P, P2))
 					{
-						if (!e.MoveNext())
-							Empty = true;
+						Remove = true;
+						break;
 					}
 				}
 
-				if (Empty)
+				if (!Remove)
 				{
 					if (Result is null)
 						Result = new ChunkedList<Possibility>();
@@ -64,5 +68,26 @@ namespace Waher.Script.Persistence.SPARQL.Patterns
 			return Result;
 		}
 
+		private static bool HasCompatibleBindings(Possibility Left, Possibility Right)
+		{
+			bool Shared = false;
+
+			while (!(Right is null))
+			{
+				ISemanticElement Value = Left.GetValue(Right.Name);
+				if (!(Value is null) && !(Value is NullValue) &&
+					!(Right.Value is null) && !(Right.Value is NullValue))
+				{
+					if (!Value.Equals(Right.Value))
+						return false;
+
+					Shared = true;
+				}
+
+				Right = Right.NextVariable;
+			}
+
+			return Shared;
+		}
 	}
 }

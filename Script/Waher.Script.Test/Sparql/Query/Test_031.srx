@@ -14,7 +14,7 @@
 				<uri>http://example.com/b</uri>
 			</binding>
 			<binding name="n">
-				<literal datatype="http://www.w3.org/2001/XMLSchema#double">3</literal>
+				<literal datatype="http://www.w3.org/2001/XMLSchema#decimal">3.0</literal>
 			</binding>
 		</result>
 		<result>

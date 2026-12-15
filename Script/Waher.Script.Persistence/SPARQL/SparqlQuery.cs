@@ -139,6 +139,11 @@ namespace Waher.Script.Persistence.SPARQL
 		public override bool IsAsynchronous => true;
 
 		/// <summary>
+		/// If the query specifies a result order.
+		/// </summary>
+		public bool HasOrderBy => !(this.orderBy is null);
+
+		/// <summary>
 		/// Names of named graphs, may be null.
 		/// </summary>
 		public UriNode[] NamedGraphNames => this.namedGraphNames;

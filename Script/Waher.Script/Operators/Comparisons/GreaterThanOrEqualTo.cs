@@ -34,8 +34,11 @@ namespace Waher.Script.Operators.Comparisons
         /// <returns>Result</returns>
         public override IElement EvaluateScalar(IElement Left, IElement Right, Variables Variables)
         {
-			if (!(Left.AssociatedSet is IOrderedSet S))
+			if (!(Left.AssociatedSet is IOrderedSet S) ||
+				(Left is IRingElement L && Right is IRingElement R && !L.AssociatedRing.Equals(R.AssociatedRing)))
+			{
 				throw new OperandComparisonScriptException(this);
+			}
 
 			if (S.Compare(Left, Right) >= 0)
                 return BooleanValue.True;

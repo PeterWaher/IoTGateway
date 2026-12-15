@@ -188,6 +188,7 @@
     <None Remove="Sparql\Test_030.srx" />
     <None Remove="Sparql\Test_030.ttl" />
     <None Remove="Sparql\Test_031.rq" />
+    <None Remove="Sparql\Query\Test_031b.rq" />
     <None Remove="Sparql\Test_031.srx" />
     <None Remove="Sparql\Test_031.ttl" />
     <None Remove="Sparql\Test_032.rq" />
@@ -597,6 +598,7 @@
     <EmbeddedResource Include="Sparql\Query\Test_030.srx" />
     <EmbeddedResource Include="Sparql\Query\Test_030.ttl" />
     <EmbeddedResource Include="Sparql\Query\Test_031.rq" />
+    <EmbeddedResource Include="Sparql\Query\Test_031b.rq" />
     <EmbeddedResource Include="Sparql\Query\Test_031.srx" />
     <EmbeddedResource Include="Sparql\Query\Test_031.ttl" />
     <EmbeddedResource Include="Sparql\Query\Test_032.rq" />

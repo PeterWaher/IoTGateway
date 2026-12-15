@@ -104,7 +104,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ReferenceTypes
 
 				foreach (T Item in Array)
 				{
-					if (Item == null)
+					if (Item is null)
 					{
 						if (Nullable)
 							Writer.WriteNull();

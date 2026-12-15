@@ -1080,7 +1080,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				foreach (T Item in Value)
 				{
-					if (Item == null)
+					if (Item is null)
 					{
 						if (Nullable)
 							Writer.WriteNull();

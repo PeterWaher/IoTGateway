@@ -45,7 +45,7 @@ namespace Waher.Persistence.Files.Searching
 		/// If the curent object is type compatible with <typeparamref name="T"/> or not. If not compatible, <see cref="Current"/> 
 		/// will be null, even if there exists an object at the current position.
 		/// </summary>
-		public bool CurrentTypeCompatible => this.e.Current.Value != null;
+		public bool CurrentTypeCompatible => !(this.e.Current.Value is null);
 
 		/// <summary>
 		/// Gets the Primary Key of the current object.

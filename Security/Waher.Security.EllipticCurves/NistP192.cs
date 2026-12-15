@@ -47,5 +47,10 @@ namespace Waher.Security.EllipticCurves
 		/// </summary>
 		public override string CurveName => "NIST P-192";
 
+		/// <summary>
+		/// Object Identity of the curve: secp192r1 (RFC 5480).
+		/// </summary>
+		public override string CurveOID => PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues.secp192r1.Oid;
+
 	}
 }

@@ -51,6 +51,16 @@ namespace Waher.Security.EllipticCurves
 		/// </summary>
 		public override string CurveName => "NIST P-521";
 
+		/// <summary>
+		/// Object Identity of the curve: secp521r1 (RFC 5480).
+		/// </summary>
+		public override string CurveOID => PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues.secp521r1.Oid;
+
+		/// <summary>
+		/// Object Identity of the hash function to use in signatures: SHA-512.
+		/// </summary>
+		public override string HashFunctionOID => PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues.id_sha512.Oid;
+
         /// <summary>
         /// Hash function to use in signatures for binary blocks of data in memory.
         /// </summary>

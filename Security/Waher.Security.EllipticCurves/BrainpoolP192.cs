@@ -50,5 +50,10 @@ namespace Waher.Security.EllipticCurves
 		/// </summary>
 		public override string CurveName => "Brainpool P-192";
 
+		/// <summary>
+		/// Object Identity of the curve: brainpoolP192r1 (RFC 5639).
+		/// </summary>
+		public override string CurveOID => PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues.brainpoolP192r1.Oid;
+
 	}
 }

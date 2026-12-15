@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Numerics;
+using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -84,6 +85,12 @@ namespace Waher.Security.EllipticCurves
 		/// Hash function to use in signatures for data streams.
 		/// </summary>
 		public virtual HashFunctionStream HashFunctionStream => Hashes.ComputeSHA256Hash;
+
+		/// <summary>
+		/// Object Identity of the hash function to use in signatures (see
+		/// <see cref="HashFunction"/>), or null, if not known.
+		/// </summary>
+		public virtual string HashFunctionOID => AlgorithmOIDs.id_sha256.Oid;
 
 		/// <summary>
 		/// Converts a sequence of unsigned 32-bit integers to a <see cref="BigInteger"/>.

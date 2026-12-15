@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.IO;
 using System.Numerics;
+using Waher.Security.PKCS;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -57,6 +58,23 @@ namespace Waher.Security.EllipticCurves
         /// Name of curve.
         /// </summary>
         public override string CurveName => "Edwards25519";
+
+		/// <summary>
+		/// Object Identity of the curve: id-Ed25519 (RFC 8410).
+		/// </summary>
+		public override string CurveOID => "1.3.101.112";
+
+		/// <summary>
+		/// Exports the private key, as a CurvePrivateKey (RFC 8410, §7): The 32-byte secret
+		/// of the key, as defined in RFC 8032.
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		/// <exception cref="NotSupportedException">If the private key is not calculated by
+		/// hashing a secret of 32 bytes, as defined in RFC 8032.</exception>
+		public override void ExportPrivateKey(DerEncoder Output)
+		{
+			this.ExportPrivateKey(Output, 32, this.hashSecret);
+		}
 
         /// <summary>
         /// Number of bits used to encode the y-coordinate.

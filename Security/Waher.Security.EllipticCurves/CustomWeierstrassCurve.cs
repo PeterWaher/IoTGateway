@@ -162,5 +162,11 @@ namespace Waher.Security.EllipticCurves
 		/// Hash function to use in signatures for data streams.
 		/// </summary>
 		public override HashFunctionStream HashFunctionStream => this.hashFunctionStream;
+
+		/// <summary>
+		/// Object Identity of the hash function to use in signatures: Not known, as the hash
+		/// function is provided by the caller.
+		/// </summary>
+		public override string HashFunctionOID => null;
 	}
 }

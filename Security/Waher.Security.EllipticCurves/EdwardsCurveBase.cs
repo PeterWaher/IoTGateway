@@ -1,4 +1,5 @@
 ﻿using System.Numerics;
+using Waher.Security.PKCS;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -112,5 +113,51 @@ namespace Waher.Security.EllipticCurves
             P.X = this.p - P.X;
         }
 
+		/// <summary>
+		/// Object Identity of the signature algorithm used in signatures for Public Key
+		/// Infrastructure (PKI): The Object Identity of the curve, which identifies both the
+		/// key and the EdDSA signature algorithm (RFC 8410, §3), if the curve has an Object
+		/// Identity.
+		/// </summary>
+		public override string HashAlgorithmOID => this.CurveOID;
+
+		/// <summary>
+		/// Signs data using EdDSA (PureEdDSA, RFC 8032), creating a signature for Public Key
+		/// Infrastructure (PKI), as defined in RFC 8410, §6.
+		/// </summary>
+		/// <param name="Data">Binary data to sign.</param>
+		/// <returns>Signature.</returns>
+		/// <exception cref="System.NotSupportedException">If the curve has no Object Identity.</exception>
+		public override byte[] SignPki(byte[] Data)
+		{
+			if (this.CurveOID is null)
+				return base.SignPki(Data);
+			else
+				return this.Sign(Data, false);
+		}
+
+		/// <summary>
+		/// Exports the private key, as a CurvePrivateKey (RFC 8410, §7): The secret of the
+		/// key, as defined in RFC 8032.
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		/// <param name="SecretSize">Size of secrets, as defined in RFC 8032.</param>
+		/// <param name="HashSecret">If the private key is calculated by hashing the secret, as
+		/// defined in RFC 8032.</param>
+		/// <exception cref="System.NotSupportedException">If the private key is not calculated
+		/// from a secret of the size defined in RFC 8032.</exception>
+		protected void ExportPrivateKey(DerEncoder Output, int SecretSize, bool HashSecret)
+		{
+			byte[] Secret = this.Secret;
+
+			if (!HashSecret || Secret.Length != SecretSize || this.CurveOID is null)
+			{
+				throw new System.NotSupportedException("Private keys of " + this.CurveName +
+					" can only be exported if calculated from a secret of " + SecretSize.ToString() +
+					" bytes, as defined in RFC 8032.");
+			}
+
+			Output.OCTET_STRING(Secret);
+		}
 	}
 }

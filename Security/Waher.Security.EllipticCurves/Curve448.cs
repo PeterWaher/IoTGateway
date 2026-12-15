@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.IO;
 using System.Numerics;
+using Waher.Security.PKCS;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -41,6 +42,26 @@ namespace Waher.Security.EllipticCurves
         /// Name of curve.
         /// </summary>
         public override string CurveName => "Curve448";
+
+		/// <summary>
+		/// Object Identity of the curve: id-X448 (RFC 8410). Keys are used for key
+		/// agreement, and cannot create signatures.
+		/// </summary>
+		public override string CurveOID => "1.3.101.111";
+
+		/// <summary>
+		/// Exports the private key, as a CurvePrivateKey (RFC 8410, §7): The 56-byte private
+		/// key, as defined in RFC 7748.
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		public override void ExportPrivateKey(DerEncoder Output)
+		{
+			byte[] Key = new byte[56];
+
+			Buffer.BlockCopy(this.PrivateKey, 0, Key, 0, 56);
+			Output.OCTET_STRING(Key);
+			Array.Clear(Key, 0, 56);
+		}
 
         /// <summary>
         /// Converts a pair of (U,V) coordinates to a pair of (X,Y) coordinates

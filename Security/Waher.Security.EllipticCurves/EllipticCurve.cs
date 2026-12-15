@@ -1,15 +1,30 @@
 ﻿using System;
+using System.Formats.Asn1;
 using System.IO;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
+using Waher.Content.Asn1;
+using Waher.Runtime.Inventory;
+using Waher.Security.PKCS;
+using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.EllipticCurves
 {
 	/// <summary>
 	/// Abstract base class for elliptic curves.
 	/// </summary>
+	/// <remarks>
+	/// Curves with an Object Identity (see <see cref="CurveOID"/>) are found by Object
+	/// Identifier, and by key, among the signature algorithms in the inventory of types
+	/// maintained by <see cref="Types"/>. (See
+	/// <see cref="Primitives.TryFindAlgorithm{T}(ObjectId, out T)"/> and
+	/// <see cref="SignatureAlgorithm.TryCreate(AsymmetricAlgorithm, out ISignatureAlgorithm)"/>.)
+	/// They can then be used to create certificate requests
+	/// (<see cref="PKCS.CertificateRequest"/>), and their private keys can be stored in PFX
+	/// containers (<see cref="PfxEncoder"/>).
+	/// </remarks>
 	public abstract class EllipticCurve : ISignatureAlgorithm
 	{
 		/// <summary>
@@ -655,5 +670,158 @@ namespace Waher.Security.EllipticCurves
 		/// <param name="Point">Point</param>
 		/// <returns>If the point is on the curve.</returns>
 		public abstract bool IsPoint(PointOnCurve Point);
+
+		#region Public Key Infrastructure (PKI)
+
+		/// <summary>
+		/// Object Identity of the curve, or null, if the curve has no Object Identity.
+		/// </summary>
+		public virtual string CurveOID => null;
+
+		/// <summary>
+		/// Object Identity for the PKI algorithm, i.e. the algorithm of the key, as used in
+		/// algorithm identifiers of public keys, or null, if keys of the curve cannot be used
+		/// in Public Key Infrastructure (PKI). By default, the Object Identity of the curve is
+		/// used, as for the curves of RFC 8410.
+		/// </summary>
+		public virtual string PkiAlgorithmOID => this.CurveOID;
+
+		/// <summary>
+		/// Object Identity of the signature algorithm used in signatures for Public Key
+		/// Infrastructure (PKI), or null, if the curve cannot create PKI signatures. (See
+		/// <see cref="SignPki(byte[])"/>.)
+		/// </summary>
+		public virtual string HashAlgorithmOID => null;
+
+		/// <summary>
+		/// If the algorithm should be supported by the operating system. Elliptic curves are
+		/// implemented in managed code, and are supported on all platforms.
+		/// </summary>
+		public virtual bool SupportedByOS => true;
+
+		/// <summary>
+		/// Creates a new instance of the curve, using a key.
+		/// </summary>
+		/// <param name="Key">Key.</param>
+		/// <returns>New instance of the curve, using the key.</returns>
+		/// <exception cref="ArgumentException">If the key cannot be used by the curve. By
+		/// default, keys cannot be used.</exception>
+		public virtual ISignatureAlgorithm Create(AsymmetricAlgorithm Key)
+		{
+			throw new ArgumentException("Key cannot be used with " + this.CurveName + ".", nameof(Key));
+		}
+
+		/// <summary>
+		/// Exports the parameters of the PKI algorithm using DER, as used in algorithm
+		/// identifiers of public keys. By default, parameters are absent, as for the curves
+		/// of RFC 8410.
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		public virtual void ExportPkiAlgorithmParameters(DerEncoder Output)
+		{
+		}
+
+		/// <summary>
+		/// Exports the parameters of the signature algorithm identified by
+		/// <see cref="HashAlgorithmOID"/> using DER, as used in algorithm identifiers of
+		/// signatures. Parameters are absent for ECDSA (RFC 5758, §3.2) and EdDSA (RFC 8410,
+		/// §3) signatures.
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		public virtual void ExportHashAlgorithmParameters(DerEncoder Output)
+		{
+		}
+
+		/// <summary>
+		/// Exports the public key, as encoded in the subjectPublicKey field of public key
+		/// information. By default, the encoded public key is exported, as defined for the
+		/// curves of RFC 8410. (See <see cref="PublicKey"/>.)
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		public virtual void ExportPublicKey(DerEncoder Output)
+		{
+			Output.Raw(this.PublicKey);
+		}
+
+		/// <summary>
+		/// Exports the private key, as encoded in the privateKey field of private key
+		/// information (PKCS #8).
+		/// </summary>
+		/// <param name="Output">Encoded output.</param>
+		/// <exception cref="NotSupportedException">If the private key cannot be exported. By
+		/// default, private keys cannot be exported.</exception>
+		public virtual void ExportPrivateKey(DerEncoder Output)
+		{
+			throw new NotSupportedException("Private keys of " + this.CurveName + " cannot be exported.");
+		}
+
+		/// <summary>
+		/// Signs data, creating a signature for Public Key Infrastructure (PKI), encoded as
+		/// defined for the signature algorithm identified by <see cref="HashAlgorithmOID"/>
+		/// in X.509 certificates.
+		/// </summary>
+		/// <param name="Data">Binary data to sign.</param>
+		/// <returns>Signature.</returns>
+		/// <exception cref="NotSupportedException">If the curve cannot create PKI signatures.
+		/// By default, PKI signatures are not supported.</exception>
+		public virtual byte[] SignPki(byte[] Data)
+		{
+			throw new NotSupportedException(this.CurveName + " cannot create signatures for Public Key Infrastructure (PKI).");
+		}
+
+		/// <summary>
+		/// How well the curve supports an Object Identifier. The curve supports its own Object
+		/// Identity. (See <see cref="CurveOID"/>.)
+		/// </summary>
+		/// <param name="Oid">Object Identifier</param>
+		/// <returns>How well the curve supports the Object Identifier.</returns>
+		public virtual Grade Supports(ObjectId Oid)
+		{
+			string CurveOID = this.CurveOID;
+
+			if (Oid is null || CurveOID is null || Oid.Oid != CurveOID || !this.SupportedByOS)
+				return Grade.NotAtAll;
+			else
+				return Grade.Ok;
+		}
+
+		/// <summary>
+		/// How well the curve supports a key, when an algorithm is selected for a key. (See
+		/// <see cref="SignatureAlgorithm.TryCreate(AsymmetricAlgorithm, out ISignatureAlgorithm)"/>.)
+		/// By default, keys are not supported.
+		/// </summary>
+		/// <param name="Key">Key.</param>
+		/// <returns>How well the curve supports the key.</returns>
+		public virtual Grade Supports(AsymmetricAlgorithm Key)
+		{
+			return Grade.NotAtAll;
+		}
+
+		/// <summary>
+		/// Creates a new object instance of the same type, and decodes its associated ASN.1
+		/// encoded data. Curves are not created from encoded data.
+		/// </summary>
+		/// <param name="Reader">ASN.1 reader</param>
+		/// <returns>null, as curves are not created from encoded data.</returns>
+		public virtual IIdentifiableType CreateInstance(AsnReader Reader)
+		{
+			return null;
+		}
+
+		/// <summary>
+		/// Secret, from which the private key is calculated.
+		/// </summary>
+		protected byte[] Secret
+		{
+			get
+			{
+				if (this.secret is null)
+					this.Init();
+
+				return this.secret;
+			}
+		}
+
+		#endregion
 	}
 }

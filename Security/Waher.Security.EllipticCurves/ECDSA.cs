@@ -1,6 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using Waher.Content.Asn1;
+using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -9,6 +12,45 @@ namespace Waher.Security.EllipticCurves
 	/// </summary>
 	public static class ECDSA
 	{
+		/// <summary>
+		/// Object Identities of ECDSA signature algorithms, by Object Identity of the hash
+		/// algorithm used: RFC 5758 (SHA-2), NIST Computer Security Objects Register (SHA-3)
+		/// and RFC 8692 (SHAKE).
+		/// </summary>
+		private static readonly Dictionary<string, string> signatureAlgorithms = new Dictionary<string, string>()
+		{
+			{ AlgorithmOIDs.id_sha1.Oid, PKCS.Certificates.ANSI_X9_62._DefinedValues.ecdsa_with_SHA1.Oid },
+			{ AlgorithmOIDs.id_sha224.Oid, AlgorithmOIDs.ecdsa_with_SHA224.Oid },
+			{ AlgorithmOIDs.id_sha256.Oid, AlgorithmOIDs.ecdsa_with_SHA256.Oid },
+			{ AlgorithmOIDs.id_sha384.Oid, AlgorithmOIDs.ecdsa_with_SHA384.Oid },
+			{ AlgorithmOIDs.id_sha512.Oid, AlgorithmOIDs.ecdsa_with_SHA512.Oid },
+			{ AlgorithmOIDs.id_sha3_224.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 9).Oid },	// id-ecdsa-with-sha3-224
+			{ AlgorithmOIDs.id_sha3_256.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 10).Oid },	// id-ecdsa-with-sha3-256
+			{ AlgorithmOIDs.id_sha3_384.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 11).Oid },	// id-ecdsa-with-sha3-384
+			{ AlgorithmOIDs.id_sha3_512.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 12).Oid },	// id-ecdsa-with-sha3-512
+			{ AlgorithmOIDs.id_shake128.Oid, "1.3.6.1.5.5.7.6.32" },						// id-ecdsa-with-shake128
+			{ AlgorithmOIDs.id_shake256.Oid, "1.3.6.1.5.5.7.6.33" }							// id-ecdsa-with-shake256
+		};
+
+		/// <summary>
+		/// Gets the Object Identity of the ECDSA signature algorithm using a given hash
+		/// algorithm, as used in algorithm identifiers of signatures in X.509 certificates.
+		/// </summary>
+		/// <param name="HashAlgorithmOID">Object Identity of the hash algorithm.</param>
+		/// <param name="SignatureAlgorithmOID">Object Identity of the signature algorithm, if
+		/// defined.</param>
+		/// <returns>If an ECDSA signature algorithm is defined for the hash algorithm.</returns>
+		public static bool TryGetSignatureAlgorithmOID(string HashAlgorithmOID, out string SignatureAlgorithmOID)
+		{
+			if (HashAlgorithmOID is null)
+			{
+				SignatureAlgorithmOID = null;
+				return false;
+			}
+			else
+				return signatureAlgorithms.TryGetValue(HashAlgorithmOID, out SignatureAlgorithmOID);
+		}
+
 		/// <summary>
 		/// Signs data using the ECDSA algorithm.
 		/// </summary>
@@ -263,12 +305,12 @@ namespace Waher.Security.EllipticCurves
 			byte[] Bin = new byte[c];
 			Buffer.BlockCopy(Signature, 0, Bin, 0, c);
 
-			BigInteger r = EllipticCurve.ToInt(Bin);
+			BigInteger r = EllipticCurve.ToInt(Bin, BigEndian);
 
 			Bin = new byte[c];
 			Buffer.BlockCopy(Signature, c, Bin, 0, c);
 
-			BigInteger s = EllipticCurve.ToInt(Bin);
+			BigInteger s = EllipticCurve.ToInt(Bin, BigEndian);
 			PointOnCurve PublicKeyPoint = Curve.Decode(PublicKey, BigEndian);
 
 			if (!PublicKeyPoint.NonZero || r.IsZero || s.IsZero || r >= Curve.Order || s >= Curve.Order)

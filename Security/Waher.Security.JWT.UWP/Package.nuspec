@@ -16,11 +16,11 @@
 		<tags>security authentication jwt uwp</tags>
 		<dependencies>
 			<dependency id="Waher.Events" version="1.4.7"/>
-			<dependency id="Waher.Content" version="3.6.4"/>
+			<dependency id="Waher.Content" version="3.6.5"/>
 			<dependency id="Waher.Networking.HTTP.UWP" version="4.10.0"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.4"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.0"/>
-			<dependency id="Waher.Security" version="1.6.0"/>
+			<dependency id="Waher.Security" version="2.0.0"/>
 			<dependency id="Waher.Security.JWS" version="1.1.5"/>
 			<dependency id="Waher.Security.LoginMonitor.UWP" version="2.3.0"/>
 		</dependencies>

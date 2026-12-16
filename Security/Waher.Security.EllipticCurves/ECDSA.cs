@@ -2,8 +2,9 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
-using Waher.Content.Asn1;
 using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
+using Sha3OIDs = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues;
+using ShakeOIDs = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues;
 
 namespace Waher.Security.EllipticCurves
 {
@@ -14,8 +15,7 @@ namespace Waher.Security.EllipticCurves
 	{
 		/// <summary>
 		/// Object Identities of ECDSA signature algorithms, by Object Identity of the hash
-		/// algorithm used: RFC 5758 (SHA-2), NIST Computer Security Objects Register (SHA-3)
-		/// and RFC 8692 (SHAKE).
+		/// algorithm used: RFC 5758 (SHA-2), RFC 9688 (SHA-3) and RFC 8692 (SHAKE).
 		/// </summary>
 		private static readonly Dictionary<string, string> signatureAlgorithms = new Dictionary<string, string>()
 		{
@@ -24,12 +24,12 @@ namespace Waher.Security.EllipticCurves
 			{ AlgorithmOIDs.id_sha256.Oid, AlgorithmOIDs.ecdsa_with_SHA256.Oid },
 			{ AlgorithmOIDs.id_sha384.Oid, AlgorithmOIDs.ecdsa_with_SHA384.Oid },
 			{ AlgorithmOIDs.id_sha512.Oid, AlgorithmOIDs.ecdsa_with_SHA512.Oid },
-			{ AlgorithmOIDs.id_sha3_224.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 9).Oid },	// id-ecdsa-with-sha3-224
-			{ AlgorithmOIDs.id_sha3_256.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 10).Oid },	// id-ecdsa-with-sha3-256
-			{ AlgorithmOIDs.id_sha3_384.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 11).Oid },	// id-ecdsa-with-sha3-384
-			{ AlgorithmOIDs.id_sha3_512.Oid, new ObjectId(AlgorithmOIDs.sigAlgs, 12).Oid },	// id-ecdsa-with-sha3-512
-			{ AlgorithmOIDs.id_shake128.Oid, "1.3.6.1.5.5.7.6.32" },						// id-ecdsa-with-shake128
-			{ AlgorithmOIDs.id_shake256.Oid, "1.3.6.1.5.5.7.6.33" }							// id-ecdsa-with-shake256
+			{ Sha3OIDs.id_sha3_224.Oid, Sha3OIDs.id_ecdsa_with_sha3_224.Oid },
+			{ Sha3OIDs.id_sha3_256.Oid, Sha3OIDs.id_ecdsa_with_sha3_256.Oid },
+			{ Sha3OIDs.id_sha3_384.Oid, Sha3OIDs.id_ecdsa_with_sha3_384.Oid },
+			{ Sha3OIDs.id_sha3_512.Oid, Sha3OIDs.id_ecdsa_with_sha3_512.Oid },
+			{ ShakeOIDs.id_shake128.Oid, ShakeOIDs.id_ecdsa_with_shake128.Oid },
+			{ ShakeOIDs.id_shake256.Oid, ShakeOIDs.id_ecdsa_with_shake256.Oid }
 		};
 
 		/// <summary>

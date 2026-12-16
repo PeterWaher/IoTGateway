@@ -20,6 +20,7 @@ using Waher.Script;
 using Waher.Security;
 using Waher.Security.ACME;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.IoTGateway.Setup

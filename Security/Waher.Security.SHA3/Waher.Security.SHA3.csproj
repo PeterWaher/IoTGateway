@@ -50,4 +50,15 @@
     <ProjectReference Include="..\Waher.Security.PKCS\Waher.Security.PKCS.csproj" />
   </ItemGroup>
 
+	<!--
+		C# classes are generated from the SHA-3 module of RFC 9688 (SHA3-OIDs-2023: SHA-3 hash
+		functions, and HMAC, RSA, ECDSA and key derivation algorithms using them), the SHAKE
+		module of RFC 8692 (PKIXAlgsForSHAKE-2019: SHAKE128 and SHAKE256, and RSASSA-PSS and
+		ECDSA signature algorithms using them), and the RFC 5912 modules they import, directly
+		or indirectly. Imported modules are stored in the same folder, named after the modules.
+	-->
+	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.SHA3.Definitions -o &quot;$(ProjectDir)Definitions&quot; -i &quot;$(ProjectDir)Definitions\Asn1\RFC9688.asn1&quot; -i &quot;$(ProjectDir)Definitions\Asn1\RFC8692.asn1&quot;" />
+	</Target>
+
 </Project>

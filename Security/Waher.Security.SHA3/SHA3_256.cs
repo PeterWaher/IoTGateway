@@ -1,4 +1,4 @@
-﻿using Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers;
+﻿using Waher.Security.SHA3.Definitions.SHA3_OIDs_2023;
 
 namespace Waher.Security.SHA3
 {

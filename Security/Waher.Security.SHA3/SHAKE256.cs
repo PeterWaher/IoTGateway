@@ -1,4 +1,4 @@
-﻿using Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers;
+﻿using Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019;
 
 namespace Waher.Security.SHA3
 {

@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -265,6 +266,88 @@ namespace Waher.Runtime.Inventory.Test
 			Types.StopAllModules();
 
 			Assert.AreEqual(1, Obj.Count);
+		}
+
+		[TestMethod]
+		public void Test_21_SelfReferencingConstructor()
+		{
+			// The first constructor requires an instance of the class itself. It is
+			// skipped, and the next constructor is used instead.
+
+			SelfReferencing Obj = Types.Instantiate<SelfReferencing>(false);
+
+			Assert.IsNotNull(Obj);
+			Assert.AreEqual(0, Obj.N);
+			Assert.IsFalse(Obj.Copied);
+
+			SelfReferencing Obj2 = Types.Instantiate<SelfReferencing>(false, Obj);
+
+			Assert.IsNotNull(Obj2);
+			Assert.IsTrue(Obj2.Copied);
+		}
+
+		[TestMethod]
+		public void Test_22_OnlySelfReferencingConstructor()
+		{
+			MissingMethodException ex = Assert.ThrowsExactly<MissingMethodException>(
+				() => Types.Instantiate<OnlySelfReferencing>(false));
+
+			Assert.Contains(typeof(OnlySelfReferencing).FullName, ex.Message);
+			Assert.Contains("the type itself", ex.Message);
+			Assert.Contains("infinite recursion", ex.Message);
+
+			Assert.IsNull(Types.Instantiate<OnlySelfReferencing>(true));
+
+			OnlySelfReferencing Parent = Types.Instantiate<OnlySelfReferencing>(false, (object)null);
+			OnlySelfReferencing Child = Types.Instantiate<OnlySelfReferencing>(false, Parent);
+
+			Assert.IsNotNull(Parent);
+			Assert.IsNull(Parent.Parent);
+			Assert.IsNotNull(Child);
+			Assert.AreSame(Parent, Child.Parent);
+		}
+
+		[TestMethod]
+		public void Test_23_CircularConstructors()
+		{
+			MissingMethodException ex = Assert.ThrowsExactly<MissingMethodException>(
+				() => Types.Instantiate<CircularA>(false));
+
+			Assert.Contains(typeof(CircularB).FullName, ex.Message);
+			Assert.Contains(typeof(CircularA).FullName, ex.Message);
+			Assert.Contains("a type already being instantiated", ex.Message);
+
+			CircularA A = Types.Instantiate<CircularA>(false, new CircularB(null));
+
+			Assert.IsNotNull(A);
+			Assert.IsNotNull(A.B);
+
+			// Arguments of other types can be instantiated after failing:
+
+			Nested Obj = Types.Instantiate<Nested>(false);
+			Assert.IsNotNull(Obj);
+		}
+
+		[TestMethod]
+		public void Test_24_FindBest_DefaultConstructors()
+		{
+			int NrCreated = GradedWithArgument.NrCreated;
+
+			IGraded Best = Types.FindBest<IGraded, int>(1);
+
+			Assert.IsInstanceOfType<GradedDefault>(Best);
+			Assert.AreEqual(NrCreated, GradedWithArgument.NrCreated);
+
+			Assert.IsNull(Types.FindBest<IGraded, int>(0));
+			Assert.AreEqual(NrCreated, GradedWithArgument.NrCreated);
+
+			// Classes without default constructors can still be instantiated explicitly:
+
+			GradedWithArgument Obj = Types.Instantiate<GradedWithArgument>(false);
+
+			Assert.IsNotNull(Obj);
+			Assert.AreEqual(0, Obj.N);
+			Assert.AreEqual(NrCreated + 1, GradedWithArgument.NrCreated);
 		}
 	}
 }

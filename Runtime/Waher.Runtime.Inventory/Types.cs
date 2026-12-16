@@ -29,6 +29,9 @@ namespace Waher.Runtime.Inventory
 		private static readonly object synchObject = new object();
 		private static bool isInitialized = false;
 
+		[ThreadStatic]
+		private static Dictionary<Type, bool> instantiatingArguments = null;
+
 		static Types()
 		{
 			Log.Terminating += OnProcessExit;
@@ -1134,10 +1137,11 @@ namespace Waher.Runtime.Inventory
 		}
 
 		/// <summary>
-		/// Finds the best interface for a certain task.
+		/// Finds the best interface for a certain task. Only classes with a public default
+		/// constructor are considered.
 		/// </summary>
 		/// <typeparam name="InterfaceType">Check interfaces of this type.</typeparam>
-		/// <typeparam name="ObjectType">Return interfaces supporting processing of this type 
+		/// <typeparam name="ObjectType">Return interfaces supporting processing of this type
 		/// (i.e. implementing <see cref="IProcessingSupport{ObjectType}"/>).</typeparam>
 		/// <param name="Object">Object with features to process.</param>
 		/// <returns>Best interface, if found, null otherwise.</returns>
@@ -1148,10 +1152,11 @@ namespace Waher.Runtime.Inventory
 		}
 
 		/// <summary>
-		/// Finds the best interface for a certain task.
+		/// Finds the best interface for a certain task. Only classes with a public default
+		/// constructor are considered.
 		/// </summary>
 		/// <typeparam name="InterfaceType">Check interfaces of this type.</typeparam>
-		/// <typeparam name="ObjectType">Return interfaces supporting processing of this type 
+		/// <typeparam name="ObjectType">Return interfaces supporting processing of this type
 		/// (i.e. implementing <see cref="IProcessingSupport{ObjectType}"/>).</typeparam>
 		/// <param name="Object">Object with features to process.</param>
 		/// <param name="Interfaces">Array of types (of <typeparamref name="InterfaceType"/>) to search.</param>
@@ -1167,6 +1172,9 @@ namespace Waher.Runtime.Inventory
 			{
 				TI = T2.GetTypeInfo();
 				if (TI.IsAbstract || TI.IsInterface || TI.IsGenericTypeDefinition)
+					continue;
+
+				if (GetDefaultConstructor(T2) is null)
 					continue;
 
 				try
@@ -1333,7 +1341,8 @@ namespace Waher.Runtime.Inventory
 		/// <summary>
 		/// Returns an instance of the type <paramref name="Type"/>. Creates an instance of a type.
 		/// If the constructor requires arguments, these are instantiated as necessary, if not provided
-		/// in <paramref name="Arguments"/>.
+		/// in <paramref name="Arguments"/>. Constructors requiring arguments that cannot be
+		/// instantiated without instantiating the type itself (directly or indirectly) are not used.
 		/// </summary>
 		/// <param name="ReturnNullIfFail">If null should be returned instead for throwing exceptions.</param>
 		/// <param name="Type">Type of objects to return.</param>
@@ -1348,6 +1357,7 @@ namespace Waher.Runtime.Inventory
 			ParameterInfo[] Parameters;
 			int i, NrParams, NrArgs = Arguments.Length;
 			TypeInfo[] ArgType = NrArgs == 0 ? null : new TypeInfo[NrArgs];
+			Type Recursive = null;
 			int Pass;
 
 			for (i = 0; i < NrArgs; i++)
@@ -1383,12 +1393,10 @@ namespace Waher.Runtime.Inventory
 					if (i < NrArgs)
 						continue;
 
-					if (NrArgs < NrParams)
+					if (NrArgs < NrParams &&
+						!InstantiateArguments(ReturnNullIfFail, Type, Parameters, ref Arguments, NrArgs, ref Recursive))
 					{
-						Array.Resize(ref Arguments, NrParams);
-
-						for (; i < NrParams; i++)
-							Arguments[i] = Instantiate(ReturnNullIfFail, Parameters[i].ParameterType);
+						continue;
 					}
 
 					return CI.Invoke(Arguments);
@@ -1423,10 +1431,79 @@ namespace Waher.Runtime.Inventory
 						else
 							Msg.Append(Obj.GetType().FullName);
 					}
+
+					Msg.Append('.');
+				}
+
+				if (Recursive is null)
+					Msg.Append(" No constructor matching the arguments was found.");
+				else
+				{
+					Msg.Append(" Constructors requiring an argument of type ");
+					Msg.Append(Recursive.FullName);
+					Msg.Append(" were not used, since instantiating the argument would require instantiating ");
+					Msg.Append(Recursive == Type ? "the type itself" : "a type already being instantiated");
+					Msg.Append(", resulting in infinite recursion. No other constructor matching the arguments was found.");
 				}
 
 				throw new MissingMethodException(Msg.ToString());
 			}
+		}
+
+		/// <summary>
+		/// Instantiates constructor arguments not provided by the caller. Arguments whose
+		/// instantiation would require instantiating the type itself, or another type whose
+		/// arguments are being instantiated, are not instantiated, as this would result in
+		/// infinite recursion.
+		/// </summary>
+		/// <param name="ReturnNullIfFail">If null should be returned instead for throwing exceptions.</param>
+		/// <param name="Type">Type being instantiated.</param>
+		/// <param name="Parameters">Constructor parameters.</param>
+		/// <param name="Arguments">Constructor arguments. Will be extended to include
+		/// instantiated arguments.</param>
+		/// <param name="NrArgs">Number of arguments provided by the caller.</param>
+		/// <param name="Recursive">Type of argument that could not be instantiated, as it
+		/// would result in infinite recursion.</param>
+		/// <returns>If arguments were instantiated, and the constructor can be called.</returns>
+		private static bool InstantiateArguments(bool ReturnNullIfFail, Type Type,
+			ParameterInfo[] Parameters, ref object[] Arguments, int NrArgs, ref Type Recursive)
+		{
+			Dictionary<Type, bool> Instantiating = instantiatingArguments;
+			int i, NrParams = Parameters.Length;
+
+			if (Instantiating is null)
+				instantiatingArguments = Instantiating = new Dictionary<Type, bool>();
+			else if (Instantiating.ContainsKey(Type))
+			{
+				Recursive = Type;
+				return false;
+			}
+
+			for (i = NrArgs; i < NrParams; i++)
+			{
+				Type ParameterType = Parameters[i].ParameterType;
+
+				if (ParameterType == Type || Instantiating.ContainsKey(ParameterType))
+				{
+					Recursive = ParameterType;
+					return false;
+				}
+			}
+
+			Instantiating[Type] = true;
+			try
+			{
+				Array.Resize(ref Arguments, NrParams);
+
+				for (i = NrArgs; i < NrParams; i++)
+					Arguments[i] = Instantiate(ReturnNullIfFail, Parameters[i].ParameterType);
+			}
+			finally
+			{
+				Instantiating.Remove(Type);
+			}
+
+			return true;
 		}
 
 		/// <summary>

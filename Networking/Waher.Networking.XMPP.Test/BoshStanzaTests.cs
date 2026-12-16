@@ -12,13 +12,13 @@ namespace Waher.Networking.XMPP.Test
 		}
 
 		[ClassInitialize]
-		public new static void ClassInitialize(TestContext _)
+		public static void InitializeBosh(TestContext _)
 		{
 			SetupSnifferAndLog();
 		}
 
 		[ClassCleanup]
-		public new static async Task ClassCleanup()
+		public static async Task CleanupBosh()
 		{
 			await DisposeSnifferAndLog();
 		}

@@ -1,0 +1,18 @@
+﻿DuplicateImportsB DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    IMPORTS
+        ALGORITHM, id-test
+            FROM DuplicateImportsA;
+
+    -- Object set with the same name as an object set defined in DuplicateImportsA.
+
+    Algorithms ALGORITHM ::= { alg-b1, ... }
+
+    alg-b1 ALGORITHM ::= { IDENTIFIER id-b1 PARAMS ParametersB }
+
+    ParametersB ::= SEQUENCE {
+        name        UTF8String
+    }
+
+    id-b1       OBJECT IDENTIFIER ::= { id-test 7 3 }
+END

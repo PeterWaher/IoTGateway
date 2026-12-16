@@ -107,7 +107,9 @@ namespace Waher.Content.Asn1.Model
 
 			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);
-			Output.Append(">(Reader, ");
+			Output.Append(">(");
+			Output.Append(State.Reader);
+			Output.Append(", ");
 
 			if (Tags.HasValue)
 			{
@@ -115,14 +117,35 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(", ");
 			}
 
-			Output.Append("(Asn1F.AsnReader Reader, out ");
+			await this.ExportTryReadItemCSharp(Output, State, Indent);
+			Output.Append(")");
+		}
+
+		/// <summary>
+		/// Exports a lambda expression reading an item of the set to C#.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		private async Task ExportTryReadItemCSharp(StringBuilder Output, CSharpExportState State,
+			int Indent)
+		{
+			string ItemName = State.BeginLambda();
+
+			Output.Append("(Asn1F.AsnReader ");
+			Output.Append(State.Reader);
+			Output.Append(", out ");
 			Output.Append(this.elementType.CSharpType);
 			if (!this.elementType.ByReference)
 				Output.Append('?');
-			Output.Append(" _Item) => ");
+			Output.Append(' ');
+			Output.Append(ItemName);
+			Output.Append(") => ");
+
 			await this.elementType.ExportTryReadCSharp(Output, State, Indent + 1,
-				string.Empty, null, "_Item", 0, null);
-			Output.Append(")");
+				string.Empty, null, ItemName, 0, null);
+
+			State.EndLambda();
 		}
 
 		/// <summary>
@@ -150,7 +173,9 @@ namespace Waher.Content.Asn1.Model
 
 			Output.Append('<');
 			Output.Append(this.elementType.CSharpType);
-			Output.Append(">(Reader, ");
+			Output.Append(">(");
+			Output.Append(State.Reader);
+			Output.Append(", ");
 
 			if (Tags.HasValue)
 			{
@@ -158,17 +183,10 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(", ");
 			}
 
-			Output.Append("(Asn1F.AsnReader Reader, out ");
-			Output.Append(this.elementType.CSharpType);
-			if (!this.elementType.ByReference)
-				Output.Append('?');
-			Output.Append(" _Item) => ");
-
-			await this.elementType.ExportTryReadCSharp(Output, State, Indent + 1,
-				string.Empty, null, "_Item", 0, null);
+			await this.ExportTryReadItemCSharp(Output, State, Indent);
 
 			if (string.IsNullOrEmpty(ItemName))
-				Output.Append(", default, out var _Item2) ? _Item2 : default");
+				Output.Append(", default, out var _Items) ? _Items : default");
 			else
 			{
 				Output.Append(", ");
@@ -196,7 +214,8 @@ namespace Waher.Content.Asn1.Model
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
-			Output.Append("(Writer");
+			Output.Append('(');
+			Output.Append(State.Writer);
 
 			if (Tags.HasValue)
 			{
@@ -207,11 +226,21 @@ namespace Waher.Content.Asn1.Model
 			Output.Append(", ");
 			Output.Append(MemberOf);
 
-			Output.Append(", (Asn1F.AsnWriter Writer, ");
+			string ItemName = State.BeginLambda();
+
+			Output.Append(", (Asn1F.AsnWriter ");
+			Output.Append(State.Writer);
+			Output.Append(", ");
 			Output.Append(this.elementType.CSharpType);
-			Output.Append(" _Item) => ");
+			Output.Append(' ');
+			Output.Append(ItemName);
+			Output.Append(") => ");
+
 			await this.elementType.ExportWriteCSharp(Output, State, Indent + 1,
-				"_Item", 0, null);
+				ItemName, 0, null);
+
+			State.EndLambda();
+
 			Output.Append(')');
 		}
 

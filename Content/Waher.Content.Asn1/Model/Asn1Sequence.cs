@@ -480,7 +480,7 @@ namespace Waher.Content.Asn1.Model
 		{
 			string TypeName = this.ToCSharpTypeName(State, "Seq");
 
-			ExportConstructReadCSharp(Output, TypeName, Index, Tags);
+			ExportConstructReadCSharp(Output, State, TypeName, Index, Tags);
 			return Task.CompletedTask;
 		}
 
@@ -501,7 +501,7 @@ namespace Waher.Content.Asn1.Model
 		{
 			string TypeName = this.ToCSharpTypeName(State, "Seq");
 
-			ExportConstructTryReadCSharp(Output, TypeName, DefaultName, ItemName, Index, Tags);
+			ExportConstructTryReadCSharp(Output, State, TypeName, DefaultName, ItemName, Index, Tags);
 			return Task.CompletedTask;
 		}
 
@@ -531,7 +531,7 @@ namespace Waher.Content.Asn1.Model
 			CSharpExportState State, int Indent, string MemberOf, int Index,
 			Asn1Tags? Tags)
 		{
-			ExportConstructWriteCSharp(Output, MemberOf, Index, Tags);
+			ExportConstructWriteCSharp(Output, State, MemberOf, Index, Tags);
 			return Task.CompletedTask;
 		}
 

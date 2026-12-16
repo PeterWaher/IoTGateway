@@ -341,12 +341,21 @@ namespace Waher.Content.Asn1.Model
 			}
 			else if (Tags == Asn1Tags.Explicit)
 			{
-				Output.Append("ReadExplicit(Reader, ");
+				Output.Append("ReadExplicit(");
+				Output.Append(State.Reader);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
-				Output.Append(", (Asn1F.AsnReader Reader) => ");
+
+				State.BeginLambda();
+
+				Output.Append(", (Asn1F.AsnReader ");
+				Output.Append(State.Reader);
+				Output.Append(") => ");
 
 				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
 					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				State.EndLambda();
 
 				Output.Append(')');
 			}
@@ -379,12 +388,21 @@ namespace Waher.Content.Asn1.Model
 			}
 			else if (Tags == Asn1Tags.Explicit)
 			{
-				Output.Append("TryReadExplicit(Reader, ");
+				Output.Append("TryReadExplicit(");
+				Output.Append(State.Reader);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
-				Output.Append(", (Asn1F.AsnReader Reader) => ");
+
+				State.BeginLambda();
+
+				Output.Append(", (Asn1F.AsnReader ");
+				Output.Append(State.Reader);
+				Output.Append(") => ");
 
 				await this.definition.ExportReadCSharp(Output, State, Indent, MemberOf,
 					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				State.EndLambda();
 
 				if (string.IsNullOrEmpty(ItemName))
 					Output.Append(", default, out var _Item) ? _Item : default");
@@ -453,12 +471,21 @@ namespace Waher.Content.Asn1.Model
 			}
 			else if (Tags == Asn1Tags.Explicit)
 			{
-				Output.Append("WriteExplicit(Writer, ");
+				Output.Append("WriteExplicit(");
+				Output.Append(State.Writer);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
-				Output.Append(", (Asn1F.AsnWriter Writer) => ");
+
+				State.BeginLambda();
+
+				Output.Append(", (Asn1F.AsnWriter ");
+				Output.Append(State.Writer);
+				Output.Append(") => ");
 
 				await this.definition.ExportWriteCSharp(Output, State, Indent, MemberOf,
 					Construct.ToIndex(this.tag.Value), this.TagMode);
+
+				State.EndLambda();
 
 				Output.Append(')');
 			}

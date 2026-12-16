@@ -419,5 +419,47 @@ namespace Waher.Content.Asn1.Test
 			await ParseAsn1Document("IdentifiableTypes.asn1");
 		}
 
+		[TestMethod]
+		public async Task Test_66_SHA3()
+		{
+			await ParseAsn1Document("SHA3\\RFC9688.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_67_SHAKE()
+		{
+			await ParseAsn1Document("SHA3\\RFC8692.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_68_Class_Value_Set_Defaults()
+		{
+			await ParseAsn1Document("ClassValueSetDefaults.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_69_Object_Set_From_Objects()
+		{
+			await ParseAsn1Document("ObjectSetFromObjects.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_70_Duplicate_Imports()
+		{
+			await ParseAsn1Document("DuplicateImports.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_71_Class_Parameters()
+		{
+			await ParseAsn1Document("ClassParameters.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_72_Class_Type_Field_Inline_Type()
+		{
+			await ParseAsn1Document("ClassTypeFieldInlineType.asn1");
+		}
+
 	}
 }

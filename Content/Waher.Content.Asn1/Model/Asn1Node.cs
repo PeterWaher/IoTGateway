@@ -364,11 +364,12 @@ namespace Waher.Content.Asn1.Model
 		/// Exports read logic of a construct to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
 		/// <param name="TypeName">C# type name of construct.</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Tags">How to encode tags.</param>
-		internal static void ExportConstructReadCSharp(StringBuilder Output, string TypeName,
-			int Index, Asn1Tags? Tags)
+		internal static void ExportConstructReadCSharp(StringBuilder Output,
+			CSharpExportState State, string TypeName, int Index, Asn1Tags? Tags)
 		{
 			if (Tags.HasValue)
 			{
@@ -376,14 +377,18 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(Tags.Value.ToString());
 				Output.Append('<');
 				Output.Append(TypeName);
-				Output.Append(">(Reader, ");
+				Output.Append(">(");
+				Output.Append(State.Reader);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
 				Output.Append(')');
 			}
 			else
 			{
 				Output.Append(TypeName);
-				Output.Append(".Create(Reader)");
+				Output.Append(".Create(");
+				Output.Append(State.Reader);
+				Output.Append(')');
 			}
 		}
 
@@ -391,13 +396,15 @@ namespace Waher.Content.Asn1.Model
 		/// Exports optional read logic of a construct to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
 		/// <param name="TypeName">C# type name of construct.</param>
 		/// <param name="DefaultName">Name of default value.</param>
 		/// <param name="ItemName">Name of item variable.</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Tags">How to encode tags.</param>
 		internal static void ExportConstructTryReadCSharp(StringBuilder Output,
-			string TypeName, string DefaultName, string ItemName, int Index, Asn1Tags? Tags)
+			CSharpExportState State, string TypeName, string DefaultName, string ItemName,
+			int Index, Asn1Tags? Tags)
 		{
 			if (Tags.HasValue)
 			{
@@ -405,7 +412,9 @@ namespace Waher.Content.Asn1.Model
 				Output.Append(Tags.Value.ToString());
 				Output.Append('<');
 				Output.Append(TypeName);
-				Output.Append(">(Reader, ");
+				Output.Append(">(");
+				Output.Append(State.Reader);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
 
 				if (string.IsNullOrEmpty(ItemName))
@@ -422,12 +431,14 @@ namespace Waher.Content.Asn1.Model
 			else
 			{
 				Output.Append(TypeName);
+				Output.Append(".TryCreate(");
+				Output.Append(State.Reader);
 
 				if (string.IsNullOrEmpty(ItemName))
-					Output.Append(".TryCreate(Reader, out var _Item) ? _Item : default");
+					Output.Append(", out var _Item) ? _Item : default");
 				else
 				{
-					Output.Append(".TryCreate(Reader, out ");
+					Output.Append(", out ");
 					Output.Append(ItemName);
 					Output.Append(')');
 				}
@@ -438,17 +449,20 @@ namespace Waher.Content.Asn1.Model
 		/// Exports write logic of a construct to C#
 		/// </summary>
 		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
 		/// <param name="MemberOf">Member of statement.</param>
 		/// <param name="Index">Item index.</param>
 		/// <param name="Tags">How to encode tags.</param>
-		internal static void ExportConstructWriteCSharp(StringBuilder Output, string MemberOf,
-			int Index, Asn1Tags? Tags)
+		internal static void ExportConstructWriteCSharp(StringBuilder Output,
+			CSharpExportState State, string MemberOf, int Index, Asn1Tags? Tags)
 		{
 			if (Tags.HasValue)
 			{
 				Output.Append("WriteConstruct");
 				Output.Append(Tags.Value.ToString());
-				Output.Append("(Writer, ");
+				Output.Append('(');
+				Output.Append(State.Writer);
+				Output.Append(", ");
 				Output.Append(TagIndexToCSharp(Index));
 				Output.Append(", ");
 				Output.Append(MemberOf);
@@ -457,7 +471,9 @@ namespace Waher.Content.Asn1.Model
 			else
 			{
 				Output.Append(MemberOf);
-				Output.Append(".Write(Writer)");
+				Output.Append(".Write(");
+				Output.Append(State.Writer);
+				Output.Append(')');
 			}
 		}
 

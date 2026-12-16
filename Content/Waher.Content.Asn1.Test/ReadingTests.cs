@@ -1383,8 +1383,8 @@ namespace Waher.Content.Asn1.Test
 		{
 			// Identifiable types are instantiated when searched. Types requiring arguments
 			// to be created, such as algorithms created with keys, can implement
-			// IIdentifiableType, but are not searched, as the inventory of types would
-			// create them with arguments of its own.
+			// IIdentifiableType, but are not searched, as Types.FindBest only considers
+			// types with default constructors.
 
 			const string Namespace = "Test_42_IdentifiableTypes";
 
@@ -1451,10 +1451,8 @@ namespace Waher.Content.Asn1.Test
 				Assert.AreEqual("1000", GetField(Parameters, "iterations").ToString());
 				Assert.AreEqual(0, KeyedParameters.GetField("NrCreated").GetValue(null));
 
-				Type[] Candidates = IdentifiableType.GetInstantiableTypes(typeof(IIdentifiableType));
-
-				CollectionAssert.Contains(Candidates, Parameters.GetType());
-				CollectionAssert.DoesNotContain(Candidates, KeyedParameters);
+				Assert.IsNotNull(Types.GetDefaultConstructor(Parameters.GetType()));
+				Assert.IsNull(Types.GetDefaultConstructor(KeyedParameters));
 				CollectionAssert.Contains(Types.GetTypesImplementingInterface(typeof(IIdentifiableType)),
 					KeyedParameters);
 			}
@@ -1462,6 +1460,60 @@ namespace Waher.Content.Asn1.Test
 			{
 				AppDomain.CurrentDomain.AssemblyResolve -= Resolver;
 			}
+		}
+
+		[TestMethod]
+		[DataRow("302B3011060A2B06010401868D1F080430030201203012060A2B06010401868D1F0802300404020102030200AB",
+			"SignatureParameters", "3003020120", "SaltParameters", "300404020102")]
+		[DataRow("3022300E060A2B06010401868D1F08030500300C060A2B06010401868D1F0801030200AB",
+			"ParamsValue", "0500", null, null)]
+		[DataRow("302B3012060A2B06010401868D1F08023004040201023011060A2B06010401868D1F08043003020120030200AB",
+			null, "300404020102", null, "3003020120")]
+		public async Task Test_43_Class_Parameters(string Encoded, string AlgorithmParameters,
+			string AlgorithmRaw, string DigestParameters, string DigestRaw)
+		{
+			// Classes provided as actual parameters of parameterized types determine the
+			// identifiable types used to decode values identified by Object Identifiers.
+			// Values identified by Object Identifiers of objects of other classes are only
+			// available as encoded values (last row).
+
+			const string Namespace = "Test_43_ClassParameters";
+
+			Construct Parsed = await Read("ClassParameters.asn1", Namespace, "ClassParameters",
+				"Signature", Convert.FromHexString(Encoded), AsnEncodingRules.DER);
+
+			object Algorithm = GetField(Parsed, "algorithm");
+			object Digest = GetField(Parsed, "digest");
+
+			Assert.AreEqual(await GetCompiledType("ClassParameters.asn1", Namespace,
+				"ClassParameters", "ISIGNATURE_ALGORITHM_Params"),
+				Algorithm.GetType().GetField("parameters").FieldType);
+
+			Assert.AreEqual(await GetCompiledType("ClassParameters.asn1", Namespace,
+				"ClassParameters", "IDIGEST_ALGORITHM_Params"),
+				Digest.GetType().GetField("parameters").FieldType);
+
+			AssertParameters(Algorithm, AlgorithmParameters, AlgorithmRaw);
+			AssertParameters(Digest, DigestParameters, DigestRaw);
+		}
+
+		private static void AssertParameters(object AlgorithmIdentifier, string TypeName, string Raw)
+		{
+			object Parameters = GetField(AlgorithmIdentifier, "parameters");
+			byte[] Encoding = (byte[])GetField(AlgorithmIdentifier, "_rawparameters");
+
+			if (TypeName is null)
+				Assert.IsNull(Parameters);
+			else
+			{
+				Assert.IsNotNull(Parameters);
+				Assert.AreEqual(TypeName, Parameters.GetType().Name);
+			}
+
+			if (Raw is null)
+				Assert.IsNull(Encoding);
+			else
+				Assert.AreEqual(Raw, Convert.ToHexString(Encoding));
 		}
 
 		internal static async Task<byte[][]> GetPkcs15TestVector(string Section)

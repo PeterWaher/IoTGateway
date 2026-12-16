@@ -92,7 +92,13 @@ namespace Waher.Content.Asn1.Model.Classes
 			}
 			else
 			{
-				if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
+				// Enumerated types defined inline in type field settings are nested in the
+				// classes generated for the information objects, and cannot be referenced
+				// from the restrictions exported with the module. (Restrictions of types
+				// set in type fields are not checked when values are decoded.)
+
+				if ((Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables) &&
+					!(this.type is Asn1Enumeration))
 				{
 					await this.type.ExportRestrictionCSharp(Output, State, Indent,
 						ToCSharp(this.name), Pass);

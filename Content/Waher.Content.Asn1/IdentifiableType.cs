@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Formats.Asn1;
+﻿using System.Formats.Asn1;
 using Waher.Runtime.Inventory;
 
 namespace Waher.Content.Asn1
@@ -53,11 +51,10 @@ namespace Waher.Content.Asn1
 		/// <see cref="Types"/>.
 		/// </summary>
 		/// <remarks>
-		/// Candidates are instantiated when searched. Only types with a public parameterless
-		/// constructor are therefore considered. (See <see cref="GetInstantiableTypes(Type)"/>.)
-		/// Types requiring arguments to be created, such as algorithms created with keys or
-		/// parameters, can implement <see cref="IIdentifiableType"/>, but are not found by
-		/// Object Identifier.
+		/// Only types with a public default constructor are considered. (See
+		/// <see cref="Types.FindBest{InterfaceType, ObjectType}(ObjectType)"/>.) Types requiring
+		/// arguments to be created, such as algorithms created with keys or parameters, can
+		/// implement <see cref="IIdentifiableType"/>, but are not found by Object Identifier.
 		/// </remarks>
 		/// <typeparam name="T">Expected base type</typeparam>
 		/// <param name="Oid">Object Identifier.</param>
@@ -70,44 +67,7 @@ namespace Waher.Content.Asn1
 			if (Oid is null || !Types.IsInitialized)
 				return default;
 
-			return Types.FindBest<T, ObjectId>(Oid, GetInstantiableTypes(typeof(T)));
-		}
-
-		/// <summary>
-		/// Gets the types implementing an interface, in the inventory of types maintained by
-		/// <see cref="Types"/>, that have a public parameterless constructor, and can
-		/// therefore be instantiated when searched.
-		/// </summary>
-		/// <remarks>
-		/// <see cref="Types"/> creates other types using the first constructor it finds,
-		/// creating missing arguments the same way. Such types are not searched, as creating
-		/// them can have unintended effects, or never end.
-		/// </remarks>
-		/// <param name="Interface">Interface.</param>
-		/// <returns>Types that can be instantiated.</returns>
-		public static Type[] GetInstantiableTypes(Type Interface)
-		{
-			Type[] Candidates = Types.GetTypesImplementingInterface(Interface);
-			int i, c = Candidates.Length;
-
-			for (i = 0; i < c; i++)
-			{
-				if (Types.GetDefaultConstructor(Candidates[i]) is null)
-					break;
-			}
-
-			if (i == c)
-				return Candidates;
-
-			List<Type> Result = new List<Type>();
-
-			foreach (Type Candidate in Candidates)
-			{
-				if (!(Types.GetDefaultConstructor(Candidate) is null))
-					Result.Add(Candidate);
-			}
-
-			return Result.ToArray();
+			return Types.FindBest<T, ObjectId>(Oid);
 		}
 	}
 }

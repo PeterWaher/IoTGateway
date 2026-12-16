@@ -483,7 +483,7 @@ namespace Waher.Content.Asn1.Model
 				try
 				{
 					await this.type.ExportWriteCSharp(Output, State, Indent,
-						Content.GetEncodeExpression(MemberOf, "Writer.RuleSet"), Index, Tags);
+						Content.GetEncodeExpression(MemberOf, State.Writer + ".RuleSet"), Index, Tags);
 				}
 				finally
 				{

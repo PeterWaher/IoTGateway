@@ -260,7 +260,7 @@ namespace Waher.Content.Asn1.Model.Types
 				return Node.ExportReadCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
 			{
-				ExportConstructReadCSharp(Output, ToCSharp(State, this, this.identifier),
+				ExportConstructReadCSharp(Output, State, ToCSharp(State, this, this.identifier),
 					Index, Tags);
 
 				return Task.CompletedTask;
@@ -289,7 +289,7 @@ namespace Waher.Content.Asn1.Model.Types
 			}
 			else
 			{
-				ExportConstructTryReadCSharp(Output, ToCSharp(State, this, this.identifier),
+				ExportConstructTryReadCSharp(Output, State, ToCSharp(State, this, this.identifier),
 					DefaultName, ItemName, Index, Tags);
 
 				return Task.CompletedTask;
@@ -349,7 +349,7 @@ namespace Waher.Content.Asn1.Model.Types
 				return Node.ExportWriteCSharp(Output, State, Indent, MemberOf, Index, Tags);
 			else
 			{
-				ExportConstructWriteCSharp(Output, MemberOf, Index, Tags);
+				ExportConstructWriteCSharp(Output, State, MemberOf, Index, Tags);
 				return Task.CompletedTask;
 			}
 		}

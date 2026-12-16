@@ -89,7 +89,8 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
-			Output.Append("(Reader");
+			Output.Append('(');
+			Output.Append(State.Reader);
 
 			if (Tags.HasValue)
 			{
@@ -122,7 +123,8 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
-			Output.Append("(Reader");
+			Output.Append('(');
+			Output.Append(State.Reader);
 
 			if (Tags.HasValue)
 			{
@@ -161,7 +163,8 @@ namespace Waher.Content.Asn1.Model.Types
 			if (Tags.HasValue)
 				Output.Append(Tags.Value.ToString());
 
-			Output.Append("(Writer");
+			Output.Append('(');
+			Output.Append(State.Writer);
 
 			if (Tags.HasValue)
 			{

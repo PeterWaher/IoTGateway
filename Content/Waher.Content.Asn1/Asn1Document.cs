@@ -1674,15 +1674,19 @@ namespace Waher.Content.Asn1
 					else
 					{
 						// Value set or object set field, containing a set of values or
-						// class instances.
+						// class instances. Default values of such fields are sets
+						// (X.681, §9.7 and §9.11).
 
-						Type = this.ParseType(Name, false, DefaultTags, false);
+						Type = this.ParseType(Name, false, DefaultTags, false, true);
 
 						bool? Optional = Type.Optional;
+						Asn1Node Default = Type.Default;
 						Type.SetOptional(null);
+						Type.Default = null;
 
 						Type = new Asn1SequenceOf(Name, false, null, Type, this);
 						Type.SetOptional(Optional);
+						Type.Default = Default;
 					}
 
 					return new Asn1PropertyDefinition(Name, Type, this);
@@ -1950,8 +1954,12 @@ namespace Waher.Content.Asn1
 
 				if (this.namedNodes.ContainsKey(Identifier.Identifier))
 				{
-					throw this.SyntaxError("Identifier already defined: " +
-						Identifier.Identifier);
+					// The same reference may be imported from different modules. Such
+					// references are then qualified by module name (external references:
+					// Module.reference). Unqualified references refer to the definition
+					// imported first.
+
+					continue;
 				}
 
 				this.namedNodes[Identifier.Identifier] = ImportedNode;
@@ -2574,6 +2582,25 @@ namespace Waher.Content.Asn1
 			/// Class governing an information object or information object set parameter.
 			/// </summary>
 			public Asn1ClassDefinition Class;
+
+			/// <summary>
+			/// Tries to get the information object class provided as actual parameter, if
+			/// the dummy reference is used as a class (X.683, §8.3), for instance in
+			/// references to fields of the class.
+			/// </summary>
+			/// <param name="Class">Class definition, if found.</param>
+			/// <returns>If an information object class was provided.</returns>
+			public bool TryGetClass(out Asn1ClassDefinition Class)
+			{
+				if (this.Kind == ParameterKind.Type &&
+					this.ParseType(string.Empty, false) is Asn1TypeReference Reference)
+				{
+					return Reference.Document.TryGetClass(Reference.Identifier, out Class);
+				}
+
+				Class = null;
+				return false;
+			}
 
 			/// <summary>
 			/// Gets the information object provided as actual parameter.
@@ -3629,8 +3656,8 @@ namespace Waher.Content.Asn1
 		}
 
 		/// <summary>
-		/// Gets the information object referenced by an object field of an information
-		/// object.
+		/// Gets the information object of an object field of an information object,
+		/// either referenced, or defined inline.
 		/// </summary>
 		/// <param name="Instance">Information object.</param>
 		/// <param name="Field">Name of field.</param>
@@ -3639,13 +3666,17 @@ namespace Waher.Content.Asn1
 		{
 			if (Instance?.Properties is null ||
 				!Instance.Properties.TryGetValue(Field, out Asn1Node Node) ||
-				!(Node is Asn1PropertyValue PropertyValue) ||
-				!(PropertyValue.Value is Asn1ValueReference Reference))
+				!(Node is Asn1PropertyValue PropertyValue))
 			{
 				return null;
 			}
 
-			return Reference.Document.TryGetObject(Reference.Identifier);
+			if (PropertyValue.Value is Asn1ValueReference Reference)
+				return Reference.Document.TryGetObject(Reference.Identifier);
+			else if (PropertyValue.Value is Asn1ClassInstanceValue InstanceValue)
+				return InstanceValue.Instance;
+			else
+				return null;
 		}
 
 		/// <summary>
@@ -3905,6 +3936,18 @@ namespace Waher.Content.Asn1
 				return;
 			}
 
+			if (this.PeekNextToken() == "." &&
+				this.PeekNextToken(1) != "&" &&
+				this.TryGetDocumentByModuleName(s, out Asn1Document ModuleDocument))
+			{
+				// External reference to an information object set, or information object,
+				// defined in another module: Module.reference
+
+				this.pos++;
+				Items.Add(new Asn1ClassInstanceReference(this.ParseIdentifier(), ModuleDocument));
+				return;
+			}
+
 			if (this.PeekNextToken() == ".")
 			{
 				// ObjectSetFromObjects (X.681, §15): object.&field
@@ -3917,6 +3960,18 @@ namespace Waher.Content.Asn1
 					if (!(this.dummyReferences is null))
 						return;   // Definition of parameterized type.
 
+					if (Instance is null && char.IsLower(Field[0]))
+					{
+						// Object field of an information object defined later in the
+						// module (forward reference). The information object in the field
+						// is resolved when needed.
+
+						Items.Add(new Asn1ClassInstance("unnamed" + (++this.unnamedIndex).ToString(),
+							ClassDef, DefaultTags, () => this.GetObjectField(this.TryGetObject(s), Field),
+							this));
+						return;
+					}
+
 					throw this.SyntaxError("Information object not found: " + s);
 				}
 
@@ -3924,6 +3979,16 @@ namespace Waher.Content.Asn1
 					!(Node is Asn1PropertyValue PropertyValue))
 				{
 					return;   // Optional field not set.
+				}
+
+				if (PropertyValue.Value is Asn1ClassInstanceValue InstanceValue)
+				{
+					// Information object defined inline, in an object field.
+
+					Items.Add(this.CopyInstance("unnamed" + (++this.unnamedIndex).ToString(),
+						InstanceValue.Instance.Class, InstanceValue.Instance.Tags,
+						InstanceValue.Instance));
+					return;
 				}
 
 				if (PropertyValue.Value is Asn1ClassSetValue SetValue)
@@ -4041,8 +4106,18 @@ namespace Waher.Content.Asn1
 			return new Asn1Oid(Values.ToArray(), this);
 		}
 
+		/// <summary>
+		/// Parses a type.
+		/// </summary>
+		/// <param name="Name">Name of type.</param>
+		/// <param name="TypeDef">If the type is defined by a type definition.</param>
+		/// <param name="DefaultTags">How tags are encoded by default.</param>
+		/// <param name="PermitUndefinedType">If undefined types are permitted.</param>
+		/// <param name="ValueSetField">If the type is the type of a value set field of a
+		/// class (X.681, §9.7), whose default value is a value set.</param>
+		/// <returns>Parsed type.</returns>
 		internal Asn1Type ParseType(string Name, bool TypeDef, Asn1Tags? DefaultTags,
-			bool PermitUndefinedType)
+			bool PermitUndefinedType, bool ValueSetField = false)
 		{
 			Asn1Tags? Tags = DefaultTags;
 
@@ -4164,7 +4239,11 @@ namespace Waher.Content.Asn1
 					case "DEFAULT":
 						this.pos += 7;
 						Result.SetOptional(true);
-						Result.Default = this.ParseValue();
+
+						if (ValueSetField)
+							Result.Default = this.ParseValueSet();
+						else
+							Result.Default = this.ParseValue();
 						break;
 
 					case "UNIQUE":
@@ -4515,7 +4594,25 @@ namespace Waher.Content.Asn1
 							string ClassSet = null;
 							string LookupKey = null;
 							Asn1ClassDefinition FieldClass = null;
-							bool ClassKnown = this.TryGetClass(s, out FieldClass);
+							bool ClassKnown;
+
+							if (!(this.arguments is null) &&
+								this.arguments.TryGetValue(s, out ParameterArgument ClassArgument) &&
+								ClassArgument.Kind == ParameterKind.Type)
+							{
+								// Class provided as actual parameter (X.683, §8.3).
+
+								ClassKnown = ClassArgument.TryGetClass(out FieldClass);
+								if (ClassKnown)
+									ClassName = FieldClass.Name;
+							}
+							else
+							{
+								if (!(this.dummyReferences is null) && this.dummyReferences.ContainsKey(s))
+									this.dummyReferenced = true;
+
+								ClassKnown = this.TryGetClass(s, out FieldClass);
+							}
 
 							while (this.PeekNextToken() == ".")
 							{

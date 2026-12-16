@@ -1,0 +1,22 @@
+﻿DuplicateImports DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- The same reference can be imported from different modules. It is then referenced
+    -- using external references (Module.reference, X.681, §7), as in the
+    -- PKIX1Explicit-2009 module (RFC 5912).
+
+    IMPORTS
+        ALGORITHM, Algorithms
+            FROM DuplicateImportsA
+        Algorithms
+            FROM DuplicateImportsB;
+
+    SupportedAlgorithms ALGORITHM ::= {
+        DuplicateImportsA.Algorithms, ...,
+        DuplicateImportsB.Algorithms
+    }
+
+    AlgorithmIdentifier ::= SEQUENCE {
+        algorithm   ALGORITHM.&id ({SupportedAlgorithms}),
+        parameters  ALGORITHM.&Params ({SupportedAlgorithms}{@algorithm}) OPTIONAL
+    }
+END

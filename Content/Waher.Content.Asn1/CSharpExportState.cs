@@ -68,6 +68,55 @@ namespace Waher.Content.Asn1
 		/// </summary>
 		internal bool EncodedOpenTypes = false;
 
+		/// <summary>
+		/// Name of the variable holding the ASN.1 reader, in the code being generated.
+		/// </summary>
+		internal string Reader = "Reader";
+
+		/// <summary>
+		/// Name of the variable holding the ASN.1 writer, in the code being generated.
+		/// </summary>
+		internal string Writer = "Writer";
+
+		private int lambdaDepth = 0;
+
+		/// <summary>
+		/// Starts the generation of a lambda expression. Parameters of nested lambda
+		/// expressions get names of their own, as C# versions before 8.0 do not allow them
+		/// to hide variables in enclosing scopes. <see cref="Reader"/> and
+		/// <see cref="Writer"/> name the reader and writer parameters of the lambda
+		/// expression, until <see cref="EndLambda"/> is called.
+		/// </summary>
+		/// <returns>Name of the item parameter of the lambda expression.</returns>
+		internal string BeginLambda()
+		{
+			string Suffix = (++this.lambdaDepth).ToString();
+
+			this.Reader = "_Reader" + Suffix;
+			this.Writer = "_Writer" + Suffix;
+
+			return "_Item" + Suffix;
+		}
+
+		/// <summary>
+		/// Ends the generation of a lambda expression, started by <see cref="BeginLambda"/>.
+		/// </summary>
+		internal void EndLambda()
+		{
+			if (--this.lambdaDepth == 0)
+			{
+				this.Reader = "Reader";
+				this.Writer = "Writer";
+			}
+			else
+			{
+				string Suffix = this.lambdaDepth.ToString();
+
+				this.Reader = "_Reader" + Suffix;
+				this.Writer = "_Writer" + Suffix;
+			}
+		}
+
 		private readonly Dictionary<string, Asn1Node> variables = new Dictionary<string, Asn1Node>();
 
 		/// <summary>

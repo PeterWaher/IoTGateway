@@ -1,0 +1,69 @@
+﻿ClassParameters DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Classes can be provided as actual parameters of parameterized types (X.683, §8.3).
+    -- Fields of the class are referenced using the dummy reference of the parameter.
+    -- Example from the AlgorithmInformation-2009 module (RFC 5912).
+
+    DIGEST-ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] }
+
+    SIGNATURE-ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL,
+        &HashSet    DIGEST-ALGORITHM OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] [HASHES &HashSet] }
+
+    AlgorithmIdentifier{ALGORITHM-TYPE, ALGORITHM-TYPE:AlgorithmSet} ::= SEQUENCE {
+        algorithm   ALGORITHM-TYPE.&id ({AlgorithmSet}),
+        parameters  ALGORITHM-TYPE.&Params ({AlgorithmSet}{@algorithm}) OPTIONAL
+    }
+
+    -- Values of the parameters are decoded using the identifiable types of the class
+    -- provided.
+
+    DigestAlgorithmIdentifier ::= AlgorithmIdentifier{DIGEST-ALGORITHM, {DigestAlgorithms}}
+
+    Signature ::= SEQUENCE {
+        algorithm   AlgorithmIdentifier{SIGNATURE-ALGORITHM, {SignatureAlgorithms}},
+        digest      DigestAlgorithmIdentifier,
+        value       BIT STRING
+    }
+
+    DigestAlgorithms DIGEST-ALGORITHM ::= { mda-plain | mda-salted, ... }
+
+    SignatureAlgorithms SIGNATURE-ALGORITHM ::= { sa-plain | sa-salted, ... }
+
+    mda-plain DIGEST-ALGORITHM ::= { IDENTIFIER id-mda-plain }
+    mda-salted DIGEST-ALGORITHM ::= { IDENTIFIER id-mda-salted PARAMS SaltParameters }
+
+    sa-plain SIGNATURE-ALGORITHM ::= {
+        IDENTIFIER  id-sa-plain
+        PARAMS      NULL
+        HASHES      { mda-plain }
+    }
+
+    sa-salted SIGNATURE-ALGORITHM ::= {
+        IDENTIFIER  id-sa-salted
+        PARAMS      SignatureParameters
+        HASHES      { mda-salted }
+    }
+
+    SaltParameters ::= SEQUENCE {
+        salt        OCTET STRING
+    }
+
+    SignatureParameters ::= SEQUENCE {
+        saltLength  INTEGER
+    }
+
+    id-test         OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                            internet(1) private(4) enterprise(1) 99999 }
+    id-mda-plain    OBJECT IDENTIFIER ::= { id-test 8 1 }
+    id-mda-salted   OBJECT IDENTIFIER ::= { id-test 8 2 }
+    id-sa-plain     OBJECT IDENTIFIER ::= { id-test 8 3 }
+    id-sa-salted    OBJECT IDENTIFIER ::= { id-test 8 4 }
+END

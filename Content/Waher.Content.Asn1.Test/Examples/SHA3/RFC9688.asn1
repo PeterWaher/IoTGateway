@@ -1,0 +1,350 @@
+﻿-- ASN.1 module extracted from IETF RFC 9688
+
+SHA3-OIDs-2023
+  { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs-9(9)
+    smime(16) modules(0) id-mod-sha3-oids-2023(78) }
+
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+EXPORTS ALL;
+
+IMPORTS
+
+  AlgorithmIdentifier{}, DIGEST-ALGORITHM, SIGNATURE-ALGORITHM,
+  KEY-DERIVATION, MAC-ALGORITHM
+  FROM AlgorithmInformation-2009  -- [RFC5912]
+    { iso(1) identified-organization(3) dod(6) internet(1)
+      security(5) mechanisms(5) pkix(7) id-mod(0)
+      id-mod-algorithmInformation-02(58) }
+
+ mda-sha1, pk-rsa, pk-ec, ECDSA-Sig-Value
+ FROM PKIXAlgs-2009  -- [RFC5912]
+   { iso(1) identified-organization(3) dod(6) internet(1)
+     security(5) mechanisms(5) pkix(7) id-mod(0)
+     id-mod-pkix1-algorithms2008-02(56) }
+
+ mda-sha224, mda-sha256, mda-sha384, mda-sha512
+ FROM PKIX1-PSS-OAEP-Algorithms-2009  -- [RFC5912]
+   { iso(1) identified-organization(3) dod(6) internet(1)
+     security(5) mechanisms(5) pkix(7) id-mod(0)
+     id-mod-pkix1-rsa-pkalgs-02(54) } ;
+
+
+--
+-- Alias
+--
+
+OID ::= OBJECT IDENTIFIER
+
+
+--
+-- Object Identifier Arcs
+--
+
+nistAlgorithm OID ::= { joint-iso-itu-t(2) country(16)
+    us(840) organization(1) gov(101) csor(3) 4 }
+
+hashAlgs OID ::= { nistAlgorithm 2 }
+
+sigAlgs OID ::= { nistAlgorithm 3 }
+
+x9-44 OID ::= { iso(1) identified-organization(3) tc68(133)
+    country(16) x9(840) x9Standards(9) x9-44(44) }
+
+x9-44-components OID ::= { x9-44 components(1) }
+
+id-alg OID ::= { iso(1) member-body(2) us(840)
+    rsadsi(113549) pkcs(1) pkcs-9(9) smime(16) 3 }
+
+
+--
+-- Message Digest Algorithms
+--
+
+id-sha3-224 OID ::= { hashAlgs 7 }
+
+id-sha3-256 OID ::= { hashAlgs 8 }
+
+id-sha3-384 OID ::= { hashAlgs 9 }
+
+id-sha3-512 OID ::= { hashAlgs 10 }
+
+mda-sha3-224 DIGEST-ALGORITHM ::= {
+    IDENTIFIER id-sha3-224
+    PARAMS ARE absent }
+
+mda-sha3-256 DIGEST-ALGORITHM ::= {
+    IDENTIFIER id-sha3-256
+    PARAMS ARE absent }
+
+mda-sha3-384 DIGEST-ALGORITHM ::= {
+    IDENTIFIER id-sha3-384
+    PARAMS ARE absent }
+
+mda-sha3-512 DIGEST-ALGORITHM ::= {
+    IDENTIFIER id-sha3-512
+    PARAMS ARE absent }
+
+HashAlgorithm ::= AlgorithmIdentifier{ DIGEST-ALGORITHM,
+                      { HashAlgorithms } }
+
+HashAlgorithms DIGEST-ALGORITHM ::=  {
+    mda-sha3-224 |
+    mda-sha3-256 |
+    mda-sha3-384 |
+    mda-sha3-512,
+    ... }
+
+
+--
+-- Signature Algorithms
+--
+
+id-rsassa-pkcs1-v1-5-with-sha3-224 OID ::= { sigAlgs 13 }
+
+id-rsassa-pkcs1-v1-5-with-sha3-256 OID ::= { sigAlgs 14 }
+
+id-rsassa-pkcs1-v1-5-with-sha3-384 OID ::= { sigAlgs 15 }
+
+id-rsassa-pkcs1-v1-5-with-sha3-512 OID ::= { sigAlgs 16 }
+
+id-ecdsa-with-sha3-224 OID ::= { sigAlgs 9 }
+
+id-ecdsa-with-sha3-256 OID ::= { sigAlgs 10 }
+
+id-ecdsa-with-sha3-384 OID ::= { sigAlgs 11 }
+
+id-ecdsa-with-sha3-512 OID ::= { sigAlgs 12 }
+
+sa-rsaWithSHA3-224 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-rsassa-pkcs1-v1-5-with-sha3-224
+    PARAMS TYPE NULL ARE required
+    HASHES { mda-sha3-224 }
+    PUBLIC-KEYS { pk-rsa }
+    SMIME-CAPS {IDENTIFIED BY
+        id-rsassa-pkcs1-v1-5-with-sha3-224 } }
+
+sa-rsaWithSHA3-256 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-rsassa-pkcs1-v1-5-with-sha3-256
+    PARAMS TYPE NULL ARE required
+    HASHES { mda-sha3-256 }
+    PUBLIC-KEYS { pk-rsa }
+    SMIME-CAPS {IDENTIFIED BY
+        id-rsassa-pkcs1-v1-5-with-sha3-256 } }
+
+sa-rsaWithSHA3-384 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-rsassa-pkcs1-v1-5-with-sha3-384
+    PARAMS TYPE NULL ARE required
+    HASHES { mda-sha3-384 }
+    PUBLIC-KEYS { pk-rsa }
+    SMIME-CAPS {IDENTIFIED BY
+        id-rsassa-pkcs1-v1-5-with-sha3-384 } }
+
+sa-rsaWithSHA3-512 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-rsassa-pkcs1-v1-5-with-sha3-512
+    PARAMS TYPE NULL ARE required
+    HASHES { mda-sha3-512 }
+    PUBLIC-KEYS { pk-rsa }
+    SMIME-CAPS {IDENTIFIED BY
+        id-rsassa-pkcs1-v1-5-with-sha3-512 } }
+
+sa-ecdsaWithSHA3-224 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-ecdsa-with-sha3-224
+    VALUE ECDSA-Sig-Value
+    PARAMS ARE absent
+    HASHES { mda-sha3-224 }
+    PUBLIC-KEYS { pk-ec }
+    SMIME-CAPS {IDENTIFIED BY id-ecdsa-with-sha3-224 } }
+
+sa-ecdsaWithSHA3-256 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-ecdsa-with-sha3-256
+    VALUE ECDSA-Sig-Value
+    PARAMS ARE absent
+    HASHES { mda-sha3-256 }
+    PUBLIC-KEYS { pk-ec }
+    SMIME-CAPS {IDENTIFIED BY id-ecdsa-with-sha3-256 } }
+
+sa-ecdsaWithSHA3-384 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-ecdsa-with-sha3-384
+    VALUE ECDSA-Sig-Value
+    PARAMS ARE absent
+    HASHES { mda-sha3-384 }
+    PUBLIC-KEYS { pk-ec }
+    SMIME-CAPS {IDENTIFIED BY id-ecdsa-with-sha3-384 } }
+
+sa-ecdsaWithSHA3-512 SIGNATURE-ALGORITHM ::= {
+    IDENTIFIER id-ecdsa-with-sha3-512
+    VALUE ECDSA-Sig-Value
+    PARAMS ARE absent
+    HASHES { mda-sha3-512 }
+    PUBLIC-KEYS { pk-ec }
+    SMIME-CAPS {IDENTIFIED BY id-ecdsa-with-sha3-512 } }
+
+SignatureAlg ::= AlgorithmIdentifier{ SIGNATURE-ALGORITHM,
+                      { SignatureAlgs } }
+
+SignatureAlgs SIGNATURE-ALGORITHM ::= {
+    sa-rsaWithSHA3-224 |
+    sa-rsaWithSHA3-256 |
+    sa-rsaWithSHA3-384 |
+    sa-rsaWithSHA3-512 |
+    sa-ecdsaWithSHA3-224 |
+    sa-ecdsaWithSHA3-256 |
+    sa-ecdsaWithSHA3-384 |
+    sa-ecdsaWithSHA3-512,
+    ... }
+
+
+--
+-- Message Authentication Codes
+--
+
+id-hmacWithSHA3-224 OID ::= { hashAlgs 13 }
+
+id-hmacWithSHA3-256 OID ::= { hashAlgs 14 }
+
+id-hmacWithSHA3-384 OID ::= { hashAlgs 15 }
+
+id-hmacWithSHA3-512 OID ::= { hashAlgs 16 }
+
+maca-hmacWithSHA3-224 MAC-ALGORITHM ::= {
+    IDENTIFIER id-hmacWithSHA3-224
+    PARAMS ARE absent
+    IS-KEYED-MAC TRUE
+    SMIME-CAPS {IDENTIFIED BY id-hmacWithSHA3-224 } }
+
+maca-hmacWithSHA3-256 MAC-ALGORITHM ::= {
+    IDENTIFIER id-hmacWithSHA3-256
+    PARAMS ARE absent
+    IS-KEYED-MAC TRUE
+    SMIME-CAPS {IDENTIFIED BY id-hmacWithSHA3-256 } }
+
+maca-hmacWithSHA3-384 MAC-ALGORITHM ::= {
+    IDENTIFIER id-hmacWithSHA3-384
+    PARAMS ARE absent
+    IS-KEYED-MAC TRUE
+    SMIME-CAPS {IDENTIFIED BY id-hmacWithSHA3-384 } }
+
+maca-hmacWithSHA3-512 MAC-ALGORITHM ::= {
+    IDENTIFIER id-hmacWithSHA3-512
+    PARAMS ARE absent
+    IS-KEYED-MAC TRUE
+    SMIME-CAPS {IDENTIFIED BY id-hmacWithSHA3-512 } }
+
+MACAlgorithm ::= AlgorithmIdentifier{ MAC-ALGORITHM,
+                    { MACAlgorithms } }
+
+MACAlgorithms MAC-ALGORITHM ::= {
+    maca-hmacWithSHA3-224 |
+    maca-hmacWithSHA3-256 |
+    maca-hmacWithSHA3-384 |
+    maca-hmacWithSHA3-512,
+    ... }
+
+
+--
+-- Key Derivation Algorithms
+--
+
+id-alg-hkdf-with-sha3-224 OID ::= { id-alg 32 }
+
+id-alg-hkdf-with-sha3-256 OID ::= { id-alg 33 }
+
+id-alg-hkdf-with-sha3-384 OID ::= { id-alg 34 }
+
+id-alg-hkdf-with-sha3-512 OID ::= { id-alg 35 }
+
+id-kmac128 OID ::= { hashAlgs 21 }
+
+id-kmac256  OID ::= { hashAlgs 22 }
+
+id-kdf-kdf2 OID ::= { x9-44-components kdf2(1) }
+
+id-kdf-kdf3 OID ::= { x9-44-components kdf3(2) }
+
+kda-hkdf-with-sha3-224 KEY-DERIVATION ::= {
+    IDENTIFIER id-alg-hkdf-with-sha3-224
+    PARAMS ARE absent
+    -- No S/MIME caps defined -- }
+
+kda-hkdf-with-sha3-256 KEY-DERIVATION ::= {
+    IDENTIFIER id-alg-hkdf-with-sha3-256
+    PARAMS ARE absent
+    -- No S/MIME caps defined -- }
+
+kda-hkdf-with-sha3-384 KEY-DERIVATION ::= {
+    IDENTIFIER id-alg-hkdf-with-sha3-384
+    PARAMS ARE absent
+    -- No S/MIME caps defined -- }
+
+kda-hkdf-with-sha3-512 KEY-DERIVATION ::= {
+    IDENTIFIER id-alg-hkdf-with-sha3-512
+    PARAMS ARE absent
+    -- No S/MIME caps defined -- }
+
+kda-kmac128 KEY-DERIVATION ::= {
+    IDENTIFIER id-kmac128
+    PARAMS TYPE Customization ARE optional
+    -- PARAMS are absent when Customization is ''H --
+    -- No S/MIME caps defined -- }
+
+kda-kmac256 KEY-DERIVATION ::= {
+    IDENTIFIER id-kmac256
+    PARAMS TYPE Customization ARE optional
+    -- PARAMS are absent when Customization is ''H --
+    -- No S/MIME caps defined -- }
+
+kda-kdf2 KEY-DERIVATION ::= {
+    IDENTIFIER id-kdf-kdf2
+    PARAMS TYPE KDF2-HashFunction ARE required
+    -- No S/MIME caps defined -- }
+
+kda-kdf3 KEY-DERIVATION ::= {
+    IDENTIFIER id-kdf-kdf3
+    PARAMS TYPE KDF3-HashFunction ARE required
+    -- No S/MIME caps defined -- }
+
+Customization ::= OCTET STRING
+
+KDF2-HashFunction ::= AlgorithmIdentifier { DIGEST-ALGORITHM,
+                          { KDF2-HashFunctions } }
+
+KDF2-HashFunctions DIGEST-ALGORITHM ::= {
+   X9-HashFunctions,
+   ... }
+
+KDF3-HashFunction ::= AlgorithmIdentifier { DIGEST-ALGORITHM,
+                          { KDF3-HashFunctions } }
+
+KDF3-HashFunctions DIGEST-ALGORITHM ::= {
+   X9-HashFunctions,
+   ... }
+
+X9-HashFunctions DIGEST-ALGORITHM ::= {
+    mda-sha1 |
+    mda-sha224 |
+    mda-sha256 |
+    mda-sha384 |
+    mda-sha512 |
+    mda-sha3-224 |
+    mda-sha3-256 |
+    mda-sha3-384 |
+    mda-sha3-512,
+    ... }
+
+KeyDerivationFunction ::=  AlgorithmIdentifier{ KEY-DERIVATION,
+                               { KeyDevAlgs } }
+
+KeyDevAlgs KEY-DERIVATION ::= {
+    kda-hkdf-with-sha3-224 |
+    kda-hkdf-with-sha3-256 |
+    kda-hkdf-with-sha3-384 |
+    kda-hkdf-with-sha3-512 |
+    kda-kmac128 |
+    kda-kmac256 |
+    kda-kdf2 |
+    kda-kdf3,
+    ... }
+
+END

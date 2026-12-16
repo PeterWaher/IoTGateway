@@ -490,7 +490,7 @@ namespace Waher.Content.Asn1.Model.Classes
 		public override Task ExportReadCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, string MemberOf, int Index, Asn1Tags? Tags)
 		{
-			ExportConstructReadCSharp(Output, ToCSharp(State, this, this.name), Index, Tags);
+			ExportConstructReadCSharp(Output, State, ToCSharp(State, this, this.name), Index, Tags);
 			return Task.CompletedTask;
 		}
 
@@ -509,7 +509,7 @@ namespace Waher.Content.Asn1.Model.Classes
 			CSharpExportState State, int Indent, string MemberOf, string DefaultName,
 			string ItemName, int Index, Asn1Tags? Tags)
 		{
-			ExportConstructTryReadCSharp(Output, ToCSharp(State, this, this.name),
+			ExportConstructTryReadCSharp(Output, State, ToCSharp(State, this, this.name),
 				DefaultName, ItemName, Index, Tags);
 
 			return Task.CompletedTask;
@@ -541,7 +541,7 @@ namespace Waher.Content.Asn1.Model.Classes
 			CSharpExportState State, int Indent, string MemberOf, int Index,
 			Asn1Tags? Tags)
 		{
-			ExportConstructWriteCSharp(Output, MemberOf, Index, Tags);
+			ExportConstructWriteCSharp(Output, State, MemberOf, Index, Tags);
 			return Task.CompletedTask;
 		}
 

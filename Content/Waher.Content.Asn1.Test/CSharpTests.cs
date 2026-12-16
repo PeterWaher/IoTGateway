@@ -24,6 +24,13 @@ namespace Waher.Content.Asn1.Test
 			public byte[] Pdb;
 		}
 
+		/// <summary>
+		/// Generated code is compiled using C# 7.3, the default language version of
+		/// projects targeting .NET Standard 2.0, to make sure it does not require later
+		/// versions.
+		/// </summary>
+		private static readonly CSharpParseOptions parseOptions = new(LanguageVersion.CSharp7_3);
+
 		public static Task<CSharpResults> GenerateCSharp(string FileName)
 		{
 			return GenerateCSharp(FileName, "Test");
@@ -42,13 +49,13 @@ namespace Waher.Content.Asn1.Test
 
 			File.WriteAllText(CSharpFileName, CSharp);
 
-			List<SyntaxTree> Modules = [CSharpSyntaxTree.ParseText(CSharp, path: FileName, encoding: Encoding.UTF8)];
+			List<SyntaxTree> Modules = [CSharpSyntaxTree.ParseText(CSharp, parseOptions, FileName, Encoding.UTF8)];
 
 			foreach (string ImportedModule in Settings.Modules)
 			{
 				string CSharp2 = Settings.GetCode(ImportedModule);
 
-				Modules.Add(CSharpSyntaxTree.ParseText(CSharp2, path: ImportedModule, encoding: Encoding.UTF8));
+				Modules.Add(CSharpSyntaxTree.ParseText(CSharp2, parseOptions, ImportedModule, Encoding.UTF8));
 
 				string CSharpFileName2 = Path.Combine(CSharpFolder, ImportedModule + ".cs");
 				File.WriteAllText(CSharpFileName2, CSharp2);
@@ -582,6 +589,48 @@ namespace Waher.Content.Asn1.Test
 		public async Task Test_64_Identifiable_Types()
 		{
 			await GenerateCSharp("IdentifiableTypes.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_65_SHA3()
+		{
+			await GenerateCSharp("SHA3\\RFC9688.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_66_SHAKE()
+		{
+			await GenerateCSharp("SHA3\\RFC8692.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_67_Class_Value_Set_Defaults()
+		{
+			await GenerateCSharp("ClassValueSetDefaults.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_68_Object_Set_From_Objects()
+		{
+			await GenerateCSharp("ObjectSetFromObjects.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_69_Duplicate_Imports()
+		{
+			await GenerateCSharp("DuplicateImports.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_70_Class_Parameters()
+		{
+			await GenerateCSharp("ClassParameters.asn1");
+		}
+
+		[TestMethod]
+		public async Task Test_71_Class_Type_Field_Inline_Type()
+		{
+			await GenerateCSharp("ClassTypeFieldInlineType.asn1");
 		}
 
 	}

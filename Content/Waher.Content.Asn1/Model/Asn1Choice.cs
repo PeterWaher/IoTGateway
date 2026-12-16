@@ -692,7 +692,7 @@ namespace Waher.Content.Asn1.Model
 		{
 			string TypeName = this.ToCSharpTypeName(State, "Choice");
 
-			ExportConstructReadCSharp(Output, TypeName, Index, this.GetTags(Tags));
+			ExportConstructReadCSharp(Output, State, TypeName, Index, this.GetTags(Tags));
 			return Task.CompletedTask;
 		}
 
@@ -728,7 +728,7 @@ namespace Waher.Content.Asn1.Model
 		{
 			string TypeName = this.ToCSharpTypeName(State, "Choice");
 
-			ExportConstructTryReadCSharp(Output, TypeName, DefaultName, ItemName, Index,
+			ExportConstructTryReadCSharp(Output, State, TypeName, DefaultName, ItemName, Index,
 				this.GetTags(Tags));
 
 			return Task.CompletedTask;
@@ -760,7 +760,7 @@ namespace Waher.Content.Asn1.Model
 			CSharpExportState State, int Indent, string MemberOf, int Index,
 			Asn1Tags? Tags)
 		{
-			ExportConstructWriteCSharp(Output, MemberOf, Index, this.GetTags(Tags));
+			ExportConstructWriteCSharp(Output, State, MemberOf, Index, this.GetTags(Tags));
 			return Task.CompletedTask;
 		}
 

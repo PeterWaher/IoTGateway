@@ -1,0 +1,66 @@
+﻿ObjectSetFromObjects DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Object sets including the information objects in object fields of other
+    -- information objects (X.681, §15). The information objects in the fields can be
+    -- defined inline, and the information objects containing them can be defined later
+    -- in the module. Example from the PKIXAlgs-2009 module (RFC 5912).
+
+    SMIME-CAPS ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Type       OPTIONAL
+    }
+    WITH SYNTAX { [TYPE &Type] IDENTIFIED BY &id }
+
+    SIGNATURE-ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL,
+        &smimeCaps  SMIME-CAPS OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] [SMIME-CAPS &smimeCaps] }
+
+    SMIMECapability ::= SEQUENCE {
+        capabilityID    SMIME-CAPS.&id ({SMimeCaps}),
+        parameters      SMIME-CAPS.&Type ({SMimeCaps}{@capabilityID}) OPTIONAL
+    }
+
+    -- Information object defined before the object set, with an information object
+    -- defined inline in its object field.
+
+    sa-first SIGNATURE-ALGORITHM ::= {
+        IDENTIFIER  id-first
+        PARAMS      NULL
+        SMIME-CAPS  { IDENTIFIED BY id-first }
+    }
+
+    SMimeCaps SMIME-CAPS ::= {
+        sa-first.&smimeCaps |
+        sa-second.&smimeCaps |
+        sa-third.&smimeCaps,
+        ...
+    }
+
+    -- Information objects defined after the object set (forward references), with
+    -- information objects defined inline, or referenced, in their object fields.
+
+    sa-second SIGNATURE-ALGORITHM ::= {
+        IDENTIFIER  id-second
+        SMIME-CAPS  { TYPE SecondParameters IDENTIFIED BY id-second }
+    }
+
+    sa-third SIGNATURE-ALGORITHM ::= {
+        IDENTIFIER  id-third
+        SMIME-CAPS  cap-third
+    }
+
+    cap-third SMIME-CAPS ::= { TYPE INTEGER IDENTIFIED BY id-third }
+
+    SecondParameters ::= SEQUENCE {
+        level       INTEGER
+    }
+
+    id-test     OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                        internet(1) private(4) enterprise(1) 99999 }
+    id-first    OBJECT IDENTIFIER ::= { id-test 6 1 }
+    id-second   OBJECT IDENTIFIER ::= { id-test 6 2 }
+    id-third    OBJECT IDENTIFIER ::= { id-test 6 3 }
+END

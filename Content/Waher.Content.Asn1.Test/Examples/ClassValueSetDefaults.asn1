@@ -1,0 +1,48 @@
+﻿ClassValueSetDefaults DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Value set fields can have default value sets (X.681, §9.7). Example from the
+    -- PKIX-CommonTypes-2009 module (RFC 5912), where &Critical contains the values
+    -- allowed in the critical field of extensions.
+
+    EXTENSION ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &ExtnType,
+        &Critical   BOOLEAN DEFAULT {TRUE | FALSE}
+    }
+    WITH SYNTAX {
+        SYNTAX &ExtnType IDENTIFIED BY &id
+        [CRITICALITY &Critical]
+    }
+
+    Extension ::= SEQUENCE {
+        extnID      EXTENSION.&id ({Extensions}),
+        critical    BOOLEAN DEFAULT FALSE,
+        extnValue   OCTET STRING
+            (CONTAINING EXTENSION.&ExtnType ({Extensions}{@extnID}))
+    }
+
+    -- Information objects setting the value set field, and using its default value set.
+
+    ext-limits EXTENSION ::= {
+        SYNTAX          Limits
+        IDENTIFIED BY   id-limits
+        CRITICALITY     {TRUE}
+    }
+
+    ext-comment EXTENSION ::= {
+        SYNTAX          UTF8String
+        IDENTIFIED BY   id-comment
+    }
+
+    Extensions EXTENSION ::= { ext-limits | ext-comment, ... }
+
+    Limits ::= SEQUENCE {
+        minimum     INTEGER,
+        maximum     INTEGER
+    }
+
+    id-test     OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                        internet(1) private(4) enterprise(1) 99999 }
+    id-limits   OBJECT IDENTIFIER ::= { id-test 5 1 }
+    id-comment  OBJECT IDENTIFIER ::= { id-test 5 2 }
+END

@@ -1,0 +1,22 @@
+﻿DuplicateImportsA DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] }
+
+    Algorithms ALGORITHM ::= { alg-a1 | alg-a2, ... }
+
+    alg-a1 ALGORITHM ::= { IDENTIFIER id-a1 PARAMS NULL }
+    alg-a2 ALGORITHM ::= { IDENTIFIER id-a2 PARAMS ParametersA }
+
+    ParametersA ::= SEQUENCE {
+        rounds      INTEGER
+    }
+
+    id-test     OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                        internet(1) private(4) enterprise(1) 99999 }
+    id-a1       OBJECT IDENTIFIER ::= { id-test 7 1 }
+    id-a2       OBJECT IDENTIFIER ::= { id-test 7 2 }
+END

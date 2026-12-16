@@ -2191,12 +2191,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.and = ReadArrayExplicit<Criteria>(Reader, 1, (Asn1F.AsnReader Reader, out Criteria _Item) => Criteria.TryCreate(Reader, out _Item));
+					this.and = ReadArrayExplicit<Criteria>(Reader, 1, (Asn1F.AsnReader _Reader1, out Criteria _Item1) => Criteria.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.and;
 					break;
 
 				case 162: // CONTEXT SPECIFIC [2], constructed
-					this.or = ReadArrayExplicit<Criteria>(Reader, 2, (Asn1F.AsnReader Reader, out Criteria _Item) => Criteria.TryCreate(Reader, out _Item));
+					this.or = ReadArrayExplicit<Criteria>(Reader, 2, (Asn1F.AsnReader _Reader1, out Criteria _Item1) => Criteria.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.or;
 					break;
 
@@ -2247,12 +2247,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 				case _Options.and:
 					if (!(this.and is null))
-						WriteSetOfExplicit(Writer, 1, this.and, (Asn1F.AsnWriter Writer, Criteria _Item) => _Item.Write(Writer));
+						WriteSetOfExplicit(Writer, 1, this.and, (Asn1F.AsnWriter _Writer1, Criteria _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.or:
 					if (!(this.or is null))
-						WriteSetOfExplicit(Writer, 2, this.or, (Asn1F.AsnWriter Writer, Criteria _Item) => _Item.Write(Writer));
+						WriteSetOfExplicit(Writer, 2, this.or, (Asn1F.AsnWriter _Writer1, Criteria _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.not:
@@ -2641,12 +2641,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<UnboundedDirectoryString>(Reader, (Asn1F.AsnReader Reader, out UnboundedDirectoryString _Item) => UnboundedDirectoryString.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<UnboundedDirectoryString>(Reader, (Asn1F.AsnReader _Reader1, out UnboundedDirectoryString _Item1) => UnboundedDirectoryString.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, UnboundedDirectoryString _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, UnboundedDirectoryString _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -3906,12 +3906,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<PreferredDeliveryMethodEnum>(Reader, (Asn1F.AsnReader Reader, out PreferredDeliveryMethodEnum? _Item) => TryReadEnumeration<PreferredDeliveryMethodEnum>(Reader, Asn1F.UniversalTagNumber.Integer, default, out _Item));
+			this.Value = ReadSequenceOf<PreferredDeliveryMethodEnum>(Reader, (Asn1F.AsnReader _Reader1, out PreferredDeliveryMethodEnum? _Item1) => TryReadEnumeration<PreferredDeliveryMethodEnum>(_Reader1, Asn1F.UniversalTagNumber.Integer, default, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, PreferredDeliveryMethodEnum _Item) => WriteInteger(Writer, (long)_Item));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, PreferredDeliveryMethodEnum _Item1) => WriteInteger(_Writer1, (long)_Item1));
 		}
 
 		public override bool Equals(object Object)
@@ -4118,7 +4118,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.nAddress = ReadOctetString(Reader);
-			this.profiles = ReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+			this.profiles = ReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -4146,7 +4146,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 			using (Writer.PushSequence(Tag))
 			{
 				WriteOctetString(Writer, this.nAddress);
-				WriteSetOf(Writer, this.profiles, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+				WriteSetOf(Writer, this.profiles, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -4300,7 +4300,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.dn = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item));
+			this.dn = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1));
 			TryReadBitString(Reader, this.uid, out this.uid);
 		}
 
@@ -4326,7 +4326,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		{
 			using (Writer.PushSequence(Tag))
 			{
-				WriteArray(Writer, this.dn, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+				WriteArray(Writer, this.dn, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				if (!(this.uid is null))
 					WriteBitString(Writer, this.uid);
 			}
@@ -5198,12 +5198,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.and = ReadArrayExplicit<UiiFilter>(Reader, 1, (Asn1F.AsnReader Reader, out UiiFilter _Item) => UiiFilter.TryCreate(Reader, out _Item));
+					this.and = ReadArrayExplicit<UiiFilter>(Reader, 1, (Asn1F.AsnReader _Reader1, out UiiFilter _Item1) => UiiFilter.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.and;
 					break;
 
 				case 162: // CONTEXT SPECIFIC [2], constructed
-					this.or = ReadArrayExplicit<UiiFilter>(Reader, 2, (Asn1F.AsnReader Reader, out UiiFilter _Item) => UiiFilter.TryCreate(Reader, out _Item));
+					this.or = ReadArrayExplicit<UiiFilter>(Reader, 2, (Asn1F.AsnReader _Reader1, out UiiFilter _Item1) => UiiFilter.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.or;
 					break;
 
@@ -5254,12 +5254,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 				case _Options.and:
 					if (!(this.and is null))
-						WriteSetOfExplicit(Writer, 1, this.and, (Asn1F.AsnWriter Writer, UiiFilter _Item) => _Item.Write(Writer));
+						WriteSetOfExplicit(Writer, 1, this.and, (Asn1F.AsnWriter _Writer1, UiiFilter _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.or:
 					if (!(this.or is null))
-						WriteSetOfExplicit(Writer, 2, this.or, (Asn1F.AsnWriter Writer, UiiFilter _Item) => _Item.Write(Writer));
+						WriteSetOfExplicit(Writer, 2, this.or, (Asn1F.AsnWriter _Writer1, UiiFilter _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.not:
@@ -5919,7 +5919,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.fields = ReadSequenceOf<fieldsSeq>(Reader, (Asn1F.AsnReader Reader, out fieldsSeq _Item) => fieldsSeq.TryCreate(Reader, out _Item));
+			this.fields = ReadSequenceOf<fieldsSeq>(Reader, (Asn1F.AsnReader _Reader1, out fieldsSeq _Item1) => fieldsSeq.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.fields, _DefinedValues.fieldsSize)))
 				throw new Asn1F.AsnContentException("fields out of bounds.");
 			TryReadIntegerExplicit(Reader, 0, this.digitShift, out this.digitShift);
@@ -5953,7 +5953,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 			{
 				if (!(Asn1.Construct.CheckSize(this.fields, _DefinedValues.fieldsSize)))
 					throw new Asn1F.AsnContentException("fields out of bounds.");
-				WriteArray(Writer, this.fields, (Asn1F.AsnWriter Writer, fieldsSeq _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.fields, (Asn1F.AsnWriter _Writer1, fieldsSeq _Item1) => _Item1.Write(_Writer1));
 				if (this.digitShift.HasValue)
 					WriteIntegerExplicit(Writer, 0, this.digitShift.Value);
 				if (this.checkCalc.HasValue)
@@ -6853,7 +6853,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadObjectId(Reader, this.matchingRuleUsed, out this.matchingRuleUsed);
-			this.attributeList = ReadSequenceOf<Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion _Item) => Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion.TryCreate(Reader, out _Item));
+			this.attributeList = ReadSequenceOf<Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion _Item1) => Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion.TryCreate(_Reader1, out _Item1));
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out MultipleMatchingLocalities _Result)
@@ -6880,7 +6880,7 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 			{
 				if (!(this.matchingRuleUsed is null))
 					WriteObjectId(Writer, this.matchingRuleUsed);
-				WriteArray(Writer, this.attributeList, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.attributeList, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.InformationFramework.AttributeValueAssertion _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -6960,12 +6960,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<MRMapping>(Reader, (Asn1F.AsnReader Reader, out MRMapping _Item) => MRMapping.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<MRMapping>(Reader, (Asn1F.AsnReader _Reader1, out MRMapping _Item1) => MRMapping.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, MRMapping _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, MRMapping _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -7971,12 +7971,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<UnboundedDirectoryString>(Reader, (Asn1F.AsnReader Reader, out UnboundedDirectoryString _Item) => UnboundedDirectoryString.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<UnboundedDirectoryString>(Reader, (Asn1F.AsnReader _Reader1, out UnboundedDirectoryString _Item1) => UnboundedDirectoryString.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, UnboundedDirectoryString _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, UnboundedDirectoryString _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -8484,12 +8484,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<OctetSubstringAssertionChoice>(Reader, (Asn1F.AsnReader Reader, out OctetSubstringAssertionChoice _Item) => OctetSubstringAssertionChoice.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<OctetSubstringAssertionChoice>(Reader, (Asn1F.AsnReader _Reader1, out OctetSubstringAssertionChoice _Item1) => OctetSubstringAssertionChoice.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, OctetSubstringAssertionChoice _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, OctetSubstringAssertionChoice _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -9900,8 +9900,8 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			TryReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.selectBy, out this.selectBy);
-			this.ApplicableTo = ReadSequenceOf<ATTRIBUTE>(Reader, (Asn1F.AsnReader Reader, out ATTRIBUTE _Item) => ATTRIBUTE.TryCreate(Reader, out _Item));
+			TryReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.selectBy, out this.selectBy);
+			this.ApplicableTo = ReadSequenceOf<ATTRIBUTE>(Reader, (Asn1F.AsnReader _Reader1, out ATTRIBUTE _Item1) => ATTRIBUTE.TryCreate(_Reader1, out _Item1));
 			TryReadBoolean(Reader, this.subtypesIncluded, out this.subtypesIncluded);
 			this.combinable = ReadBoolean(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.combinable, _DefinedValues.combinableInSet)))
@@ -9937,8 +9937,8 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 			using (Writer.PushSequence(Tag))
 			{
 				if (!(this.selectBy is null))
-					WriteArray(Writer, this.selectBy, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
-				WriteArray(Writer, this.ApplicableTo, (Asn1F.AsnWriter Writer, ATTRIBUTE _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.selectBy, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
+				WriteArray(Writer, this.ApplicableTo, (Asn1F.AsnWriter _Writer1, ATTRIBUTE _Item1) => _Item1.Write(_Writer1));
 				if (this.subtypesIncluded.HasValue && !this.subtypesIncluded.Value.Equals(true))
 					WriteBoolean(Writer, this.subtypesIncluded.Value);
 				if (!(Asn1.Construct.CheckInSet(this.combinable, _DefinedValues.combinableInSet)))
@@ -12664,12 +12664,12 @@ namespace Waher.Security.PKCS.Certificates.SelectedAttributeTypes
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<string>(Reader, (Asn1F.AsnReader Reader, out string _Item) => TryReadString(Reader, Asn1F.UniversalTagNumber.UTF8String, default, out _Item));
+			this.Value = ReadSequenceOf<string>(Reader, (Asn1F.AsnReader _Reader1, out string _Item1) => TryReadString(_Reader1, Asn1F.UniversalTagNumber.UTF8String, default, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, string _Item) => WriteString(Writer, _Item, Asn1F.UniversalTagNumber.UTF8String));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, string _Item1) => WriteString(_Writer1, _Item1, Asn1F.UniversalTagNumber.UTF8String));
 		}
 
 		public override bool Equals(object Object)

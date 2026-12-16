@@ -61,7 +61,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryOSIProtocols
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.bind_operation = OPERATION.Create(Reader);
-			this.Operations = ReadSequenceOf<OPERATION>(Reader, (Asn1F.AsnReader Reader, out OPERATION _Item) => OPERATION.TryCreate(Reader, out _Item));
+			this.Operations = ReadSequenceOf<OPERATION>(Reader, (Asn1F.AsnReader _Reader1, out OPERATION _Item1) => OPERATION.TryCreate(_Reader1, out _Item1));
 			this.applicationContextName = ReadObjectId(Reader);
 
 			Reader.ThrowIfNotEmpty();
@@ -90,7 +90,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryOSIProtocols
 			using (Writer.PushSequence(Tag))
 			{
 				this.bind_operation.Write(Writer);
-				WriteArray(Writer, this.Operations, (Asn1F.AsnWriter Writer, OPERATION _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.Operations, (Asn1F.AsnWriter _Writer1, OPERATION _Item1) => _Item1.Write(_Writer1));
 				WriteObjectId(Writer, this.applicationContextName);
 			}
 		}

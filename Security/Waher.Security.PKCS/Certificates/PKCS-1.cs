@@ -2593,7 +2593,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_1
 			this.exponent1 = ReadInteger(Reader);
 			this.exponent2 = ReadInteger(Reader);
 			this.coefficient = ReadInteger(Reader);
-			TryReadSequenceOf<OtherPrimeInfo>(Reader, (Asn1F.AsnReader Reader, out OtherPrimeInfo _Item) => OtherPrimeInfo.TryCreate(Reader, out _Item), this.otherPrimeInfos, out this.otherPrimeInfos);
+			TryReadSequenceOf<OtherPrimeInfo>(Reader, (Asn1F.AsnReader _Reader1, out OtherPrimeInfo _Item1) => OtherPrimeInfo.TryCreate(_Reader1, out _Item1), this.otherPrimeInfos, out this.otherPrimeInfos);
 			if (!(this.otherPrimeInfos is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.otherPrimeInfos, _DefinedValues.otherPrimeInfosSize)))
@@ -2640,7 +2640,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_1
 						throw new Asn1F.AsnContentException("otherPrimeInfos out of bounds.");
 				}
 				if (!(this.otherPrimeInfos is null))
-					WriteArray(Writer, this.otherPrimeInfos, (Asn1F.AsnWriter Writer, OtherPrimeInfo _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.otherPrimeInfos, (Asn1F.AsnWriter _Writer1, OtherPrimeInfo _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

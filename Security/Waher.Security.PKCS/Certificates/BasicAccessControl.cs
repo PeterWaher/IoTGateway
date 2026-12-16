@@ -150,7 +150,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 				{
 					Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 					this.protectedItems = ProtectedItems.Create(Reader);
-					this.itemPermissions = ReadSetOf<ItemPermission>(Reader, (Asn1F.AsnReader Reader, out ItemPermission _Item) => ItemPermission.TryCreate(Reader, out _Item));
+					this.itemPermissions = ReadSetOf<ItemPermission>(Reader, (Asn1F.AsnReader _Reader1, out ItemPermission _Item1) => ItemPermission.TryCreate(_Reader1, out _Item1));
 				}
 
 				public static bool TryCreate(Asn1F.AsnReader Reader, out itemFirstSeq _Result)
@@ -176,7 +176,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 					using (Writer.PushSequence(Tag))
 					{
 						this.protectedItems.Write(Writer);
-						WriteSetOf(Writer, this.itemPermissions, (Asn1F.AsnWriter Writer, ItemPermission _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.itemPermissions, (Asn1F.AsnWriter _Writer1, ItemPermission _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -218,7 +218,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 				{
 					Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 					this.userClasses = UserClasses.Create(Reader);
-					this.userPermissions = ReadSetOf<UserPermission>(Reader, (Asn1F.AsnReader Reader, out UserPermission _Item) => UserPermission.TryCreate(Reader, out _Item));
+					this.userPermissions = ReadSetOf<UserPermission>(Reader, (Asn1F.AsnReader _Reader1, out UserPermission _Item1) => UserPermission.TryCreate(_Reader1, out _Item1));
 				}
 
 				public static bool TryCreate(Asn1F.AsnReader Reader, out userFirstSeq _Result)
@@ -244,7 +244,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 					using (Writer.PushSequence(Tag))
 					{
 						this.userClasses.Write(Writer);
-						WriteSetOf(Writer, this.userPermissions, (Asn1F.AsnWriter Writer, UserPermission _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.userPermissions, (Asn1F.AsnWriter _Writer1, UserPermission _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -495,46 +495,46 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadNullExplicit(Reader, 0, out this.entry);
 			TryReadNullExplicit(Reader, 1, out this.allUserAttributeTypes);
-			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 2, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.attributeType, out this.attributeType);
+			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 2, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.attributeType, out this.attributeType);
 			if (!(this.attributeType is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.attributeType, _DefinedValues.attributeTypeSize)))
 					throw new Asn1F.AsnContentException("attributeType out of bounds.");
 			}
-			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 3, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.allAttributeValues, out this.allAttributeValues);
+			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 3, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.allAttributeValues, out this.allAttributeValues);
 			if (!(this.allAttributeValues is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.allAttributeValues, _DefinedValues.allAttributeValuesSize)))
 					throw new Asn1F.AsnContentException("allAttributeValues out of bounds.");
 			}
 			TryReadNullExplicit(Reader, 4, out this.allUserAttributeTypesAndValues);
-			TryReadArrayExplicit<AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader Reader, out AttributeTypeAndValue _Item) => AttributeTypeAndValue.TryCreate(Reader, out _Item), this.attributeValue, out this.attributeValue);
+			TryReadArrayExplicit<AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader _Reader1, out AttributeTypeAndValue _Item1) => AttributeTypeAndValue.TryCreate(_Reader1, out _Item1), this.attributeValue, out this.attributeValue);
 			if (!(this.attributeValue is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.attributeValue, _DefinedValues.attributeValueSize)))
 					throw new Asn1F.AsnContentException("attributeValue out of bounds.");
 			}
-			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 6, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.selfValue, out this.selfValue);
+			TryReadArrayExplicit<Asn1.ObjectId>(Reader, 6, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.selfValue, out this.selfValue);
 			if (!(this.selfValue is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.selfValue, _DefinedValues.selfValueSize)))
 					throw new Asn1F.AsnContentException("selfValue out of bounds.");
 			}
 			TryReadConstructExplicit<Waher.Security.PKCS.Certificates.DirectoryAbstractService.Filter>(Reader, 7, this.rangeOfValues, out this.rangeOfValues);
-			TryReadArrayExplicit<MaxValueCount>(Reader, 8, (Asn1F.AsnReader Reader, out MaxValueCount _Item) => MaxValueCount.TryCreate(Reader, out _Item), this.maxValueCount, out this.maxValueCount);
+			TryReadArrayExplicit<MaxValueCount>(Reader, 8, (Asn1F.AsnReader _Reader1, out MaxValueCount _Item1) => MaxValueCount.TryCreate(_Reader1, out _Item1), this.maxValueCount, out this.maxValueCount);
 			if (!(this.maxValueCount is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.maxValueCount, _DefinedValues.maxValueCountSize)))
 					throw new Asn1F.AsnContentException("maxValueCount out of bounds.");
 			}
 			TryReadIntegerExplicit(Reader, 9, this.maxImmSub, out this.maxImmSub);
-			TryReadArrayExplicit<RestrictedValue>(Reader, 10, (Asn1F.AsnReader Reader, out RestrictedValue _Item) => RestrictedValue.TryCreate(Reader, out _Item), this.restrictedBy, out this.restrictedBy);
+			TryReadArrayExplicit<RestrictedValue>(Reader, 10, (Asn1F.AsnReader _Reader1, out RestrictedValue _Item1) => RestrictedValue.TryCreate(_Reader1, out _Item1), this.restrictedBy, out this.restrictedBy);
 			if (!(this.restrictedBy is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.restrictedBy, _DefinedValues.restrictedBySize)))
 					throw new Asn1F.AsnContentException("restrictedBy out of bounds.");
 			}
-			TryReadArrayExplicit<ContextAssertion>(Reader, 11, (Asn1F.AsnReader Reader, out ContextAssertion _Item) => ContextAssertion.TryCreate(Reader, out _Item), this.contexts, out this.contexts);
+			TryReadArrayExplicit<ContextAssertion>(Reader, 11, (Asn1F.AsnReader _Reader1, out ContextAssertion _Item1) => ContextAssertion.TryCreate(_Reader1, out _Item1), this.contexts, out this.contexts);
 			if (!(this.contexts is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.contexts, _DefinedValues.contextsSize)))
@@ -575,14 +575,14 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 						throw new Asn1F.AsnContentException("attributeType out of bounds.");
 				}
 				if (!(this.attributeType is null))
-					WriteSetOfExplicit(Writer, 2, this.attributeType, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteSetOfExplicit(Writer, 2, this.attributeType, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 				if (!(this.allAttributeValues is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.allAttributeValues, _DefinedValues.allAttributeValuesSize)))
 						throw new Asn1F.AsnContentException("allAttributeValues out of bounds.");
 				}
 				if (!(this.allAttributeValues is null))
-					WriteSetOfExplicit(Writer, 3, this.allAttributeValues, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteSetOfExplicit(Writer, 3, this.allAttributeValues, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 				if (!(this.allUserAttributeTypesAndValues is null))
 					WriteNullExplicit(Writer, 4);
 				if (!(this.attributeValue is null))
@@ -591,14 +591,14 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 						throw new Asn1F.AsnContentException("attributeValue out of bounds.");
 				}
 				if (!(this.attributeValue is null))
-					WriteSetOfExplicit(Writer, 5, this.attributeValue, (Asn1F.AsnWriter Writer, AttributeTypeAndValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 5, this.attributeValue, (Asn1F.AsnWriter _Writer1, AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (!(this.selfValue is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.selfValue, _DefinedValues.selfValueSize)))
 						throw new Asn1F.AsnContentException("selfValue out of bounds.");
 				}
 				if (!(this.selfValue is null))
-					WriteSetOfExplicit(Writer, 6, this.selfValue, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteSetOfExplicit(Writer, 6, this.selfValue, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 				if (!(this.rangeOfValues is null))
 					WriteConstructExplicit(Writer, 7, this.rangeOfValues);
 				if (!(this.maxValueCount is null))
@@ -607,7 +607,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 						throw new Asn1F.AsnContentException("maxValueCount out of bounds.");
 				}
 				if (!(this.maxValueCount is null))
-					WriteSetOfExplicit(Writer, 8, this.maxValueCount, (Asn1F.AsnWriter Writer, MaxValueCount _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 8, this.maxValueCount, (Asn1F.AsnWriter _Writer1, MaxValueCount _Item1) => _Item1.Write(_Writer1));
 				if (this.maxImmSub.HasValue)
 					WriteIntegerExplicit(Writer, 9, this.maxImmSub.Value);
 				if (!(this.restrictedBy is null))
@@ -616,14 +616,14 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 						throw new Asn1F.AsnContentException("restrictedBy out of bounds.");
 				}
 				if (!(this.restrictedBy is null))
-					WriteSetOfExplicit(Writer, 10, this.restrictedBy, (Asn1F.AsnWriter Writer, RestrictedValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 10, this.restrictedBy, (Asn1F.AsnWriter _Writer1, RestrictedValue _Item1) => _Item1.Write(_Writer1));
 				if (!(this.contexts is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.contexts, _DefinedValues.contextsSize)))
 						throw new Asn1F.AsnContentException("contexts out of bounds.");
 				}
 				if (!(this.contexts is null))
-					WriteSetOfExplicit(Writer, 11, this.contexts, (Asn1F.AsnWriter Writer, ContextAssertion _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 11, this.contexts, (Asn1F.AsnWriter _Writer1, ContextAssertion _Item1) => _Item1.Write(_Writer1));
 				if (!(this.classes is null))
 					WriteConstructExplicit(Writer, 12, this.classes);
 			}
@@ -829,19 +829,19 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadNullExplicit(Reader, 0, out this.allUsers);
 			TryReadNullExplicit(Reader, 1, out this.thisEntry);
-			TryReadArrayExplicit<NameAndOptionalUID>(Reader, 2, (Asn1F.AsnReader Reader, out NameAndOptionalUID _Item) => NameAndOptionalUID.TryCreate(Reader, out _Item), this.name, out this.name);
+			TryReadArrayExplicit<NameAndOptionalUID>(Reader, 2, (Asn1F.AsnReader _Reader1, out NameAndOptionalUID _Item1) => NameAndOptionalUID.TryCreate(_Reader1, out _Item1), this.name, out this.name);
 			if (!(this.name is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.name, _DefinedValues.nameSize)))
 					throw new Asn1F.AsnContentException("name out of bounds.");
 			}
-			TryReadArrayExplicit<NameAndOptionalUID>(Reader, 3, (Asn1F.AsnReader Reader, out NameAndOptionalUID _Item) => NameAndOptionalUID.TryCreate(Reader, out _Item), this.userGroup, out this.userGroup);
+			TryReadArrayExplicit<NameAndOptionalUID>(Reader, 3, (Asn1F.AsnReader _Reader1, out NameAndOptionalUID _Item1) => NameAndOptionalUID.TryCreate(_Reader1, out _Item1), this.userGroup, out this.userGroup);
 			if (!(this.userGroup is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.userGroup, _DefinedValues.userGroupSize)))
 					throw new Asn1F.AsnContentException("userGroup out of bounds.");
 			}
-			TryReadArrayExplicit<SubtreeSpecification>(Reader, 4, (Asn1F.AsnReader Reader, out SubtreeSpecification _Item) => SubtreeSpecification.TryCreate(Reader, out _Item), this.subtree, out this.subtree);
+			TryReadArrayExplicit<SubtreeSpecification>(Reader, 4, (Asn1F.AsnReader _Reader1, out SubtreeSpecification _Item1) => SubtreeSpecification.TryCreate(_Reader1, out _Item1), this.subtree, out this.subtree);
 			if (!(this.subtree is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.subtree, _DefinedValues.subtreeSize)))
@@ -881,21 +881,21 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 						throw new Asn1F.AsnContentException("name out of bounds.");
 				}
 				if (!(this.name is null))
-					WriteSetOfExplicit(Writer, 2, this.name, (Asn1F.AsnWriter Writer, NameAndOptionalUID _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 2, this.name, (Asn1F.AsnWriter _Writer1, NameAndOptionalUID _Item1) => _Item1.Write(_Writer1));
 				if (!(this.userGroup is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.userGroup, _DefinedValues.userGroupSize)))
 						throw new Asn1F.AsnContentException("userGroup out of bounds.");
 				}
 				if (!(this.userGroup is null))
-					WriteSetOfExplicit(Writer, 3, this.userGroup, (Asn1F.AsnWriter Writer, NameAndOptionalUID _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 3, this.userGroup, (Asn1F.AsnWriter _Writer1, NameAndOptionalUID _Item1) => _Item1.Write(_Writer1));
 				if (!(this.subtree is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.subtree, _DefinedValues.subtreeSize)))
 						throw new Asn1F.AsnContentException("subtree out of bounds.");
 				}
 				if (!(this.subtree is null))
-					WriteSetOfExplicit(Writer, 4, this.subtree, (Asn1F.AsnWriter Writer, SubtreeSpecification _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 4, this.subtree, (Asn1F.AsnWriter _Writer1, SubtreeSpecification _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

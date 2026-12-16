@@ -251,7 +251,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.secondaryShadows = ReadSetOf<SupplierAndConsumers>(Reader, (Asn1F.AsnReader Reader, out SupplierAndConsumers _Item) => SupplierAndConsumers.TryCreate(Reader, out _Item));
+			this.secondaryShadows = ReadSetOf<SupplierAndConsumers>(Reader, (Asn1F.AsnReader _Reader1, out SupplierAndConsumers _Item1) => SupplierAndConsumers.TryCreate(_Reader1, out _Item1));
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out ModificationParameter _Result)
@@ -276,7 +276,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		{
 			using (Writer.PushSequence(Tag))
 			{
-				WriteSetOf(Writer, this.secondaryShadows, (Asn1F.AsnWriter Writer, SupplierAndConsumers _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.secondaryShadows, (Asn1F.AsnWriter _Writer1, SupplierAndConsumers _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -428,7 +428,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						break;
 
 					case 49: // Set, constructed
-						this.selectedContexts = ReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+						this.selectedContexts = ReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 						if (!(Asn1.Construct.CheckSize(this.selectedContexts, _DefinedValues.selectedContextsSize)))
 							throw new Asn1F.AsnContentException("selectedContexts out of bounds.");
 						this._choice = _Options.selectedContexts;
@@ -475,7 +475,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						if (!(Asn1.Construct.CheckSize(this.selectedContexts, _DefinedValues.selectedContextsSize)))
 							throw new Asn1F.AsnContentException("selectedContexts out of bounds.");
 						if (!(this.selectedContexts is null))
-							WriteSetOf(Writer, this.selectedContexts, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+							WriteSetOf(Writer, this.selectedContexts, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 						break;
 
 					default:
@@ -523,7 +523,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.area = AreaSpecification.Create(Reader);
-			this.attributes = ReadSetOf<ClassAttributeSelection>(Reader, (Asn1F.AsnReader Reader, out ClassAttributeSelection _Item) => ClassAttributeSelection.TryCreate(Reader, out _Item));
+			this.attributes = ReadSetOf<ClassAttributeSelection>(Reader, (Asn1F.AsnReader _Reader1, out ClassAttributeSelection _Item1) => ClassAttributeSelection.TryCreate(_Reader1, out _Item1));
 			Knowledge.TryCreate(Reader, out this.knowledge);
 			TryReadBoolean(Reader, this.subordinates, out this.subordinates);
 			ContextSelection.TryCreate(Reader, out this.contextSelection);
@@ -555,7 +555,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			using (Writer.PushSequence(Tag))
 			{
 				this.area.Write(Writer);
-				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter Writer, ClassAttributeSelection _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter _Writer1, ClassAttributeSelection _Item1) => _Item1.Write(_Writer1));
 				if (!(this.knowledge is null))
 					this.knowledge.Write(Writer);
 				if (this.subordinates.HasValue && !this.subordinates.Value.Equals(false))
@@ -612,7 +612,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.contextPrefix = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item));
+			this.contextPrefix = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1));
 			this.replicationArea = SubtreeSpecification.Create(Reader);
 		}
 
@@ -638,7 +638,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		{
 			using (Writer.PushSequence(Tag))
 			{
-				WriteArray(Writer, this.contextPrefix, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+				WriteArray(Writer, this.contextPrefix, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				this.replicationArea.Write(Writer);
 			}
 		}
@@ -841,12 +841,12 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.include = ReadArrayImplicit<Asn1.ObjectId>(Reader, 0, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+					this.include = ReadArrayImplicit<Asn1.ObjectId>(Reader, 0, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 					this._choice = _Options.include;
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.exclude = ReadArrayImplicit<Asn1.ObjectId>(Reader, 1, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+					this.exclude = ReadArrayImplicit<Asn1.ObjectId>(Reader, 1, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 					this._choice = _Options.exclude;
 					break;
 
@@ -890,12 +890,12 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 
 				case _Options.include:
 					if (!(this.include is null))
-						WriteSetOfImplicit(Writer, 0, this.include, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+						WriteSetOfImplicit(Writer, 0, this.include, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 					break;
 
 				case _Options.exclude:
 					if (!(this.exclude is null))
-						WriteSetOfImplicit(Writer, 1, this.exclude, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+						WriteSetOfImplicit(Writer, 1, this.exclude, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 					break;
 
 				default:
@@ -1959,9 +1959,9 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			this.agreementID = OperationalBindingID.Create(Reader);
 			TryReadGeneralizedTime(Reader, this.lastUpdate, out this.lastUpdate);
 			TryReadConstructExplicit<SecurityParameters>(Reader, 30, this.securityParameters, out this.securityParameters);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item), this.performer, out this.performer);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1), this.performer, out this.performer);
 			TryReadBooleanExplicit(Reader, 28, this.aliasDereferenced, out this.aliasDereferenced);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.notification, out this.notification);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.notification, out this.notification);
 			if (!(this.notification is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.notification, _DefinedValues.notificationSize)))
@@ -1997,7 +1997,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				if (!(this.securityParameters is null))
 					WriteConstructExplicit(Writer, 30, this.securityParameters);
 				if (!(this.performer is null))
-					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				if (this.aliasDereferenced.HasValue && !this.aliasDereferenced.Value.Equals(false))
 					WriteBooleanExplicit(Writer, 28, this.aliasDereferenced.Value);
 				if (!(this.notification is null))
@@ -2006,7 +2006,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("notification out of bounds.");
 				}
 				if (!(this.notification is null))
-					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -2727,9 +2727,9 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			this.agreementID = OperationalBindingID.Create(Reader);
 			TryReadGeneralizedTime(Reader, this.lastUpdate, out this.lastUpdate);
 			TryReadConstructExplicit<SecurityParameters>(Reader, 30, this.securityParameters, out this.securityParameters);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item), this.performer, out this.performer);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1), this.performer, out this.performer);
 			TryReadBooleanExplicit(Reader, 28, this.aliasDereferenced, out this.aliasDereferenced);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.notification, out this.notification);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.notification, out this.notification);
 			if (!(this.notification is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.notification, _DefinedValues.notificationSize2)))
@@ -2765,7 +2765,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				if (!(this.securityParameters is null))
 					WriteConstructExplicit(Writer, 30, this.securityParameters);
 				if (!(this.performer is null))
-					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				if (this.aliasDereferenced.HasValue && !this.aliasDereferenced.Value.Equals(false))
 					WriteBooleanExplicit(Writer, 28, this.aliasDereferenced.Value);
 				if (!(this.notification is null))
@@ -2774,7 +2774,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("notification out of bounds.");
 				}
 				if (!(this.notification is null))
-					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -3393,9 +3393,9 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			this.agreementID = OperationalBindingID.Create(Reader);
 			TryReadGeneralizedTime(Reader, this.lastUpdate, out this.lastUpdate);
 			TryReadConstructExplicit<SecurityParameters>(Reader, 30, this.securityParameters, out this.securityParameters);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item), this.performer, out this.performer);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1), this.performer, out this.performer);
 			TryReadBooleanExplicit(Reader, 28, this.aliasDereferenced, out this.aliasDereferenced);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.notification, out this.notification);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.notification, out this.notification);
 			if (!(this.notification is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.notification, _DefinedValues.notificationSize3)))
@@ -3431,7 +3431,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				if (!(this.securityParameters is null))
 					WriteConstructExplicit(Writer, 30, this.securityParameters);
 				if (!(this.performer is null))
-					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				if (this.aliasDereferenced.HasValue && !this.aliasDereferenced.Value.Equals(false))
 					WriteBooleanExplicit(Writer, 28, this.aliasDereferenced.Value);
 				if (!(this.notification is null))
@@ -3440,7 +3440,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("notification out of bounds.");
 				}
 				if (!(this.notification is null))
-					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -3577,7 +3577,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.incremental = ReadArrayImplicit<IncrementalStepRefresh>(Reader, 1, (Asn1F.AsnReader Reader, out IncrementalStepRefresh _Item) => IncrementalStepRefresh.TryCreate(Reader, out _Item));
+					this.incremental = ReadArrayImplicit<IncrementalStepRefresh>(Reader, 1, (Asn1F.AsnReader _Reader1, out IncrementalStepRefresh _Item1) => IncrementalStepRefresh.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.incremental;
 					break;
 
@@ -3632,7 +3632,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 
 				case _Options.incremental:
 					if (!(this.incremental is null))
-						WriteArrayImplicit(Writer, 1, this.incremental, (Asn1F.AsnWriter Writer, IncrementalStepRefresh _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 1, this.incremental, (Asn1F.AsnWriter _Writer1, IncrementalStepRefresh _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.otherStrategy:
@@ -3687,7 +3687,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			SDSEContent.TryCreate(Reader, out this.sDSE);
-			TryReadSetOf<Subtree>(Reader, (Asn1F.AsnReader Reader, out Subtree _Item) => Subtree.TryCreate(Reader, out _Item), this.subtree, out this.subtree);
+			TryReadSetOf<Subtree>(Reader, (Asn1F.AsnReader _Reader1, out Subtree _Item1) => Subtree.TryCreate(_Reader1, out _Item1), this.subtree, out this.subtree);
 			if (!(this.subtree is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.subtree, _DefinedValues.subtreeSize2)))
@@ -3725,7 +3725,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("subtree out of bounds.");
 				}
 				if (!(this.subtree is null))
-					WriteSetOf(Writer, this.subtree, (Asn1F.AsnWriter Writer, Subtree _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.subtree, (Asn1F.AsnWriter _Writer1, Subtree _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -3772,8 +3772,8 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			this.sDSEType = ReadEnumeration<DSEType>(Reader);
 			TryReadBooleanImplicit(Reader, 0, this.subComplete, out this.subComplete);
 			TryReadBooleanImplicit(Reader, 1, this.attComplete, out this.attComplete);
-			this.attributes = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item));
-			TryReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.attValIncomplete, out this.attValIncomplete);
+			this.attributes = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1));
+			TryReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.attValIncomplete, out this.attValIncomplete);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out SDSEContent _Result)
@@ -3803,9 +3803,9 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 					WriteBooleanImplicit(Writer, 0, this.subComplete.Value);
 				if (this.attComplete.HasValue)
 					WriteBooleanImplicit(Writer, 1, this.attComplete.Value);
-				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				if (!(this.attValIncomplete is null) && !AreEqual(this.attValIncomplete, new Asn1.ObjectId[] { }))
-					WriteSetOf(Writer, this.attValIncomplete, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteSetOf(Writer, this.attValIncomplete, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -3853,11 +3853,11 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.rdn = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item));
+			this.rdn = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.rdn, _DefinedValues.rdnSize)))
 				throw new Asn1F.AsnContentException("rdn out of bounds.");
 			SDSEContent.TryCreate(Reader, out this.sDSE);
-			TryReadSetOf<Subtree>(Reader, (Asn1F.AsnReader Reader, out Subtree _Item) => Subtree.TryCreate(Reader, out _Item), this.subtree, out this.subtree);
+			TryReadSetOf<Subtree>(Reader, (Asn1F.AsnReader _Reader1, out Subtree _Item1) => Subtree.TryCreate(_Reader1, out _Item1), this.subtree, out this.subtree);
 			if (!(this.subtree is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.subtree, _DefinedValues.subtreeSize)))
@@ -3889,7 +3889,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			{
 				if (!(Asn1.Construct.CheckSize(this.rdn, _DefinedValues.rdnSize)))
 					throw new Asn1F.AsnContentException("rdn out of bounds.");
-				WriteSetOf(Writer, this.rdn, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.rdn, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (!(this.sDSE is null))
 					this.sDSE.Write(Writer);
 				if (!(this.subtree is null))
@@ -3898,7 +3898,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("subtree out of bounds.");
 				}
 				if (!(this.subtree is null))
-					WriteSetOf(Writer, this.subtree, (Asn1F.AsnWriter Writer, Subtree _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.subtree, (Asn1F.AsnWriter _Writer1, Subtree _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -4056,7 +4056,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			sDSEChangesChoice.TryCreate(Reader, out this.sDSEChanges);
-			TryReadSequenceOf<SubordinateChanges>(Reader, (Asn1F.AsnReader Reader, out SubordinateChanges _Item) => SubordinateChanges.TryCreate(Reader, out _Item), this.subordinateUpdates, out this.subordinateUpdates);
+			TryReadSequenceOf<SubordinateChanges>(Reader, (Asn1F.AsnReader _Reader1, out SubordinateChanges _Item1) => SubordinateChanges.TryCreate(_Reader1, out _Item1), this.subordinateUpdates, out this.subordinateUpdates);
 			if (!(this.subordinateUpdates is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.subordinateUpdates, _DefinedValues.subordinateUpdatesSize)))
@@ -4096,7 +4096,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("subordinateUpdates out of bounds.");
 				}
 				if (!(this.subordinateUpdates is null))
-					WriteArray(Writer, this.subordinateUpdates, (Asn1F.AsnWriter Writer, SubordinateChanges _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.subordinateUpdates, (Asn1F.AsnWriter _Writer1, SubordinateChanges _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -4145,14 +4145,14 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				switch (ToInt32(Tag))
 				{
 					case 49: // Set, constructed
-						this.newRDN = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item));
+						this.newRDN = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1));
 						if (!(Asn1.Construct.CheckSize(this.newRDN, _DefinedValues.newRDNSize)))
 							throw new Asn1F.AsnContentException("newRDN out of bounds.");
 						this._choice = _Options.newRDN;
 						break;
 
 					case 48: // SequenceOf, constructed
-						this.newDN = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item));
+						this.newDN = ReadSequenceOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1));
 						this._choice = _Options.newDN;
 						break;
 
@@ -4193,12 +4193,12 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						if (!(Asn1.Construct.CheckSize(this.newRDN, _DefinedValues.newRDNSize)))
 							throw new Asn1F.AsnContentException("newRDN out of bounds.");
 						if (!(this.newRDN is null))
-							WriteSetOf(Writer, this.newRDN, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+							WriteSetOf(Writer, this.newRDN, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 						break;
 
 					case _Options.newDN:
 						if (!(this.newDN is null))
-							WriteArray(Writer, this.newDN, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+							WriteArray(Writer, this.newDN, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 						break;
 
 					default:
@@ -4249,14 +4249,14 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				switch (ToInt32(Tag))
 				{
 					case 160: // CONTEXT SPECIFIC [0], constructed
-						this.replace = ReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item));
+						this.replace = ReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1));
 						if (!(Asn1.Construct.CheckSize(this.replace, _DefinedValues.replaceSize)))
 							throw new Asn1F.AsnContentException("replace out of bounds.");
 						this._choice = _Options.replace;
 						break;
 
 					case 161: // CONTEXT SPECIFIC [1], constructed
-						this.changes = ReadArrayImplicit<EntryModification>(Reader, 1, (Asn1F.AsnReader Reader, out EntryModification _Item) => EntryModification.TryCreate(Reader, out _Item));
+						this.changes = ReadArrayImplicit<EntryModification>(Reader, 1, (Asn1F.AsnReader _Reader1, out EntryModification _Item1) => EntryModification.TryCreate(_Reader1, out _Item1));
 						if (!(Asn1.Construct.CheckSize(this.changes, _DefinedValues.changesSize)))
 							throw new Asn1F.AsnContentException("changes out of bounds.");
 						this._choice = _Options.changes;
@@ -4299,14 +4299,14 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						if (!(Asn1.Construct.CheckSize(this.replace, _DefinedValues.replaceSize)))
 							throw new Asn1F.AsnContentException("replace out of bounds.");
 						if (!(this.replace is null))
-							WriteSetOfImplicit(Writer, 0, this.replace, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 0, this.replace, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 						break;
 
 					case _Options.changes:
 						if (!(Asn1.Construct.CheckSize(this.changes, _DefinedValues.changesSize)))
 							throw new Asn1F.AsnContentException("changes out of bounds.");
 						if (!(this.changes is null))
-							WriteArrayImplicit(Writer, 1, this.changes, (Asn1F.AsnWriter Writer, EntryModification _Item) => _Item.Write(Writer));
+							WriteArrayImplicit(Writer, 1, this.changes, (Asn1F.AsnWriter _Writer1, EntryModification _Item1) => _Item1.Write(_Writer1));
 						break;
 
 					default:
@@ -4358,7 +4358,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			this.sDSEType = ReadEnumeration<DSEType>(Reader);
 			TryReadBooleanImplicit(Reader, 2, this.subComplete, out this.subComplete);
 			TryReadBooleanImplicit(Reader, 3, this.attComplete, out this.attComplete);
-			TryReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.attValIncomplete, out this.attValIncomplete);
+			TryReadSetOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.attValIncomplete, out this.attValIncomplete);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out ContentChange _Result)
@@ -4393,7 +4393,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				if (this.attComplete.HasValue)
 					WriteBooleanImplicit(Writer, 3, this.attComplete.Value);
 				if (!(this.attValIncomplete is null) && !AreEqual(this.attValIncomplete, new Asn1.ObjectId[] { }))
-					WriteSetOf(Writer, this.attValIncomplete, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteSetOf(Writer, this.attValIncomplete, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -4442,7 +4442,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.subordinate = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item));
+			this.subordinate = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.subordinate, _DefinedValues.subordinateSize)))
 				throw new Asn1F.AsnContentException("subordinate out of bounds.");
 			this.changes = IncrementalStepRefresh.Create(Reader);
@@ -4472,7 +4472,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			{
 				if (!(Asn1.Construct.CheckSize(this.subordinate, _DefinedValues.subordinateSize)))
 					throw new Asn1F.AsnContentException("subordinate out of bounds.");
-				WriteSetOf(Writer, this.subordinate, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.subordinate, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				this.changes.Write(Writer);
 			}
 		}
@@ -4725,9 +4725,9 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 			TryReadGeneralizedTime(Reader, this.lastUpdate, out this.lastUpdate);
 			UpdateWindow.TryCreate(Reader, out this.updateWindow);
 			TryReadConstructExplicit<SecurityParameters>(Reader, 30, this.securityParameters, out this.securityParameters);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), default, out _Item), this.performer, out this.performer);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[]>(Reader, 29, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => TryReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(_Reader1, (Asn1F.AsnReader _Reader2, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader2, out _Item2), default, out _Item1), this.performer, out this.performer);
 			TryReadBooleanExplicit(Reader, 28, this.aliasDereferenced, out this.aliasDereferenced);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.notification, out this.notification);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 27, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.notification, out this.notification);
 			if (!(this.notification is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.notification, _DefinedValues.notificationSize4)))
@@ -4765,7 +4765,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 				if (!(this.securityParameters is null))
 					WriteConstructExplicit(Writer, 30, this.securityParameters);
 				if (!(this.performer is null))
-					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item) => WriteSetOf(Writer, _Item, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer)));
+					WriteArrayExplicit(Writer, 29, this.performer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue[] _Item1) => WriteSetOf(_Writer1, _Item1, (Asn1F.AsnWriter _Writer2, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item2) => _Item2.Write(_Writer2)));
 				if (this.aliasDereferenced.HasValue && !this.aliasDereferenced.Value.Equals(false))
 					WriteBooleanExplicit(Writer, 28, this.aliasDereferenced.Value);
 				if (!(this.notification is null))
@@ -4774,7 +4774,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryShadowAbstractService
 						throw new Asn1F.AsnContentException("notification out of bounds.");
 				}
 				if (!(this.notification is null))
-					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteArrayExplicit(Writer, 27, this.notification, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

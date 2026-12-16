@@ -1129,7 +1129,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.userConsent, _DefinedValues.userConsentInSet)))
 					throw new Asn1F.AsnContentException("userConsent out of bounds.");
 			}
-			TryReadSequenceOf<AccessControlRule>(Reader, (Asn1F.AsnReader Reader, out AccessControlRule _Item) => AccessControlRule.TryCreate(Reader, out _Item), this.accessControlRules, out this.accessControlRules);
+			TryReadSequenceOf<AccessControlRule>(Reader, (Asn1F.AsnReader _Reader1, out AccessControlRule _Item1) => AccessControlRule.TryCreate(_Reader1, out _Item1), this.accessControlRules, out this.accessControlRules);
 			if (!(this.accessControlRules is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.accessControlRules, _DefinedValues.accessControlRulesSize)))
@@ -1188,7 +1188,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						throw new Asn1F.AsnContentException("accessControlRules out of bounds.");
 				}
 				if (!(this.accessControlRules is null))
-					WriteArray(Writer, this.accessControlRules, (Asn1F.AsnWriter Writer, AccessControlRule _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.accessControlRules, (Asn1F.AsnWriter _Writer1, AccessControlRule _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1341,14 +1341,14 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.and = ReadArrayImplicit<SecurityCondition>(Reader, 1, (Asn1F.AsnReader Reader, out SecurityCondition _Item) => SecurityCondition.TryCreate(Reader, out _Item));
+					this.and = ReadArrayImplicit<SecurityCondition>(Reader, 1, (Asn1F.AsnReader _Reader1, out SecurityCondition _Item1) => SecurityCondition.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.and, _DefinedValues.andSize)))
 						throw new Asn1F.AsnContentException("and out of bounds.");
 					this._choice = _Options.and;
 					break;
 
 				case 162: // CONTEXT SPECIFIC [2], constructed
-					this.or = ReadArrayImplicit<SecurityCondition>(Reader, 2, (Asn1F.AsnReader Reader, out SecurityCondition _Item) => SecurityCondition.TryCreate(Reader, out _Item));
+					this.or = ReadArrayImplicit<SecurityCondition>(Reader, 2, (Asn1F.AsnReader _Reader1, out SecurityCondition _Item1) => SecurityCondition.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.or, _DefinedValues.orSize)))
 						throw new Asn1F.AsnContentException("or out of bounds.");
 					this._choice = _Options.or;
@@ -1406,14 +1406,14 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckSize(this.and, _DefinedValues.andSize)))
 						throw new Asn1F.AsnContentException("and out of bounds.");
 					if (!(this.and is null))
-						WriteArrayImplicit(Writer, 1, this.and, (Asn1F.AsnWriter Writer, SecurityCondition _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 1, this.and, (Asn1F.AsnWriter _Writer1, SecurityCondition _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.or:
 					if (!(Asn1.Construct.CheckSize(this.or, _DefinedValues.orSize)))
 						throw new Asn1F.AsnContentException("or out of bounds.");
 					if (!(this.or is null))
-						WriteArrayImplicit(Writer, 2, this.or, (Asn1F.AsnWriter Writer, SecurityCondition _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 2, this.or, (Asn1F.AsnWriter _Writer1, SecurityCondition _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				default:
@@ -1600,7 +1600,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			Waher.Security.PKCS.Certificates.UsefulDefinitions.Name.TryCreate(Reader, out this.subjectName);
-			TryReadArrayImplicit<CredentialIdentifier>(Reader, 0, (Asn1F.AsnReader Reader, out CredentialIdentifier _Item) => CredentialIdentifier.TryCreate(Reader, out _Item), this.keyIdentifiers, out this.keyIdentifiers);
+			TryReadArrayImplicit<CredentialIdentifier>(Reader, 0, (Asn1F.AsnReader _Reader1, out CredentialIdentifier _Item1) => CredentialIdentifier.TryCreate(_Reader1, out _Item1), this.keyIdentifiers, out this.keyIdentifiers);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out CommonPrivateKeyAttributes _Result)
@@ -1628,7 +1628,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(this.subjectName is null))
 					this.subjectName.Write(Writer);
 				if (!(this.keyIdentifiers is null))
-					WriteArrayImplicit(Writer, 0, this.keyIdentifiers, (Asn1F.AsnWriter Writer, CredentialIdentifier _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 0, this.keyIdentifiers, (Asn1F.AsnWriter _Writer1, CredentialIdentifier _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1830,7 +1830,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!((!(this.trustedUsage.keyUsage is null)) || (!(this.trustedUsage.extKeyUsage is null))))
 					throw new Asn1F.AsnContentException("trustedUsage out of bounds.");
 			}
-			TryReadArrayImplicit<CredentialIdentifier>(Reader, 2, (Asn1F.AsnReader Reader, out CredentialIdentifier _Item) => CredentialIdentifier.TryCreate(Reader, out _Item), this.identifiers, out this.identifiers);
+			TryReadArrayImplicit<CredentialIdentifier>(Reader, 2, (Asn1F.AsnReader _Reader1, out CredentialIdentifier _Item1) => CredentialIdentifier.TryCreate(_Reader1, out _Item1), this.identifiers, out this.identifiers);
 			TryReadBooleanImplicit(Reader, 3, this.implicitTrust, out this.implicitTrust);
 		}
 
@@ -1873,7 +1873,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(this.trustedUsage is null))
 					WriteConstructImplicit(Writer, 1, this.trustedUsage);
 				if (!(this.identifiers is null))
-					WriteArrayImplicit(Writer, 2, this.identifiers, (Asn1F.AsnWriter Writer, CredentialIdentifier _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 2, this.identifiers, (Asn1F.AsnWriter _Writer1, CredentialIdentifier _Item1) => _Item1.Write(_Writer1));
 				if (this.implicitTrust.HasValue && !this.implicitTrust.Value.Equals(false))
 					WriteBooleanImplicit(Writer, 3, this.implicitTrust.Value);
 			}
@@ -1927,7 +1927,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadEnumeration<Waher.Security.PKCS.Certificates.CertificateExtensions.KeyUsage>(Reader, Asn1F.UniversalTagNumber.BitString, this.keyUsage, out this.keyUsage);
-			TryReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.extKeyUsage, out this.extKeyUsage);
+			TryReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.extKeyUsage, out this.extKeyUsage);
 			if (!(this.extKeyUsage is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.extKeyUsage, _DefinedValues.extKeyUsageSize)))
@@ -1967,7 +1967,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						throw new Asn1F.AsnContentException("extKeyUsage out of bounds.");
 				}
 				if (!(this.extKeyUsage is null))
-					WriteArray(Writer, this.extKeyUsage, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteArray(Writer, this.extKeyUsage, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -2455,9 +2455,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet6)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize6)))
@@ -2494,7 +2494,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -2502,7 +2502,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -2564,7 +2564,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<PrivateKeyType>(Reader, 0, (Asn1F.AsnReader Reader, out PrivateKeyType _Item) => PrivateKeyType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<PrivateKeyType>(Reader, 0, (Asn1F.AsnReader _Reader1, out PrivateKeyType _Item1) => PrivateKeyType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -2622,7 +2622,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, PrivateKeyType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, PrivateKeyType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -2776,9 +2776,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet14)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize14)))
@@ -2815,7 +2815,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -2823,7 +2823,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -2885,7 +2885,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<SecretKeyType>(Reader, 0, (Asn1F.AsnReader Reader, out SecretKeyType _Item) => SecretKeyType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<SecretKeyType>(Reader, 0, (Asn1F.AsnReader _Reader1, out SecretKeyType _Item1) => SecretKeyType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -2943,7 +2943,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, SecretKeyType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, SecretKeyType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -3097,9 +3097,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet12)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize12)))
@@ -3136,7 +3136,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -3144,7 +3144,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -3206,7 +3206,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<PublicKeyType>(Reader, 0, (Asn1F.AsnReader Reader, out PublicKeyType _Item) => PublicKeyType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<PublicKeyType>(Reader, 0, (Asn1F.AsnReader _Reader1, out PublicKeyType _Item1) => PublicKeyType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -3264,7 +3264,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, PublicKeyType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, PublicKeyType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -3418,9 +3418,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet22)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize22)))
@@ -3457,7 +3457,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -3465,7 +3465,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -3527,7 +3527,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<CertificateType>(Reader, 0, (Asn1F.AsnReader Reader, out CertificateType _Item) => CertificateType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<CertificateType>(Reader, 0, (Asn1F.AsnReader _Reader1, out CertificateType _Item1) => CertificateType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -3585,7 +3585,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, CertificateType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, CertificateType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -3739,9 +3739,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet26)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize26)))
@@ -3778,7 +3778,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -3786,7 +3786,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -3848,7 +3848,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<DataType>(Reader, 0, (Asn1F.AsnReader Reader, out DataType _Item) => DataType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<DataType>(Reader, 0, (Asn1F.AsnReader _Reader1, out DataType _Item1) => DataType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -3906,7 +3906,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, DataType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, DataType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -4060,9 +4060,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet27)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize27)))
@@ -4099,7 +4099,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -4107,7 +4107,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -4169,7 +4169,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					break;
 
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.objects = ReadArrayImplicit<AuthenticationType>(Reader, 0, (Asn1F.AsnReader Reader, out AuthenticationType _Item) => AuthenticationType.TryCreate(Reader, out _Item));
+					this.objects = ReadArrayImplicit<AuthenticationType>(Reader, 0, (Asn1F.AsnReader _Reader1, out AuthenticationType _Item1) => AuthenticationType.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.objects;
 					break;
 
@@ -4227,7 +4227,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 
 				case _Options.objects:
 					if (!(this.objects is null))
-						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter Writer, AuthenticationType _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.objects, (Asn1F.AsnWriter _Writer1, AuthenticationType _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.indirect_protected:
@@ -4933,9 +4933,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize)))
@@ -4972,7 +4972,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -4980,7 +4980,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -5617,9 +5617,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet2)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize2)))
@@ -5656,7 +5656,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -5664,7 +5664,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -6188,9 +6188,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet3)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize3)))
@@ -6227,7 +6227,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -6235,7 +6235,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -6759,9 +6759,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet4)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize4)))
@@ -6798,7 +6798,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -6806,7 +6806,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -7330,9 +7330,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet5)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize5)))
@@ -7369,7 +7369,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -7377,7 +7377,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -8451,9 +8451,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet7)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize7)))
@@ -8490,7 +8490,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -8498,7 +8498,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -9127,9 +9127,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet8)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize8)))
@@ -9166,7 +9166,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -9174,7 +9174,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -9800,9 +9800,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet9)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize9)))
@@ -9839,7 +9839,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -9847,7 +9847,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -10471,9 +10471,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet10)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize10)))
@@ -10510,7 +10510,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -10518,7 +10518,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -11142,9 +11142,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet11)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize11)))
@@ -11181,7 +11181,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -11189,7 +11189,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -13489,9 +13489,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet13)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize13)))
@@ -13528,7 +13528,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -13536,7 +13536,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -14621,9 +14621,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet15)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize15)))
@@ -14660,7 +14660,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -14668,7 +14668,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -15029,9 +15029,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet16)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize16)))
@@ -15068,7 +15068,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -15076,7 +15076,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -15262,14 +15262,14 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.@value = @valueChoice.Create(Reader);
-			TryReadSequenceOf<Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName _Item) => Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName.TryCreate(Reader, out _Item), this.issuer, out this.issuer);
+			TryReadSequenceOf<Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName _Item1) => Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName.TryCreate(_Reader1, out _Item1), this.issuer, out this.issuer);
 			if (!(this.issuer is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.issuer, _DefinedValues.issuerSize)))
 					throw new Asn1F.AsnContentException("issuer out of bounds.");
 			}
 			TryReadInteger(Reader, this.serialNumber, out this.serialNumber);
-			TryReadArrayImplicit<Asn1.ObjectId>(Reader, 0, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item), this.attrTypes, out this.attrTypes);
+			TryReadArrayImplicit<Asn1.ObjectId>(Reader, 0, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1), this.attrTypes, out this.attrTypes);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out X509AttributeCertificateAttributes _Result)
@@ -15301,11 +15301,11 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						throw new Asn1F.AsnContentException("issuer out of bounds.");
 				}
 				if (!(this.issuer is null))
-					WriteArray(Writer, this.issuer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.issuer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CertificateExtensions.GeneralName _Item1) => _Item1.Write(_Writer1));
 				if (this.serialNumber.HasValue)
 					WriteInteger(Writer, this.serialNumber.Value);
 				if (!(this.attrTypes is null))
-					WriteArrayImplicit(Writer, 0, this.attrTypes, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+					WriteArrayImplicit(Writer, 0, this.attrTypes, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -15447,9 +15447,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet17)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize17)))
@@ -15486,7 +15486,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -15494,7 +15494,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -15837,9 +15837,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet18)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize18)))
@@ -15876,7 +15876,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -15884,7 +15884,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -16227,9 +16227,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet19)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize19)))
@@ -16266,7 +16266,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -16274,7 +16274,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -16617,9 +16617,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet20)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize20)))
@@ -16656,7 +16656,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -16664,7 +16664,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -17007,9 +17007,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet21)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize21)))
@@ -17046,7 +17046,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -17054,7 +17054,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -17765,9 +17765,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet23)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize23)))
@@ -17804,7 +17804,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -17812,7 +17812,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -18092,9 +18092,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet24)))
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+				this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 				this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+				TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 				if (!(this.unprotectedAttrs is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize24)))
@@ -18131,7 +18131,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteInteger(Writer, (long)this.version);
 					if (!(this.originatorInfo is null))
 						WriteConstructImplicit(Writer, 0, this.originatorInfo);
-					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 					this.encryptedContentInfo.Write(Writer);
 					if (!(this.unprotectedAttrs is null))
 					{
@@ -18139,7 +18139,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 							throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 					}
 					if (!(this.unprotectedAttrs is null))
-						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -18421,9 +18421,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet25)))
 						throw new Asn1F.AsnContentException("version out of bounds.");
 					TryReadConstructImplicit<OriginatorInfo>(Reader, 0, this.originatorInfo, out this.originatorInfo);
-					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(Reader, out _Item));
+					this.recipientInfos = ReadSetOf<Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo.TryCreate(_Reader1, out _Item1));
 					this.encryptedContentInfo = encryptedContentInfoSeq.Create(Reader);
-					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unprotectedAttrs, out this.unprotectedAttrs);
+					TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unprotectedAttrs, out this.unprotectedAttrs);
 					if (!(this.unprotectedAttrs is null))
 					{
 						if (!(Asn1.Construct.CheckSize(this.unprotectedAttrs, _DefinedValues.unprotectedAttrsSize25)))
@@ -18460,7 +18460,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 						WriteInteger(Writer, (long)this.version);
 						if (!(this.originatorInfo is null))
 							WriteConstructImplicit(Writer, 0, this.originatorInfo);
-						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item) => _Item.Write(Writer));
+						WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.CryptographicMessageSyntax.RecipientInfo _Item1) => _Item1.Write(_Writer1));
 						this.encryptedContentInfo.Write(Writer);
 						if (!(this.unprotectedAttrs is null))
 						{
@@ -18468,7 +18468,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 								throw new Asn1F.AsnContentException("unprotectedAttrs out of bounds.");
 						}
 						if (!(this.unprotectedAttrs is null))
-							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+							WriteSetOfImplicit(Writer, 1, this.unprotectedAttrs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 					}
 				}
 
@@ -19992,9 +19992,9 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					throw new Asn1F.AsnContentException("label out of bounds.");
 			}
 			this.tokenflags = ReadEnumeration<TokenFlags>(Reader);
-			TryReadSequenceOf<SecurityEnvironmentInfo>(Reader, (Asn1F.AsnReader Reader, out SecurityEnvironmentInfo _Item) => SecurityEnvironmentInfo.TryCreate(Reader, out _Item), this.seInfo, out this.seInfo);
+			TryReadSequenceOf<SecurityEnvironmentInfo>(Reader, (Asn1F.AsnReader _Reader1, out SecurityEnvironmentInfo _Item1) => SecurityEnvironmentInfo.TryCreate(_Reader1, out _Item1), this.seInfo, out this.seInfo);
 			TryReadConstructImplicit<RecordInfo>(Reader, 1, this.recordInfo, out this.recordInfo);
-			TryReadArrayImplicit<AlgorithmInfo>(Reader, 2, (Asn1F.AsnReader Reader, out AlgorithmInfo _Item) => AlgorithmInfo.TryCreate(Reader, out _Item), this.supportedAlgorithms, out this.supportedAlgorithms);
+			TryReadArrayImplicit<AlgorithmInfo>(Reader, 2, (Asn1F.AsnReader _Reader1, out AlgorithmInfo _Item1) => AlgorithmInfo.TryCreate(_Reader1, out _Item1), this.supportedAlgorithms, out this.supportedAlgorithms);
 			TryReadStringImplicit(Reader, 3, Asn1F.UniversalTagNumber.UTF8String, this.issuerId, out this.issuerId);
 			if (!(this.issuerId is null))
 			{
@@ -20053,11 +20053,11 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					WriteStringImplicit(Writer, 0, this.label, Asn1F.UniversalTagNumber.UTF8String);
 				WriteBitString(Writer, this.tokenflags);
 				if (!(this.seInfo is null))
-					WriteArray(Writer, this.seInfo, (Asn1F.AsnWriter Writer, SecurityEnvironmentInfo _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.seInfo, (Asn1F.AsnWriter _Writer1, SecurityEnvironmentInfo _Item1) => _Item1.Write(_Writer1));
 				if (!(this.recordInfo is null))
 					WriteConstructImplicit(Writer, 1, this.recordInfo);
 				if (!(this.supportedAlgorithms is null))
-					WriteArrayImplicit(Writer, 2, this.supportedAlgorithms, (Asn1F.AsnWriter Writer, AlgorithmInfo _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 2, this.supportedAlgorithms, (Asn1F.AsnWriter _Writer1, AlgorithmInfo _Item1) => _Item1.Write(_Writer1));
 				if (!(this.issuerId is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.issuerId, _DefinedValues.issuerIdSize)))
@@ -20503,7 +20503,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.id = ReadIntegerImplicit(Reader, 0);
 			this.Parameters = ReadAnyExplicit(Reader, 1);
-			this.Operations = ReadArrayImplicit<Operations>(Reader, 2, (Asn1F.AsnReader Reader, out Operations? _Item) => TryReadEnumeration<Waher.Security.PKCS.Certificates.PKCS_15.Operations>(Reader, Asn1F.UniversalTagNumber.BitString, default, out _Item));
+			this.Operations = ReadArrayImplicit<Operations>(Reader, 2, (Asn1F.AsnReader _Reader1, out Operations? _Item1) => TryReadEnumeration<Waher.Security.PKCS.Certificates.PKCS_15.Operations>(_Reader1, Asn1F.UniversalTagNumber.BitString, default, out _Item1));
 			TryReadObjectIdImplicit(Reader, 3, this.objectIdentifier, out this.objectIdentifier);
 
 			Reader.ThrowIfNotEmpty();
@@ -20533,7 +20533,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 			{
 				WriteIntegerImplicit(Writer, 0, this.id);
 				WriteAnyExplicit(Writer, 1, this.Parameters);
-				WriteArrayImplicit(Writer, 2, this.Operations, (Asn1F.AsnWriter Writer, Operations _Item) => WriteBitString(Writer, _Item));
+				WriteArrayImplicit(Writer, 2, this.Operations, (Asn1F.AsnWriter _Writer1, Operations _Item1) => WriteBitString(_Writer1, _Item1));
 				if (!(this.objectIdentifier is null))
 					WriteObjectIdImplicit(Writer, 3, this.objectIdentifier);
 			}
@@ -20829,8 +20829,8 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 			this.version = ReadEnumeration<versionEnum>(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.version, _DefinedValues.versionInSet29)))
 				throw new Asn1F.AsnContentException("version out of bounds.");
-			TryReadArrayImplicit<KeyManagementInfoSeq>(Reader, 0, (Asn1F.AsnReader Reader, out KeyManagementInfoSeq _Item) => KeyManagementInfoSeq.TryCreate(Reader, out _Item), this.keyManagementInfo, out this.keyManagementInfo);
-			this.pkcs15Objects = ReadSequenceOf<PKCS15Objects>(Reader, (Asn1F.AsnReader Reader, out PKCS15Objects _Item) => PKCS15Objects.TryCreate(Reader, out _Item));
+			TryReadArrayImplicit<KeyManagementInfoSeq>(Reader, 0, (Asn1F.AsnReader _Reader1, out KeyManagementInfoSeq _Item1) => KeyManagementInfoSeq.TryCreate(_Reader1, out _Item1), this.keyManagementInfo, out this.keyManagementInfo);
+			this.pkcs15Objects = ReadSequenceOf<PKCS15Objects>(Reader, (Asn1F.AsnReader _Reader1, out PKCS15Objects _Item1) => PKCS15Objects.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -20861,8 +20861,8 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 					throw new Asn1F.AsnContentException("version out of bounds.");
 				WriteInteger(Writer, (long)this.version);
 				if (!(this.keyManagementInfo is null))
-					WriteArrayImplicit(Writer, 0, this.keyManagementInfo, (Asn1F.AsnWriter Writer, KeyManagementInfoSeq _Item) => _Item.Write(Writer));
-				WriteArray(Writer, this.pkcs15Objects, (Asn1F.AsnWriter Writer, PKCS15Objects _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 0, this.keyManagementInfo, (Asn1F.AsnWriter _Writer1, KeyManagementInfoSeq _Item1) => _Item1.Write(_Writer1));
+				WriteArray(Writer, this.pkcs15Objects, (Asn1F.AsnWriter _Writer1, PKCS15Objects _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -21703,7 +21703,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(Asn1.Construct.CheckSize(this.authId, _DefinedValues.authIdSize)))
 					throw new Asn1F.AsnContentException("authId out of bounds.");
 			}
-			TryReadSequenceOf<AccessControlRule>(Reader, (Asn1F.AsnReader Reader, out AccessControlRule _Item) => AccessControlRule.TryCreate(Reader, out _Item), this.accessControlRules, out this.accessControlRules);
+			TryReadSequenceOf<AccessControlRule>(Reader, (Asn1F.AsnReader _Reader1, out AccessControlRule _Item1) => AccessControlRule.TryCreate(_Reader1, out _Item1), this.accessControlRules, out this.accessControlRules);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out UnusedSpace _Result)
@@ -21741,7 +21741,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_15
 				if (!(this.authId is null))
 					WriteOctetString(Writer, this.authId);
 				if (!(this.accessControlRules is null))
-					WriteArray(Writer, this.accessControlRules, (Asn1F.AsnWriter Writer, AccessControlRule _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.accessControlRules, (Asn1F.AsnWriter _Writer1, AccessControlRule _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

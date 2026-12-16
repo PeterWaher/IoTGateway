@@ -251,12 +251,12 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<SafeBag>(Reader, (Asn1F.AsnReader Reader, out SafeBag _Item) => SafeBag.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<SafeBag>(Reader, (Asn1F.AsnReader _Reader1, out SafeBag _Item1) => SafeBag.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, SafeBag _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, SafeBag _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -315,7 +315,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.bagId = ReadObjectId(Reader);
 			this._rawbagValue = ReadEncodedExplicit(Reader, 0);
-			TryReadSetOf<PKCS12Attribute>(Reader, (Asn1F.AsnReader Reader, out PKCS12Attribute _Item) => PKCS12Attribute.TryCreate(Reader, out _Item), this.bagAttributes, out this.bagAttributes);
+			TryReadSetOf<PKCS12Attribute>(Reader, (Asn1F.AsnReader _Reader1, out PKCS12Attribute _Item1) => PKCS12Attribute.TryCreate(_Reader1, out _Item1), this.bagAttributes, out this.bagAttributes);
 
 			Reader.ThrowIfNotEmpty();
 
@@ -347,7 +347,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 				WriteObjectId(Writer, this.bagId);
 				WriteEncodedExplicit(Writer, 0, EncodeIdentifiable(this.bagValue, this._rawbagValue, Writer.RuleSet));
 				if (!(this.bagAttributes is null))
-					WriteSetOf(Writer, this.bagAttributes, (Asn1F.AsnWriter Writer, PKCS12Attribute _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.bagAttributes, (Asn1F.AsnWriter _Writer1, PKCS12Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1086,7 +1086,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.attrId = ReadObjectId(Reader);
-			this._rawattrValues = ReadSetOf<byte[]>(Reader, (Asn1F.AsnReader Reader, out byte[] _Item) => TryReadEncoded(Reader, default, out _Item));
+			this._rawattrValues = ReadSetOf<byte[]>(Reader, (Asn1F.AsnReader _Reader1, out byte[] _Item1) => TryReadEncoded(_Reader1, default, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 
@@ -1116,7 +1116,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 			using (Writer.PushSequence(Tag))
 			{
 				WriteObjectId(Writer, this.attrId);
-				WriteSetOf(Writer, EncodeIdentifiables(this.attrValues, this._rawattrValues, Writer.RuleSet), (Asn1F.AsnWriter Writer, byte[] _Item) => WriteEncoded(Writer, _Item));
+				WriteSetOf(Writer, EncodeIdentifiables(this.attrValues, this._rawattrValues, Writer.RuleSet), (Asn1F.AsnWriter _Writer1, byte[] _Item1) => WriteEncoded(_Writer1, _Item1));
 			}
 		}
 

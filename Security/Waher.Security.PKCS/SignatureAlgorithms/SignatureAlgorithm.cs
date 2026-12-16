@@ -199,10 +199,7 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 			if (Key is null || !Types.IsInitialized)
 				Prototype = null;
 			else
-			{
-				Prototype = Types.FindBest<ISignatureAlgorithm, AsymmetricAlgorithm>(Key,
-					IdentifiableType.GetInstantiableTypes(typeof(ISignatureAlgorithm)));
-			}
+				Prototype = Types.FindBest<ISignatureAlgorithm, AsymmetricAlgorithm>(Key);
 
 			if (Prototype is null)
 			{

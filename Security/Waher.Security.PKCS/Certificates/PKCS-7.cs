@@ -294,11 +294,11 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadInteger(Reader);
-			this.digestAlgorithms = ReadSetOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
+			this.digestAlgorithms = ReadSetOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
 			this.contentInfo = Waher.Security.PKCS.Certificates.PKCS_7.ContentInfo.Create(Reader);
-			TryReadArrayImplicit<ExtendedCertificateOrCertificate>(Reader, 0, (Asn1F.AsnReader Reader, out ExtendedCertificateOrCertificate _Item) => ExtendedCertificateOrCertificate.TryCreate(Reader, out _Item), this.certificates, out this.certificates);
-			TryReadArrayImplicit<CertificateList>(Reader, 1, (Asn1F.AsnReader Reader, out CertificateList _Item) => CertificateList.TryCreate(Reader, out _Item), this.crls, out this.crls);
-			this.signerInfos = ReadSetOf<Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item) => Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo.TryCreate(Reader, out _Item));
+			TryReadArrayImplicit<ExtendedCertificateOrCertificate>(Reader, 0, (Asn1F.AsnReader _Reader1, out ExtendedCertificateOrCertificate _Item1) => ExtendedCertificateOrCertificate.TryCreate(_Reader1, out _Item1), this.certificates, out this.certificates);
+			TryReadArrayImplicit<CertificateList>(Reader, 1, (Asn1F.AsnReader _Reader1, out CertificateList _Item1) => CertificateList.TryCreate(_Reader1, out _Item1), this.crls, out this.crls);
+			this.signerInfos = ReadSetOf<Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item1) => Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -326,13 +326,13 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.version);
-				WriteSetOf(Writer, this.digestAlgorithms, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.digestAlgorithms, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
 				this.contentInfo.Write(Writer);
 				if (!(this.certificates is null))
-					WriteSetOfImplicit(Writer, 0, this.certificates, (Asn1F.AsnWriter Writer, ExtendedCertificateOrCertificate _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 0, this.certificates, (Asn1F.AsnWriter _Writer1, ExtendedCertificateOrCertificate _Item1) => _Item1.Write(_Writer1));
 				if (!(this.crls is null))
-					WriteSetOfImplicit(Writer, 1, this.crls, (Asn1F.AsnWriter Writer, CertificateList _Item) => _Item.Write(Writer));
-				WriteSetOf(Writer, this.signerInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 1, this.crls, (Asn1F.AsnWriter _Writer1, CertificateList _Item1) => _Item1.Write(_Writer1));
+				WriteSetOf(Writer, this.signerInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -389,10 +389,10 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			this.version = ReadInteger(Reader);
 			this.issuerAndSerialNumber = Waher.Security.PKCS.Certificates.PKCS_7.IssuerAndSerialNumber.Create(Reader);
 			this.digestAlgorithm = Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.Create(Reader);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.authenticatedAttributes, out this.authenticatedAttributes);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.authenticatedAttributes, out this.authenticatedAttributes);
 			this.digestEncryptionAlgorithm = Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.Create(Reader);
 			this.encryptedDigest = ReadOctetString(Reader);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.unauthenticatedAttributes, out this.unauthenticatedAttributes);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.unauthenticatedAttributes, out this.unauthenticatedAttributes);
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -423,11 +423,11 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 				this.issuerAndSerialNumber.Write(Writer);
 				this.digestAlgorithm.Write(Writer);
 				if (!(this.authenticatedAttributes is null))
-					WriteSetOfImplicit(Writer, 0, this.authenticatedAttributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 0, this.authenticatedAttributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 				this.digestEncryptionAlgorithm.Write(Writer);
 				WriteOctetString(Writer, this.encryptedDigest);
 				if (!(this.unauthenticatedAttributes is null))
-					WriteSetOfImplicit(Writer, 1, this.unauthenticatedAttributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 1, this.unauthenticatedAttributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -550,7 +550,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadInteger(Reader);
-			this.recipientInfos = ReadSetOf<RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out RecipientInfo _Item) => RecipientInfo.TryCreate(Reader, out _Item));
+			this.recipientInfos = ReadSetOf<RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out RecipientInfo _Item1) => RecipientInfo.TryCreate(_Reader1, out _Item1));
 			this.encryptedContentInfo = EncryptedContentInfo.Create(Reader);
 
 			Reader.ThrowIfNotEmpty();
@@ -579,7 +579,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.version);
-				WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, RecipientInfo _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, RecipientInfo _Item1) => _Item1.Write(_Writer1));
 				this.encryptedContentInfo.Write(Writer);
 			}
 		}
@@ -785,12 +785,12 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadInteger(Reader);
-			this.recipientInfos = ReadSetOf<RecipientInfo>(Reader, (Asn1F.AsnReader Reader, out RecipientInfo _Item) => RecipientInfo.TryCreate(Reader, out _Item));
-			this.digestAlgorithms = ReadSetOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
+			this.recipientInfos = ReadSetOf<RecipientInfo>(Reader, (Asn1F.AsnReader _Reader1, out RecipientInfo _Item1) => RecipientInfo.TryCreate(_Reader1, out _Item1));
+			this.digestAlgorithms = ReadSetOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
 			this.encryptedContentInfo = EncryptedContentInfo.Create(Reader);
-			TryReadArrayImplicit<ExtendedCertificateOrCertificate>(Reader, 0, (Asn1F.AsnReader Reader, out ExtendedCertificateOrCertificate _Item) => ExtendedCertificateOrCertificate.TryCreate(Reader, out _Item), this.certificates, out this.certificates);
-			TryReadArrayImplicit<CertificateList>(Reader, 1, (Asn1F.AsnReader Reader, out CertificateList _Item) => CertificateList.TryCreate(Reader, out _Item), this.crls, out this.crls);
-			this.signerInfos = ReadSetOf<Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item) => Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo.TryCreate(Reader, out _Item));
+			TryReadArrayImplicit<ExtendedCertificateOrCertificate>(Reader, 0, (Asn1F.AsnReader _Reader1, out ExtendedCertificateOrCertificate _Item1) => ExtendedCertificateOrCertificate.TryCreate(_Reader1, out _Item1), this.certificates, out this.certificates);
+			TryReadArrayImplicit<CertificateList>(Reader, 1, (Asn1F.AsnReader _Reader1, out CertificateList _Item1) => CertificateList.TryCreate(_Reader1, out _Item1), this.crls, out this.crls);
+			this.signerInfos = ReadSetOf<Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item1) => Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -818,14 +818,14 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			using (Writer.PushSequence(Tag))
 			{
 				WriteInteger(Writer, this.version);
-				WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter Writer, RecipientInfo _Item) => _Item.Write(Writer));
-				WriteSetOf(Writer, this.digestAlgorithms, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.recipientInfos, (Asn1F.AsnWriter _Writer1, RecipientInfo _Item1) => _Item1.Write(_Writer1));
+				WriteSetOf(Writer, this.digestAlgorithms, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
 				this.encryptedContentInfo.Write(Writer);
 				if (!(this.certificates is null))
-					WriteSetOfImplicit(Writer, 0, this.certificates, (Asn1F.AsnWriter Writer, ExtendedCertificateOrCertificate _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 0, this.certificates, (Asn1F.AsnWriter _Writer1, ExtendedCertificateOrCertificate _Item1) => _Item1.Write(_Writer1));
 				if (!(this.crls is null))
-					WriteSetOfImplicit(Writer, 1, this.crls, (Asn1F.AsnWriter Writer, CertificateList _Item) => _Item.Write(Writer));
-				WriteSetOf(Writer, this.signerInfos, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 1, this.crls, (Asn1F.AsnWriter _Writer1, CertificateList _Item1) => _Item1.Write(_Writer1));
+				WriteSetOf(Writer, this.signerInfos, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKCS_7.SignerInfo _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1104,7 +1104,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.version = ReadInteger(Reader);
 			this.certificate = Certificate.Create(Reader);
-			this.attributes = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item));
+			this.attributes = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -1133,7 +1133,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 			{
 				WriteInteger(Writer, this.version);
 				this.certificate.Write(Writer);
-				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.attributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

@@ -300,7 +300,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 			Asn1F.AsnReader Reader = OrderSetComponents(Reader0.ReadSetOf(true, Tag), _ComponentIndex);
 			this.ae_title = ReadConstructExplicit<Name>(Reader, 0);
 			this.address = ReadConstructExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.PresentationAddress>(Reader, 1);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(Reader, out _Item), this.protocolInformation, out this.protocolInformation);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(_Reader1, out _Item1), this.protocolInformation, out this.protocolInformation);
 			if (!(this.protocolInformation is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.protocolInformation, _DefinedValues.protocolInformationSize)))
@@ -359,7 +359,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 					throw new Asn1F.AsnContentException("protocolInformation out of bounds.");
 			}
 			if (!(this.protocolInformation is null))
-				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => _Item.Write(Writer));
+				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => _Item1.Write(_Writer1));
 			WriteConstructExplicit(Writer, 3, this.agreementID);
 
 			WriteSet(Writer0, Tag, Writer);
@@ -429,7 +429,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 			Asn1F.AsnReader Reader = OrderSetComponents(Reader0.ReadSetOf(true, Tag), _ComponentIndex);
 			this.ae_title = ReadConstructExplicit<Name>(Reader, 0);
 			this.address = ReadConstructExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.PresentationAddress>(Reader, 1);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(Reader, out _Item), this.protocolInformation, out this.protocolInformation);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(_Reader1, out _Item1), this.protocolInformation, out this.protocolInformation);
 			if (!(this.protocolInformation is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.protocolInformation, _DefinedValues.protocolInformationSize2)))
@@ -496,7 +496,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 					throw new Asn1F.AsnContentException("protocolInformation out of bounds.");
 			}
 			if (!(this.protocolInformation is null))
-				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => _Item.Write(Writer));
+				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => _Item1.Write(_Writer1));
 			WriteConstructExplicit(Writer, 3, this.agreementID);
 			if (this.supplier_is_master.HasValue && !this.supplier_is_master.Value.Equals(true))
 				WriteBooleanExplicit(Writer, 4, this.supplier_is_master.Value);
@@ -636,13 +636,13 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 			Asn1F.AsnReader Reader = OrderSetComponents(Reader0.ReadSetOf(true, Tag), _ComponentIndex);
 			this.ae_title = ReadConstructExplicit<Name>(Reader, 0);
 			this.address = ReadConstructExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.PresentationAddress>(Reader, 1);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(Reader, out _Item), this.protocolInformation, out this.protocolInformation);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation>(Reader, 2, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation.TryCreate(_Reader1, out _Item1), this.protocolInformation, out this.protocolInformation);
 			if (!(this.protocolInformation is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.protocolInformation, _DefinedValues.protocolInformationSize3)))
 					throw new Asn1F.AsnContentException("protocolInformation out of bounds.");
 			}
-			this.consumers = ReadArrayExplicit<AccessPoint>(Reader, 3, (Asn1F.AsnReader Reader, out AccessPoint _Item) => AccessPoint.TryCreate(Reader, out _Item));
+			this.consumers = ReadArrayExplicit<AccessPoint>(Reader, 3, (Asn1F.AsnReader _Reader1, out AccessPoint _Item1) => AccessPoint.TryCreate(_Reader1, out _Item1));
 		}
 
 		private static int _ComponentIndex(Asn1F.Asn1Tag Tag)
@@ -695,8 +695,8 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 					throw new Asn1F.AsnContentException("protocolInformation out of bounds.");
 			}
 			if (!(this.protocolInformation is null))
-				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item) => _Item.Write(Writer));
-			WriteSetOfExplicit(Writer, 3, this.consumers, (Asn1F.AsnWriter Writer, AccessPoint _Item) => _Item.Write(Writer));
+				WriteSetOfExplicit(Writer, 2, this.protocolInformation, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.SelectedAttributeTypes.ProtocolInformation _Item1) => _Item1.Write(_Writer1));
+			WriteSetOfExplicit(Writer, 3, this.consumers, (Asn1F.AsnWriter _Writer1, AccessPoint _Item1) => _Item1.Write(_Writer1));
 
 			WriteSet(Writer0, Tag, Writer);
 		}
@@ -847,12 +847,12 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 
 			public override void Read(Asn1F.AsnReader Reader)
 			{
-				this.Value = ReadSetOf<Name>(Reader, (Asn1F.AsnReader Reader, out Name _Item) => Name.TryCreate(Reader, out _Item));
+				this.Value = ReadSetOf<Name>(Reader, (Asn1F.AsnReader _Reader1, out Name _Item1) => Name.TryCreate(_Reader1, out _Item1));
 			}
 
 			public override void Write(Asn1F.AsnWriter Writer)
 			{
-				WriteSetOf(Writer, this.Value, (Asn1F.AsnWriter Writer, Name _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.Value, (Asn1F.AsnWriter _Writer1, Name _Item1) => _Item1.Write(_Writer1));
 			}
 
 			public override bool Equals(object Object)

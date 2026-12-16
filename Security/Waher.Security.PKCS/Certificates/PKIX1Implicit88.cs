@@ -94,7 +94,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadOctetStringImplicit(Reader, 0, this.keyIdentifier, out this.keyIdentifier);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(Reader, out _Item), this.authorityCertIssuer, out this.authorityCertIssuer);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(_Reader1, out _Item1), this.authorityCertIssuer, out this.authorityCertIssuer);
 			if (!(this.authorityCertIssuer is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.authorityCertIssuer, _DefinedValues.authorityCertIssuerSize)))
@@ -135,7 +135,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 						throw new Asn1F.AsnContentException("authorityCertIssuer out of bounds.");
 				}
 				if (!(this.authorityCertIssuer is null))
-					WriteArrayImplicit(Writer, 1, this.authorityCertIssuer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 1, this.authorityCertIssuer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => _Item1.Write(_Writer1));
 				if (this.authorityCertSerialNumber.HasValue)
 					WriteIntegerImplicit(Writer, 2, this.authorityCertSerialNumber.Value);
 			}
@@ -267,7 +267,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.policyIdentifier = ReadObjectId(Reader);
-			TryReadSequenceOf<Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo.TryCreate(Reader, out _Item), this.policyQualifiers, out this.policyQualifiers);
+			TryReadSequenceOf<Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo.TryCreate(_Reader1, out _Item1), this.policyQualifiers, out this.policyQualifiers);
 			if (!(this.policyQualifiers is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.policyQualifiers, _DefinedValues.policyQualifiersSize)))
@@ -306,7 +306,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 						throw new Asn1F.AsnContentException("policyQualifiers out of bounds.");
 				}
 				if (!(this.policyQualifiers is null))
-					WriteArray(Writer, this.policyQualifiers, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.policyQualifiers, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.PolicyQualifierInfo _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -496,7 +496,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.organization = Waher.Security.PKCS.Certificates.PKIX1Implicit88.DisplayText.Create(Reader);
-			this.noticeNumbers = ReadSequenceOf<System.Numerics.BigInteger>(Reader, (Asn1F.AsnReader Reader, out System.Numerics.BigInteger? _Item) => TryReadInteger(Reader, default, out _Item));
+			this.noticeNumbers = ReadSequenceOf<System.Numerics.BigInteger>(Reader, (Asn1F.AsnReader _Reader1, out System.Numerics.BigInteger? _Item1) => TryReadInteger(_Reader1, default, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -524,7 +524,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 			using (Writer.PushSequence(Tag))
 			{
 				this.organization.Write(Writer);
-				WriteArray(Writer, this.noticeNumbers, (Asn1F.AsnWriter Writer, System.Numerics.BigInteger _Item) => WriteInteger(Writer, _Item));
+				WriteArray(Writer, this.noticeNumbers, (Asn1F.AsnWriter _Writer1, System.Numerics.BigInteger _Item1) => WriteInteger(_Writer1, _Item1));
 			}
 		}
 
@@ -1227,13 +1227,13 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree.TryCreate(Reader, out _Item), this.permittedSubtrees, out this.permittedSubtrees);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree.TryCreate(_Reader1, out _Item1), this.permittedSubtrees, out this.permittedSubtrees);
 			if (!(this.permittedSubtrees is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.permittedSubtrees, _DefinedValues.permittedSubtreesSize)))
 					throw new Asn1F.AsnContentException("permittedSubtrees out of bounds.");
 			}
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree.TryCreate(Reader, out _Item), this.excludedSubtrees, out this.excludedSubtrees);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree.TryCreate(_Reader1, out _Item1), this.excludedSubtrees, out this.excludedSubtrees);
 			if (!(this.excludedSubtrees is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.excludedSubtrees, _DefinedValues.excludedSubtreesSize)))
@@ -1271,14 +1271,14 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 						throw new Asn1F.AsnContentException("permittedSubtrees out of bounds.");
 				}
 				if (!(this.permittedSubtrees is null))
-					WriteArrayImplicit(Writer, 0, this.permittedSubtrees, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 0, this.permittedSubtrees, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item1) => _Item1.Write(_Writer1));
 				if (!(this.excludedSubtrees is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.excludedSubtrees, _DefinedValues.excludedSubtreesSize)))
 						throw new Asn1F.AsnContentException("excludedSubtrees out of bounds.");
 				}
 				if (!(this.excludedSubtrees is null))
-					WriteArrayImplicit(Writer, 1, this.excludedSubtrees, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 1, this.excludedSubtrees, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralSubtree _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1511,7 +1511,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadConstructExplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.DistributionPointName>(Reader, 0, this.distributionPoint, out this.distributionPoint);
 			TryReadEnumerationImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.ReasonFlags>(Reader, 1, this.reasons, out this.reasons);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 2, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(Reader, out _Item), this.cRLIssuer, out this.cRLIssuer);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 2, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(_Reader1, out _Item1), this.cRLIssuer, out this.cRLIssuer);
 			if (!(this.cRLIssuer is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.cRLIssuer, _DefinedValues.cRLIssuerSize)))
@@ -1553,7 +1553,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 						throw new Asn1F.AsnContentException("cRLIssuer out of bounds.");
 				}
 				if (!(this.cRLIssuer is null))
-					WriteArrayImplicit(Writer, 2, this.cRLIssuer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 2, this.cRLIssuer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1602,14 +1602,14 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 			switch (ToInt32(Tag))
 			{
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.fullName = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(Reader, out _Item));
+					this.fullName = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.fullName, _DefinedValues.fullNameSize)))
 						throw new Asn1F.AsnContentException("fullName out of bounds.");
 					this._choice = _Options.fullName;
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.nameRelativeToCRLIssuer = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue>(Reader, 1, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue.TryCreate(Reader, out _Item));
+					this.nameRelativeToCRLIssuer = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue>(Reader, 1, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.nameRelativeToCRLIssuer, _DefinedValues.nameRelativeToCRLIssuerSize)))
 						throw new Asn1F.AsnContentException("nameRelativeToCRLIssuer out of bounds.");
 					this._choice = _Options.nameRelativeToCRLIssuer;
@@ -1652,14 +1652,14 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit88
 					if (!(Asn1.Construct.CheckSize(this.fullName, _DefinedValues.fullNameSize)))
 						throw new Asn1F.AsnContentException("fullName out of bounds.");
 					if (!(this.fullName is null))
-						WriteArrayImplicit(Writer, 0, this.fullName, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.fullName, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Implicit88.GeneralName _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.nameRelativeToCRLIssuer:
 					if (!(Asn1.Construct.CheckSize(this.nameRelativeToCRLIssuer, _DefinedValues.nameRelativeToCRLIssuerSize)))
 						throw new Asn1F.AsnContentException("nameRelativeToCRLIssuer out of bounds.");
 					if (!(this.nameRelativeToCRLIssuer is null))
-						WriteSetOfImplicit(Writer, 1, this.nameRelativeToCRLIssuer, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+						WriteSetOfImplicit(Writer, 1, this.nameRelativeToCRLIssuer, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX1Explicit88.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				default:

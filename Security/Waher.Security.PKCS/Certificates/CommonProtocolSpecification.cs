@@ -87,7 +87,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			TryReadAny(Reader, this.ArgumentType, out this.ArgumentType);
 			TryReadAny(Reader, this.ResultType, out this.ResultType);
-			TryReadSequenceOf<ERROR>(Reader, (Asn1F.AsnReader Reader, out ERROR _Item) => ERROR.TryCreate(Reader, out _Item), this.Errors, out this.Errors);
+			TryReadSequenceOf<ERROR>(Reader, (Asn1F.AsnReader _Reader1, out ERROR _Item1) => ERROR.TryCreate(_Reader1, out _Item1), this.Errors, out this.Errors);
 			Code.TryCreate(Reader, out this.operationCode);
 
 			Reader.ThrowIfNotEmpty();
@@ -120,7 +120,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 				if (!(this.ResultType is null))
 					WriteAny(Writer, this.ResultType);
 				if (!(this.Errors is null))
-					WriteArray(Writer, this.Errors, (Asn1F.AsnWriter Writer, ERROR _Item) => _Item.Write(Writer));
+					WriteArray(Writer, this.Errors, (Asn1F.AsnWriter _Writer1, ERROR _Item1) => _Item1.Write(_Writer1));
 				if (!(this.operationCode is null))
 					this.operationCode.Write(Writer);
 			}

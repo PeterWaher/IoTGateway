@@ -52,7 +52,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.requestToken = REQ_TOKEN.Create(Reader);
 			TryReadConstructImplicit<CertificationData>(Reader, 0, this.certif_data, out this.certif_data);
-			TryReadArrayImplicit<AuthorizationDataSeq>(Reader, 1, (Asn1F.AsnReader Reader, out AuthorizationDataSeq _Item) => AuthorizationDataSeq.TryCreate(Reader, out _Item), this.auth_data, out this.auth_data);
+			TryReadArrayImplicit<AuthorizationDataSeq>(Reader, 1, (Asn1F.AsnReader _Reader1, out AuthorizationDataSeq _Item1) => AuthorizationDataSeq.TryCreate(_Reader1, out _Item1), this.auth_data, out this.auth_data);
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -83,7 +83,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 				if (!(this.certif_data is null))
 					WriteConstructImplicit(Writer, 0, this.certif_data);
 				if (!(this.auth_data is null))
-					WriteArrayImplicit(Writer, 1, this.auth_data, (Asn1F.AsnWriter Writer, AuthorizationDataSeq _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 1, this.auth_data, (Asn1F.AsnWriter _Writer1, AuthorizationDataSeq _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -205,7 +205,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			TryReadConstructImplicit<Certificate>(Reader, 1, this.userCertif, out this.userCertif);
 			TryReadOctetStringImplicit(Reader, 2, this.verifKeyId, out this.verifKeyId);
 			TryReadConstructImplicit<Certificate>(Reader, 3, this.userVerifCertif, out this.userVerifCertif);
-			TryReadArrayImplicit<CertificatePair>(Reader, 4, (Asn1F.AsnReader Reader, out CertificatePair _Item) => CertificatePair.TryCreate(Reader, out _Item), this.theCACertificates, out this.theCACertificates);
+			TryReadArrayImplicit<CertificatePair>(Reader, 4, (Asn1F.AsnReader _Reader1, out CertificatePair _Item1) => CertificatePair.TryCreate(_Reader1, out _Item1), this.theCACertificates, out this.theCACertificates);
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -241,7 +241,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 				if (!(this.userVerifCertif is null))
 					WriteConstructImplicit(Writer, 3, this.userVerifCertif);
 				if (!(this.theCACertificates is null))
-					WriteArrayImplicit(Writer, 4, this.theCACertificates, (Asn1F.AsnWriter Writer, CertificatePair _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 4, this.theCACertificates, (Asn1F.AsnWriter _Writer1, CertificatePair _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -384,7 +384,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			TryReadConstructExplicit<Name>(Reader, 0, this.src_name, out this.src_name);
 			this.req_data = Context_Data.Create(Reader);
 			TryReadConstructImplicit<Waher.Security.PKCS.Certificates.AuthenticationFramework.Validity>(Reader, 1, this.validity, out this.validity);
-			this.key_estb_set = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
+			this.key_estb_set = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
 			TryReadBitString(Reader, this.key_estb_req, out this.key_estb_req);
 			TryReadOctetString(Reader, this.key_src_bind, out this.key_src_bind);
 
@@ -427,7 +427,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 				this.req_data.Write(Writer);
 				if (!(this.validity is null))
 					WriteConstructImplicit(Writer, 1, this.validity);
-				WriteArray(Writer, this.key_estb_set, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.key_estb_set, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
 				if (!(this.key_estb_req is null))
 					WriteBitString(Writer, this.key_estb_req);
 				if (!(this.key_src_bind is null))
@@ -500,8 +500,8 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			TryReadInteger(Reader, this.seq_number, out this.seq_number);
 			this.options = ReadEnumeration<Options>(Reader);
 			this.conf_alg = Conf_Algs.Create(Reader);
-			this.intg_alg = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
-			this.owf_alg = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
+			this.intg_alg = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
+			this.owf_alg = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -534,8 +534,8 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 					WriteInteger(Writer, this.seq_number.Value);
 				WriteBitString(Writer, this.options);
 				this.conf_alg.Write(Writer);
-				WriteArray(Writer, this.intg_alg, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
-				WriteArray(Writer, this.owf_alg, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.intg_alg, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
+				WriteArray(Writer, this.owf_alg, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -602,7 +602,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			switch (ToInt32(Tag))
 			{
 				case 160: // CONTEXT SPECIFIC [0], constructed
-					this.algs = ReadArrayImplicit<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(Reader, out _Item));
+					this.algs = ReadArrayImplicit<Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier.TryCreate(_Reader1, out _Item1));
 					this._choice = _Options.algs;
 					break;
 
@@ -646,7 +646,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 			{
 				case _Options.algs:
 					if (!(this.algs is null))
-						WriteArrayImplicit(Writer, 0, this.algs, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 0, this.algs, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.AlgorithmIdentifier _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				case _Options.@null:

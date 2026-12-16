@@ -53,7 +53,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_8
 				throw new Asn1F.AsnContentException("version out of bounds.");
 			this.privateKeyAlgorithm = Waher.Security.PKCS.Certificates.PKCS5v2_1.AlgorithmIdentifier.Create(Reader);
 			this.privateKey = ReadOctetString(Reader);
-			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item), this.attributes, out this.attributes);
+			TryReadArrayImplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1), this.attributes, out this.attributes);
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -86,7 +86,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_8
 				this.privateKeyAlgorithm.Write(Writer);
 				WriteOctetString(Writer, this.privateKey);
 				if (!(this.attributes is null))
-					WriteSetOfImplicit(Writer, 0, this.attributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+					WriteSetOfImplicit(Writer, 0, this.attributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

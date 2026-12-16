@@ -329,7 +329,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					switch (ToInt32(Tag))
 					{
 						case 97: // APPLICATION [1], constructed
-							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							this._choice = _Options.fully_encoded_data;
@@ -371,7 +371,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							if (!(this.fully_encoded_data is null))
-								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 							break;
 
 						default:
@@ -428,7 +428,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.called_presentation_selector, _DefinedValues.called_presentation_selectorSize)))
 						throw new Asn1F.AsnContentException("called_presentation_selector out of bounds.");
 				}
-				this.presentation_context_definition_list = ReadArrayImplicit<Context_listSeq>(Reader, 4, (Asn1F.AsnReader Reader, out Context_listSeq _Item) => Context_listSeq.TryCreate(Reader, out _Item));
+				this.presentation_context_definition_list = ReadArrayImplicit<Context_listSeq>(Reader, 4, (Asn1F.AsnReader _Reader1, out Context_listSeq _Item1) => Context_listSeq.TryCreate(_Reader1, out _Item1));
 				if (!(Asn1.Construct.CheckSize(this.presentation_context_definition_list, _DefinedValues.presentation_context_definition_listSize)))
 					throw new Asn1F.AsnContentException("presentation_context_definition_list out of bounds.");
 				this.user_data = user_dataChoice.Create(Reader);
@@ -476,7 +476,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						WriteOctetStringImplicit(Writer, 2, this.called_presentation_selector);
 					if (!(Asn1.Construct.CheckSize(this.presentation_context_definition_list, _DefinedValues.presentation_context_definition_listSize)))
 						throw new Asn1F.AsnContentException("presentation_context_definition_list out of bounds.");
-					WriteArrayImplicit(Writer, 4, this.presentation_context_definition_list, (Asn1F.AsnWriter Writer, Context_listSeq _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 4, this.presentation_context_definition_list, (Asn1F.AsnWriter _Writer1, Context_listSeq _Item1) => _Item1.Write(_Writer1));
 					this.user_data.Write(Writer);
 				}
 			}
@@ -612,7 +612,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			if (!(Asn1.Construct.CheckInSet(this.presentation_context_identifier, _DefinedValues.presentation_context_identifierInSet)))
 				throw new Asn1F.AsnContentException("presentation_context_identifier out of bounds.");
 			this.abstract_syntax_name = ReadObjectId(Reader);
-			this.transfer_syntax_name_list = ReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+			this.transfer_syntax_name_list = ReadSequenceOf<Asn1.ObjectId>(Reader, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -643,7 +643,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					throw new Asn1F.AsnContentException("presentation_context_identifier out of bounds.");
 				WriteInteger(Writer, this.presentation_context_identifier);
 				WriteObjectId(Writer, this.abstract_syntax_name);
-				WriteArray(Writer, this.transfer_syntax_name_list, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+				WriteArray(Writer, this.transfer_syntax_name_list, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 			}
 		}
 
@@ -705,7 +705,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			TryReadEnumerationImplicit<protocol_versionEnum>(Reader, 0, this.protocol_version, out this.protocol_version);
 			this.application_context_name = ReadObjectIdExplicit(Reader, 1);
 			TryReadConstructExplicit<Name>(Reader, 2, this.called_AP_title, out this.called_AP_title);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 3, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), this.called_AE_qualifier, out this.called_AE_qualifier);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 3, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1), this.called_AE_qualifier, out this.called_AE_qualifier);
 			if (!(this.called_AE_qualifier is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.called_AE_qualifier, _DefinedValues.called_AE_qualifierSize)))
@@ -714,7 +714,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			TryReadIntegerExplicit(Reader, 4, this.called_AP_invocation_identifier, out this.called_AP_invocation_identifier);
 			TryReadIntegerExplicit(Reader, 5, this.called_AE_invocation_identifier, out this.called_AE_invocation_identifier);
 			TryReadConstructExplicit<Name>(Reader, 6, this.calling_AP_title, out this.calling_AP_title);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 7, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), this.calling_AE_qualifier, out this.calling_AE_qualifier);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 7, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1), this.calling_AE_qualifier, out this.calling_AE_qualifier);
 			if (!(this.calling_AE_qualifier is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.calling_AE_qualifier, _DefinedValues.calling_AE_qualifierSize)))
@@ -723,7 +723,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			TryReadIntegerExplicit(Reader, 8, this.calling_AP_invocation_identifier, out this.calling_AP_invocation_identifier);
 			TryReadIntegerExplicit(Reader, 9, this.calling_AE_invocation_identifier, out this.calling_AE_invocation_identifier);
 			TryReadStringImplicit(Reader, 29, Asn1F.UniversalTagNumber.GraphicString, this.implementation_information, out this.implementation_information);
-			this.user_information = ReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader Reader, out EXTERNAL _Item) => EXTERNAL.TryCreate(Reader, out _Item));
+			this.user_information = ReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader _Reader1, out EXTERNAL _Item1) => EXTERNAL.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.user_information, _DefinedValues.user_informationSize)))
 				throw new Asn1F.AsnContentException("user_information out of bounds.");
 
@@ -763,7 +763,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						throw new Asn1F.AsnContentException("called_AE_qualifier out of bounds.");
 				}
 				if (!(this.called_AE_qualifier is null))
-					WriteSetOfExplicit(Writer, 3, this.called_AE_qualifier, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 3, this.called_AE_qualifier, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (this.called_AP_invocation_identifier.HasValue)
 					WriteIntegerExplicit(Writer, 4, this.called_AP_invocation_identifier.Value);
 				if (this.called_AE_invocation_identifier.HasValue)
@@ -776,7 +776,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						throw new Asn1F.AsnContentException("calling_AE_qualifier out of bounds.");
 				}
 				if (!(this.calling_AE_qualifier is null))
-					WriteSetOfExplicit(Writer, 7, this.calling_AE_qualifier, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 7, this.calling_AE_qualifier, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (this.calling_AP_invocation_identifier.HasValue)
 					WriteIntegerExplicit(Writer, 8, this.calling_AP_invocation_identifier.Value);
 				if (this.calling_AE_invocation_identifier.HasValue)
@@ -785,7 +785,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					WriteStringImplicit(Writer, 29, this.implementation_information, Asn1F.UniversalTagNumber.GraphicString);
 				if (!(Asn1.Construct.CheckSize(this.user_information, _DefinedValues.user_informationSize)))
 					throw new Asn1F.AsnContentException("user_information out of bounds.");
-				WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter Writer, EXTERNAL _Item) => _Item.Write(Writer));
+				WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter _Writer1, EXTERNAL _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1180,7 +1180,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					switch (ToInt32(Tag))
 					{
 						case 97: // APPLICATION [1], constructed
-							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize2)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							this._choice = _Options.fully_encoded_data;
@@ -1222,7 +1222,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize2)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							if (!(this.fully_encoded_data is null))
-								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 							break;
 
 						default:
@@ -1272,7 +1272,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.responding_presentation_selector, _DefinedValues.responding_presentation_selectorSize)))
 						throw new Asn1F.AsnContentException("responding_presentation_selector out of bounds.");
 				}
-				this.presentation_context_definition_result_list = ReadArrayImplicit<presentation_context_definition_result_listSeq>(Reader, 5, (Asn1F.AsnReader Reader, out presentation_context_definition_result_listSeq _Item) => presentation_context_definition_result_listSeq.TryCreate(Reader, out _Item));
+				this.presentation_context_definition_result_list = ReadArrayImplicit<presentation_context_definition_result_listSeq>(Reader, 5, (Asn1F.AsnReader _Reader1, out presentation_context_definition_result_listSeq _Item1) => presentation_context_definition_result_listSeq.TryCreate(_Reader1, out _Item1));
 				if (!(Asn1.Construct.CheckSize(this.presentation_context_definition_result_list, _DefinedValues.presentation_context_definition_result_listSize)))
 					throw new Asn1F.AsnContentException("presentation_context_definition_result_list out of bounds.");
 				this.user_data = user_dataChoice.Create(Reader);
@@ -1313,7 +1313,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						WriteOctetStringImplicit(Writer, 3, this.responding_presentation_selector);
 					if (!(Asn1.Construct.CheckSize(this.presentation_context_definition_result_list, _DefinedValues.presentation_context_definition_result_listSize)))
 						throw new Asn1F.AsnContentException("presentation_context_definition_result_list out of bounds.");
-					WriteArrayImplicit(Writer, 5, this.presentation_context_definition_result_list, (Asn1F.AsnWriter Writer, presentation_context_definition_result_listSeq _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 5, this.presentation_context_definition_result_list, (Asn1F.AsnWriter _Writer1, presentation_context_definition_result_listSeq _Item1) => _Item1.Write(_Writer1));
 					this.user_data.Write(Writer);
 				}
 			}
@@ -1473,7 +1473,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				throw new Asn1F.AsnContentException("result out of bounds.");
 			this.result_source_diagnostic = ReadConstructExplicit<Associate_source_diagnostic>(Reader, 3);
 			TryReadConstructExplicit<Name>(Reader, 4, this.responding_AP_title, out this.responding_AP_title);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), this.responding_AE_qualifier, out this.responding_AE_qualifier);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1), this.responding_AE_qualifier, out this.responding_AE_qualifier);
 			if (!(this.responding_AE_qualifier is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.responding_AE_qualifier, _DefinedValues.responding_AE_qualifierSize)))
@@ -1482,7 +1482,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			TryReadIntegerExplicit(Reader, 6, this.responding_AP_invocation_identifier, out this.responding_AP_invocation_identifier);
 			TryReadIntegerExplicit(Reader, 7, this.responding_AE_invocation_identifier, out this.responding_AE_invocation_identifier);
 			TryReadStringImplicit(Reader, 29, Asn1F.UniversalTagNumber.GraphicString, this.implementation_information, out this.implementation_information);
-			this.user_information = ReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader Reader, out EXTERNAL _Item) => EXTERNAL.TryCreate(Reader, out _Item));
+			this.user_information = ReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader _Reader1, out EXTERNAL _Item1) => EXTERNAL.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.user_information, _DefinedValues.user_informationSize2)))
 				throw new Asn1F.AsnContentException("user_information out of bounds.");
 
@@ -1528,7 +1528,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						throw new Asn1F.AsnContentException("responding_AE_qualifier out of bounds.");
 				}
 				if (!(this.responding_AE_qualifier is null))
-					WriteSetOfExplicit(Writer, 5, this.responding_AE_qualifier, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 5, this.responding_AE_qualifier, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (this.responding_AP_invocation_identifier.HasValue)
 					WriteIntegerExplicit(Writer, 6, this.responding_AP_invocation_identifier.Value);
 				if (this.responding_AE_invocation_identifier.HasValue)
@@ -1537,7 +1537,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					WriteStringImplicit(Writer, 29, this.implementation_information, Asn1F.UniversalTagNumber.GraphicString);
 				if (!(Asn1.Construct.CheckSize(this.user_information, _DefinedValues.user_informationSize2)))
 					throw new Asn1F.AsnContentException("user_information out of bounds.");
-				WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter Writer, EXTERNAL _Item) => _Item.Write(Writer));
+				WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter _Writer1, EXTERNAL _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1913,7 +1913,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					switch (ToInt32(Tag))
 					{
 						case 97: // APPLICATION [1], constructed
-							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize3)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							this._choice = _Options.fully_encoded_data;
@@ -1955,7 +1955,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize3)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							if (!(this.fully_encoded_data is null))
-								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 							break;
 
 						default:
@@ -2006,7 +2006,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.responding_presentation_selector, _DefinedValues.responding_presentation_selectorSize)))
 						throw new Asn1F.AsnContentException("responding_presentation_selector out of bounds.");
 				}
-				TryReadArrayImplicit<Result_listSeq>(Reader, 5, (Asn1F.AsnReader Reader, out Result_listSeq _Item) => Result_listSeq.TryCreate(Reader, out _Item), this.presentation_context_definition_result_list, out this.presentation_context_definition_result_list);
+				TryReadArrayImplicit<Result_listSeq>(Reader, 5, (Asn1F.AsnReader _Reader1, out Result_listSeq _Item1) => Result_listSeq.TryCreate(_Reader1, out _Item1), this.presentation_context_definition_result_list, out this.presentation_context_definition_result_list);
 				if (!(this.presentation_context_definition_result_list is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.presentation_context_definition_result_list, _DefinedValues.presentation_context_definition_result_listSize2)))
@@ -2055,7 +2055,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 							throw new Asn1F.AsnContentException("presentation_context_definition_result_list out of bounds.");
 					}
 					if (!(this.presentation_context_definition_result_list is null))
-						WriteArrayImplicit(Writer, 5, this.presentation_context_definition_result_list, (Asn1F.AsnWriter Writer, Result_listSeq _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, 5, this.presentation_context_definition_result_list, (Asn1F.AsnWriter _Writer1, Result_listSeq _Item1) => _Item1.Write(_Writer1));
 					if (this.provider_reason.HasValue)
 						WriteIntegerImplicit(Writer, 10, (long)this.provider_reason.Value);
 					if (!(this.user_data is null))
@@ -2310,7 +2310,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				throw new Asn1F.AsnContentException("result out of bounds.");
 			this.result_source_diagnostic = ReadConstructExplicit<Associate_source_diagnostic>(Reader, 3);
 			TryReadConstructExplicit<Name>(Reader, 4, this.responding_AP_title, out this.responding_AP_title);
-			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(Reader, out _Item), this.responding_AE_qualifier, out this.responding_AE_qualifier);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue>(Reader, 5, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue.TryCreate(_Reader1, out _Item1), this.responding_AE_qualifier, out this.responding_AE_qualifier);
 			if (!(this.responding_AE_qualifier is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.responding_AE_qualifier, _DefinedValues.responding_AE_qualifierSize)))
@@ -2319,7 +2319,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			TryReadIntegerExplicit(Reader, 6, this.responding_AP_invocation_identifier, out this.responding_AP_invocation_identifier);
 			TryReadIntegerExplicit(Reader, 7, this.responding_AE_invocation_identifier, out this.responding_AE_invocation_identifier);
 			TryReadStringImplicit(Reader, 29, Asn1F.UniversalTagNumber.GraphicString, this.implementation_information, out this.implementation_information);
-			TryReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader Reader, out EXTERNAL _Item) => EXTERNAL.TryCreate(Reader, out _Item), this.user_information, out this.user_information);
+			TryReadArrayImplicit<EXTERNAL>(Reader, 30, (Asn1F.AsnReader _Reader1, out EXTERNAL _Item1) => EXTERNAL.TryCreate(_Reader1, out _Item1), this.user_information, out this.user_information);
 			if (!(this.user_information is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.user_information, _DefinedValues.user_informationSize3)))
@@ -2368,7 +2368,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						throw new Asn1F.AsnContentException("responding_AE_qualifier out of bounds.");
 				}
 				if (!(this.responding_AE_qualifier is null))
-					WriteSetOfExplicit(Writer, 5, this.responding_AE_qualifier, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item) => _Item.Write(Writer));
+					WriteSetOfExplicit(Writer, 5, this.responding_AE_qualifier, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.AttributeTypeAndValue _Item1) => _Item1.Write(_Writer1));
 				if (this.responding_AP_invocation_identifier.HasValue)
 					WriteIntegerExplicit(Writer, 6, this.responding_AP_invocation_identifier.Value);
 				if (this.responding_AE_invocation_identifier.HasValue)
@@ -2381,7 +2381,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						throw new Asn1F.AsnContentException("user_information out of bounds.");
 				}
 				if (!(this.user_information is null))
-					WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter Writer, EXTERNAL _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 30, this.user_information, (Asn1F.AsnWriter _Writer1, EXTERNAL _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -2601,7 +2601,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			switch (ToInt32(Tag))
 			{
 				case 97: // APPLICATION [1], constructed
-					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize4)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					this._choice = _Options.fully_encoded_data;
@@ -2643,7 +2643,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize4)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					if (!(this.fully_encoded_data is null))
-						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				default:
@@ -2921,7 +2921,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			switch (ToInt32(Tag))
 			{
 				case 97: // APPLICATION [1], constructed
-					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize5)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					this._choice = _Options.fully_encoded_data;
@@ -2963,7 +2963,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize5)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					if (!(this.fully_encoded_data is null))
-						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				default:
@@ -3241,7 +3241,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			switch (ToInt32(Tag))
 			{
 				case 97: // APPLICATION [1], constructed
-					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+					this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize6)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					this._choice = _Options.fully_encoded_data;
@@ -3283,7 +3283,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize6)))
 						throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 					if (!(this.fully_encoded_data is null))
-						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+						WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 					break;
 
 				default:
@@ -4247,7 +4247,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					switch (ToInt32(Tag))
 					{
 						case 97: // APPLICATION [1], constructed
-							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader Reader, out fully_encoded_dataSeq _Item) => fully_encoded_dataSeq.TryCreate(Reader, out _Item));
+							this.fully_encoded_data = ReadArrayImplicit<fully_encoded_dataSeq>(Reader, ApplicationTag(1), (Asn1F.AsnReader _Reader1, out fully_encoded_dataSeq _Item1) => fully_encoded_dataSeq.TryCreate(_Reader1, out _Item1));
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize7)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							this._choice = _Options.fully_encoded_data;
@@ -4289,7 +4289,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 							if (!(Asn1.Construct.CheckSize(this.fully_encoded_data, _DefinedValues.fully_encoded_dataSize7)))
 								throw new Asn1F.AsnContentException("fully_encoded_data out of bounds.");
 							if (!(this.fully_encoded_data is null))
-								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter Writer, fully_encoded_dataSeq _Item) => _Item.Write(Writer));
+								WriteArrayImplicit(Writer, ApplicationTag(1), this.fully_encoded_data, (Asn1F.AsnWriter _Writer1, fully_encoded_dataSeq _Item1) => _Item1.Write(_Writer1));
 							break;
 
 						default:
@@ -4330,7 +4330,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 			{
 				Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-				this.presentation_context_identifier_list = ReadArrayImplicit<Presentation_context_identifier_listSeq>(Reader, 0, (Asn1F.AsnReader Reader, out Presentation_context_identifier_listSeq _Item) => Presentation_context_identifier_listSeq.TryCreate(Reader, out _Item));
+				this.presentation_context_identifier_list = ReadArrayImplicit<Presentation_context_identifier_listSeq>(Reader, 0, (Asn1F.AsnReader _Reader1, out Presentation_context_identifier_listSeq _Item1) => Presentation_context_identifier_listSeq.TryCreate(_Reader1, out _Item1));
 				if (!(Asn1.Construct.CheckSize(this.presentation_context_identifier_list, _DefinedValues.presentation_context_identifier_listSize)))
 					throw new Asn1F.AsnContentException("presentation_context_identifier_list out of bounds.");
 				this.user_data = user_dataChoice.Create(Reader);
@@ -4362,7 +4362,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				{
 					if (!(Asn1.Construct.CheckSize(this.presentation_context_identifier_list, _DefinedValues.presentation_context_identifier_listSize)))
 						throw new Asn1F.AsnContentException("presentation_context_identifier_list out of bounds.");
-					WriteArrayImplicit(Writer, 0, this.presentation_context_identifier_list, (Asn1F.AsnWriter Writer, Presentation_context_identifier_listSeq _Item) => _Item.Write(Writer));
+					WriteArrayImplicit(Writer, 0, this.presentation_context_identifier_list, (Asn1F.AsnWriter _Writer1, Presentation_context_identifier_listSeq _Item1) => _Item1.Write(_Writer1));
 					this.user_data.Write(Writer);
 				}
 			}

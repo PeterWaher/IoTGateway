@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Formats.Asn1;
 using System.IO;
+using System.Numerics;
 using System.Security.Cryptography;
 
 namespace Waher.Security.PKCS.SignatureAlgorithms
@@ -130,7 +131,7 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 		/// <returns>Signature.</returns>
 		public override byte[] SignPki(byte[] Data)
 		{
-			return this.GetKey().SignData(Data, this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+			return this.SignData(this.GetKey(), Data);
 		}
 
 		/// <summary>
@@ -143,8 +144,7 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 		/// <returns>Signature.</returns>
 		public override byte[] Sign(byte[] Data, bool BigEndian)
 		{
-			return ToEndianness(this.GetKey().SignData(Data, this.HashAlgorithmName,
-				RSASignaturePadding.Pkcs1), BigEndian);
+			return ToEndianness(this.SignData(this.GetKey(), Data), BigEndian);
 		}
 
 		/// <summary>
@@ -158,8 +158,7 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 		/// <returns>Signature.</returns>
 		public override byte[] Sign(Stream Data, bool BigEndian)
 		{
-			return ToEndianness(this.GetKey().SignData(Data, this.HashAlgorithmName,
-				RSASignaturePadding.Pkcs1), BigEndian);
+			return ToEndianness(this.SignData(this.GetKey(), Data), BigEndian);
 		}
 
 		/// <summary>
@@ -178,8 +177,7 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 		{
 			using (RSA Key = ImportPublicKey(PublicKey))
 			{
-				return Key.VerifyData(Data, ToEndianness(Signature, BigEndian),
-					this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+				return this.VerifyData(Key, Data, ToEndianness(Signature, BigEndian));
 			}
 		}
 
@@ -200,9 +198,254 @@ namespace Waher.Security.PKCS.SignatureAlgorithms
 		{
 			using (RSA Key = ImportPublicKey(PublicKey))
 			{
-				return Key.VerifyData(Data, ToEndianness(Signature, BigEndian),
-					this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+				return this.VerifyData(Key, Data, ToEndianness(Signature, BigEndian));
 			}
+		}
+
+		/// <summary>
+		/// Signs data using PKCS #1 v1.5 padding. By default, the hash value and the
+		/// signature are computed by the operating system, using the hash function named by
+		/// <see cref="HashAlgorithmName"/>.
+		/// </summary>
+		/// <param name="Key">RSA key.</param>
+		/// <param name="Data">Payload to sign.</param>
+		/// <returns>Signature, in big-endian format.</returns>
+		protected virtual byte[] SignData(RSA Key, byte[] Data)
+		{
+			return Key.SignData(Data, this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+		}
+
+		/// <summary>
+		/// Signs data using PKCS #1 v1.5 padding. The data is read from the current position
+		/// of the stream. By default, the hash value and the signature are computed by the
+		/// operating system, using the hash function named by <see cref="HashAlgorithmName"/>.
+		/// </summary>
+		/// <param name="Key">RSA key.</param>
+		/// <param name="Data">Payload to sign.</param>
+		/// <returns>Signature, in big-endian format.</returns>
+		protected virtual byte[] SignData(RSA Key, Stream Data)
+		{
+			return Key.SignData(Data, this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+		}
+
+		/// <summary>
+		/// Verifies a signature made using PKCS #1 v1.5 padding. By default, the hash value is
+		/// computed, and the signature verified, by the operating system, using the hash
+		/// function named by <see cref="HashAlgorithmName"/>.
+		/// </summary>
+		/// <param name="Key">RSA public key.</param>
+		/// <param name="Data">Signed payload.</param>
+		/// <param name="Signature">Signature, in big-endian format.</param>
+		/// <returns>If the signature is valid.</returns>
+		protected virtual bool VerifyData(RSA Key, byte[] Data, byte[] Signature)
+		{
+			return Key.VerifyData(Data, Signature, this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+		}
+
+		/// <summary>
+		/// Verifies a signature made using PKCS #1 v1.5 padding. The data is read from the
+		/// current position of the stream. By default, the hash value is computed, and the
+		/// signature verified, by the operating system, using the hash function named by
+		/// <see cref="HashAlgorithmName"/>.
+		/// </summary>
+		/// <param name="Key">RSA public key.</param>
+		/// <param name="Data">Signed payload.</param>
+		/// <param name="Signature">Signature, in big-endian format.</param>
+		/// <returns>If the signature is valid.</returns>
+		protected virtual bool VerifyData(RSA Key, Stream Data, byte[] Signature)
+		{
+			return Key.VerifyData(Data, Signature, this.HashAlgorithmName, RSASignaturePadding.Pkcs1);
+		}
+
+		/// <summary>
+		/// Signs a hash value using PKCS #1 v1.5 padding (RFC 8017, §8.2.1), in managed code,
+		/// for algorithms using hash functions not supported by the operating system. The
+		/// private key operation is blinded, to protect the key against timing attacks.
+		/// </summary>
+		/// <param name="Key">RSA key, whose private key can be exported.</param>
+		/// <param name="HashAlgorithmOID">Object Identity of the hash function, as encoded in
+		/// the DigestInfo value signed.</param>
+		/// <param name="Hash">Hash value of the payload.</param>
+		/// <returns>Signature, in big-endian format.</returns>
+		/// <exception cref="CryptographicException">If the private key cannot be exported, or
+		/// if the key is too short.</exception>
+		protected static byte[] SignHash(RSA Key, string HashAlgorithmOID, byte[] Hash)
+		{
+			RSAParameters Parameters = Key.ExportParameters(true);
+			byte[] Modulus = ToUnsigned(Parameters.Modulus);
+			int k = Modulus.Length;
+			byte[] EM = EncodeMessage(HashAlgorithmOID, Hash, k)
+				?? throw new CryptographicException("RSA key too short.");
+
+			BigInteger n = ToBigInteger(Modulus);
+			BigInteger p = ToBigInteger(Parameters.P);
+			BigInteger q = ToBigInteger(Parameters.Q);
+			BigInteger r;
+
+			// Blinding: The private key operation is performed on m·r^e, where r is random.
+
+			using (RandomNumberGenerator Rnd = RandomNumberGenerator.Create())
+			{
+				byte[] Bin = new byte[k];
+
+				do
+				{
+					Rnd.GetBytes(Bin);
+					r = ToBigInteger(Bin) % n;
+				}
+				while (r <= BigInteger.One || !BigInteger.GreatestCommonDivisor(r, n).IsOne);
+			}
+
+			BigInteger c = ToBigInteger(EM) * BigInteger.ModPow(r, ToBigInteger(Parameters.Exponent), n) % n;
+
+			// RSASP1, using the Chinese Remainder Theorem (RFC 8017, §5.2.1).
+
+			BigInteger s1 = BigInteger.ModPow(c % p, ToBigInteger(Parameters.DP), p);
+			BigInteger s2 = BigInteger.ModPow(c % q, ToBigInteger(Parameters.DQ), q);
+			BigInteger h = ToBigInteger(Parameters.InverseQ) * (s1 - s2) % p;
+
+			if (h.Sign < 0)
+				h += p;
+
+			return ToBytes((s2 + q * h) * Invert(r, n) % n, k);
+		}
+
+		/// <summary>
+		/// Verifies a signature of a hash value, made using PKCS #1 v1.5 padding (RFC 8017,
+		/// §8.2.2), in managed code, for algorithms using hash functions not supported by the
+		/// operating system.
+		/// </summary>
+		/// <param name="Key">RSA public key.</param>
+		/// <param name="HashAlgorithmOID">Object Identity of the hash function, as encoded in
+		/// the DigestInfo value signed.</param>
+		/// <param name="Hash">Hash value of the payload.</param>
+		/// <param name="Signature">Signature, in big-endian format.</param>
+		/// <returns>If the signature is valid.</returns>
+		protected static bool VerifyHash(RSA Key, string HashAlgorithmOID, byte[] Hash, byte[] Signature)
+		{
+			RSAParameters Parameters = Key.ExportParameters(false);
+			byte[] Modulus = ToUnsigned(Parameters.Modulus);
+			int k = Modulus.Length;
+
+			if (Signature is null || Signature.Length != k)
+				return false;
+
+			BigInteger n = ToBigInteger(Modulus);
+			BigInteger s = ToBigInteger(Signature);
+
+			if (s >= n)
+				return false;
+
+			// RSAVP1 (RFC 8017, §5.2.2)
+
+			byte[] EM = ToBytes(BigInteger.ModPow(s, ToBigInteger(Parameters.Exponent), n), k);
+			byte[] Expected = EncodeMessage(HashAlgorithmOID, Hash, k);
+
+			if (Expected is null)
+				return false;
+
+			int i;
+
+			for (i = 0; i < k; i++)
+			{
+				if (EM[i] != Expected[i])
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Encodes a hash value using EMSA-PKCS1-v1_5 (RFC 8017, §9.2).
+		/// </summary>
+		/// <param name="HashAlgorithmOID">Object Identity of the hash function.</param>
+		/// <param name="Hash">Hash value.</param>
+		/// <param name="k">Length of the encoded message, in bytes.</param>
+		/// <returns>Encoded message, or null if the encoded message would be too short.</returns>
+		private static byte[] EncodeMessage(string HashAlgorithmOID, byte[] Hash, int k)
+		{
+			byte[] T;
+
+			using (DerEncoder Output = new DerEncoder())
+			{
+				Output.StartSEQUENCE();     // DigestInfo
+				Output.StartSEQUENCE();     // DigestAlgorithmIdentifier
+				Output.OBJECT_IDENTIFIER(HashAlgorithmOID);
+				Output.NULL();
+				Output.EndSEQUENCE();
+				Output.OCTET_STRING(Hash);
+				Output.EndSEQUENCE();
+
+				T = Output.ToArray();
+			}
+
+			int c = T.Length;
+			if (k < c + 11)
+				return null;
+
+			byte[] EM = new byte[k];    // 0x00 || 0x01 || PS || 0x00 || T
+			int i;
+
+			EM[1] = 0x01;
+
+			for (i = k - c - 2; i >= 2; i--)
+				EM[i] = 0xff;
+
+			Buffer.BlockCopy(T, 0, EM, k - c, c);
+
+			return EM;
+		}
+
+		private static BigInteger ToBigInteger(byte[] BigEndian)
+		{
+			int c = BigEndian.Length;
+			byte[] LittleEndian = new byte[c + 1];  // Last byte zero: Positive number.
+			int i;
+
+			for (i = 0; i < c; i++)
+				LittleEndian[i] = BigEndian[c - i - 1];
+
+			return new BigInteger(LittleEndian);
+		}
+
+		private static byte[] ToBytes(BigInteger Value, int Length)
+		{
+			byte[] LittleEndian = Value.ToByteArray();
+			byte[] Result = new byte[Length];
+			int i, c = Math.Min(LittleEndian.Length, Length);
+
+			for (i = 0; i < c; i++)
+				Result[Length - i - 1] = LittleEndian[i];
+
+			return Result;
+		}
+
+		private static BigInteger Invert(BigInteger x, BigInteger n)
+		{
+			// Extended Euclidean algorithm.
+
+			BigInteger t = BigInteger.Zero;
+			BigInteger t2 = BigInteger.One;
+			BigInteger r = n;
+			BigInteger r2 = x;
+
+			while (!r2.IsZero)
+			{
+				BigInteger Quotient = BigInteger.Divide(r, r2);
+				BigInteger Temp = t - Quotient * t2;
+
+				t = t2;
+				t2 = Temp;
+
+				Temp = r - Quotient * r2;
+				r = r2;
+				r2 = Temp;
+			}
+
+			if (t.Sign < 0)
+				t += n;
+
+			return t;
 		}
 
 		private static byte[] ToEndianness(byte[] Signature, bool BigEndian)

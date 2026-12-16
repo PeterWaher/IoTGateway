@@ -2416,12 +2416,12 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension _Item) => Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension _Item1) => Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.AuthenticationFramework.Extension _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)
@@ -2471,12 +2471,12 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 
 			public override void Read(Asn1F.AsnReader Reader)
 			{
-				this.Value = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(Reader, out _Item));
+				this.Value = ReadSetOf<Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute.TryCreate(_Reader1, out _Item1));
 			}
 
 			public override void Write(Asn1F.AsnWriter Writer)
 			{
-				WriteSetOf(Writer, this.Value, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.Value, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.UsefulDefinitions.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 
 			public override bool Equals(object Object)
@@ -2973,12 +2973,12 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 
 		public override void Read(Asn1F.AsnReader Reader)
 		{
-			this.Value = ReadSequenceOf<SMIMECapability>(Reader, (Asn1F.AsnReader Reader, out SMIMECapability _Item) => SMIMECapability.TryCreate(Reader, out _Item));
+			this.Value = ReadSequenceOf<SMIMECapability>(Reader, (Asn1F.AsnReader _Reader1, out SMIMECapability _Item1) => SMIMECapability.TryCreate(_Reader1, out _Item1));
 		}
 
 		public override void Write(Asn1F.AsnWriter Writer)
 		{
-			WriteArray(Writer, this.Value, (Asn1F.AsnWriter Writer, SMIMECapability _Item) => _Item.Write(Writer));
+			WriteArray(Writer, this.Value, (Asn1F.AsnWriter _Writer1, SMIMECapability _Item1) => _Item1.Write(_Writer1));
 		}
 
 		public override bool Equals(object Object)

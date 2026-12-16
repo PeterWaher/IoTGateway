@@ -1,6 +1,7 @@
 using System;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.EncryptionSchemes
 {

@@ -63,7 +63,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 				throw new Asn1F.AsnContentException("version out of bounds.");
 			this.subject = Waher.Security.PKCS.Certificates.UsefulDefinitions.Name.Create(Reader);
 			this.subjectPKInfo = Waher.Security.PKCS.Certificates.PKCS_10.SubjectPublicKeyInfo.Create(Reader);
-			this.attributes = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKCS_10.Attribute>(Reader, 0, (Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKCS_10.Attribute _Item) => Waher.Security.PKCS.Certificates.PKCS_10.Attribute.TryCreate(Reader, out _Item));
+			this.attributes = ReadArrayImplicit<Waher.Security.PKCS.Certificates.PKCS_10.Attribute>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKCS_10.Attribute _Item1) => Waher.Security.PKCS.Certificates.PKCS_10.Attribute.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -95,7 +95,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 				WriteInteger(Writer, (long)this.version);
 				this.subject.Write(Writer);
 				this.subjectPKInfo.Write(Writer);
-				WriteSetOfImplicit(Writer, 0, this.attributes, (Asn1F.AsnWriter Writer, Waher.Security.PKCS.Certificates.PKCS_10.Attribute _Item) => _Item.Write(Writer));
+				WriteSetOfImplicit(Writer, 0, this.attributes, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKCS_10.Attribute _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -212,7 +212,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.type = ReadObjectId(Reader);
-			this._rawvalues = ReadSetOf<byte[]>(Reader, (Asn1F.AsnReader Reader, out byte[] _Item) => TryReadEncoded(Reader, default, out _Item));
+			this._rawvalues = ReadSetOf<byte[]>(Reader, (Asn1F.AsnReader _Reader1, out byte[] _Item1) => TryReadEncoded(_Reader1, default, out _Item1));
 			if (!(this._rawvalues is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this._rawvalues, _DefinedValues.valuesSize)))
@@ -252,7 +252,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 					if (!(Asn1.Construct.CheckSize(this._rawvalues, _DefinedValues.valuesSize)))
 						throw new Asn1F.AsnContentException("values out of bounds.");
 				}
-				WriteSetOf(Writer, EncodeIdentifiables(this.values, this._rawvalues, Writer.RuleSet), (Asn1F.AsnWriter Writer, byte[] _Item) => WriteEncoded(Writer, _Item));
+				WriteSetOf(Writer, EncodeIdentifiables(this.values, this._rawvalues, Writer.RuleSet), (Asn1F.AsnWriter _Writer1, byte[] _Item1) => WriteEncoded(_Writer1, _Item1));
 			}
 		}
 

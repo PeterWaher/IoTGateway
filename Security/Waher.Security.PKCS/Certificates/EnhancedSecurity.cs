@@ -266,7 +266,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 				if (!(Asn1.Construct.CheckSize(this.privacy_mark, _DefinedValues.privacy_markSize)))
 					throw new Asn1F.AsnContentException("privacy_mark out of bounds.");
 			}
-			TryReadSetOf<SecurityCategory>(Reader, (Asn1F.AsnReader Reader, out SecurityCategory _Item) => SecurityCategory.TryCreate(Reader, out _Item), this.security_categories, out this.security_categories);
+			TryReadSetOf<SecurityCategory>(Reader, (Asn1F.AsnReader _Reader1, out SecurityCategory _Item1) => SecurityCategory.TryCreate(_Reader1, out _Item1), this.security_categories, out this.security_categories);
 			if (!(this.security_categories is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.security_categories, _DefinedValues.security_categoriesSize)))
@@ -334,7 +334,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 					throw new Asn1F.AsnContentException("security_categories out of bounds.");
 			}
 			if (!(this.security_categories is null))
-				WriteSetOf(Writer, this.security_categories, (Asn1F.AsnWriter Writer, SecurityCategory _Item) => _Item.Write(Writer));
+				WriteSetOf(Writer, this.security_categories, (Asn1F.AsnWriter _Writer1, SecurityCategory _Item1) => _Item1.Write(_Writer1));
 
 			WriteSet(Writer0, Tag, Writer);
 		}
@@ -423,7 +423,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.policyId = ReadObjectId(Reader);
 			TryReadEnumeration<ClassList>(Reader, Asn1F.UniversalTagNumber.BitString, this.classList, out this.classList);
-			TryReadSetOf<SecurityCategory>(Reader, (Asn1F.AsnReader Reader, out SecurityCategory _Item) => SecurityCategory.TryCreate(Reader, out _Item), this.securityCategories, out this.securityCategories);
+			TryReadSetOf<SecurityCategory>(Reader, (Asn1F.AsnReader _Reader1, out SecurityCategory _Item1) => SecurityCategory.TryCreate(_Reader1, out _Item1), this.securityCategories, out this.securityCategories);
 			if (!(this.securityCategories is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.securityCategories, _DefinedValues.securityCategoriesSize)))
@@ -462,7 +462,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 						throw new Asn1F.AsnContentException("securityCategories out of bounds.");
 				}
 				if (!(this.securityCategories is null))
-					WriteSetOf(Writer, this.securityCategories, (Asn1F.AsnWriter Writer, SecurityCategory _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.securityCategories, (Asn1F.AsnWriter _Writer1, SecurityCategory _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -1164,7 +1164,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 					break;
 
 				case 161: // CONTEXT SPECIFIC [1], constructed
-					this.selectedTypes = ReadArrayImplicit<Asn1.ObjectId>(Reader, 1, (Asn1F.AsnReader Reader, out Asn1.ObjectId _Item) => TryReadObjectId(Reader, default, out _Item));
+					this.selectedTypes = ReadArrayImplicit<Asn1.ObjectId>(Reader, 1, (Asn1F.AsnReader _Reader1, out Asn1.ObjectId _Item1) => TryReadObjectId(_Reader1, default, out _Item1));
 					if (!(Asn1.Construct.CheckSize(this.selectedTypes, _DefinedValues.selectedTypesSize)))
 						throw new Asn1F.AsnContentException("selectedTypes out of bounds.");
 					this._choice = _Options.selectedTypes;
@@ -1211,7 +1211,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 					if (!(Asn1.Construct.CheckSize(this.selectedTypes, _DefinedValues.selectedTypesSize)))
 						throw new Asn1F.AsnContentException("selectedTypes out of bounds.");
 					if (!(this.selectedTypes is null))
-						WriteArrayImplicit(Writer, 1, this.selectedTypes, (Asn1F.AsnWriter Writer, Asn1.ObjectId _Item) => WriteObjectId(Writer, _Item));
+						WriteArrayImplicit(Writer, 1, this.selectedTypes, (Asn1F.AsnWriter _Writer1, Asn1.ObjectId _Item1) => WriteObjectId(_Writer1, _Item1));
 					break;
 
 				default:
@@ -1479,7 +1479,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.type = ReadObjectId(Reader);
 			this._rawvalue = ReadEncoded(Reader);
-			TryReadSetOf<Context>(Reader, (Asn1F.AsnReader Reader, out Context _Item) => Context.TryCreate(Reader, out _Item), this.contextList, out this.contextList);
+			TryReadSetOf<Context>(Reader, (Asn1F.AsnReader _Reader1, out Context _Item1) => Context.TryCreate(_Reader1, out _Item1), this.contextList, out this.contextList);
 			if (!(this.contextList is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.contextList, _DefinedValues.contextListSize)))
@@ -1519,7 +1519,7 @@ namespace Waher.Security.PKCS.Certificates.EnhancedSecurity
 						throw new Asn1F.AsnContentException("contextList out of bounds.");
 				}
 				if (!(this.contextList is null))
-					WriteSetOf(Writer, this.contextList, (Asn1F.AsnWriter Writer, Context _Item) => _Item.Write(Writer));
+					WriteSetOf(Writer, this.contextList, (Asn1F.AsnWriter _Writer1, Context _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

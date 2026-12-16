@@ -702,7 +702,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			this.error_index = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.error_index, _DefinedValues.error_indexInSet)))
 				throw new Asn1F.AsnContentException("error_index out of bounds.");
-			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader _Reader1, out VarBind _Item1) => VarBind.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
 				throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
 
@@ -740,7 +740,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 				WriteInteger(Writer, this.error_index);
 				if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
 					throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
-				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter _Writer1, VarBind _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -796,7 +796,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			this.max_repetitions = ReadInteger(Reader);
 			if (!(Asn1.Construct.CheckInSet(this.max_repetitions, _DefinedValues.max_repetitionsInSet)))
 				throw new Asn1F.AsnContentException("max_repetitions out of bounds.");
-			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader _Reader1, out VarBind _Item1) => VarBind.TryCreate(_Reader1, out _Item1));
 			if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
 				throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
 
@@ -836,7 +836,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 				WriteInteger(Writer, this.max_repetitions);
 				if (!(Asn1.Construct.CheckSize(this.variable_bindings, _DefinedValues.variable_bindingsSize)))
 					throw new Asn1F.AsnContentException("variable_bindings out of bounds.");
-				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter _Writer1, VarBind _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

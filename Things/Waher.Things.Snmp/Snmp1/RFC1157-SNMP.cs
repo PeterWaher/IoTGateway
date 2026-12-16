@@ -280,7 +280,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 			this.request_id = ReadInteger(Reader);
 			this.error_status = ReadEnumeration<error_statusEnum>(Reader);
 			this.error_index = ReadInteger(Reader);
-			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader _Reader1, out VarBind _Item1) => VarBind.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -310,7 +310,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 				WriteInteger(Writer, this.request_id);
 				WriteInteger(Writer, (long)this.error_status);
 				WriteInteger(Writer, this.error_index);
-				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter _Writer1, VarBind _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -378,7 +378,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 			this.time_stamp = ReadIntegerImplicit(Reader, ApplicationTag(3));
 			if (!(Asn1.Construct.CheckInSet(this.time_stamp, _DefinedValues.time_stampInSet)))
 				throw new Asn1F.AsnContentException("time_stamp out of bounds.");
-			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader Reader, out VarBind _Item) => VarBind.TryCreate(Reader, out _Item));
+			this.variable_bindings = ReadSequenceOf<VarBind>(Reader, (Asn1F.AsnReader _Reader1, out VarBind _Item1) => VarBind.TryCreate(_Reader1, out _Item1));
 
 			Reader.ThrowIfNotEmpty();
 		}
@@ -412,7 +412,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 				if (!(Asn1.Construct.CheckInSet(this.time_stamp, _DefinedValues.time_stampInSet)))
 					throw new Asn1F.AsnContentException("time_stamp out of bounds.");
 				WriteIntegerImplicit(Writer, ApplicationTag(3), this.time_stamp);
-				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter Writer, VarBind _Item) => _Item.Write(Writer));
+				WriteArray(Writer, this.variable_bindings, (Asn1F.AsnWriter _Writer1, VarBind _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

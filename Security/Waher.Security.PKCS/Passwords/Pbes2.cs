@@ -6,6 +6,7 @@ using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
 using Waher.Security.PKCS.Certificates.PKCS5v2_1;
 using Waher.Security.PKCS.EncryptionSchemes;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.PseudoRandomFunctions;
 
 namespace Waher.Security.PKCS.Passwords

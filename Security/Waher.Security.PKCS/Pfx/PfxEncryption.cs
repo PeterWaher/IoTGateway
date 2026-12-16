@@ -8,7 +8,7 @@ using Waher.Runtime.Inventory;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
 
-namespace Waher.Security.PKCS
+namespace Waher.Security.PKCS.Pfx
 {
 	/// <summary>
 	/// Abstract base class for algorithms used to protect the contents of PKCS#12 (PFX) files.

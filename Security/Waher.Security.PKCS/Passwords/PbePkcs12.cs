@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using Waher.Security.PKCS.Certificates.PKCS5v2_1;
 using Waher.Security.PKCS.HashAlgorithms;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.Passwords
 {

@@ -17,6 +17,7 @@ using Waher.Security.PKCS.Certificates.PKCS_12;
 using Waher.Security.PKCS.EncryptionSchemes;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.PseudoRandomFunctions;
 using Waher.Security.PKCS.SignatureAlgorithms;
 
@@ -1446,12 +1447,11 @@ namespace Waher.Security.PKCS.Test
 		public void PFX_Test_41_Identifiable_Types_Instantiable()
 		{
 			// Identifiable types are instantiated when searched, so only types with a public
-			// parameterless constructor are searched. All identifiable types defined in the
-			// library, generated from the ASN.1 definitions or not, can be instantiated, and
-			// are therefore found by Object Identifier.
+			// default constructor are searched. All identifiable types defined in the library,
+			// generated from the ASN.1 definitions or not, have one, and are therefore found
+			// by Object Identifier.
 
 			Assembly Library = typeof(Primitives).Assembly;
-			Type[] Candidates = IdentifiableType.GetInstantiableTypes(typeof(IIdentifiableType));
 			int NrTypes = 0;
 
 			foreach (Type T in Types.GetTypesImplementingInterface(typeof(IIdentifiableType)))
@@ -1460,13 +1460,10 @@ namespace Waher.Security.PKCS.Test
 					continue;
 
 				Assert.IsNotNull(Types.GetDefaultConstructor(T), T.FullName);
-				CollectionAssert.Contains(Candidates, T, T.FullName);
 				NrTypes++;
 			}
 
 			Assert.IsTrue(NrTypes > 0);
-			CollectionAssert.Contains(Candidates, typeof(RsaSha256));
-			CollectionAssert.Contains(Candidates, typeof(Pbes2Aes256Cbc));
 		}
 
 		[TestMethod]

@@ -1,4 +1,5 @@
 using Waher.Content.Asn1;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.Passwords
 {

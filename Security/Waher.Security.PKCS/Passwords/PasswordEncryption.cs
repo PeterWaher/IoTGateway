@@ -3,6 +3,7 @@ using System.Formats.Asn1;
 using System.Numerics;
 using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.Passwords
 {

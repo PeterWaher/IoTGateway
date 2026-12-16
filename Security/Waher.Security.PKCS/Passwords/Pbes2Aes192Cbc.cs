@@ -1,4 +1,5 @@
 using Waher.Security.PKCS.EncryptionSchemes;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.PseudoRandomFunctions;
 
 namespace Waher.Security.PKCS.Passwords

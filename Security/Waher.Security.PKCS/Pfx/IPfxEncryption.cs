@@ -2,7 +2,7 @@ using Waher.Content.Asn1;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
 
-namespace Waher.Security.PKCS
+namespace Waher.Security.PKCS.Pfx
 {
 	/// <summary>
 	/// Interface for algorithms used to protect the contents of PKCS#12 (PFX) files: A

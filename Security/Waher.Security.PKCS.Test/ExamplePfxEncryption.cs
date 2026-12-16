@@ -3,6 +3,7 @@ using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.Test
 {

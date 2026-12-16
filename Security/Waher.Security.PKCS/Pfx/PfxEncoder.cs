@@ -9,7 +9,7 @@ using Waher.Security.PKCS.Certificates.PKCS_12;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
 
-namespace Waher.Security.PKCS
+namespace Waher.Security.PKCS.Pfx
 {
 	/// <summary>
 	/// Encodes certificates and private keys into PKCS#12 (PFX) files, as defined in RFC 7292.

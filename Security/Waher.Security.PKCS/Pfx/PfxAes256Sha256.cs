@@ -2,7 +2,7 @@ using System;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Passwords;
 
-namespace Waher.Security.PKCS
+namespace Waher.Security.PKCS.Pfx
 {
 	/// <summary>
 	/// Private keys and certificates are encrypted using PBES2 (RFC 8018), with PBKDF2 using

@@ -1,4 +1,5 @@
 using Waher.Security.PKCS.Passwords;
+using Waher.Security.PKCS.Pfx;
 
 namespace Waher.Security.PKCS.Test
 {

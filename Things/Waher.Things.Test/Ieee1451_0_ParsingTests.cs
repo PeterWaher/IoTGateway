@@ -37,7 +37,7 @@ namespace Waher.Things.Test
 			Assert.IsNotNull(Message = Ieee1451Parser.TryParseMessage(Bin));
 			Assert.IsNotNull(Message.Body);
 			Assert.IsNotNull(Message.Tail);
-			Assert.AreEqual(0, Message.Tail.Length);
+			Assert.IsEmpty(Message.Tail);
 
 			Console.Out.WriteLine("NetworkServiceType: " + Message.NetworkServiceType.ToString());
 			Console.Out.WriteLine("NetworkServiceId: " + Message.NetworkServiceIdName + " (" + Message.NetworkServiceId.ToString() + ")");
@@ -103,7 +103,7 @@ namespace Waher.Things.Test
 			Assert.AreEqual(0, ErrorCode);
 
 			Assert.IsNotNull(Teds.Records);
-			Assert.IsTrue(Teds.Records.Length > 0);
+			Assert.IsNotEmpty(Teds.Records);
 
 			foreach (Field Field in Teds.GetFields(ThingReference.Empty, DateTime.Now))
 				Console.Out.WriteLine(Field.ToString());
@@ -172,7 +172,7 @@ namespace Waher.Things.Test
 			Assert.AreEqual(0, ErrorCode);
 
 			Assert.IsNotNull(Teds.Records);
-			Assert.IsTrue(Teds.Records.Length > 0);
+			Assert.IsNotEmpty(Teds.Records);
 
 			foreach (Field Field in Teds.GetFields(ThingReference.Empty, DateTime.Now))
 				Console.Out.WriteLine(Field.ToString());
@@ -232,7 +232,7 @@ namespace Waher.Things.Test
 			Assert.AreEqual(0, ErrorCode);
 
 			Assert.IsNotNull(Teds.Records);
-			Assert.IsTrue(Teds.Records.Length > 0);
+			Assert.IsNotEmpty(Teds.Records);
 
 			foreach (Field Field in Teds.GetFields(ThingReference.Empty, DateTime.Now))
 				Console.Out.WriteLine(Field.ToString());
@@ -315,7 +315,7 @@ namespace Waher.Things.Test
 			Console.Out.WriteLine("Channel: " + Channel.ChannelId.ToString());
 
 			Assert.IsNotNull(Data.Fields);
-			Assert.IsTrue(Data.Fields.Length > 0);
+			Assert.IsNotEmpty(Data.Fields);
 
 			foreach (Field Field in Data.Fields)
 				Console.Out.WriteLine(Field.ToString());
@@ -329,7 +329,6 @@ namespace Waher.Things.Test
 			do
 			{
 				Header = MqttHeader.Parse(Packet);
-				Assert.IsNotNull(Header);
 			}
 			while (Header.ControlPacketType == MqttControlPacketType.PUBACK);
 
@@ -489,7 +488,7 @@ namespace Waher.Things.Test
 			Console.Out.WriteLine("Application: " + Hashes.BinaryToString(Data.Channel.ApplicationId));
 			Console.Out.WriteLine("NCAP: " + Hashes.BinaryToString(Data.Channel.NcapId));
 
-			Assert.AreEqual(Entities.Identities.Length, Entities.Names.Length);
+			Assert.HasCount(Entities.Identities.Length, Entities.Names);
 
 			int i, c = Entities.Names.Length;
 
@@ -573,7 +572,7 @@ namespace Waher.Things.Test
 			Console.Out.WriteLine("NCAP: " + Hashes.BinaryToString(Data.Channel.NcapId));
 			Console.Out.WriteLine("TIM: " + Hashes.BinaryToString(Data.Channel.TimId));
 
-			Assert.AreEqual(Channels.Channels.Length, Channels.Names.Length);
+			Assert.HasCount(Channels.Channels.Length, Channels.Names);
 
 			int i, c = Channels.Names.Length;
 
@@ -618,7 +617,7 @@ namespace Waher.Things.Test
 			Assert.AreEqual(0, ErrorCode);
 
 			Assert.IsNotNull(Data.Fields);
-			Assert.IsTrue(Data.Fields.Length > 0);
+			Assert.IsNotEmpty(Data.Fields);
 
 			foreach (Field Field in Data.Fields)
 				Console.Out.WriteLine(Field.ToString());

@@ -8,6 +8,7 @@ using System.Xml;
 using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.SignatureAlgorithms;
 
 namespace Waher.Security.EllipticCurves

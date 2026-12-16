@@ -313,6 +313,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.Cluster.ConsoleSandbox", "Networking\Waher.Networking.Cluster.ConsoleSandbox\Waher.Networking.Cluster.ConsoleSandbox.csproj", "{77AA12FE-8ACC-4515-B399-E9BF90176815}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.SHA3", "Security\Waher.Security.SHA3\Waher.Security.SHA3.csproj", "{F264C147-82EB-45AB-991B-E1FE784D78D9}"
+	ProjectSection(ProjectDependencies) = postProject
+		{4F09431B-CF6D-4617-9D91-DE32E5298F89} = {4F09431B-CF6D-4617-9D91-DE32E5298F89}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.SHA3.Test", "Security\Waher.Security.SHA3.Test\Waher.Security.SHA3.Test.csproj", "{1E0B5FDA-CE18-4F68-9B77-AEA85A079F36}"
 EndProject

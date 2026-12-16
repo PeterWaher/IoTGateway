@@ -28,7 +28,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10.2,20.3", 10.20, 20.30, double.NaN)]
 		[DataRow("-10.2,20.3", -10.20, 20.30, double.NaN)]
 		[DataRow("10.2,-20.3", 10.20, -20.30, double.NaN)]
-		[DataRow("10.2,20.3", 10.20, 20.30, double.NaN)]
 		[DataRow("-10.2,-20.3", -10.20, -20.30, double.NaN)]
 		[DataRow("10,20,100", 10.0, 20.0, 100.0)]
 		[DataRow("-10,20,100", -10.0, 20.0, 100.0)]
@@ -38,7 +37,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10,20", 10.0, 20.0, double.NaN)]
 		[DataRow("-10,20", -10.0, 20.0, double.NaN)]
 		[DataRow("10,-20", 10.0, -20.0, double.NaN)]
-		[DataRow("10,20", 10.0, 20.0, double.NaN)]
 		[DataRow("-10,-20", -10.0, -20.0, double.NaN)]
 		public void Test_01_XML_RegEx(string Value, double Latitude, double Longitude, double Altitude)
 		{
@@ -75,7 +73,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10.2,20.3", 10.2, 20.3, double.NaN)]
 		[DataRow("-10.2,20.3", -10.2, 20.3, double.NaN)]
 		[DataRow("10.2,-20.3", 10.2, -20.3, double.NaN)]
-		[DataRow("10.2,20.3", 10.2, 20.3, double.NaN)]
 		[DataRow("-10.2,-20.3", -10.2, -20.3, double.NaN)]
 		[DataRow("10,20,100", 10.0, 20.0, 100.0)]
 		[DataRow("-10,20,100", -10.0, 20.0, 100.0)]
@@ -85,7 +82,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10,20", 10.0, 20.0, double.NaN)]
 		[DataRow("-10,20", -10.0, 20.0, double.NaN)]
 		[DataRow("10,-20", 10.0, -20.0, double.NaN)]
-		[DataRow("10,20", 10.0, 20.0, double.NaN)]
 		[DataRow("-10,-20", -10.0, -20.0, double.NaN)]
 		public void Test_02_XML_TryParse(string Value, double Latitude, double Longitude, double Altitude)
 		{
@@ -176,7 +172,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10° N 20° E")]
 		[DataRow("10° S 20° E")]
 		[DataRow("10° N 20° W")]
-		[DataRow("10° N 20° E")]
 		[DataRow("10° S 20° W")]
 		public void Test_03_GPS_RegEx(string Value)
 		{
@@ -258,7 +253,6 @@ namespace Waher.Runtime.Geo.Test
 		[DataRow("10° N 20° E", 10, 20, double.NaN, true)]
 		[DataRow("10° S 20° E", -10, 20, double.NaN, true)]
 		[DataRow("10° N 20° W", 10, -20, double.NaN, true)]
-		[DataRow("10° N 20° E", 10, 20, double.NaN, true)]
 		[DataRow("10° S 20° W", -10, -20, double.NaN, true)]
 		public void Test_04_GPS_TryParse(string Value, double Latitude, double Longitude, double Altitude, bool CheckToString)
 		{

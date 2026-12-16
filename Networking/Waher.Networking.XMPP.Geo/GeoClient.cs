@@ -517,12 +517,26 @@ namespace Waher.Networking.XMPP.Geo
 
 		#region publish
 
+		/// <summary>
+		/// Publishes a geo-spatial object reference (not yet implemented).
+		/// </summary>
+		/// <param name="GeoId">Geo-spatial object reference identifier.</param>
+		/// <param name="Location">Position of the object.</param>
+		/// <param name="Ttl">Number of seconds until the object expires, unless updated, if defined.</param>
+		/// <param name="From">Start of the validity period in UTC, if defined.</param>
+		/// <param name="To">End of the validity period in UTC, if defined.</param>
+		/// <param name="CustomXml">XML definition of the object reference.</param>
+		/// <returns>A completed task.</returns>
 		public Task Publish(string GeoId, GeoPosition Location, int? Ttl,
 			DateTime? From, DateTime? To, string CustomXml)
 		{
 			return Task.CompletedTask;	// TODO
 		}
 
+		/// <summary>
+		/// Publishes a geo-spatial object reference (not yet implemented).
+		/// </summary>
+		/// <returns>A completed task.</returns>
 		public Task PublishAsync()
 		{
 			return Task.CompletedTask;	// TODO
@@ -532,11 +546,19 @@ namespace Waher.Networking.XMPP.Geo
 
 		#region Delete
 
+		/// <summary>
+		/// Deletes a geo-spatial object reference (not yet implemented).
+		/// </summary>
+		/// <returns>A completed task.</returns>
 		public Task Delete()
 		{
 			return Task.CompletedTask;	// TODO
 		}
 
+		/// <summary>
+		/// Deletes a geo-spatial object reference (not yet implemented).
+		/// </summary>
+		/// <returns>A completed task.</returns>
 		public Task DeleteAsync()
 		{
 			return Task.CompletedTask;	// TODO
@@ -546,11 +568,19 @@ namespace Waher.Networking.XMPP.Geo
 
 		#region Search
 
+		/// <summary>
+		/// Searches for geo-spatial object references (not yet implemented).
+		/// </summary>
+		/// <returns>A completed task.</returns>
 		public Task Search()
 		{
 			return Task.CompletedTask;	// TODO
 		}
 
+		/// <summary>
+		/// Searches for geo-spatial object references (not yet implemented).
+		/// </summary>
+		/// <returns>A completed task.</returns>
 		public Task SearchAsync()
 		{
 			return Task.CompletedTask;	// TODO

@@ -1,18 +1,46 @@
-﻿Introduction
-=============
+﻿# Waher.Content.Markdown
 
-The **Waher.Content.Markdown** library is a Markdown parser written in C#. The library can, apart from parsing Markdown, also export to HTML and XAML, 
-which makes it suitable for server-side CMS applictions, as well as client-side applications working with markdown. 
-It's part of the [IoTGateway solution](https://github.com/PeterWaher/IoTGateway).
+Parse Markdown in C# and render HTML, plain text or portable Markdown. Compare two documents to create a Markdown description of the edits between them. Applications can supply custom renderers. Additional packages provide formats such as WPF XAML. The same document model works in client applications and server-side content management systems.
 
-For an online reference to the markdown syntax supported by the library, see <https://waher.se/Markdown.md>
+## Getting started
 
+This package targets .NET Standard 2.0 (`netstandard2.0`). Run the following command in your project directory.
+
+```shell
+dotnet add package Waher.Content.Markdown
+```
+
+## Usage
+
+Parse once and reuse the document for different outputs. In a standalone application, include the Markdown assembly in the type inventory before using extensions.
+
+```csharp
+using Waher.Content.Markdown;
+
+Waher.Runtime.Inventory.Types.Initialize(typeof(MarkdownDocument).Assembly);
+var document = await MarkdownDocument.CreateAsync("# Status\n\nAll sensors online.");
+string html = await document.GenerateHTML();
+string text = await document.GeneratePlainText();
+```
+
+### WPF and emoji
+
+To produce XAML, reference [Waher.Content.Markdown.Wpf](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Wpf) and call `await document.GenerateXAML()` with its extension namespace imported. For emoji, see [Waher.Content.Emoji](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Emoji) and the [Emoji One provider](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Emoji.Emoji1).
+
+The [WPF client](https://github.com/PeterWaher/IoTGateway/tree/master/Clients/Waher.Client.WPF) can display a chat with the [mock temperature sensor](https://github.com/PeterWaher/IoTGateway/tree/master/Mocks/Waher.Mock.Temperature) using the [IoT chat extension](https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.XMPP.Chat).
+
+## Documentation and feedback
+
+- [Markdown syntax](https://waher.se/Markdown.md)
+- [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown)
+- [Tests and examples](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Test)
+- [Report an issue](https://github.com/PeterWaher/IoTGateway/issues)
 
 ## License
 
 You should carefully read the following terms and conditions before using this software. Your use of this software indicates
 your acceptance of this license agreement and warranty. If you do not agree with the terms of this license, or if the terms of this
-license contradict with your local laws, you must remove any files from the **IoT Gateway** from your storage devices and cease to use it. 
+license contradict with your local laws, you must remove any files from the **IoT Gateway** from your storage devices and cease to use it.
 The terms of this license are subjects of changes in future versions of the **IoT Gateway**.
 
 You may not use, copy, emulate, clone, rent, lease, sell, modify, decompile, disassemble, otherwise reverse engineer, or transfer the
@@ -21,73 +49,47 @@ result in immediate and automatic termination of this license and may result in 
 
 The [source code](https://github.com/PeterWaher/IoTGateway) and libraries provided in this repository is provided open for the following uses:
 
-* For **Personal evaluation**. Personal evaluation means evaluating the code, its libraries and underlying technologies, including learning 
+* For **Personal evaluation**. Personal evaluation means evaluating the code, its libraries and underlying technologies, including learning
 	about underlying technologies.
 
-* For **Academic use**. If you want to use the following code for academic use, all you need to do is to inform the author of who you are, what 
-	academic institution you work for (or study for), and in what projects you intend to use the code. All I ask in return is for an 
-	acknowledgement and visible attribution to this repository, including a link, and that you do not redistribute the source code, or parts thereof 
+* For **Academic use**. If you want to use the following code for academic use, all you need to do is to inform the author of who you are, what
+	academic institution you work for (or study for), and in what projects you intend to use the code. All I ask in return is for an
+	acknowledgement and visible attribution to this repository, including a link, and that you do not redistribute the source code, or parts thereof
 	in the solutions you develop. Any solutions developed for academic use, that become commercial, require a commercial license.
 
-* For **Security analysis**. If you perform any security analysis on the code, to see what security aspects the code might have, all that is 
-	asked of you, is that you inform the author of any findings at least forty-five days before publication of the findings, so that any vulnerabilities 
+* For **Security analysis**. If you perform any security analysis on the code, to see what security aspects the code might have, all that is
+	asked of you, is that you inform the author of any findings at least forty-five days before publication of the findings, so that any vulnerabilities
 	might be addressed. Such contributions are much appreciated and will be acknowledged.
-	Check the [Security Policy](/SECURITY.md) for information on how to report vulnerabilities.
+	Check the [Security Policy](https://github.com/PeterWaher/IoTGateway/blob/master/SECURITY.md) for information on how to report vulnerabilities.
 
 Commercial use of the code, in part or in full, in compiled binary form, or its source code, requires
 a **Commercial License**. Contact the author for details.
 
 **Note**: Distribution of code in source or compiled form, for purposes other than mentioned
-above, is not considered personal use and requires a commercial license, even if distribution 
-is made under an apparently free license. It facilitates the development of competing 
-software, without the investment in actually performing the corresponding coding. It also 
-can make the use of the original libraries obsolete, as free code apparently doing the same, 
-based on the original libraries, would be available under an apparently free license. (Thus, 
-making distribution free does not mitigate this effect.) Developers using the libraries to 
-enhance their own projects (brands, offerings or businesses, even if the software itself is 
-free), should therefore consider sponsoring the development of such software. It is the 
-express intent of the developer of these libraries to create libraries that facilitate the 
-development of great software for IoT. Also, the commercial license includes options to 
+above, is not considered personal use and requires a commercial license, even if distribution
+is made under an apparently free license. It facilitates the development of competing
+software, without the investment in actually performing the corresponding coding. It also
+can make the use of the original libraries obsolete, as free code apparently doing the same,
+based on the original libraries, would be available under an apparently free license. (Thus,
+making distribution free does not mitigate this effect.) Developers using the libraries to
+enhance their own projects (brands, offerings or businesses, even if the software itself is
+free), should therefore consider sponsoring the development of such software. It is the
+express intent of the developer of these libraries to create libraries that facilitate the
+development of great software for IoT. Also, the commercial license includes options to
 request customizations of the libraries.
 
-All rights to the source code are reserved and exclusively owned by [Waher Data AB](http://waher.se/). 
+All rights to the source code are reserved and exclusively owned by [Waher Data AB](http://waher.se/).
 Any contributions made to the **IoT Gateway** repository become the intellectual property of [Waher Data AB](http://waher.se/).
-If you're interested in using the source code, as a whole, or in part, you need a license agreement 
-with the author. You can contact him through [LinkedIn](http://waher.se/).
+If you're interested in using the source code, as a whole, or in part, you need a license agreement
+with the author. You can contact him through [Waher Data AB](https://waher.se/).
 
-This software is provided by the copyright holder and contributors "as is" and any express or implied warranties, including, but not limited to, 
-the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors 
-be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute 
-goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict 
-liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such 
+This software is provided by the copyright holder and contributors "as is" and any express or implied warranties, including, but not limited to,
+the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors
+be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute
+goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict
+liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such
 damage.
 
 The **IoT Gateway** is &copy; [Waher Data AB](http://waher.se/) 2016-2026. All rights reserved.
- 
-[![](../../Images/logo-WaherDataAB-300x58.png)](http://waher.se/)
 
-
-## Example
-
-Following is a simple example in C# on how to parse markdown text, export it to XAML and then convert it to a UIElement for display:
-
-```csharp
-Emoji1LocalFiles Emoji1_24x24 = new Emoji1LocalFiles(Emoji1SourceFileType.Png64, 24, 24, "pack://siteoforigin:,,,/Graphics/Emoji1/png/64x64/%FILENAME%");
-MarkdownDocument Markdown = new MarkdownDocument(Text, new MarkdownSettings(Emoji1_24x24, false));
-
-XamlSettings Settings = new XamlSettings();
-Settings.TableCellRowBackgroundColor1 = "#20404040";
-Settings.TableCellRowBackgroundColor2 = "#10808080";
-
-string XAML = Markdown.GenerateXAML(Settings);
-object UIElement = XamlReader.Parse(XAML);
-```
-
-Emojis are defined in [Waher.Content.Emoji](../../Content/Waher.Content.Emoji), and the set of free emojis from **Emoji1** is made available in the
-[Waher.Content.Emoji.Emoji1](../../Content/Waher.Content.Emoji.Emoji1) project. The above code is taken from **Waher.Client.WPF** and is used to create 
-chat sessions in a WPF client like the following:
-
-![Waher.Client.WPF](../../Images/Waher.Client.WPF.1.png)
-
-The above chat session is made with a mock temperature devices defined in [Waher.Mock.Temperature](../../Mocks/Waher.Mock.Temperature), which
-uses the [Waher.Networking.XMPP.Chat](../../Networking/Waher.Networking.XMPP.Chat) project to create a sensor chat bot.
+[![](https://raw.githubusercontent.com/PeterWaher/IoTGateway/master/Waher.IoTGateway.Resources/Root/Images/logo-WaherDataAB-300x58.png)](http://waher.se/)

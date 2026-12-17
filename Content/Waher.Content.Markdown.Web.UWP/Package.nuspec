@@ -9,6 +9,7 @@
 		<license type="file">Meta\LICENSE.txt</license>
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Web.UWP</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
+		<readme>README.md</readme>
 		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>UWP class library providing a simple HTTP server for publishing dynamic content and services, managing user authentication based on a customizable set of users and privileges. Markdown parsing is made by the Waher.Content.Markdown library. Syntax supported: https://waher.se/Markdown.md.</description>
@@ -36,6 +37,7 @@
 		</dependencies>
 	</metadata>
 	<files>
+		<file src="README.md" target="" />
 		<file src="..\..\Images\Icon_64x64.png" target="Meta" />
 		<file src="..\..\LICENSE.txt" target="Meta" />
 

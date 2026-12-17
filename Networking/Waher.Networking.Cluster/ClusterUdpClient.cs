@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Waher.Events;
 
 namespace Waher.Networking.Cluster
@@ -10,20 +11,23 @@ namespace Waher.Networking.Cluster
 	internal class ClusterUdpClient : IDisposable
 	{
 		private readonly ClusterEndpoint endpoint;
-		private readonly LinkedList<byte[]> outputQueue = new LinkedList<byte[]>();
+		private readonly Queue<(byte[] Message, IPEndPoint Destination)> outputQueue =
+			new Queue<(byte[], IPEndPoint)>();
 		private readonly IPAddress localAddress;
 		private readonly byte[] ivTx = new byte[16];
 		private readonly byte[] ivRx = new byte[16];
 		private HMACSHA1 hmac;
 		private UdpClient client;
 		private bool isWriting = false;
-		private bool disposed = false;
+		private TaskCompletionSource<bool> writesClosed;
+		private volatile bool disposed = false;
 
 		internal ClusterUdpClient(ClusterEndpoint Endpoint, UdpClient Client, IPAddress LocalAddress)
 		{
 			this.endpoint = Endpoint;
 			this.client = Client;
 			this.localAddress = LocalAddress;
+			this.EndPoint = Client.Client.LocalEndPoint as IPEndPoint;
 
 			if (LocalAddress is null)
 				this.hmac = null;
@@ -37,14 +41,11 @@ namespace Waher.Networking.Cluster
 		}
 
 		internal IPAddress Address => this.localAddress;
-		internal IPEndPoint EndPoint => this.client.Client.LocalEndPoint as IPEndPoint;
+		internal IPEndPoint EndPoint { get; }
 
 		internal bool IsEndpoint(string AddressString, int Port)
 		{
-			if (!(this.client.Client.LocalEndPoint is IPEndPoint EndPoint))
-				return false;
-
-			return EndPoint.Address.ToString() == AddressString && EndPoint.Port == Port;
+			return this.EndPoint?.Port == Port && this.EndPoint.Address.ToString() == AddressString;
 		}
 
 		public void Dispose()
@@ -192,39 +193,54 @@ namespace Waher.Networking.Cluster
 			}
 		}
 
-		internal async void BeginTransmit(bool ConstantBuffer, byte[] Message, IPEndPoint Destination)   // Starts parallel task
+		internal Task CloseForWrites()
+		{
+			lock (this.outputQueue)
+			{
+				// Stop accepting messages before checking whether a send is still in progress.
+				this.writesClosed ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+				if (!this.isWriting)
+					this.writesClosed.TrySetResult(true);
+
+				return this.writesClosed.Task;
+			}
+		}
+
+		internal void BeginTransmit(bool ConstantBuffer, byte[] Message, IPEndPoint Destination)
+		{
+			lock (this.outputQueue)
+			{
+				if (this.disposed || !(this.writesClosed is null))
+					return;
+
+				if (this.isWriting)
+				{
+					this.outputQueue.Enqueue((ConstantBuffer ? Message : (byte[])Message.Clone(), Destination));
+					return;
+				}
+
+				this.isWriting = true;
+			}
+
+			_ = this.TransmitAsync(Message, Destination);
+		}
+
+		private void WriterStoppedLocked()
+		{
+			this.isWriting = false;
+			this.writesClosed?.TrySetResult(true);
+		}
+
+		private async Task TransmitAsync(byte[] Message, IPEndPoint Destination)
 		{
 			try
 			{
-				if (this.disposed)
-					return;
-
-				lock (this.outputQueue)
-				{
-					if (this.isWriting)
-					{
-						if (!ConstantBuffer)
-						{
-							Message = (byte[])Message.Clone();
-							ConstantBuffer = true;
-						}
-
-						this.outputQueue.AddLast(Message);
-						return;
-					}
-					else
-						this.isWriting = true;
-				}
-
-				while (!(Message is null))
+				while (true)
 				{
 					int Len = Message.Length;
 					int NrFragments = (Len + 32767) >> 15;
 					int FragmentNr;
 					int Pos = 0;
-
-					if (NrFragments == 0)
-						return;
 
 					if (NrFragments >= 32768)
 						throw new ArgumentOutOfRangeException("Message too big.", nameof(Message));
@@ -269,41 +285,35 @@ namespace Waher.Networking.Cluster
 								Destination + " from " + this.EndPoint);
 						}
 
-						await this.client.SendAsync(Datagram, Datagram.Length, Destination);
-
-						if (this.disposed)
-							return;
+						await this.client.SendAsync(Datagram, Datagram.Length, Destination).ConfigureAwait(false);
 					}
 
 					lock (this.outputQueue)
 					{
-						if (this.outputQueue.First is null)
+						if (this.outputQueue.Count == 0)
 						{
-							this.isWriting = false;
-							Message = null;
+							this.WriterStoppedLocked();
+							return;
 						}
-						else
-						{
-							Message = this.outputQueue.First.Value;
-							this.outputQueue.RemoveFirst();
-						}
+
+						(Message, Destination) = this.outputQueue.Dequeue();
 					}
 				}
 			}
 			catch (Exception ex)
 			{
-				this.endpoint.Exception(ex.Message + " (" + this.EndPoint + ")");
-
-				lock (this.outputQueue)
+				try
 				{
-					this.outputQueue.Clear();
-					this.isWriting = false;
+					this.endpoint.Exception(ex.Message + " (" + this.EndPoint + ")");
 				}
-			}
-			finally
-			{
-				if (this.endpoint.shuttingDown)
-					await this.endpoint.Dispose2();
+				finally
+				{
+					lock (this.outputQueue)
+					{
+						this.outputQueue.Clear();
+						this.WriterStoppedLocked();
+					}
+				}
 			}
 		}
 	}

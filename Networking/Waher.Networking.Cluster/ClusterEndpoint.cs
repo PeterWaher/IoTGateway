@@ -42,9 +42,9 @@ namespace Waher.Networking.Cluster
 		internal readonly Dictionary<string, LockInfo> lockedResources = new Dictionary<string, LockInfo>();
 		private object localStatus;
 		private Timer aliveTimer;
-		internal bool shuttingDown = false;
 		private readonly bool internalScheduler;
-		private ManualResetEvent shutDown = new ManualResetEvent(false);
+		private readonly object disposalLock = new object();
+		private Task disposal;
 
 		/// <summary>
 		/// Represents one endpoint (or participant) in the network cluster.
@@ -288,58 +288,57 @@ namespace Waher.Networking.Cluster
 		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
 		/// </summary>
-		public async Task DisposeAsync()
+		public Task DisposeAsync()
 		{
-			if (!this.shuttingDown)
-			{
-				LinkedList<string> ToRelease = null;
-
-				lock (this.lockedResources)
-				{
-					foreach (LockInfo Info in this.lockedResources.Values)
-					{
-						if (Info.Locked)
-						{
-							ToRelease ??= new LinkedList<string>();
-							ToRelease.AddLast(Info.Resource);
-						}
-					}
-
-					this.lockedResources.Clear();
-				}
-
-				if (!(ToRelease is null))
-				{
-					foreach (string Resource in ToRelease)
-					{
-						await this.SendMessageAcknowledged(new Release()
-						{
-							Resource = Resource
-						}, null, null);
-					}
-				}
-
-				this.shuttingDown = true;
-				await this.SendMessageUnacknowledged(new ShuttingDown());
-
-				this.shutDown?.WaitOne(2000);
-				this.shutDown?.Dispose();
-				this.shutDown = null;
-
-				this.aes?.Dispose();
-				this.aes = null;
-			}
+			lock (this.disposalLock)
+				return this.disposal ??= this.ShutdownAsync();
 		}
 
-		internal async Task Dispose2()
+		private async Task ShutdownAsync()
 		{
+			this.aliveTimer?.Dispose();
+			this.aliveTimer = null;
+
+			LinkedList<string> ToRelease = null;
+
+			lock (this.lockedResources)
+			{
+				foreach (LockInfo Info in this.lockedResources.Values)
+				{
+					if (Info.Locked)
+					{
+						ToRelease ??= new LinkedList<string>();
+						ToRelease.AddLast(Info.Resource);
+					}
+				}
+
+				this.lockedResources.Clear();
+			}
+
+			if (!(ToRelease is null))
+			{
+				foreach (string Resource in ToRelease)
+				{
+					await this.SendMessageAcknowledged(new Release()
+					{
+						Resource = Resource
+					}, null, null);
+				}
+			}
+
+			await this.SendMessageUnacknowledged(new ShuttingDown());
+
+			// Every interface must finish sending before we dispose the sockets and shared AES instance.
+			List<Task> Writers = new List<Task>(this.outgoing.Count);
+			foreach (ClusterUdpClient Client in this.outgoing)
+				Writers.Add(Client.CloseForWrites());
+
+			await Task.WhenAll(Writers).ConfigureAwait(false);
+
 			if (this.internalScheduler)
 				this.scheduler?.Dispose();
 
 			this.scheduler = null;
-
-			this.aliveTimer?.Dispose();
-			this.aliveTimer = null;
 
 			this.Clear(this.outgoing);
 			this.Clear(this.incoming);
@@ -352,7 +351,7 @@ namespace Waher.Networking.Cluster
 				try
 				{
 					if (Sniffer is IDisposableAsync DisposableAsync)
-						await DisposableAsync.DisposeAsync();
+						await DisposableAsync.DisposeAsync().ConfigureAwait(false);
 					else if (Sniffer is IDisposable Disposable)
 						Disposable.Dispose();
 				}
@@ -362,7 +361,8 @@ namespace Waher.Networking.Cluster
 				}
 			}
 
-			this.shutDown?.Set();
+			this.aes?.Dispose();
+			this.aes = null;
 		}
 
 		private void Clear(LinkedList<ClusterUdpClient> Clients)
@@ -811,6 +811,8 @@ namespace Waher.Networking.Cluster
 			{
 				if (Loop.Value.IsEndpoint(Address, Port))
 					return true;
+
+				Loop = Loop.Next;
 			}
 
 			return false;
@@ -848,7 +850,7 @@ namespace Waher.Networking.Cluster
 		/// </summary>
 		/// <param name="Message">Message object</param>
 		/// <param name="Destination">Send the message to this endpoint.</param>
-		public async Task SendMessageUnacknowledged(IClusterMessage Message, IPEndPoint Destination)
+		public Task SendMessageUnacknowledged(IClusterMessage Message, IPEndPoint Destination)
 		{
 			if (this.HasSniffers)
 				this.Information("Sending unacknowledged message: " + Message.GetType().FullName);
@@ -864,14 +866,13 @@ namespace Waher.Networking.Cluster
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
-
-				if (this.shuttingDown)
-					await this.Dispose2();
 			}
 			finally
 			{
 				Output.Dispose();
 			}
+
+			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -945,9 +946,6 @@ namespace Waher.Networking.Cluster
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
-
-				if (this.shuttingDown)
-					await this.Dispose2();
 			}
 			finally
 			{
@@ -1387,9 +1385,6 @@ namespace Waher.Networking.Cluster
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
-
-				if (this.shuttingDown)
-					await this.Dispose2();
 			}
 			finally
 			{

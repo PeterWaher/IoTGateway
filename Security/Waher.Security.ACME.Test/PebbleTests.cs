@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Waher.Security.ACME.Test.Responders;
 using Waher.Security.PKCS;
 using Waher.Security.PKCS.SignatureAlgorithms;
+using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
+using ObjectId = Waher.Content.Asn1.ObjectId;
 
 namespace Waher.Security.ACME.Test
 {
@@ -29,6 +31,7 @@ namespace Waher.Security.ACME.Test
 		private const string directory = "https://localhost:14000/dir";
 		private const string management = "https://localhost:15000/";
 		private const string challengeTestServer = "http://localhost:8055/";
+		private const string idEcPublicKey = "1.2.840.10045.2.1";
 		private static readonly TimeSpan timeout = TimeSpan.FromMinutes(1);
 		private static RSAParameters accountKey;
 		private static bool? available = null;
@@ -218,6 +221,69 @@ namespace Waher.Security.ACME.Test
 			Assert.AreEqual(AcmeAccountStatus.deactivated, Account.Status);
 
 			await Assert.ThrowsExactlyAsync<AcmeUnauthorizedException>(() => Client.GetAccount());
+		}
+
+		[TestMethod]
+		public async Task PEBBLE_Test_08_Issue_ECDSA_P256()
+		{
+			await this.IssueEcdsaCertificate(AlgorithmOIDs.secp256r1, typeof(EllipticCurves.NistP256));
+		}
+
+		[TestMethod]
+		public async Task PEBBLE_Test_09_Issue_ECDSA_P384()
+		{
+			await this.IssueEcdsaCertificate(AlgorithmOIDs.secp384r1, typeof(EllipticCurves.NistP384));
+		}
+
+		/// <summary>
+		/// Issues a certificate for an ECDSA key on a named curve. The key is created as the
+		/// gateway and Waher.Utility.Acme create keys: by the constructor of the signature
+		/// algorithm best supporting the curve, among the algorithms in the inventory of types.
+		/// .NET is only used to check the issued certificate.
+		/// </summary>
+		/// <param name="CurveOid">Object Identifier of the named curve.</param>
+		/// <param name="ExpectedType">Type of algorithm expected to be found for the curve.</param>
+		private async Task IssueEcdsaCertificate(ObjectId CurveOid, Type ExpectedType)
+		{
+			Assert.IsTrue(Primitives.TryFindAlgorithm(CurveOid, out ISignatureAlgorithm Algorithm),
+				"No algorithm found for " + CurveOid.Oid);
+			Assert.IsInstanceOfType(Algorithm, ExpectedType);
+
+			ISignatureAlgorithm Key = (ISignatureAlgorithm)Activator.CreateInstance(Algorithm.GetType());
+			string DomainName = TestDomains.NewDomainName();
+			using ChallTestSrv Responder = new(new Uri(challengeTestServer), "http-01");
+
+			X509Certificate2[] Certificates = await Issuance.IssueCertificate(this.account, Responder,
+				timeout, Key, DomainName, "www." + DomainName);
+
+			await AssertIssuedByPebble(Certificates);
+
+			// The certificate contains the public key of the request: an ECDSA key on the
+			// requested curve, that verifies signatures made using the private key.
+
+			Assert.AreEqual(idEcPublicKey, Certificates[0].GetKeyAlgorithm());
+
+			using ECDsa PublicKey = Certificates[0].GetECDsaPublicKey();
+			Oid Curve = PublicKey.ExportParameters(false).Curve.Oid;
+
+			Assert.AreEqual(CurveOid.Oid, Curve.Value ?? Oid.FromFriendlyName(Curve.FriendlyName, OidGroup.All).Value);
+
+			byte[] Data = RandomNumberGenerator.GetBytes(64);
+			byte[] Signature = Key.SignPki(Data);
+
+			Assert.IsTrue(PublicKey.VerifyData(Data, Signature, GetHashAlgorithm(Key.HashAlgorithmOID),
+				DSASignatureFormat.Rfc3279DerSequence), "Certificate does not contain the public key of the request.");
+		}
+
+		private static HashAlgorithmName GetHashAlgorithm(string SignatureAlgorithmOid)
+		{
+			return SignatureAlgorithmOid switch
+			{
+				"1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,  // ecdsa-with-SHA256
+				"1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,  // ecdsa-with-SHA384
+				"1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,  // ecdsa-with-SHA512
+				_ => throw new AssertFailedException("Unexpected signature algorithm: " + SignatureAlgorithmOid)
+			};
 		}
 
 		private static async Task AssertIssuedByPebble(X509Certificate2[] Certificates)

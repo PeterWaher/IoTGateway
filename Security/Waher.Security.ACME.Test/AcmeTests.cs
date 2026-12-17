@@ -29,7 +29,8 @@ namespace Waher.Security.ACME.Test
 		{
 			Types.Initialize(
 				typeof(JSON).Assembly,
-				typeof(PemDecoder).Assembly);
+				typeof(PemDecoder).Assembly,
+				typeof(EllipticCurves.EllipticCurve).Assembly);
 		}
 
 		[TestInitialize]

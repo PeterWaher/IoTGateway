@@ -35,6 +35,7 @@
     <ProjectReference Include="..\..\Runtime\Waher.Runtime.Console\Waher.Runtime.Console.csproj" />
     <ProjectReference Include="..\..\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj" />
     <ProjectReference Include="..\..\Security\Waher.Security.ACME\Waher.Security.ACME.csproj" />
+    <ProjectReference Include="..\..\Security\Waher.Security.EllipticCurves\Waher.Security.EllipticCurves.csproj" />
     <ProjectReference Include="..\..\Security\Waher.Security.PKCS\Waher.Security.PKCS.csproj" />
   </ItemGroup>
 

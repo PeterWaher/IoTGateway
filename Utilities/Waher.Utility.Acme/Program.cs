@@ -12,7 +12,10 @@ using Waher.Runtime.Console;
 using Waher.Runtime.Inventory;
 using Waher.Security.ACME;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.SignatureAlgorithms;
+using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
+using ObjectId = Waher.Content.Asn1.ObjectId;
 
 namespace Waher.Utility.Acme
 {
@@ -54,7 +57,11 @@ namespace Waher.Utility.Acme
     ///                       challenge response folder /.well-known/acme-challenge
     /// -pi MS                Polling Interval, in milliseconds. Default value is
     ///                       5000.
-    /// -ks BITS              Certificate key size, in bits. Default is 4096.
+    /// -kt TYPE              Certificate key type: P-384, P-256 or RSA. Default
+    ///                       is P-384, or RSA if a key size is given. P-384 and
+    ///                       P-256 create ECDSA keys on the NIST P-384 and P-256
+    ///                       curves.
+    /// -ks BITS              RSA key size, in bits. Default is 4096.
     /// -c COUNTRY            Country name (C) in the certificate request.
     /// -l LOCALITY           Locality name (L) in the certificate request.
     /// -st STATEORPROVINCE   State or Province name (ST) in the certificate request.
@@ -69,6 +76,17 @@ namespace Waher.Utility.Acme
     /// </summary>
     class Program
     {
+        /// <summary>
+        /// Key types of certificates using ECDSA keys, and the Object Identities of their
+        /// named curves (RFC 5480). Let's Encrypt accepts ECDSA keys on the P-256 and P-384
+        /// curves.
+        /// </summary>
+        private static readonly Dictionary<string, ObjectId> ellipticCurveKeyTypes = new()
+        {
+            { "P-256", AlgorithmOIDs.secp256r1 },
+            { "P-384", AlgorithmOIDs.secp384r1 }
+        };
+
         private static Uri? directory = null;
         private static List<string>? contactURLs = null;
         private static List<string>? domainNames = null;
@@ -83,6 +101,8 @@ namespace Waher.Utility.Acme
         private static string? organizationalUnit = null;
         private static string? fileName = null;
         private static string password = string.Empty;
+        private static string? keyType = null;
+        private static ObjectId? curveOid = null;
         private static int? pollingInterval = null;
         private static int? keySize = null;
         private static bool help = false;
@@ -197,6 +217,16 @@ namespace Waher.Utility.Acme
                                 throw new Exception("Only one polling interval allowed.");
                             else
                                 pollingInterval = j;
+                            break;
+
+                        case "-kt":
+                            if (i >= c)
+                                throw new Exception("Missing key type.");
+
+                            if (keyType is null)
+                                keyType = args[i++].ToUpperInvariant();
+                            else
+                                throw new Exception("Only one key type allowed.");
                             break;
 
                         case "-ks":
@@ -342,7 +372,11 @@ namespace Waher.Utility.Acme
                     ConsoleOut.WriteLine("                      challenge response folder /.well-known/acme-challenge");
                     ConsoleOut.WriteLine("-pi MS                Polling Interval, in milliseconds. Default value is");
                     ConsoleOut.WriteLine("                      5000.");
-                    ConsoleOut.WriteLine("-ks BITS              Certificate key size, in bits. Default is 4096.");
+                    ConsoleOut.WriteLine("-kt TYPE              Certificate key type: P-384, P-256 or RSA. Default");
+                    ConsoleOut.WriteLine("                      is P-384, or RSA if a key size is given. P-384 and");
+                    ConsoleOut.WriteLine("                      P-256 create ECDSA keys on the NIST P-384 and P-256");
+                    ConsoleOut.WriteLine("                      curves.");
+                    ConsoleOut.WriteLine("-ks BITS              RSA key size, in bits. Default is 4096.");
                     ConsoleOut.WriteLine("-c COUNTRY            Country name (C) in the certificate request.");
                     ConsoleOut.WriteLine("-l LOCALITY           Locality name (L) in the certificate request.");
                     ConsoleOut.WriteLine("-st STATEORPROVINCE   State or Province name (ST) in the certificate request.");
@@ -362,8 +396,14 @@ namespace Waher.Utility.Acme
                 if (!pollingInterval.HasValue)
                     pollingInterval = 5000;
 
-                if (!keySize.HasValue)
-                    keySize = 4096;
+                keyType ??= keySize.HasValue ? "RSA" : "P-384";    // Elliptic curve keys are preferred over RSA keys.
+
+                if (keyType == "RSA")
+                    keySize ??= 4096;
+                else if (!ellipticCurveKeyTypes.TryGetValue(keyType, out curveOid))
+                    throw new Exception("Unsupported key type: " + keyType);
+                else if (keySize.HasValue)
+                    throw new Exception("A key size can only be used with RSA keys.");
 
                 if (verbose)
                     ConsoleOut.BackgroundColor = ConsoleColor.Black;
@@ -379,7 +419,9 @@ namespace Waher.Utility.Acme
 
                 Types.Initialize(
                     typeof(InternetContent).Assembly,
-                    typeof(AcmeClient).Assembly);
+                    typeof(AcmeClient).Assembly,
+                    typeof(SignatureAlgorithm).Assembly,
+                    typeof(Security.EllipticCurves.EllipticCurve).Assembly);
 
                 Process().Wait();
             }
@@ -689,11 +731,24 @@ namespace Waher.Utility.Acme
 						}
 					}
 
-					using (RSACryptoServiceProvider RSA = new(keySize!.Value))
+					RSACryptoServiceProvider? RsaKey;
+					ISignatureAlgorithm SignAlg;
+
+					if (curveOid is null)
+					{
+						RsaKey = new(keySize!.Value);
+						SignAlg = new RsaSha256(RsaKey);
+					}
+					else
+					{
+						RsaKey = null;
+						SignAlg = CreateKey(curveOid) ??
+							throw new Exception("No implementation of the " + keyType + " elliptic curve found.");
+					}
+
+					using (RsaKey)
 					{
 						LogInformational("Finalizing order.");
-
-						RsaSha256 SignAlg = new(RSA);
 
 						Order = await Order.FinalizeOrder(new Security.PKCS.CertificateRequest(SignAlg)
 						{
@@ -747,14 +802,27 @@ namespace Waher.Utility.Acme
 						int Index = 1;
 						byte[] Bin;
 
-						DerEncoder KeyOutput = new();
-						SignAlg.ExportPrivateKey(KeyOutput);
-
 						StringBuilder PemOutput = new();
 
-						PemOutput.AppendLine("-----BEGIN RSA PRIVATE KEY-----");
-						PemOutput.AppendLine(Convert.ToBase64String(KeyOutput.ToArray(), Base64FormattingOptions.InsertLineBreaks));
-						PemOutput.AppendLine("-----END RSA PRIVATE KEY-----");
+						if (RsaKey is null)
+						{
+							byte[] PrivateKeyInfo = PfxEncoder.EncodePrivateKeyInfo(SignAlg);	// PKCS #8
+
+							PemOutput.AppendLine("-----BEGIN PRIVATE KEY-----");
+							PemOutput.AppendLine(Convert.ToBase64String(PrivateKeyInfo, Base64FormattingOptions.InsertLineBreaks));
+							PemOutput.AppendLine("-----END PRIVATE KEY-----");
+
+							Array.Clear(PrivateKeyInfo);
+						}
+						else
+						{
+							DerEncoder KeyOutput = new();
+							SignAlg.ExportPrivateKey(KeyOutput);
+
+							PemOutput.AppendLine("-----BEGIN RSA PRIVATE KEY-----");
+							PemOutput.AppendLine(Convert.ToBase64String(KeyOutput.ToArray(), Base64FormattingOptions.InsertLineBreaks));
+							PemOutput.AppendLine("-----END RSA PRIVATE KEY-----");
+						}
 
 						CertificateFileName = fileName + ".key";
 
@@ -807,8 +875,13 @@ namespace Waher.Utility.Acme
 									LogInformational("Exporting to PFX.",
 										new KeyValuePair<string, object?>("FileName", CertificateFileName));
 
-                                    X509Certificate2 Certificate2 = Certificate.CopyWithPrivateKey(RSA);
-									Bin = Certificate2.Export(X509ContentType.Pfx, password);
+									if (RsaKey is null)
+										Bin = CreatePfx(SignAlg, Certificate, password);
+									else
+									{
+										X509Certificate2 Certificate2 = Certificate.CopyWithPrivateKey(RsaKey);
+										Bin = Certificate2.Export(X509ContentType.Pfx, password);
+									}
 
 									File.WriteAllBytes(CertificateFileName, Bin);
 
@@ -826,20 +899,20 @@ namespace Waher.Utility.Acme
 										LogInformational("Testing certificate.",
 											new KeyValuePair<string, object?>("FileName", CertificateFileName));
 
-										X509Certificate2 Certificate2 = new(CertificateFileName, password);
+										using X509Certificate2 Certificate2 = new(CertificateFileName, password);
 
 										LogInformational("Certificate loaded.",
 											new KeyValuePair<string, object?>("FileName", CertificateFileName),
-											new KeyValuePair<string, object?>("FriendlyName", Certificate.FriendlyName),
-											new KeyValuePair<string, object?>("HasPrivateKey", Certificate.HasPrivateKey),
-											new KeyValuePair<string, object?>("Issuer", Certificate.Issuer),
-											new KeyValuePair<string, object?>("NotAfter", Certificate.NotAfter),
-											new KeyValuePair<string, object?>("NotBefore", Certificate.NotBefore),
-											new KeyValuePair<string, object?>("SerialNumber", Certificate.SerialNumber),
-											new KeyValuePair<string, object?>("Subject", Certificate.Subject),
-											new KeyValuePair<string, object?>("Thumbprint", Certificate.Thumbprint));
+											new KeyValuePair<string, object?>("FriendlyName", Certificate2.FriendlyName),
+											new KeyValuePair<string, object?>("HasPrivateKey", Certificate2.HasPrivateKey),
+											new KeyValuePair<string, object?>("Issuer", Certificate2.Issuer),
+											new KeyValuePair<string, object?>("NotAfter", Certificate2.NotAfter),
+											new KeyValuePair<string, object?>("NotBefore", Certificate2.NotBefore),
+											new KeyValuePair<string, object?>("SerialNumber", Certificate2.SerialNumber),
+											new KeyValuePair<string, object?>("Subject", Certificate2.Subject),
+											new KeyValuePair<string, object?>("Thumbprint", Certificate2.Thumbprint));
 
-										if (!Certificate.HasPrivateKey)
+										if (!Certificate2.HasPrivateKey)
 										{
 											LogError("Private key not successfully exported.",
 												new KeyValuePair<string, object?>("FileName", CertificateFileName));
@@ -865,6 +938,96 @@ namespace Waher.Utility.Acme
 							File.Delete(FileName2);
 					}
 				}
+			}
+		}
+
+		/// <summary>
+		/// Creates a new key, using the signature algorithm best supporting an Object
+		/// Identifier, among the algorithms in the inventory of types. (See
+		/// <see cref="Primitives.TryFindAlgorithm{T}(ObjectId, out T)"/>.) The key is
+		/// generated by the constructor of the algorithm found.
+		/// </summary>
+		/// <param name="AlgorithmOid">Object Identifier, for instance of a named curve.</param>
+		/// <returns>Algorithm with a new key, or null, if no algorithm supports the Object
+		/// Identifier.</returns>
+		private static ISignatureAlgorithm? CreateKey(ObjectId AlgorithmOid)
+		{
+			if (!Primitives.TryFindAlgorithm(AlgorithmOid, out ISignatureAlgorithm Algorithm))
+				return null;
+
+			return (ISignatureAlgorithm?)Activator.CreateInstance(Algorithm.GetType());
+		}
+
+		/// <summary>
+		/// Creates a PFX container containing a certificate and its private key. Contents are
+		/// protected using the strongest algorithms available (see
+		/// <see cref="PfxEncryption.GetAlgorithms()"/>) that are supported by the operating
+		/// system. Support is determined by <see cref="IPfxEncryption.SupportedByOS"/>, and
+		/// confirmed by loading the container.
+		/// </summary>
+		/// <param name="Key">Private key of certificate.</param>
+		/// <param name="Certificate">Certificate.</param>
+		/// <param name="Password">Password protecting the contents of the container.</param>
+		/// <returns>PFX container.</returns>
+		/// <exception cref="Exception">If a container that can be loaded on the machine could
+		/// not be created.</exception>
+		private static byte[] CreatePfx(ISignatureAlgorithm Key, X509Certificate2 Certificate, string Password)
+		{
+			byte[] LocalKeyId = Certificate.GetCertHash();
+
+			foreach (IPfxEncryption Encryption in PfxEncryption.GetAlgorithms())
+			{
+				if (!Encryption.SupportedByOS)
+					continue;
+
+				PfxEncoder Encoder = new(Password, Encryption);
+
+				Encoder.AddPrivateKey(Key, LocalKeyId, null);
+				Encoder.AddCertificate(Certificate, LocalKeyId, null);
+
+				byte[] Pfx = Encoder.Encode();
+
+				if (CanLoadPfx(Pfx, Password))	// Backup, in case the operating system does not support the container after all.
+				{
+					LogInformational("PFX container protected.",
+						new KeyValuePair<string, object?>("Encryption", Encryption.ToString()));
+
+					return Pfx;
+				}
+			}
+
+			throw new Exception("Unable to create a PFX container that can be loaded on this machine.");
+		}
+
+		/// <summary>
+		/// Checks if a PFX container can be loaded on the machine, including the private key.
+		/// </summary>
+		/// <param name="Pfx">PFX container.</param>
+		/// <param name="Password">Password protecting the contents of the container.</param>
+		/// <returns>If the container could be loaded, including the private key.</returns>
+		private static bool CanLoadPfx(byte[] Pfx, string Password)
+		{
+			try
+			{
+				X509Certificate2 Certificate;
+
+				try
+				{
+					Certificate = new(Pfx, Password, X509KeyStorageFlags.EphemeralKeySet);   // Private key only kept in memory.
+				}
+				catch (PlatformNotSupportedException)
+				{
+					Certificate = new(Pfx, Password);
+				}
+
+				using (Certificate)
+				{
+					return Certificate.HasPrivateKey;
+				}
+			}
+			catch (CryptographicException)
+			{
+				return false;
 			}
 		}
 

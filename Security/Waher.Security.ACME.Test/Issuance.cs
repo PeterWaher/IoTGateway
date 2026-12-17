@@ -17,7 +17,7 @@ namespace Waher.Security.ACME.Test
 	internal static class Issuance
 	{
 		/// <summary>
-		/// Issues a certificate.
+		/// Issues a certificate, for a new RSA key.
 		/// </summary>
 		/// <param name="Account">ACME account.</param>
 		/// <param name="Responder">Publishes responses to challenges.</param>
@@ -27,6 +27,37 @@ namespace Waher.Security.ACME.Test
 		/// <returns>Certificate chain.</returns>
 		public static async Task<X509Certificate2[]> IssueCertificate(AcmeAccount Account,
 			IChallengeResponder Responder, TimeSpan Timeout, params string[] DomainNames)
+		{
+			using RSA RSA = RSA.Create(2048);
+
+			X509Certificate2[] Certificates = await IssueCertificate(Account, Responder, Timeout,
+				new RsaSha256(RSA), DomainNames);
+
+			// The certificate contains the public key of the request.
+
+			using (RSA PublicKey = Certificates[0].GetRSAPublicKey())
+			{
+				Assert.AreEqual(Convert.ToHexString(RSA.ExportParameters(false).Modulus),
+					Convert.ToHexString(PublicKey.ExportParameters(false).Modulus));
+			}
+
+			return Certificates;
+		}
+
+		/// <summary>
+		/// Issues a certificate, for a given key.
+		/// </summary>
+		/// <param name="Account">ACME account.</param>
+		/// <param name="Responder">Publishes responses to challenges.</param>
+		/// <param name="Timeout">Maximum time to wait for the server to validate challenges,
+		/// and to issue the certificate.</param>
+		/// <param name="Key">Key of the certificate. The certificate request is signed using
+		/// the key.</param>
+		/// <param name="DomainNames">Domain names to include in the certificate.</param>
+		/// <returns>Certificate chain.</returns>
+		public static async Task<X509Certificate2[]> IssueCertificate(AcmeAccount Account,
+			IChallengeResponder Responder, TimeSpan Timeout, ISignatureAlgorithm Key,
+			params string[] DomainNames)
 		{
 			AcmeOrder Order = await Account.OrderCertificate(DomainNames, null, null);
 			AcmeAuthorization[] Authorizations = await Order.GetAuthorizations();
@@ -61,9 +92,7 @@ namespace Waher.Security.ACME.Test
 			Order = await Order.PollWhile(AcmeOrderStatus.pending, Timeout);
 			Assert.AreEqual(AcmeOrderStatus.ready, Order.Status);
 
-			using RSA RSA = RSA.Create(2048);
-
-			Order = await Order.FinalizeOrder(new PKCS.CertificateRequest(new RsaSha256(RSA))
+			Order = await Order.FinalizeOrder(new PKCS.CertificateRequest(Key)
 			{
 				CommonName = DomainNames[0].Length <= 64 ? DomainNames[0] : null,   // RFC 5280: At most 64 characters.
 				SubjectAlternativeNames = DomainNames
@@ -78,14 +107,7 @@ namespace Waher.Security.ACME.Test
 			X509Certificate2[] Certificates = await Order.DownloadCertificate();
 			Assert.IsTrue(Certificates.Length > 0);
 
-			// The certificate contains the public key of the request, and the requested domain
-			// names.
-
-			using (RSA PublicKey = Certificates[0].GetRSAPublicKey())
-			{
-				Assert.AreEqual(Convert.ToHexString(RSA.ExportParameters(false).Modulus),
-					Convert.ToHexString(PublicKey.ExportParameters(false).Modulus));
-			}
+			// The certificate contains the requested domain names. Callers check the public key.
 
 			SortedSet<string> Expected = new SortedSet<string>(DomainNames, StringComparer.OrdinalIgnoreCase);
 			SortedSet<string> Issued = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);

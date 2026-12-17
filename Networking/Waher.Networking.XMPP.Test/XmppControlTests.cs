@@ -50,7 +50,11 @@ namespace Waher.Networking.XMPP.Test
 				typeof(ContractsClient).Assembly,
 				typeof(RuntimeSettings).Assembly,
 				typeof(RuntimeCounters).Assembly,
-				typeof(CaseInsensitiveString).Assembly);
+				typeof(CaseInsensitiveString).Assembly,
+				typeof(global::Waher.Security.E2EE.E2eEndpoint).Assembly,						// RSA endpoint, AES-256
+				typeof(global::Waher.Security.EllipticCurves.E2EE.NistP256Endpoint).Assembly,	// ECC endpoints
+				typeof(global::Waher.Security.ChaChaPoly.E2EE.ChaCha20).Assembly,				// ChaCha20, AEAD-ChaCha20-Poly1305
+				typeof(global::Waher.Security.PQC.E2EE.ModuleLattice128Endpoint).Assembly);	// ML-KEM endpoints
 		}
 
 		[ClassInitialize]

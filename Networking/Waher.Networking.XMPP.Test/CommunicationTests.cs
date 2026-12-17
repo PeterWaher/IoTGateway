@@ -279,7 +279,7 @@ namespace Waher.Networking.XMPP.Test
 					return Task.CompletedTask;
 				};
 
-				this.serverless1.PeerAddressReceived += (sender, e) =>
+				this.serverless2.PeerAddressReceived += (sender, e) =>
 				{
 					this.client2.Information("Serveless 2 received peer address for " +
 						e.FullJID + ": " + e.ExternalIp + ":" + e.ExternalPort.ToString() +

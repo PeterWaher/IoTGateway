@@ -1,6 +1,9 @@
 ﻿using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using Waher.Content.Asn1.Model;
+using Waher.Content.Asn1.Model.Classes;
+using Waher.Content.Asn1.Model.Predefined;
 
 namespace Waher.Content.Asn1
 {
@@ -14,6 +17,8 @@ namespace Waher.Content.Asn1
 		private readonly Dictionary<string, Dictionary<string, bool>> fullyQualifiedNames = new Dictionary<string, Dictionary<string, bool>>();
 		private readonly Dictionary<string, bool> exporting = new Dictionary<string, bool>();
 		private readonly Dictionary<string, bool> predefinedExported = new Dictionary<string, bool>();
+		private readonly Dictionary<string, string> predefinedReferenced = new Dictionary<string, string>();
+		private readonly Dictionary<Asn1Document, bool> documentsRegistered = new Dictionary<Asn1Document, bool>();
 		private readonly CSharpIdentifiableTypes identifiableTypes = new CSharpIdentifiableTypes();
 		private readonly string baseNamespace;
 
@@ -45,6 +50,122 @@ namespace Waher.Content.Asn1
 		public string Namespace(string Identifier)
 		{
 			return this.baseNamespace + "." + Asn1Node.ToCSharp(Identifier);
+		}
+
+		/// <summary>
+		/// Namespace of the code generated for a module. Code for modules used as
+		/// references has been generated previously, in the namespaces of the references.
+		/// Code for other modules is generated in the base namespace.
+		/// </summary>
+		/// <param name="Document">Document defining the module.</param>
+		/// <param name="Identifier">Identifier of module.</param>
+		/// <returns>Namespace</returns>
+		public string Namespace(Asn1Document Document, string Identifier)
+		{
+			return (Document?.ReferenceNamespace ?? this.baseNamespace) + "." +
+				Asn1Node.ToCSharp(Identifier);
+		}
+
+		/// <summary>
+		/// Gets the base namespace of the code generated for a node. Code for nodes defined
+		/// in documents used as references has been generated previously, in the namespaces
+		/// of the references. Predefined classes (TYPE-IDENTIFIER, ABSTRACT-SYNTAX) and types
+		/// (EXTERNAL, ObjectDescriptor) are generated in the base namespace, unless they are
+		/// available in the namespace of a reference.
+		/// </summary>
+		/// <param name="Node">Node.</param>
+		/// <param name="Name">Name of the outermost definition containing the node.</param>
+		/// <returns>Base namespace.</returns>
+		internal string GetBaseNamespace(Asn1Node Node, string Name)
+		{
+			if (Node is TypeIdentifier || Node is AbstractSyntax ||
+				(Node?.Document?.IsPredefined ?? false))
+			{
+				return this.GetPredefinedNamespace(Name);
+			}
+			else
+				return Node?.Document?.ReferenceNamespace ?? this.baseNamespace;
+		}
+
+		/// <summary>
+		/// Includes a document, and the documents it imports, directly or indirectly, when
+		/// generating code: Types identified by Object Identifiers in information objects
+		/// defined in the documents are registered, as are the predefined classes and types
+		/// available in the namespaces of documents used as references.
+		/// </summary>
+		/// <param name="Document">Document.</param>
+		internal async Task Include(Asn1Document Document)
+		{
+			await this.identifiableTypes.Include(Document);
+
+			foreach (Asn1Document Doc in this.identifiableTypes.Documents)
+			{
+				if (this.documentsRegistered.ContainsKey(Doc))
+					continue;
+
+				this.documentsRegistered[Doc] = true;
+
+				if (!Doc.IsReference)
+					continue;
+
+				// Predefined classes and types used by documents used as references have
+				// been generated previously, in the namespaces of the references.
+
+				foreach (Asn1ClassDefinition Class in Doc.PredefinedClassesUsed)
+				{
+					if (!this.predefinedReferenced.ContainsKey(Class.Name))
+						this.predefinedReferenced[Class.Name] = Doc.ReferenceNamespace;
+				}
+
+				foreach (Asn1TypeDefinition TypeDef in Doc.PredefinedTypesUsed)
+				{
+					if (!this.predefinedReferenced.ContainsKey(TypeDef.Name))
+						this.predefinedReferenced[TypeDef.Name] = Doc.ReferenceNamespace;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Gets the namespace of a predefined class (TYPE-IDENTIFIER, ABSTRACT-SYNTAX) or
+		/// type (EXTERNAL, ObjectDescriptor). Predefined classes and types are generated in
+		/// the base namespace, unless they are available in the namespace of a reference.
+		/// </summary>
+		/// <param name="Name">Name of predefined class or type.</param>
+		/// <returns>Namespace.</returns>
+		internal string GetPredefinedNamespace(string Name)
+		{
+			if (this.predefinedReferenced.TryGetValue(Name, out string Namespace))
+				return Namespace;
+			else
+				return this.baseNamespace;
+		}
+
+		/// <summary>
+		/// Gets the namespaces of references, in which predefined classes and types used by
+		/// a document are available. Code generated for the document needs to include them.
+		/// </summary>
+		/// <param name="Document">Document.</param>
+		/// <returns>Namespaces of references.</returns>
+		internal string[] GetPredefinedReferenceNamespaces(Asn1Document Document)
+		{
+			SortedDictionary<string, bool> Namespaces = new SortedDictionary<string, bool>();
+
+			foreach (Asn1ClassDefinition Class in Document.PredefinedClassesUsed)
+			{
+				if (this.predefinedReferenced.TryGetValue(Class.Name, out string Namespace))
+					Namespaces[Namespace] = true;
+			}
+
+			foreach (Asn1TypeDefinition TypeDef in Document.PredefinedTypesUsed)
+			{
+				if (this.predefinedReferenced.TryGetValue(TypeDef.Name, out string Namespace))
+					Namespaces[Namespace] = true;
+			}
+
+			string[] Result = new string[Namespaces.Count];
+			Namespaces.Keys.CopyTo(Result, 0);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -83,14 +204,18 @@ namespace Waher.Content.Asn1
 		/// <summary>
 		/// Registers that C# code is generated for a predefined class (TYPE-IDENTIFIER,
 		/// ABSTRACT-SYNTAX). Code for predefined classes is only generated once, in the
-		/// base namespace.
+		/// base namespace, and only if it is not available in the namespace of a reference.
 		/// </summary>
 		/// <param name="Identifier">Identifier of predefined class.</param>
-		/// <returns>If code for the predefined class has not been generated before.</returns>
+		/// <returns>If code for the predefined class has not been generated before, and is
+		/// not available in the namespace of a reference.</returns>
 		internal bool RegisterPredefinedClass(string Identifier)
 		{
-			if (this.predefinedExported.ContainsKey(Identifier))
+			if (this.predefinedExported.ContainsKey(Identifier) ||
+				this.predefinedReferenced.ContainsKey(Identifier))
+			{
 				return false;
+			}
 
 			this.predefinedExported[Identifier] = true;
 			return true;

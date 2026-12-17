@@ -40,6 +40,9 @@ namespace Waher.Content.Asn1
 		private readonly string text;
 		private readonly string location;
 		private readonly string[] importFolders;
+		private readonly Asn1ReferenceFolder[] referenceFolders;
+		private readonly string referenceNamespace;
+		private bool predefined = false;
 		private readonly int len;
 		private readonly int lenm1;
 		private Asn1Definitions root;
@@ -66,12 +69,15 @@ namespace Waher.Content.Asn1
 		private int instantiationDepth = 0;
 		private int unnamedIndex = 0;
 
-		private Asn1Document(string Text, string Location, string[] ImportFolders)
+		private Asn1Document(string Text, string Location, string[] ImportFolders,
+			Asn1ReferenceFolder[] ReferenceFolders, string ReferenceNamespace)
 			: base(null)
 		{
 			this.text = Text;
 			this.location = Location;
-			this.importFolders = ImportFolders;
+			this.importFolders = ImportFolders ?? Array.Empty<string>();
+			this.referenceFolders = ReferenceFolders ?? Array.Empty<Asn1ReferenceFolder>();
+			this.referenceNamespace = ReferenceNamespace;
 			this.len = this.text.Length;
 			this.lenm1 = this.len - 1;
 			this.Document = this;
@@ -88,13 +94,31 @@ namespace Waher.Content.Asn1
 		/// <param name="ImportFolders">Import Folders.</param>
 		public static Task<Asn1Document> CreateAsync(string Text, string Location, string[] ImportFolders)
 		{
-			return CreateAsync(Text, Location, ImportFolders, null);
+			return CreateAsync(Text, Location, ImportFolders, null, null, null);
+		}
+
+		/// <summary>
+		/// Represents an ASN.1 document.
+		/// </summary>
+		/// <param name="Text">ASN.1 text to parse.</param>
+		/// <param name="Location">Location of file.</param>
+		/// <param name="ImportFolders">Import Folders.</param>
+		/// <param name="ReferenceFolders">Folders with ASN.1 definition files used as
+		/// references: Modules defined in them can be imported, but no code is generated for
+		/// them. Instead, code generated for them previously is referenced. (See
+		/// <see cref="Asn1ReferenceFolder"/>.)</param>
+		public static Task<Asn1Document> CreateAsync(string Text, string Location, string[] ImportFolders,
+			Asn1ReferenceFolder[] ReferenceFolders)
+		{
+			return CreateAsync(Text, Location, ImportFolders, ReferenceFolders, null, null);
 		}
 
 		private static async Task<Asn1Document> CreateAsync(string Text, string Location,
-			string[] ImportFolders, Asn1Document ImportedBy)
+			string[] ImportFolders, Asn1ReferenceFolder[] ReferenceFolders,
+			string ReferenceNamespace, Asn1Document ImportedBy)
 		{
-			Asn1Document Result = new Asn1Document(Text, Location, ImportFolders);
+			Asn1Document Result = new Asn1Document(Text, Location, ImportFolders,
+				ReferenceFolders, ReferenceNamespace);
 			Result.importedBy = ImportedBy;
 			Result.root = await Result.ParseDefinitions();
 			Result.root.SetParentNode(Result);
@@ -201,7 +225,10 @@ namespace Waher.Content.Asn1
 			if (!this.predefinedTypesUsed.ContainsKey(Name))
 			{
 				Asn1Document Doc = new Asn1Document(predefinedTypeDefinitions[Name],
-					Name, this.importFolders);
+					Name, this.importFolders, this.referenceFolders, null)
+				{
+					predefined = true
+				};
 
 				if (!(Doc.ParseStatement(Asn1Tags.Explicit, false, true) is Asn1TypeDefinition TypeDef))
 					throw this.SyntaxError("Unable to define predefined type: " + Name);
@@ -258,6 +285,33 @@ namespace Waher.Content.Asn1
 		public string[] ImportFolders => this.importFolders;
 
 		/// <summary>
+		/// Folders with ASN.1 definition files used as references: Modules defined in them
+		/// can be imported, but no code is generated for them. Instead, code generated for
+		/// them previously is referenced. (See <see cref="Asn1ReferenceFolder"/>.)
+		/// </summary>
+		public Asn1ReferenceFolder[] ReferenceFolders => this.referenceFolders;
+
+		/// <summary>
+		/// If the document is used as a reference, this property contains the base namespace
+		/// of the code generated for it previously. No code is generated for documents used
+		/// as references. If the document is not used as a reference, the property is null.
+		/// </summary>
+		public string ReferenceNamespace => this.referenceNamespace;
+
+		/// <summary>
+		/// If the document is used as a reference: No code is generated for it. Instead, code
+		/// generated for it previously, in the namespace <see cref="ReferenceNamespace"/>, is
+		/// referenced.
+		/// </summary>
+		public bool IsReference => !(this.referenceNamespace is null);
+
+		/// <summary>
+		/// If the document defines a predefined type (EXTERNAL, ObjectDescriptor), that is
+		/// not defined in any module.
+		/// </summary>
+		internal bool IsPredefined => this.predefined;
+
+		/// <summary>
 		/// Read from file.
 		/// </summary>
 		/// <param name="FileName">Filename.</param>
@@ -265,7 +319,7 @@ namespace Waher.Content.Asn1
 		/// <returns>ASN.1 document</returns>
 		public static Task<Asn1Document> FromFile(string FileName, string[] ImportFolders)
 		{
-			return FromFile(FileName, ImportFolders, null);
+			return FromFile(FileName, ImportFolders, null, null, null);
 		}
 
 		/// <summary>
@@ -273,13 +327,35 @@ namespace Waher.Content.Asn1
 		/// </summary>
 		/// <param name="FileName">Filename.</param>
 		/// <param name="ImportFolders">Import folders.</param>
+		/// <param name="ReferenceFolders">Folders with ASN.1 definition files used as
+		/// references: Modules defined in them can be imported, but no code is generated for
+		/// them. Instead, code generated for them previously is referenced. (See
+		/// <see cref="Asn1ReferenceFolder"/>.)</param>
+		/// <returns>ASN.1 document</returns>
+		public static Task<Asn1Document> FromFile(string FileName, string[] ImportFolders,
+			Asn1ReferenceFolder[] ReferenceFolders)
+		{
+			return FromFile(FileName, ImportFolders, ReferenceFolders, null, null);
+		}
+
+		/// <summary>
+		/// Read from file.
+		/// </summary>
+		/// <param name="FileName">Filename.</param>
+		/// <param name="ImportFolders">Import folders.</param>
+		/// <param name="ReferenceFolders">Reference folders.</param>
+		/// <param name="ReferenceNamespace">Base namespace of code generated for the
+		/// document previously, if the document is used as a reference, or null, if code is
+		/// to be generated for the document.</param>
 		/// <param name="ImportedBy">Document importing the document.</param>
 		/// <returns>ASN.1 document</returns>
 		internal static async Task<Asn1Document> FromFile(string FileName,
-			string[] ImportFolders, Asn1Document ImportedBy)
+			string[] ImportFolders, Asn1ReferenceFolder[] ReferenceFolders,
+			string ReferenceNamespace, Asn1Document ImportedBy)
 		{
 			string Text = await Files.ReadAllTextAsync(FileName);
-			return await CreateAsync(Text, FileName, ImportFolders, ImportedBy);
+			return await CreateAsync(Text, FileName, ImportFolders, ReferenceFolders,
+				ReferenceNamespace, ImportedBy);
 		}
 
 		/// <summary>
@@ -5594,7 +5670,14 @@ namespace Waher.Content.Asn1
 			{
 				ChunkedList<string> Fqn = new ChunkedList<string>();
 				Node.GetFullyQualifiedName(Fqn);
-				Fqn.Add(Settings.BaseNamespace);
+
+				// Code for nodes defined in documents used as references has been generated
+				// in the namespaces of the references. Predefined classes and types are
+				// generated in the base namespace, unless they are available in the namespace
+				// of a reference.
+
+				Fqn.Add(Settings.GetBaseNamespace(Node as Asn1Node ?? this,
+					Fqn.Count > 0 ? Fqn.LastItem : Identifier));
 
 				Fqn.Reverse();
 
@@ -5671,6 +5754,12 @@ namespace Waher.Content.Asn1
 		/// <returns>C# code</returns>
 		public async Task<string> ExportCSharp(CSharpExportSettings Settings)
 		{
+			// Documents used as references, and the predefined classes and types they use,
+			// are registered before types are declared, as they affect the namespaces of the
+			// types.
+
+			await Settings.Include(this);
+
 			this.DeclareTypes(Settings);
 
 			StringBuilder Output = new StringBuilder();
@@ -5693,9 +5782,18 @@ namespace Waher.Content.Asn1
 			CSharpExportState.Current = State;
 
 			// Types identified by Object Identifiers in information objects defined in
-			// any of the documents for which code is generated.
+			// any of the documents for which code is generated, and documents used as
+			// references.
 
-			await Settings.IdentifiableTypes.Include(this);
+			await Settings.Include(this);
+
+			if (this.IsReference)
+			{
+				throw new InvalidOperationException("Code is not generated for " +
+					this.location + ", as it is used as a reference. Code generated for it " +
+					"previously, in the namespace " + this.referenceNamespace +
+					", is referenced instead.");
+			}
 
 			Output.AppendLine("using Asn1 = Waher.Content.Asn1;");
 			Output.AppendLine("using Asn1F = System.Formats.Asn1;");

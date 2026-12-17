@@ -19,6 +19,13 @@ namespace Waher.Content.Asn1.Test
 			return Asn1Document.FromFile(Path.Combine("Examples", FileName), ImportFolders);
 		}
 
+		public static Task<Asn1Document> ParseAsn1Document(string FileName,
+			Asn1ReferenceFolder[] ReferenceFolders)
+		{
+			return Asn1Document.FromFile(Path.Combine("Examples", FileName), ImportFolders,
+				ReferenceFolders);
+		}
+
 		[TestMethod]
 		public async Task Test_01_WorldSchema()
 		{

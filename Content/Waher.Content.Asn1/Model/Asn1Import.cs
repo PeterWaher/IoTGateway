@@ -84,26 +84,55 @@ namespace Waher.Content.Asn1.Model
 
 			string Folder = Path.GetDirectoryName(this.Document.Location);
 			string Extension = Path.GetExtension(this.Document.Location);
-			string FileName = Path.Combine(Folder, this.module) + Extension;
+			string ReferenceNamespace = null;
+			string FileName = null;
 
-			if (!File.Exists(FileName))
+			// Modules defined in reference folders are used as references: No code is
+			// generated for them. Instead, code generated for them previously is referenced.
+			// Reference folders are searched first, to avoid generating duplicates of code
+			// already available.
+
+			foreach (Asn1ReferenceFolder ReferenceFolder in this.Document.ReferenceFolders)
 			{
-				FileName = null;
-
-				foreach (string ImportFolder in this.Document.ImportFolders)
+				FileName = Path.Combine(ReferenceFolder.Folder, this.module) + Extension;
+				if (File.Exists(FileName))
 				{
-					FileName = Path.Combine(ImportFolder, this.module) + Extension;
-					if (File.Exists(FileName))
-						break;
-					else
-						FileName = null;
+					ReferenceNamespace = ReferenceFolder.Namespace;
+					break;
+				}
+				else
+					FileName = null;
+			}
+
+			if (FileName is null)
+			{
+				FileName = Path.Combine(Folder, this.module) + Extension;
+
+				if (!File.Exists(FileName))
+				{
+					FileName = null;
+
+					foreach (string ImportFolder in this.Document.ImportFolders)
+					{
+						FileName = Path.Combine(ImportFolder, this.module) + Extension;
+						if (File.Exists(FileName))
+							break;
+						else
+							FileName = null;
+					}
+
+					if (FileName is null)
+					{
+						throw new FileNotFoundException("Unable to find import file for module " +
+							this.module + ", imported by " + this.Document.Location + ".");
+					}
 				}
 
-				if (FileName is null)
-				{
-					throw new FileNotFoundException("Unable to find import file for module " +
-						this.module + ", imported by " + this.Document.Location + ".");
-				}
+				// Code for modules imported by modules used as references has been generated
+				// together with the code of the modules importing them, in the same
+				// namespace.
+
+				ReferenceNamespace = this.Document.ReferenceNamespace;
 			}
 
 			// Circular imports: If the document to import is being parsed, it imports the
@@ -116,7 +145,8 @@ namespace Waher.Content.Asn1.Model
 			else
 			{
 				this.importedDocument = await Asn1Document.FromFile(FileName,
-					this.Document.ImportFolders, this.Document);
+					this.Document.ImportFolders, this.Document.ReferenceFolders,
+					ReferenceNamespace, this.Document);
 
 				// Modules imported by multiple modules are only parsed once.
 

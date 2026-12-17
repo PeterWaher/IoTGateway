@@ -36,6 +36,16 @@ namespace Waher.Content.Asn1
 	/// classes of types defined in the information objects themselves are nested in the
 	/// classes generated for the information objects, and are named after the type
 	/// fields, with the suffix Value.
+	///
+	/// Code is not generated for types defined in documents used as references (see
+	/// <see cref="Asn1ReferenceFolder"/>). The classes generated for them previously only
+	/// support the Object Identifiers of information objects defined in documents used
+	/// as references. If information objects defined in documents for which code is
+	/// generated identify such types by other Object Identifiers, classes deriving from
+	/// the referenced classes are generated, supporting these Object Identifiers. They are
+	/// named after the types, with the suffix Identified. (Partial classes cannot span
+	/// assemblies.) Value classes for such types are generated in full, in the namespaces
+	/// of the modules defining the information objects.
 	/// </summary>
 	internal class CSharpIdentifiableTypes
 	{
@@ -57,6 +67,19 @@ namespace Waher.Content.Asn1
 		/// </summary>
 		public CSharpIdentifiableTypes()
 		{
+		}
+
+		/// <summary>
+		/// Documents included, directly or indirectly, when generating code.
+		/// </summary>
+		public Asn1Document[] Documents
+		{
+			get
+			{
+				Asn1Document[] Result = new Asn1Document[this.documents.Count];
+				this.documents.Keys.CopyTo(Result, 0);
+				return Result;
+			}
 		}
 
 		#region Analysis
@@ -219,11 +242,11 @@ namespace Waher.Content.Asn1
 					Asn1Type Construct = ResolveConstruct(TypeSetting.Type, 0);
 
 					if (!(Construct is null))
-						this.AddIdentification(Construct, Interface, Oid, Instance.Name);
+						this.AddIdentification(Construct, Interface, Oid, Instance.Name, Instance.Document);
 					else if (TryGetValueType(TypeSetting.Type, out Asn1Node ValueType))
 					{
 						this.valueTypes[ValueType] = true;
-						this.AddIdentification(ValueType, Interface, Oid, Instance.Name);
+						this.AddIdentification(ValueType, Interface, Oid, Instance.Name, Instance.Document);
 					}
 				}
 				else if (Properties.TryGetValue(Property.Name, out Asn1Node Setting) &&
@@ -269,7 +292,7 @@ namespace Waher.Content.Asn1
 		}
 
 		private void AddIdentification(Asn1Node Construct, IdentifiableInterface Interface,
-			string Oid, string ObjectName)
+			string Oid, string ObjectName, Asn1Document ObjectDocument)
 		{
 			if (!this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
 			{
@@ -281,12 +304,49 @@ namespace Waher.Content.Asn1
 			{
 				if (Identification.Interface == Interface && Identification.Oid == Oid)
 				{
-					Identification.AddObjectName(ObjectName);
+					Identification.AddObject(ObjectName, ObjectDocument);
 					return;
 				}
 			}
 
-			List.Add(new Identification(Interface, Oid, ObjectName));
+			List.Add(new Identification(Interface, Oid, ObjectName, ObjectDocument));
+		}
+
+		/// <summary>
+		/// Gets the document in which the class (or value class) of a type identified by
+		/// Object Identifiers is generated.
+		/// </summary>
+		/// <param name="Node">SEQUENCE, SET or CHOICE type, or node identifying the type
+		/// of a value class.</param>
+		/// <returns>Document in which the class is generated.</returns>
+		private static Asn1Document GetGeneratingDocument(Asn1Node Node)
+		{
+			// Types instantiated from parameterized types are parsed in the documents
+			// defining the parameterized types, but are generated where they are
+			// instantiated. Types defined in information objects are generated in the
+			// classes of the information objects.
+
+			if (Node is Asn1TypeDefinition TypeDef)
+				return TypeDef.Document;
+			else if (Node.Parent is Asn1TypeDefinition Parent)
+				return Parent.Document;
+			else if (Node.TryGetAncestor(out Asn1ClassInstance Instance))
+				return Instance.Document;
+			else
+				return Node.Document;
+		}
+
+		/// <summary>
+		/// Checks if the class (or value class) of a type identified by Object Identifiers
+		/// is defined in a document used as a reference. Such classes are not generated.
+		/// Code generated for the document previously is referenced instead.
+		/// </summary>
+		/// <param name="Node">SEQUENCE, SET or CHOICE type, or node identifying the type
+		/// of a value class.</param>
+		/// <returns>If the class is defined in a document used as a reference.</returns>
+		private static bool IsReferenced(Asn1Node Node)
+		{
+			return GetGeneratingDocument(Node)?.IsReference ?? false;
 		}
 
 		/// <summary>
@@ -697,12 +757,18 @@ namespace Waher.Content.Asn1
 				return false;
 			}
 
-			if (Interface is null)
-				return true;
+			// Classes generated previously, for types defined in documents used as
+			// references, only implement the interfaces of identifications made in
+			// documents used as references.
+
+			bool Referenced = IsReferenced(Construct);
 
 			foreach (Identification Identification in List)
 			{
-				if (Identification.Interface.IsOrDerivesFrom(Interface))
+				if (Referenced && !Identification.DefinedInReference)
+					continue;
+
+				if (Interface is null || Identification.Interface.IsOrDerivesFrom(Interface))
 					return true;
 			}
 
@@ -721,15 +787,32 @@ namespace Waher.Content.Asn1
 		{
 			if (!this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
 				return "Asn1.Construct";
+			else
+				return GetBaseTypes(List, null, State);
+		}
 
+		/// <summary>
+		/// Gets the base class and interfaces of a class of identifiable types.
+		/// </summary>
+		/// <param name="List">Identifications of the type.</param>
+		/// <param name="BaseClass">C# reference to the base class, or null, if the class
+		/// derives from the partial abstract base class of the first interface.</param>
+		/// <param name="State">C# export state.</param>
+		/// <returns>C# base class and interfaces.</returns>
+		private static string GetBaseTypes(ChunkedList<Identification> List, string BaseClass,
+			CSharpExportState State)
+		{
 			ChunkedList<IdentifiableInterface> Implemented = new ChunkedList<IdentifiableInterface>();
 			StringBuilder sb = new StringBuilder();
+
+			if (!(BaseClass is null))
+				sb.Append(BaseClass);
 
 			foreach (Identification Identification in List)
 			{
 				IdentifiableInterface Interface = Identification.Interface;
 
-				if (Implemented.Count == 0)
+				if (sb.Length == 0)
 					sb.Append(Interface.GetBaseClassReference(State));
 				else
 				{
@@ -769,9 +852,23 @@ namespace Waher.Content.Asn1
 		internal void ExportMembers(StringBuilder Output, CSharpExportState State, int Indent,
 			Asn1Node Construct)
 		{
-			if (!this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
-				return;
+			if (this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
+				ExportMembers(Output, Indent, List, null);
+		}
 
+		/// <summary>
+		/// Exports members of identifiable types.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="List">Identifications of the type.</param>
+		/// <param name="ClassName">C# name of the class, if the members are implemented
+		/// explicitly, in a class deriving from a class generated previously for a type
+		/// defined in a document used as a reference, or null, if the members override the
+		/// members of the partial abstract base classes.</param>
+		private static void ExportMembers(StringBuilder Output, int Indent,
+			ChunkedList<Identification> List, string ClassName)
+		{
 			Dictionary<string, ChunkedList<string>> NamesByOid = new Dictionary<string, ChunkedList<string>>();
 			ChunkedList<string> Oids = new ChunkedList<string>();
 
@@ -792,10 +889,19 @@ namespace Waher.Content.Asn1
 			}
 
 			// public Grade Supports(ObjectId)
+			//
+			// Classes deriving from classes generated previously, implement the interfaces
+			// explicitly, as the classes they derive from may not be identifiable types.
+			// Types are found and created using the interfaces.
 
 			Output.AppendLine();
 			JSON.Indent(Output, Indent);
-			Output.AppendLine("public override Waher.Runtime.Inventory.Grade Supports(Asn1.ObjectId Oid)");
+
+			if (ClassName is null)
+				Output.AppendLine("public override Waher.Runtime.Inventory.Grade Supports(Asn1.ObjectId Oid)");
+			else
+				Output.AppendLine("Waher.Runtime.Inventory.Grade Waher.Runtime.Inventory.IProcessingSupport<Asn1.ObjectId>.Supports(Asn1.ObjectId Oid)");
+
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("{");
 
@@ -840,11 +946,34 @@ namespace Waher.Content.Asn1
 
 			Output.AppendLine();
 			JSON.Indent(Output, Indent);
-			Output.AppendLine("public override Asn1.IIdentifiableType CreateInstance(Asn1F.AsnReader Reader)");
-			JSON.Indent(Output, Indent);
-			Output.AppendLine("{");
-			JSON.Indent(Output, Indent + 1);
-			Output.AppendLine("return Create(Reader);");
+
+			if (ClassName is null)
+			{
+				Output.AppendLine("public override Asn1.IIdentifiableType CreateInstance(Asn1F.AsnReader Reader)");
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("{");
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("return Create(Reader);");
+			}
+			else
+			{
+				// The static Create method of the class derived from creates instances
+				// of the class derived from.
+
+				Output.AppendLine("Asn1.IIdentifiableType Asn1.IIdentifiableType.CreateInstance(Asn1F.AsnReader Reader)");
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("{");
+				JSON.Indent(Output, Indent + 1);
+				Output.Append(ClassName);
+				Output.Append(" _Result = new ");
+				Output.Append(ClassName);
+				Output.AppendLine("();");
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("_Result.Read(Reader);");
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("return _Result;");
+			}
+
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
 		}
@@ -865,10 +994,14 @@ namespace Waher.Content.Asn1
 		internal Task ExportValueClass(StringBuilder Output, CSharpExportState State,
 			int Indent, Asn1TypeDefinition TypeDef)
 		{
-			if (TypeDef.Document != State.Document || !this.valueTypes.ContainsKey(TypeDef))
+			if (TypeDef.Document != State.Document ||
+				!this.valueTypes.ContainsKey(TypeDef) ||
+				!this.identifications.TryGetValue(TypeDef, out ChunkedList<Identification> List))
+			{
 				return Task.CompletedTask;
+			}
 
-			return this.ExportValueClass(Output, State, Indent, TypeDef,
+			return ExportValueClass(Output, State, Indent, List,
 				new Asn1TypeReference(TypeDef.Name, TypeDef.Document),
 				GetValueClassName(TypeDef.Name));
 		}
@@ -887,10 +1020,14 @@ namespace Waher.Content.Asn1
 		internal Task ExportValueClass(StringBuilder Output, CSharpExportState State,
 			int Indent, Model.Classes.Asn1PropertyTypeReference Setting)
 		{
-			if (Setting.Type is null || !this.valueTypes.ContainsKey(Setting.Type))
+			if (Setting.Type is null ||
+				!this.valueTypes.ContainsKey(Setting.Type) ||
+				!this.identifications.TryGetValue(Setting.Type, out ChunkedList<Identification> List))
+			{
 				return Task.CompletedTask;
+			}
 
-			return this.ExportValueClass(Output, State, Indent, Setting.Type, Setting.Type,
+			return ExportValueClass(Output, State, Indent, List, Setting.Type,
 				GetValueClassName(Setting.Name));
 		}
 
@@ -910,11 +1047,11 @@ namespace Waher.Content.Asn1
 		/// <param name="Output">C# Output.</param>
 		/// <param name="State">C# export state.</param>
 		/// <param name="Indent">Indentation</param>
-		/// <param name="Key">Node identifying the type of the value class.</param>
+		/// <param name="List">Identifications of the type of the value class.</param>
 		/// <param name="Type">Type of values.</param>
 		/// <param name="ClassName">C# name of value class.</param>
-		private async Task ExportValueClass(StringBuilder Output, CSharpExportState State,
-			int Indent, Asn1Node Key, Asn1Type Type, string ClassName)
+		private static async Task ExportValueClass(StringBuilder Output, CSharpExportState State,
+			int Indent, ChunkedList<Identification> List, Asn1Type Type, string ClassName)
 		{
 			State.ClosePending(Output);
 
@@ -924,7 +1061,7 @@ namespace Waher.Content.Asn1
 			Output.Append("public partial class ");
 			Output.Append(ClassName);
 			Output.Append(" : ");
-			Output.AppendLine(this.GetBaseTypes(Key, State));
+			Output.AppendLine(GetBaseTypes(List, null, State));
 
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("{");
@@ -1057,9 +1194,144 @@ namespace Waher.Content.Asn1
 
 			// Types identified by Object Identifiers (IIdentifiableType)
 
-			this.ExportMembers(Output, State, Indent, Key);
+			ExportMembers(Output, Indent, List, null);
 
 			Indent--;
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("}");
+			Output.AppendLine();
+		}
+
+		#endregion
+
+		#region Referenced types
+
+		/// <summary>
+		/// Exports classes for types defined in documents used as references, identified
+		/// by Object Identifiers of information objects defined in the document being
+		/// exported. Code is not generated for documents used as references. The classes
+		/// generated for them previously, only support the Object Identifiers of
+		/// information objects defined in documents used as references.
+		///
+		/// For SEQUENCE, SET and CHOICE types, classes deriving from the referenced
+		/// classes are generated, named after the types, with the suffix Identified. (Partial
+		/// classes cannot span assemblies.) For other types, value classes are generated,
+		/// named after the types, with the suffix Value.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		internal async Task ExportReferencedTypes(StringBuilder Output, CSharpExportState State,
+			int Indent)
+		{
+			if (State.Document is null || State.Document.IsReference)
+				return;
+
+			SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> Constructs =
+				new SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>>(StringComparer.Ordinal);
+			SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> ValueTypes =
+				new SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>>(StringComparer.Ordinal);
+
+			foreach (KeyValuePair<Asn1Node, ChunkedList<Identification>> P in this.identifications)
+			{
+				if (!IsReferenced(P.Key))
+					continue;
+
+				// Identifications made in documents used as references, are supported by
+				// the classes generated previously.
+
+				ChunkedList<Identification> Local = null;
+
+				foreach (Identification Identification in P.Value)
+				{
+					if (Identification.IsDefinedIn(State.Document) &&
+						!Identification.DefinedInReference)
+					{
+						if (Local is null)
+							Local = new ChunkedList<Identification>();
+
+						Local.Add(Identification);
+					}
+				}
+
+				if (Local is null)
+					continue;
+
+				if (P.Key is Asn1TypeDefinition TypeDef)
+				{
+					if (this.valueTypes.ContainsKey(TypeDef))
+						AddUnique(ValueTypes, Constructs, GetValueClassName(TypeDef.Name), TypeDef, Local);
+				}
+				else if (P.Key.Parent is Asn1TypeDefinition ConstructDef)
+				{
+					AddUnique(Constructs, ValueTypes, Asn1Node.ToCSharp(ConstructDef.Name) + "Identified",
+						ConstructDef, Local);
+				}
+
+				// Types defined in information objects in documents used as references, are
+				// only accessible through the information objects, and are not extended.
+			}
+
+			foreach (KeyValuePair<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> P in Constructs)
+				ExportIdentifiedClass(Output, State, Indent, P.Value.Key, P.Value.Value, P.Key);
+
+			foreach (KeyValuePair<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> P in ValueTypes)
+			{
+				Asn1TypeDefinition TypeDef = P.Value.Key;
+
+				await ExportValueClass(Output, State, Indent, P.Value.Value,
+					new Asn1TypeReference(TypeDef.Name, TypeDef.Document), P.Key);
+			}
+		}
+
+		private static void AddUnique(
+			SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> Classes,
+			SortedDictionary<string, KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>> OtherClasses,
+			string ClassName, Asn1TypeDefinition TypeDef, ChunkedList<Identification> List)
+		{
+			// Types with the same name may be defined in different modules used as
+			// references.
+
+			string Name = ClassName;
+			int i = 1;
+
+			while (Classes.ContainsKey(Name) || OtherClasses.ContainsKey(Name))
+				Name = ClassName + (++i).ToString();
+
+			Classes[Name] = new KeyValuePair<Asn1TypeDefinition, ChunkedList<Identification>>(TypeDef, List);
+		}
+
+		/// <summary>
+		/// Exports a class deriving from a class generated previously, for a SEQUENCE, SET or
+		/// CHOICE type defined in a document used as a reference, supporting Object
+		/// Identifiers of information objects defined in the document being exported.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="TypeDef">Type definition, in a document used as a reference.</param>
+		/// <param name="List">Identifications made in the document being exported.</param>
+		/// <param name="ClassName">C# name of the class.</param>
+		private static void ExportIdentifiedClass(StringBuilder Output, CSharpExportState State,
+			int Indent, Asn1TypeDefinition TypeDef, ChunkedList<Identification> List,
+			string ClassName)
+		{
+			State.ClosePending(Output);
+
+			string BaseClass = Asn1Node.ToCSharp(TypeDef.Document.GetFullyQualifiedName(
+				State.Settings, TypeDef.Name));
+
+			JSON.Indent(Output, Indent);
+			Output.Append("public partial class ");
+			Output.Append(ClassName);
+			Output.Append(" : ");
+			Output.AppendLine(GetBaseTypes(List, BaseClass, State));
+
+			JSON.Indent(Output, Indent);
+			Output.AppendLine("{");
+
+			ExportMembers(Output, Indent + 1, List, ClassName);
 
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
@@ -1521,13 +1793,31 @@ namespace Waher.Content.Asn1
 
 		private string Qualify(CSharpExportState State, string Name)
 		{
-			// Predefined classes are generated in the base namespace, enclosing the
-			// namespaces of the modules.
+			if (State is null)
+				return Name;
+			else if (this.Document is null)
+			{
+				// Predefined classes are generated in the base namespace, enclosing the
+				// namespaces of the modules, unless they are available in the namespace
+				// of a reference.
 
-			if (this.Document?.Root is null || this.Document == State?.Document)
+				string Namespace = State.Settings.GetPredefinedNamespace(this.ClassReference);
+
+				if (Namespace == State.Settings.BaseNamespace)
+					return Name;
+				else
+					return Namespace + "." + Name;
+			}
+			else if (this.Document.Root is null || this.Document == State.Document)
 				return Name;
 			else
-				return State.Settings.Namespace(this.Document.Root.Identifier) + "." + Name;
+			{
+				// Classes defined in documents used as references are generated in the
+				// namespaces of the references.
+
+				return State.Settings.Namespace(this.Document, this.Document.Root.Identifier) +
+					"." + Name;
+			}
 		}
 
 		/// <summary>
@@ -1557,6 +1847,7 @@ namespace Waher.Content.Asn1
 	internal class Identification
 	{
 		private readonly ChunkedList<string> objectNames = new ChunkedList<string>();
+		private readonly ChunkedList<Asn1Document> objectDocuments = new ChunkedList<Asn1Document>();
 
 		/// <summary>
 		/// Identification of a type, by an information object.
@@ -1564,11 +1855,13 @@ namespace Waher.Content.Asn1
 		/// <param name="Interface">Interface of the class of identifiable types.</param>
 		/// <param name="Oid">Object Identifier, in dotted notation.</param>
 		/// <param name="ObjectName">Name of information object.</param>
-		public Identification(IdentifiableInterface Interface, string Oid, string ObjectName)
+		/// <param name="ObjectDocument">Document defining the information object.</param>
+		public Identification(IdentifiableInterface Interface, string Oid, string ObjectName,
+			Asn1Document ObjectDocument)
 		{
 			this.Interface = Interface;
 			this.Oid = Oid;
-			this.AddObjectName(ObjectName);
+			this.AddObject(ObjectName, ObjectDocument);
 		}
 
 		/// <summary>
@@ -1588,16 +1881,50 @@ namespace Waher.Content.Asn1
 		public string[] ObjectNames => this.objectNames.ToArray();
 
 		/// <summary>
-		/// Adds the name of an information object identifying the type.
+		/// Adds an information object identifying the type.
 		/// </summary>
 		/// <param name="ObjectName">Name of information object.</param>
-		public void AddObjectName(string ObjectName)
+		/// <param name="ObjectDocument">Document defining the information object.</param>
+		public void AddObject(string ObjectName, Asn1Document ObjectDocument)
 		{
+			if (!(ObjectDocument is null) && !this.objectDocuments.Contains(ObjectDocument))
+				this.objectDocuments.Add(ObjectDocument);
+
 			if (!string.IsNullOrEmpty(ObjectName) &&
 				!ObjectName.StartsWith("unnamed") &&
 				!this.objectNames.Contains(ObjectName))
 			{
 				this.objectNames.Add(ObjectName);
+			}
+		}
+
+		/// <summary>
+		/// Checks if an information object identifying the type is defined in a document.
+		/// </summary>
+		/// <param name="Document">Document.</param>
+		/// <returns>If an information object identifying the type is defined in the
+		/// document.</returns>
+		public bool IsDefinedIn(Asn1Document Document)
+		{
+			return this.objectDocuments.Contains(Document);
+		}
+
+		/// <summary>
+		/// If an information object identifying the type is defined in a document used as
+		/// a reference. Classes generated previously for documents used as references
+		/// support the identification.
+		/// </summary>
+		public bool DefinedInReference
+		{
+			get
+			{
+				foreach (Asn1Document Document in this.objectDocuments)
+				{
+					if (Document.IsReference)
+						return true;
+				}
+
+				return false;
 			}
 		}
 	}

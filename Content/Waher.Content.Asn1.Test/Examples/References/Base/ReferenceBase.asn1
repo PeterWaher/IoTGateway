@@ -1,0 +1,77 @@
+ReferenceBase DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module used as a reference, when generating code for modules importing it: No code
+    -- is generated for it. Instead, code generated for it previously (for instance in
+    -- another library), is referenced.
+
+    IMPORTS
+        ReferenceName, id-reference
+            FROM ReferenceCommon;
+
+    -- Class with type fields. Interfaces and partial abstract base classes are generated
+    -- for the type fields, together with the code of this module.
+
+    ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL,
+        &Key        OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] [KEY &Key] }
+
+    -- Parameterized type, instantiated in modules importing it. Instances are generated
+    -- in the modules instantiating them.
+
+    AlgorithmIdentifier{ALGORITHM:AlgorithmSet} ::= SEQUENCE {
+        algorithm   ALGORITHM.&id ({AlgorithmSet}),
+        parameters  ALGORITHM.&Params ({AlgorithmSet}{@algorithm}) OPTIONAL
+    }
+
+    BaseAlgorithmIdentifier ::= AlgorithmIdentifier{{BaseAlgorithms}}
+
+    BaseAlgorithms ALGORITHM ::= { baseAlg, ... }
+
+    baseAlg ALGORITHM ::= {
+        IDENTIFIER  id-baseAlg
+        PARAMS      BaseParameters
+        KEY         BaseKey
+    }
+
+    -- Types identified by Object Identifiers of information objects defined in this
+    -- module.
+
+    BaseParameters ::= SEQUENCE {
+        rounds      INTEGER,
+        label       ReferenceName OPTIONAL
+    }
+
+    BaseKey ::= OCTET STRING
+
+    -- Types not identified by Object Identifiers of information objects defined in this
+    -- module.
+
+    PlainParameters ::= SEQUENCE {
+        flag        BOOLEAN,
+        size        INTEGER
+    }
+
+    Counter ::= INTEGER
+
+    -- Alias of the predefined class TYPE-IDENTIFIER. Predefined classes are generated
+    -- once. Modules referencing this module, reuse the code generated together with the
+    -- code of this module.
+
+    CONTENT-TYPE ::= TYPE-IDENTIFIER
+
+    ContentInfo ::= SEQUENCE {
+        contentType CONTENT-TYPE.&id ({Contents}),
+        content     [0] EXPLICIT CONTENT-TYPE.&Type ({Contents}{@contentType})
+    }
+
+    data CONTENT-TYPE ::= { OCTET STRING IDENTIFIED BY id-data }
+
+    Contents CONTENT-TYPE ::= { data, ... }
+
+    id-base     OBJECT IDENTIFIER ::= { id-reference 1 }
+    id-baseAlg  OBJECT IDENTIFIER ::= { id-base 1 }
+    id-data     OBJECT IDENTIFIER ::= { id-base 2 }
+END

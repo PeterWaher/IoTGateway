@@ -22,6 +22,8 @@ namespace Waher.Content.Asn1.Test
 			public string CSharp;
 			public byte[] Dll;
 			public byte[] Pdb;
+			public CSharpExportSettings Settings;
+			public Dictionary<string, string> Code;
 		}
 
 		/// <summary>
@@ -36,33 +38,72 @@ namespace Waher.Content.Asn1.Test
 			return GenerateCSharp(FileName, "Test");
 		}
 
-		public static async Task<CSharpResults> GenerateCSharp(string FileName, string BaseNamespace)
+		public static Task<CSharpResults> GenerateCSharp(string FileName, string BaseNamespace)
 		{
-			Asn1Document Doc = await ParsingTests.ParseAsn1Document(FileName);
+			return GenerateCSharp(BaseNamespace, null, [], FileName);
+		}
+
+		/// <summary>
+		/// Generates C# code from ASN.1 files, using the same export settings, and compiles
+		/// it into an assembly.
+		/// </summary>
+		/// <param name="BaseNamespace">Base namespace of generated code. Also the name of
+		/// the assembly.</param>
+		/// <param name="ReferenceFolders">Folders with ASN.1 files used as references: No
+		/// code is generated for modules defined in them. Instead, code generated for them
+		/// previously, is referenced.</param>
+		/// <param name="References">Images of assemblies compiled previously, from code
+		/// generated for modules used as references.</param>
+		/// <param name="FileNames">ASN.1 files, relative to the Examples folder.</param>
+		/// <returns>Generated code, and compiled assembly.</returns>
+		public static async Task<CSharpResults> GenerateCSharp(string BaseNamespace,
+			Asn1ReferenceFolder[] ReferenceFolders, byte[][] References, params string[] FileNames)
+		{
 			CSharpExportSettings Settings = new(BaseNamespace);
-			string CSharp = await Doc.ExportCSharp(Settings);
-			string CSharpFileName = Path.Combine("Examples", Path.ChangeExtension(FileName, ".cs"));
-			string CSharpFolder = Path.GetDirectoryName(CSharpFileName);
+			Dictionary<string, string> Code = [];
+			List<SyntaxTree> Modules = [];
+			string CSharp = null;
+			string CSharpFolder = null;
 
-			if (!Directory.Exists(CSharpFolder))
-				Directory.CreateDirectory(CSharpFolder);
+			foreach (string FileName in FileNames)
+			{
+				Asn1Document Doc = await ParsingTests.ParseAsn1Document(FileName, ReferenceFolders);
+				string CSharp2 = await Doc.ExportCSharp(Settings);
+				string CSharpFileName = Path.Combine("Examples", Path.ChangeExtension(FileName, ".cs"));
 
-			File.WriteAllText(CSharpFileName, CSharp);
+				if (CSharpFolder is null)
+				{
+					CSharp = CSharp2;
+					CSharpFolder = Path.GetDirectoryName(CSharpFileName);
 
-			List<SyntaxTree> Modules = [CSharpSyntaxTree.ParseText(CSharp, parseOptions, FileName, Encoding.UTF8)];
+					if (!Directory.Exists(CSharpFolder))
+						Directory.CreateDirectory(CSharpFolder);
+				}
+
+				File.WriteAllText(CSharpFileName, CSharp2);
+
+				Code[Doc.Root?.Identifier ?? FileName] = CSharp2;
+				Modules.Add(CSharpSyntaxTree.ParseText(CSharp2, parseOptions, FileName, Encoding.UTF8));
+			}
 
 			foreach (string ImportedModule in Settings.Modules)
 			{
 				string CSharp2 = Settings.GetCode(ImportedModule);
 
+				Code[ImportedModule] = CSharp2;
 				Modules.Add(CSharpSyntaxTree.ParseText(CSharp2, parseOptions, ImportedModule, Encoding.UTF8));
 
 				string CSharpFileName2 = Path.Combine(CSharpFolder, ImportedModule + ".cs");
 				File.WriteAllText(CSharpFileName2, CSharp2);
 			}
 
+			List<MetadataReference> AllReferences = GetReferences();
+
+			foreach (byte[] Reference in References)
+				AllReferences.Add(MetadataReference.CreateFromImage(Reference));
+
 			CSharpCompilation Compilation = CSharpCompilation.Create(
-				BaseNamespace, [.. Modules], GetReferences(),
+				BaseNamespace, [.. Modules], AllReferences,
 				new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
 			MemoryStream Output = new();
@@ -109,13 +150,9 @@ namespace Waher.Content.Asn1.Test
 				sb.AppendLine();
 				sb.AppendLine();
 				sb.AppendLine("Code generated:");
-				sb.AppendLine();
-				sb.AppendLine(CSharp);
 
-				foreach (string ImportedModule in Settings.Modules)
+				foreach (string CSharp2 in Code.Values)
 				{
-					string CSharp2 = Settings.GetCode(ImportedModule);
-
 					sb.AppendLine();
 					sb.AppendLine(new string('-', 80));
 					sb.AppendLine();
@@ -131,7 +168,9 @@ namespace Waher.Content.Asn1.Test
 			{
 				CSharp = CSharp,
 				Dll = Output.ToArray(),
-				Pdb = PdbOutput.ToArray()
+				Pdb = PdbOutput.ToArray(),
+				Settings = Settings,
+				Code = Code
 			};
 		}
 

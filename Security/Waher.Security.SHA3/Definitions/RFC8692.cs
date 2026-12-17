@@ -1,7 +1,7 @@
 ﻿using Asn1 = Waher.Content.Asn1;
 using Asn1F = System.Formats.Asn1;
-using Waher.Security.SHA3.Definitions.AlgorithmInformation_2009;
-using Waher.Security.SHA3.Definitions.PKIXAlgs_2009;
+using Waher.Security.PKCS.Certificates.AlgorithmInformation_2009;
+using Waher.Security.PKCS.Certificates.PKIXAlgs_2009;
 
 /********************************************************************************
  *
@@ -110,8 +110,8 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_RSASSA_PSS_SHAKE128;
 			this.KeyValue = new RSAPublicKey();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.cRLSign;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.cRLSign;
 		}
 
 		public new static pk_rsaSSA_PSS_SHAKE128 Create(Asn1F.AsnReader Reader)
@@ -141,8 +141,8 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_RSASSA_PSS_SHAKE256;
 			this.KeyValue = new RSAPublicKey();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.cRLSign;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.cRLSign;
 		}
 
 		public new static pk_rsaSSA_PSS_SHAKE256 Create(Asn1F.AsnReader Reader)
@@ -283,7 +283,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		public sa_rsassapssWithSHAKE128()
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_RSASSA_PSS_SHAKE128;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_shake128() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_rsa(), new pk_rsaSSA_PSS_SHAKE128() };
 			this.smimeCaps = new unnamed5();
@@ -343,7 +343,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		public sa_rsassapssWithSHAKE256()
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_RSASSA_PSS_SHAKE256;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_shake256() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_rsa(), new pk_rsaSSA_PSS_SHAKE256() };
 			this.smimeCaps = new unnamed6();
@@ -404,7 +404,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_ecdsa_with_shake128;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_shake128() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed7();
@@ -465,7 +465,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 		{
 			this.id = Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019._DefinedValues.id_ecdsa_with_shake256;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_shake256() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed8();
@@ -517,6 +517,54 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgsForSHAKE_2019
 			_Result = new unnamed8();
 			_Result.Read(Reader);
 			return true;
+		}
+	}
+
+	public partial class ECDSA_Sig_ValueIdentified : Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value, Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value
+	{
+
+		Waher.Runtime.Inventory.Grade Waher.Runtime.Inventory.IProcessingSupport<Asn1.ObjectId>.Supports(Asn1.ObjectId Oid)
+		{
+			switch (Oid?.Oid)
+			{
+				case "1.3.6.1.5.5.7.6.32":   // sa-ecdsaWithSHAKE128
+				case "1.3.6.1.5.5.7.6.33":   // sa-ecdsaWithSHAKE256
+					return Waher.Runtime.Inventory.Grade.Ok;
+
+				default:
+					return Waher.Runtime.Inventory.Grade.NotAtAll;
+			}
+		}
+
+		Asn1.IIdentifiableType Asn1.IIdentifiableType.CreateInstance(Asn1F.AsnReader Reader)
+		{
+			ECDSA_Sig_ValueIdentified _Result = new ECDSA_Sig_ValueIdentified();
+			_Result.Read(Reader);
+			return _Result;
+		}
+	}
+
+	public partial class RSAPublicKeyIdentified : Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey, Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IPUBLIC_KEY_KeyValue
+	{
+
+		Waher.Runtime.Inventory.Grade Waher.Runtime.Inventory.IProcessingSupport<Asn1.ObjectId>.Supports(Asn1.ObjectId Oid)
+		{
+			switch (Oid?.Oid)
+			{
+				case "1.3.6.1.5.5.7.6.30":   // pk-rsaSSA-PSS-SHAKE128
+				case "1.3.6.1.5.5.7.6.31":   // pk-rsaSSA-PSS-SHAKE256
+					return Waher.Runtime.Inventory.Grade.Ok;
+
+				default:
+					return Waher.Runtime.Inventory.Grade.NotAtAll;
+			}
+		}
+
+		Asn1.IIdentifiableType Asn1.IIdentifiableType.CreateInstance(Asn1F.AsnReader Reader)
+		{
+			RSAPublicKeyIdentified _Result = new RSAPublicKeyIdentified();
+			_Result.Read(Reader);
+			return _Result;
 		}
 	}
 

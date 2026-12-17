@@ -187,16 +187,17 @@ namespace Waher.Content.Asn1.Model.Classes
 		{
 			// Information objects defined inline in information object sets are not
 			// named in their modules. Their classes are generated in the namespaces of
-			// the modules defining them, using names that are only unique within each
-			// module. References from other modules must therefore be qualified.
+			// the modules defining them (or of references, if the modules are used as
+			// references), using names that are only unique within each module. References
+			// from other modules must therefore be qualified.
 
 			if (!(State?.Document is null) &&
 				!(this.Document?.Root is null) &&
 				this.Document != State.Document &&
 				!(this.Document.namedNodes.TryGetValue(this.name, out Asn1Node Node) && Node == this))
 			{
-				return State.Settings.Namespace(this.Document.Root.Identifier) + "." +
-					ToCSharp(this.name);
+				return State.Settings.Namespace(this.Document, this.Document.Root.Identifier) +
+					"." + ToCSharp(this.name);
 			}
 			else
 				return ToCSharp(State, this, this.name);

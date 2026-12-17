@@ -1,0 +1,86 @@
+Referencing DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module importing definitions from modules used as references. Code is only
+    -- generated for this module. Generated code refers to code generated for the
+    -- referenced modules previously, using the namespaces of the references.
+
+    IMPORTS
+        ALGORITHM, AlgorithmIdentifier{}, BaseAlgorithms, BaseParameters, BaseKey,
+        PlainParameters, Counter, CONTENT-TYPE, ContentInfo, id-base
+            FROM ReferenceBase
+        ReferenceName
+            FROM ReferenceCommon;
+
+    -- Instance of a parameterized type defined in a referenced module. The class
+    -- generated for the parameterized type, in the referenced module, is reused.
+
+    LocalAlgorithmIdentifier ::= AlgorithmIdentifier{{LocalAlgorithms}}
+
+    LocalAlgorithms ALGORITHM ::= {
+        BaseAlgorithms |
+        localAlg |
+        derivedAlg |
+        plainAlg |
+        counterAlg,
+        ...
+    }
+
+    -- Type defined in this module, identified by an Object Identifier. Its class derives
+    -- from the partial abstract base class generated for the referenced class.
+
+    localAlg ALGORITHM ::= {
+        IDENTIFIER  id-localAlg
+        PARAMS      LocalParameters
+    }
+
+    LocalParameters ::= SEQUENCE {
+        name        ReferenceName,
+        base        BaseParameters
+    }
+
+    -- Type defined in a referenced module, identified by an Object Identifier in the
+    -- referenced module, and by another Object Identifier in this module. The referenced
+    -- class only supports the first. A class deriving from it is generated, supporting
+    -- the second: BaseParametersIdentified. (Partial classes cannot span assemblies.)
+
+    derivedAlg ALGORITHM ::= {
+        IDENTIFIER  id-derivedAlg
+        PARAMS      BaseParameters
+        KEY         BaseKey
+    }
+
+    -- Type defined in a referenced module, not identified by Object Identifiers in the
+    -- referenced module: PlainParametersIdentified.
+
+    plainAlg ALGORITHM ::= {
+        IDENTIFIER  id-plainAlg
+        PARAMS      PlainParameters
+    }
+
+    -- Values of other types than SEQUENCE, SET and CHOICE types, defined in referenced
+    -- modules, are decoded into value classes generated in this module: CounterValue
+    -- (and BaseKeyValue, for derivedAlg).
+
+    counterAlg ALGORITHM ::= {
+        IDENTIFIER  id-counterAlg
+        PARAMS      Counter
+    }
+
+    Message ::= SEQUENCE {
+        algorithm   LocalAlgorithmIdentifier,
+        sender      ReferenceName,
+        content     ContentInfo OPTIONAL
+    }
+
+    -- Information object of an alias of the predefined class TYPE-IDENTIFIER, defined in
+    -- a referenced module. The predefined class is not generated again.
+
+    localContent CONTENT-TYPE ::= { LocalParameters IDENTIFIED BY id-localContent }
+
+    id-local        OBJECT IDENTIFIER ::= { id-base 100 }
+    id-localAlg     OBJECT IDENTIFIER ::= { id-local 1 }
+    id-derivedAlg   OBJECT IDENTIFIER ::= { id-local 2 }
+    id-plainAlg     OBJECT IDENTIFIER ::= { id-local 3 }
+    id-counterAlg   OBJECT IDENTIFIER ::= { id-local 4 }
+    id-localContent OBJECT IDENTIFIER ::= { id-local 5 }
+END

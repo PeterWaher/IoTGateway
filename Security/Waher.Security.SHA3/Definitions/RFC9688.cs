@@ -1,8 +1,8 @@
 ﻿using Asn1 = Waher.Content.Asn1;
 using Asn1F = System.Formats.Asn1;
-using Waher.Security.SHA3.Definitions.AlgorithmInformation_2009;
-using Waher.Security.SHA3.Definitions.PKIXAlgs_2009;
-using Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009;
+using Waher.Security.PKCS.Certificates.AlgorithmInformation_2009;
+using Waher.Security.PKCS.Certificates.PKIXAlgs_2009;
+using Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009;
 
 /********************************************************************************
  *
@@ -126,7 +126,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public mda_sha3_224()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_sha3_224;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static mda_sha3_224 Create(Asn1F.AsnReader Reader)
@@ -155,7 +155,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public mda_sha3_256()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_sha3_256;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static mda_sha3_256 Create(Asn1F.AsnReader Reader)
@@ -184,7 +184,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public mda_sha3_384()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_sha3_384;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static mda_sha3_384 Create(Asn1F.AsnReader Reader)
@@ -213,7 +213,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public mda_sha3_512()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_sha3_512;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static mda_sha3_512 Create(Asn1F.AsnReader Reader)
@@ -240,7 +240,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 	public partial class HashAlgorithm : Asn1.Construct
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
 		public byte[] _rawparameters;
 
 		public static HashAlgorithm Create(Asn1F.AsnReader Reader)
@@ -263,7 +263,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out HashAlgorithm _Result)
@@ -312,7 +312,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 	public partial class sa_rsaWithSHA3_224 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -366,9 +366,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_rsassa_pkcs1_v1_5_with_sha3_224;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_224() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed1();
 		}
 
@@ -393,7 +393,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed1 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed1 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed1()
 		{
@@ -423,7 +423,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 	public partial class sa_rsaWithSHA3_256 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -477,9 +477,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_rsassa_pkcs1_v1_5_with_sha3_256;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_256() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed2();
 		}
 
@@ -504,7 +504,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed2 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed2 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed2()
 		{
@@ -534,7 +534,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 	public partial class sa_rsaWithSHA3_384 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -588,9 +588,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_rsassa_pkcs1_v1_5_with_sha3_384;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_384() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed3();
 		}
 
@@ -615,7 +615,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed3 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed3 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed3()
 		{
@@ -645,7 +645,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 	public partial class sa_rsaWithSHA3_512 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -699,9 +699,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_rsassa_pkcs1_v1_5_with_sha3_512;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_512() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed4();
 		}
 
@@ -726,7 +726,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed4 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed4 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed4()
 		{
@@ -760,9 +760,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_ecdsa_with_sha3_224;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_224() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed5();
 		}
 
@@ -787,7 +787,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed5 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed5 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed5()
 		{
@@ -821,9 +821,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_ecdsa_with_sha3_256;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_256() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed6();
 		}
 
@@ -848,7 +848,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed6 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed6 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed6()
 		{
@@ -882,9 +882,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_ecdsa_with_sha3_384;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_384() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed7();
 		}
 
@@ -909,7 +909,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed7 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed7 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed7()
 		{
@@ -943,9 +943,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_ecdsa_with_sha3_512;
 			this.Value = new ECDSA_Sig_Value();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha3_512() };
-			this.PublicKeySet = new Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
+			this.PublicKeySet = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed8();
 		}
 
@@ -970,7 +970,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed8 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed8 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed8()
 		{
@@ -1001,7 +1001,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 	public partial class SignatureAlg : Asn1.Construct
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
 		public byte[] _rawparameters;
 
 		public static SignatureAlg Create(Asn1F.AsnReader Reader)
@@ -1024,7 +1024,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out SignatureAlg _Result)
@@ -1076,7 +1076,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public maca_hmacWithSHA3_224()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_hmacWithSHA3_224;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.keyed = true;
 			this.smimeCaps = new unnamed9();
 		}
@@ -1102,7 +1102,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed9 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed9 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed9()
 		{
@@ -1135,7 +1135,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public maca_hmacWithSHA3_256()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_hmacWithSHA3_256;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.keyed = true;
 			this.smimeCaps = new unnamed10();
 		}
@@ -1161,7 +1161,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed10 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed10 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed10()
 		{
@@ -1194,7 +1194,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public maca_hmacWithSHA3_384()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_hmacWithSHA3_384;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.keyed = true;
 			this.smimeCaps = new unnamed11();
 		}
@@ -1220,7 +1220,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed11 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed11 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed11()
 		{
@@ -1253,7 +1253,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public maca_hmacWithSHA3_512()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_hmacWithSHA3_512;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.keyed = true;
 			this.smimeCaps = new unnamed12();
 		}
@@ -1279,7 +1279,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class unnamed12 : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SMIME_CAPS
+	public partial class unnamed12 : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIME_CAPS
 	{
 		public unnamed12()
 		{
@@ -1310,7 +1310,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 	public partial class MACAlgorithm : Asn1.Construct
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IMAC_ALGORITHM_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IMAC_ALGORITHM_Params parameters;
 		public byte[] _rawparameters;
 
 		public static MACAlgorithm Create(Asn1F.AsnReader Reader)
@@ -1333,7 +1333,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IMAC_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IMAC_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out MACAlgorithm _Result)
@@ -1385,7 +1385,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public kda_hkdf_with_sha3_224()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_alg_hkdf_with_sha3_224;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static kda_hkdf_with_sha3_224 Create(Asn1F.AsnReader Reader)
@@ -1414,7 +1414,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public kda_hkdf_with_sha3_256()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_alg_hkdf_with_sha3_256;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static kda_hkdf_with_sha3_256 Create(Asn1F.AsnReader Reader)
@@ -1443,7 +1443,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public kda_hkdf_with_sha3_384()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_alg_hkdf_with_sha3_384;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static kda_hkdf_with_sha3_384 Create(Asn1F.AsnReader Reader)
@@ -1472,7 +1472,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public kda_hkdf_with_sha3_512()
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_alg_hkdf_with_sha3_512;
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 		}
 
 		public new static kda_hkdf_with_sha3_512 Create(Asn1F.AsnReader Reader)
@@ -1502,7 +1502,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_kmac128;
 			this.Params = default(byte[]);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.optional;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.optional;
 		}
 
 		public new static kda_kmac128 Create(Asn1F.AsnReader Reader)
@@ -1532,7 +1532,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_kmac256;
 			this.Params = default(byte[]);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.optional;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.optional;
 		}
 
 		public new static kda_kmac256 Create(Asn1F.AsnReader Reader)
@@ -1562,7 +1562,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_kdf_kdf2;
 			this.Params = new KDF2_HashFunction();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 		}
 
 		public new static kda_kdf2 Create(Asn1F.AsnReader Reader)
@@ -1592,7 +1592,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			this.id = Waher.Security.SHA3.Definitions.SHA3_OIDs_2023._DefinedValues.id_kdf_kdf3;
 			this.Params = new KDF3_HashFunction();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 		}
 
 		public new static kda_kdf3 Create(Asn1F.AsnReader Reader)
@@ -1616,7 +1616,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class CustomizationValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.KEY_DERIVATION_Params
+	public partial class CustomizationValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.KEY_DERIVATION_Params
 	{
 		public byte[] Value;
 
@@ -1670,10 +1670,10 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class KDF2_HashFunction : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.KEY_DERIVATION_Params
+	public partial class KDF2_HashFunction : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.KEY_DERIVATION_Params
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
 		public byte[] _rawparameters;
 
 		public static KDF2_HashFunction Create(Asn1F.AsnReader Reader)
@@ -1696,7 +1696,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out KDF2_HashFunction _Result)
@@ -1760,10 +1760,10 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		}
 	}
 
-	public partial class KDF3_HashFunction : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.KEY_DERIVATION_Params
+	public partial class KDF3_HashFunction : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.KEY_DERIVATION_Params
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params parameters;
 		public byte[] _rawparameters;
 
 		public static KDF3_HashFunction Create(Asn1F.AsnReader Reader)
@@ -1786,7 +1786,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IDIGEST_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out KDF3_HashFunction _Result)
@@ -1853,7 +1853,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 	public partial class KeyDerivationFunction : Asn1.Construct
 	{
 		public Asn1.ObjectId algorithm;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IKEY_DERIVATION_Params parameters;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IKEY_DERIVATION_Params parameters;
 		public byte[] _rawparameters;
 
 		public static KeyDerivationFunction Create(Asn1F.AsnReader Reader)
@@ -1876,7 +1876,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			Reader.ThrowIfNotEmpty();
 
-			this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IKEY_DERIVATION_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+			this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IKEY_DERIVATION_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 		}
 
 		public static bool TryCreate(Asn1F.AsnReader Reader, out KeyDerivationFunction _Result)
@@ -1919,6 +1919,32 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		{
 			int _Result = 0;
 			_Result ^= _Result << 5 ^ CalcHashCode(this.algorithm);
+			return _Result;
+		}
+	}
+
+	public partial class ECDSA_Sig_ValueIdentified : Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value, Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value
+	{
+
+		Waher.Runtime.Inventory.Grade Waher.Runtime.Inventory.IProcessingSupport<Asn1.ObjectId>.Supports(Asn1.ObjectId Oid)
+		{
+			switch (Oid?.Oid)
+			{
+				case "2.16.840.1.101.3.4.3.9":   // sa-ecdsaWithSHA3-224
+				case "2.16.840.1.101.3.4.3.10":   // sa-ecdsaWithSHA3-256
+				case "2.16.840.1.101.3.4.3.11":   // sa-ecdsaWithSHA3-384
+				case "2.16.840.1.101.3.4.3.12":   // sa-ecdsaWithSHA3-512
+					return Waher.Runtime.Inventory.Grade.Ok;
+
+				default:
+					return Waher.Runtime.Inventory.Grade.NotAtAll;
+			}
+		}
+
+		Asn1.IIdentifiableType Asn1.IIdentifiableType.CreateInstance(Asn1F.AsnReader Reader)
+		{
+			ECDSA_Sig_ValueIdentified _Result = new ECDSA_Sig_ValueIdentified();
+			_Result.Read(Reader);
 			return _Result;
 		}
 	}

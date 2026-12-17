@@ -1,0 +1,11 @@
+ReferenceCommon DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module imported by a module used as a reference. Modules imported by modules used
+    -- as references are also used as references: Code generated for them previously,
+    -- is referenced.
+
+    ReferenceName ::= UTF8String (SIZE (1..64))
+
+    id-reference OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                         internet(1) private(4) enterprise(1) 99999 10 }
+END

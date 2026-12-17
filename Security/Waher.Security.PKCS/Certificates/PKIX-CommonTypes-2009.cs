@@ -4,13 +4,13 @@ using Asn1F = System.Formats.Asn1;
 /********************************************************************************
  *
  * NOTE: This code has been automatically generated from ASN.1 file:
- * C:\My Projects\IoTGateway\Security\Waher.Security.SHA3\Definitions\Asn1\PKIX-CommonTypes-2009.asn1
+ * C:\My Projects\IoTGateway\Security\Waher.Security.PKCS\Certificates\Asn1\RFC5912\PKIX-CommonTypes-2009.asn1
  *
  ********************************************************************************/
 
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
-namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
+namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 {
 	public static partial class _DefinedValues
 	{
@@ -21,7 +21,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 	{
 		public Asn1.ObjectId id;
 		public object Type;
-		public MATCHING_RULE equality_match;
+		public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE equality_match;
 		public System.Numerics.BigInteger? minCount = 1;
 		public System.Numerics.BigInteger? maxCount;
 
@@ -29,9 +29,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 		{
 		}
 
-		public static ATTRIBUTE Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE Create(Asn1F.AsnReader Reader)
 		{
-			ATTRIBUTE _Result = new ATTRIBUTE();
+			Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE _Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -46,14 +46,14 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 			this.id = ReadObjectIdExplicit(Reader, 0);
 			TryReadAnyExplicit(Reader, 1, this.Type, out this.Type);
-			TryReadConstructExplicit<MATCHING_RULE>(Reader, 2, this.equality_match, out this.equality_match);
+			TryReadConstructExplicit<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE>(Reader, 2, this.equality_match, out this.equality_match);
 			TryReadIntegerExplicit(Reader, 3, this.minCount, out this.minCount);
 			TryReadIntegerExplicit(Reader, 4, this.maxCount, out this.maxCount);
 
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out ATTRIBUTE _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -61,7 +61,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 				return false;
 			}
 
-			_Result = new ATTRIBUTE();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -120,18 +120,18 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 
 	public partial class MATCHING_RULE : Asn1.Construct
 	{
-		public MATCHING_RULE[] ParentMatchingRules;
+		public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE[] ParentMatchingRules;
 		public object AssertionType;
-		public ATTRIBUTE uniqueMatchIndicator;
+		public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE uniqueMatchIndicator;
 		public Asn1.ObjectId id;
 
 		public MATCHING_RULE()
 		{
 		}
 
-		public static MATCHING_RULE Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE Create(Asn1F.AsnReader Reader)
 		{
-			MATCHING_RULE _Result = new MATCHING_RULE();
+			Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE _Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -144,15 +144,15 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			TryReadArrayExplicit<MATCHING_RULE>(Reader, 0, (Asn1F.AsnReader _Reader1, out MATCHING_RULE _Item1) => MATCHING_RULE.TryCreate(_Reader1, out _Item1), this.ParentMatchingRules, out this.ParentMatchingRules);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE _Item1) => Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE.TryCreate(_Reader1, out _Item1), this.ParentMatchingRules, out this.ParentMatchingRules);
 			TryReadAnyExplicit(Reader, 1, this.AssertionType, out this.AssertionType);
-			TryReadConstructExplicit<ATTRIBUTE>(Reader, 2, this.uniqueMatchIndicator, out this.uniqueMatchIndicator);
+			TryReadConstructExplicit<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE>(Reader, 2, this.uniqueMatchIndicator, out this.uniqueMatchIndicator);
 			this.id = ReadObjectIdExplicit(Reader, 3);
 
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out MATCHING_RULE _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -160,7 +160,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 				return false;
 			}
 
-			_Result = new MATCHING_RULE();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -175,7 +175,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			using (Writer.PushSequence(Tag))
 			{
 				if (!(this.ParentMatchingRules is null))
-					WriteArrayExplicit(Writer, 0, this.ParentMatchingRules, (Asn1F.AsnWriter _Writer1, MATCHING_RULE _Item1) => _Item1.Write(_Writer1));
+					WriteArrayExplicit(Writer, 0, this.ParentMatchingRules, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.MATCHING_RULE _Item1) => _Item1.Write(_Writer1));
 				if (!(this.AssertionType is null))
 					WriteAnyExplicit(Writer, 1, this.AssertionType);
 				if (!(this.uniqueMatchIndicator is null))
@@ -377,9 +377,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 		{
 		}
 
-		public static EXTENSION Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.EXTENSION Create(Asn1F.AsnReader Reader)
 		{
-			EXTENSION _Result = new EXTENSION();
+			Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.EXTENSION _Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.EXTENSION();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -399,7 +399,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out EXTENSION _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.EXTENSION _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -407,7 +407,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 				return false;
 			}
 
-			_Result = new EXTENSION();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.EXTENSION();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -462,9 +462,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 		public IEXTENSION_ExtnType extnValue;
 		public byte[] _rawextnValue;
 
-		public static Extension Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension Create(Asn1F.AsnReader Reader)
 		{
-			Extension _Result = new Extension();
+			Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -486,7 +486,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			this.extnValue = DecodeIdentifiable<IEXTENSION_ExtnType>(this.extnID, this._rawextnValue, Reader.RuleSet);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out Extension _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -494,7 +494,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 				return false;
 			}
 
-			_Result = new Extension();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -547,9 +547,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 		public ISECURITY_CATEGORY_Type @value;
 		public byte[] _rawvalue;
 
-		public static SecurityCategory Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.SecurityCategory Create(Asn1F.AsnReader Reader)
 		{
-			SecurityCategory _Result = new SecurityCategory();
+			Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.SecurityCategory _Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.SecurityCategory();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -570,7 +570,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			this.@value = DecodeIdentifiable<ISECURITY_CATEGORY_Type>(this.type, this._rawvalue, Reader.RuleSet);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out SecurityCategory _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.SecurityCategory _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -578,7 +578,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 				return false;
 			}
 
-			_Result = new SecurityCategory();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.SecurityCategory();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -611,92 +611,6 @@ namespace Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009
 			_Result ^= _Result << 5 ^ CalcHashCode(this.type);
 			return _Result;
 		}
-	}
-
-}
-
-namespace Waher.Security.SHA3.Definitions
-{
-	public partial class TYPE_IDENTIFIER : Asn1.Construct
-	{
-		public Asn1.ObjectId id;
-		public object Type;
-
-		public TYPE_IDENTIFIER()
-		{
-		}
-
-		public static TYPE_IDENTIFIER Create(Asn1F.AsnReader Reader)
-		{
-			TYPE_IDENTIFIER _Result = new TYPE_IDENTIFIER();
-			_Result.Read(Reader);
-			return _Result;
-		}
-
-		public override void Read(Asn1F.AsnReader Reader0)
-		{
-			this.Read(Reader0, null);
-		}
-
-		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
-		{
-			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.id = ReadObjectId(Reader);
-			this.Type = ReadAny(Reader);
-
-			Reader.ThrowIfNotEmpty();
-		}
-
-		public static bool TryCreate(Asn1F.AsnReader Reader, out TYPE_IDENTIFIER _Result)
-		{
-			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
-			{
-				_Result = null;
-				return false;
-			}
-
-			_Result = new TYPE_IDENTIFIER();
-			_Result.Read(Reader);
-			return true;
-		}
-
-		public override void Write(Asn1F.AsnWriter Writer)
-		{
-			this.Write(Writer, null);
-		}
-
-		public override void Write(Asn1F.AsnWriter Writer, Asn1F.Asn1Tag? Tag)
-		{
-			using (Writer.PushSequence(Tag))
-			{
-				WriteObjectId(Writer, this.id);
-				WriteAny(Writer, this.Type);
-			}
-		}
-
-		public override bool Equals(object Object)
-		{
-			if (!(Object is TYPE_IDENTIFIER _Typed)) return false;
-			if (!AreEqual(this.id, _Typed.id)) return false;
-			if (!AreEqual(this.Type, _Typed.Type)) return false;
-			return true;
-		}
-
-		public override int GetHashCode()
-		{
-			int _Result = 0;
-			_Result ^= _Result << 5 ^ CalcHashCode(this.id);
-			_Result ^= _Result << 5 ^ CalcHashCode(this.Type);
-			return _Result;
-		}
-	}
-
-	public interface ITYPE_IDENTIFIER_Type : Asn1.IIdentifiableType
-	{
-	}
-
-	public abstract partial class TYPE_IDENTIFIER_Type : Asn1.IdentifiableType, ITYPE_IDENTIFIER_Type
-	{
 	}
 
 }

@@ -1,55 +1,55 @@
 ﻿using Asn1 = Waher.Content.Asn1;
 using Asn1F = System.Formats.Asn1;
-using Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009;
-using Waher.Security.SHA3.Definitions.AlgorithmInformation_2009;
-using Waher.Security.SHA3.Definitions.PKIX1Implicit_2009;
-using Waher.Security.SHA3.Definitions.PKIXAlgs_2009;
-using Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009;
-using Waher.Security.SHA3.Definitions.PKIX_X400Address_2009;
+using Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009;
+using Waher.Security.PKCS.Certificates.AlgorithmInformation_2009;
+using Waher.Security.PKCS.Certificates.PKIX1Implicit_2009;
+using Waher.Security.PKCS.Certificates.PKIXAlgs_2009;
+using Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009;
+using Waher.Security.PKCS.Certificates.PKIX_X400Address_2009;
 
 /********************************************************************************
  *
  * NOTE: This code has been automatically generated from ASN.1 file:
- * C:\My Projects\IoTGateway\Security\Waher.Security.SHA3\Definitions\Asn1\PKIX1Explicit-2009.asn1
+ * C:\My Projects\IoTGateway\Security\Waher.Security.PKCS\Certificates\Asn1\RFC5912\PKIX1Explicit-2009.asn1
  *
  ********************************************************************************/
 
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
-namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
+namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 {
 	public static partial class _DefinedValues
 	{
 		public static readonly Asn1.ObjectId id_pkix = new Asn1.ObjectId(1 /* iso */, 3 /* identified_organization */, 6 /* dod */, 1 /* internet */, 5 /* security */, 5 /* mechanisms */, 7 /* pkix */);
-		public static readonly Asn1.ObjectId id_pe = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_pkix, 1);
-		public static readonly Asn1.ObjectId id_qt = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_pkix, 2);
-		public static readonly Asn1.ObjectId id_kp = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_pkix, 3);
-		public static readonly Asn1.ObjectId id_ad = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_pkix, 48);
-		public static readonly Asn1.ObjectId id_qt_cps = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_qt, 1);
-		public static readonly Asn1.ObjectId id_qt_unotice = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_qt, 2);
-		public static readonly Asn1.ObjectId id_ad_ocsp = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_ad, 1);
-		public static readonly Asn1.ObjectId id_ad_caIssuers = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_ad, 2);
-		public static readonly Asn1.ObjectId id_ad_timeStamping = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_ad, 3);
-		public static readonly Asn1.ObjectId id_ad_caRepository = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_ad, 5);
+		public static readonly Asn1.ObjectId id_pe = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_pkix, 1);
+		public static readonly Asn1.ObjectId id_qt = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_pkix, 2);
+		public static readonly Asn1.ObjectId id_kp = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_pkix, 3);
+		public static readonly Asn1.ObjectId id_ad = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_pkix, 48);
+		public static readonly Asn1.ObjectId id_qt_cps = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_qt, 1);
+		public static readonly Asn1.ObjectId id_qt_unotice = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_qt, 2);
+		public static readonly Asn1.ObjectId id_ad_ocsp = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_ad, 1);
+		public static readonly Asn1.ObjectId id_ad_caIssuers = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_ad, 2);
+		public static readonly Asn1.ObjectId id_ad_timeStamping = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_ad, 3);
+		public static readonly Asn1.ObjectId id_ad_caRepository = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_ad, 5);
 		public static readonly Asn1.ObjectId id_at = new Asn1.ObjectId(2 /* joint_iso_ccitt */, 5 /* ds */, 4);
-		public static readonly Asn1.ObjectId id_at_name = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 41);
-		public static readonly Asn1.ObjectId id_at_surname = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 4);
-		public static readonly Asn1.ObjectId id_at_givenName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 42);
-		public static readonly Asn1.ObjectId id_at_initials = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 43);
-		public static readonly Asn1.ObjectId id_at_generationQualifier = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 44);
-		public static readonly Asn1.ObjectId id_at_commonName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 3);
-		public static readonly Asn1.ObjectId id_at_localityName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 7);
-		public static readonly Asn1.ObjectId id_at_stateOrProvinceName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 8);
-		public static readonly Asn1.ObjectId id_at_organizationName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 10);
-		public static readonly Asn1.ObjectId id_at_organizationalUnitName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 11);
-		public static readonly Asn1.ObjectId id_at_title = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 12);
-		public static readonly Asn1.ObjectId id_at_dnQualifier = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 46);
-		public static readonly Asn1.ObjectId id_at_countryName = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 6);
-		public static readonly Asn1.ObjectId id_at_serialNumber = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 5);
-		public static readonly Asn1.ObjectId id_at_pseudonym = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at, 65);
+		public static readonly Asn1.ObjectId id_at_name = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 41);
+		public static readonly Asn1.ObjectId id_at_surname = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 4);
+		public static readonly Asn1.ObjectId id_at_givenName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 42);
+		public static readonly Asn1.ObjectId id_at_initials = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 43);
+		public static readonly Asn1.ObjectId id_at_generationQualifier = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 44);
+		public static readonly Asn1.ObjectId id_at_commonName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 3);
+		public static readonly Asn1.ObjectId id_at_localityName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 7);
+		public static readonly Asn1.ObjectId id_at_stateOrProvinceName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 8);
+		public static readonly Asn1.ObjectId id_at_organizationName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 10);
+		public static readonly Asn1.ObjectId id_at_organizationalUnitName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 11);
+		public static readonly Asn1.ObjectId id_at_title = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 12);
+		public static readonly Asn1.ObjectId id_at_dnQualifier = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 46);
+		public static readonly Asn1.ObjectId id_at_countryName = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 6);
+		public static readonly Asn1.ObjectId id_at_serialNumber = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 5);
+		public static readonly Asn1.ObjectId id_at_pseudonym = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at, 65);
 		public static readonly Asn1.ObjectId id_domainComponent = new Asn1.ObjectId(0 /* itu_t */, 9 /* data */, 2342 /* pss */, 19200300 /* ucl */, 100 /* pilot */, 1 /* pilotAttributeType */, 25);
 		public static readonly Asn1.ObjectId pkcs_9 = new Asn1.ObjectId(1 /* iso */, 2 /* member_body */, 840 /* us */, 113549 /* rsadsi */, 1 /* pkcs */, 9);
-		public static readonly Asn1.ObjectId id_emailAddress = new Asn1.ObjectId(Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.pkcs_9, 1);
+		public static readonly Asn1.ObjectId id_emailAddress = new Asn1.ObjectId(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.pkcs_9, 1);
 		public static readonly System.Numerics.BigInteger ub_state_name = 128;
 		public static readonly System.Numerics.BigInteger ub_organization_name = 64;
 		public static readonly System.Numerics.BigInteger ub_organizational_unit_name = 64;
@@ -60,65 +60,65 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public static readonly System.Numerics.BigInteger ub_locality_name = 128;
 		public static readonly System.Numerics.BigInteger ub_common_name = 64;
 		public static readonly System.Numerics.BigInteger ub_name = 32768;
-		public static readonly Asn1.Construct.ISet teletexStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_name);
-		public static readonly Asn1.Construct.ISet printableStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_name);
-		public static readonly Asn1.Construct.ISet universalStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_common_name);
-		public static readonly Asn1.Construct.ISet printableStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_common_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_common_name);
-		public static readonly Asn1.Construct.ISet universalStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_common_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_common_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
-		public static readonly Asn1.Construct.ISet printableStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
-		public static readonly Asn1.Construct.ISet universalStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet printableStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet universalStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet printableStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet universalStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_state_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet printableStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet universalStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet printableStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet universalStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet printableStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet universalStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet printableStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet bmpStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet universalStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet uTF8StringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
-		public static readonly Asn1.Construct.ISet teletexStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_title);
-		public static readonly Asn1.Construct.ISet printableStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_title);
-		public static readonly Asn1.Construct.ISet bmpStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_title);
-		public static readonly Asn1.Construct.ISet universalStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_title);
-		public static readonly Asn1.Construct.ISet uTF8StringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_title);
+		public static readonly Asn1.Construct.ISet teletexStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_name);
+		public static readonly Asn1.Construct.ISet printableStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_name);
+		public static readonly Asn1.Construct.ISet universalStringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_common_name);
+		public static readonly Asn1.Construct.ISet printableStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_common_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_common_name);
+		public static readonly Asn1.Construct.ISet universalStringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_common_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_common_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
+		public static readonly Asn1.Construct.ISet printableStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
+		public static readonly Asn1.Construct.ISet universalStringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_locality_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet printableStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet universalStringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize4 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet printableStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet universalStringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize5 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_state_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet printableStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet universalStringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize6 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet printableStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet universalStringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize7 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organization_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet printableStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet universalStringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize8 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet printableStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet bmpStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet universalStringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet uTF8StringSize9 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_organizational_unit_name);
+		public static readonly Asn1.Construct.ISet teletexStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_title);
+		public static readonly Asn1.Construct.ISet printableStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_title);
+		public static readonly Asn1.Construct.ISet bmpStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_title);
+		public static readonly Asn1.Construct.ISet universalStringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_title);
+		public static readonly Asn1.Construct.ISet uTF8StringSize10 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_title);
 		public static readonly Asn1.Construct.ISet TypeSize = new Asn1.Construct.SingleValue<System.Numerics.BigInteger>(2);
-		public static readonly Asn1.Construct.ISet TypeSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_serial_number);
-		public static readonly Asn1.Construct.ISet teletexStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
-		public static readonly Asn1.Construct.ISet printableStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
-		public static readonly Asn1.Construct.ISet bmpStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
-		public static readonly Asn1.Construct.ISet universalStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
-		public static readonly Asn1.Construct.ISet uTF8StringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
-		public static readonly Asn1.Construct.ISet TypeSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.ub_emailaddress_length);
-		public static ATTRIBUTE[] SupportedAttributes = new ATTRIBUTE[]
+		public static readonly Asn1.Construct.ISet TypeSize2 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_serial_number);
+		public static readonly Asn1.Construct.ISet teletexStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
+		public static readonly Asn1.Construct.ISet printableStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
+		public static readonly Asn1.Construct.ISet bmpStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
+		public static readonly Asn1.Construct.ISet universalStringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
+		public static readonly Asn1.Construct.ISet uTF8StringSize11 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_pseudonym);
+		public static readonly Asn1.Construct.ISet TypeSize3 = new Asn1.Construct.Interval<System.Numerics.BigInteger>(1, Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.ub_emailaddress_length);
+		public static Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE[] SupportedAttributes = new Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE[]
 		{
 			new at_name(),
 			new at_surname(),
@@ -141,42 +141,42 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public static readonly Asn1.Construct.ISet extensionsSize = new Asn1.Construct.IntervalOpenUp<System.Numerics.BigInteger>(1);
 		public static SIGNATURE_ALGORITHM[] SignatureAlgorithms = new SIGNATURE_ALGORITHM[]
 		{
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_rsaWithMD2(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_rsaWithMD5(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_rsaWithSHA1(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_dsaWithSHA1(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_ecdsaWithSHA1(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_dsaWithSHA224(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_dsaWithSHA256(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_ecdsaWithSHA224(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_ecdsaWithSHA256(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_ecdsaWithSHA384(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.sa_ecdsaWithSHA512(),
-			new Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009.sa_rsaSSA_PSS()
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_rsaWithMD2(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_rsaWithMD5(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_rsaWithSHA1(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_dsaWithSHA1(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_ecdsaWithSHA1(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_dsaWithSHA224(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_dsaWithSHA256(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_ecdsaWithSHA224(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_ecdsaWithSHA256(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_ecdsaWithSHA384(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.sa_ecdsaWithSHA512(),
+			new Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009.sa_rsaSSA_PSS()
 		};
 		public static readonly Asn1.Construct.ISet revokedCertificatesSize = new Asn1.Construct.IntervalOpenUp<System.Numerics.BigInteger>(1);
 		public static readonly Asn1.Construct.ISet crlEntryExtensionsSize = new Asn1.Construct.IntervalOpenUp<System.Numerics.BigInteger>(1);
 		public static readonly Asn1.Construct.ISet crlExtensionsSize = new Asn1.Construct.IntervalOpenUp<System.Numerics.BigInteger>(1);
 		public static PUBLIC_KEY[] PublicKeyAlgorithms = new PUBLIC_KEY[]
 		{
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_rsa(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_dsa(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_dh(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_kea(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_ec(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_ecDH(),
-			new Waher.Security.SHA3.Definitions.PKIXAlgs_2009.pk_ecMQV(),
-			new Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009.pk_rsaSSA_PSS(),
-			new Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009.pk_rsaES_OAEP()
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_rsa(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_dsa(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_dh(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_kea(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_ec(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_ecDH(),
+			new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.pk_ecMQV(),
+			new Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009.pk_rsaSSA_PSS(),
+			new Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009.pk_rsaES_OAEP()
 		};
 	}
 
-	public partial class at_name : ATTRIBUTE
+	public partial class at_name : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_name()
 		{
-			this.Type = new X520name();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_name;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_name;
 		}
 
 		public new static at_name Create(Asn1F.AsnReader Reader)
@@ -200,12 +200,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_surname : ATTRIBUTE
+	public partial class at_surname : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_surname()
 		{
-			this.Type = new X520name();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_surname;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_surname;
 		}
 
 		public new static at_surname Create(Asn1F.AsnReader Reader)
@@ -229,12 +229,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_givenName : ATTRIBUTE
+	public partial class at_givenName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_givenName()
 		{
-			this.Type = new X520name();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_givenName;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_givenName;
 		}
 
 		public new static at_givenName Create(Asn1F.AsnReader Reader)
@@ -258,12 +258,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_initials : ATTRIBUTE
+	public partial class at_initials : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_initials()
 		{
-			this.Type = new X520name();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_initials;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_initials;
 		}
 
 		public new static at_initials Create(Asn1F.AsnReader Reader)
@@ -287,12 +287,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_generationQualifier : ATTRIBUTE
+	public partial class at_generationQualifier : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_generationQualifier()
 		{
-			this.Type = new X520name();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_generationQualifier;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_generationQualifier;
 		}
 
 		public new static at_generationQualifier Create(Asn1F.AsnReader Reader)
@@ -316,7 +316,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class X520name : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+	public partial class X520name : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 	{
 		public enum _Options
 		{
@@ -334,9 +334,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520name Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name Create(Asn1F.AsnReader Reader)
 		{
-			X520name _Result = new X520name();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -392,7 +392,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520name _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -419,7 +419,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520name();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520name();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -512,12 +512,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520CommonName : ATTRIBUTE
+	public partial class at_x520CommonName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_x520CommonName()
 		{
-			this.Type = new X520CommonName();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_commonName;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_commonName;
 		}
 
 		public new static at_x520CommonName Create(Asn1F.AsnReader Reader)
@@ -541,7 +541,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class X520CommonName : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+	public partial class X520CommonName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 	{
 		public enum _Options
 		{
@@ -559,9 +559,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520CommonName Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName Create(Asn1F.AsnReader Reader)
 		{
-			X520CommonName _Result = new X520CommonName();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -617,7 +617,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520CommonName _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -644,7 +644,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520CommonName();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520CommonName();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -733,12 +733,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520LocalityName : ATTRIBUTE
+	public partial class at_x520LocalityName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
 		public at_x520LocalityName()
 		{
-			this.Type = new X520LocalityName();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_localityName;
+			this.Type = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName();
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_localityName;
 		}
 
 		public new static at_x520LocalityName Create(Asn1F.AsnReader Reader)
@@ -762,7 +762,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class X520LocalityName : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+	public partial class X520LocalityName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 	{
 		public enum _Options
 		{
@@ -780,9 +780,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520LocalityName Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName Create(Asn1F.AsnReader Reader)
 		{
-			X520LocalityName _Result = new X520LocalityName();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -838,7 +838,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520LocalityName _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -865,7 +865,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520LocalityName();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520LocalityName();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -954,9 +954,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520StateOrProvinceName : ATTRIBUTE
+	public partial class at_x520StateOrProvinceName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeChoice : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeChoice : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public enum _Options
 			{
@@ -1151,7 +1151,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520StateOrProvinceName()
 		{
 			this.Type = new TypeChoice();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_stateOrProvinceName;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_stateOrProvinceName;
 		}
 
 		public new static at_x520StateOrProvinceName Create(Asn1F.AsnReader Reader)
@@ -1193,9 +1193,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520StateOrProvinceName Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520StateOrProvinceName Create(Asn1F.AsnReader Reader)
 		{
-			X520StateOrProvinceName _Result = new X520StateOrProvinceName();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520StateOrProvinceName _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520StateOrProvinceName();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -1251,7 +1251,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520StateOrProvinceName _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520StateOrProvinceName _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -1278,7 +1278,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520StateOrProvinceName();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520StateOrProvinceName();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -1350,9 +1350,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520OrganizationName : ATTRIBUTE
+	public partial class at_x520OrganizationName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeChoice : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeChoice : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public enum _Options
 			{
@@ -1547,7 +1547,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520OrganizationName()
 		{
 			this.Type = new TypeChoice();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_organizationName;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_organizationName;
 		}
 
 		public new static at_x520OrganizationName Create(Asn1F.AsnReader Reader)
@@ -1589,9 +1589,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520OrganizationName Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationName Create(Asn1F.AsnReader Reader)
 		{
-			X520OrganizationName _Result = new X520OrganizationName();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationName _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationName();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -1647,7 +1647,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520OrganizationName _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationName _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -1674,7 +1674,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520OrganizationName();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationName();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -1746,9 +1746,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520OrganizationalUnitName : ATTRIBUTE
+	public partial class at_x520OrganizationalUnitName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeChoice : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeChoice : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public enum _Options
 			{
@@ -1943,7 +1943,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520OrganizationalUnitName()
 		{
 			this.Type = new TypeChoice();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_organizationalUnitName;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_organizationalUnitName;
 		}
 
 		public new static at_x520OrganizationalUnitName Create(Asn1F.AsnReader Reader)
@@ -1985,9 +1985,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public string universalString;
 		public string uTF8String;
 
-		public static X520OrganizationalUnitName Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationalUnitName Create(Asn1F.AsnReader Reader)
 		{
-			X520OrganizationalUnitName _Result = new X520OrganizationalUnitName();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationalUnitName _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationalUnitName();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -2043,7 +2043,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out X520OrganizationalUnitName _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationalUnitName _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -2070,7 +2070,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new X520OrganizationalUnitName();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.X520OrganizationalUnitName();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -2142,9 +2142,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520Title : ATTRIBUTE
+	public partial class at_x520Title : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeChoice : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeChoice : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public enum _Options
 			{
@@ -2339,7 +2339,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520Title()
 		{
 			this.Type = new TypeChoice();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_title;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_title;
 		}
 
 		public new static at_x520Title Create(Asn1F.AsnReader Reader)
@@ -2363,9 +2363,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520dnQualifier : ATTRIBUTE
+	public partial class at_x520dnQualifier : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeValue : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeValue : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public string Value;
 
@@ -2421,7 +2421,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520dnQualifier()
 		{
 			this.Type = default(string);
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_dnQualifier;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_dnQualifier;
 		}
 
 		public new static at_x520dnQualifier Create(Asn1F.AsnReader Reader)
@@ -2445,9 +2445,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520countryName : ATTRIBUTE
+	public partial class at_x520countryName : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeValue : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeValue : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public string Value;
 
@@ -2503,7 +2503,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520countryName()
 		{
 			this.Type = default(string);
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_countryName;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_countryName;
 		}
 
 		public new static at_x520countryName Create(Asn1F.AsnReader Reader)
@@ -2527,9 +2527,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520SerialNumber : ATTRIBUTE
+	public partial class at_x520SerialNumber : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeValue : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeValue : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public string Value;
 
@@ -2585,7 +2585,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520SerialNumber()
 		{
 			this.Type = default(string);
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_serialNumber;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_serialNumber;
 		}
 
 		public new static at_x520SerialNumber Create(Asn1F.AsnReader Reader)
@@ -2609,9 +2609,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_x520Pseudonym : ATTRIBUTE
+	public partial class at_x520Pseudonym : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeChoice : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeChoice : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public enum _Options
 			{
@@ -2806,7 +2806,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_x520Pseudonym()
 		{
 			this.Type = new TypeChoice();
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_at_pseudonym;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_at_pseudonym;
 		}
 
 		public new static at_x520Pseudonym Create(Asn1F.AsnReader Reader)
@@ -2830,9 +2830,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_domainComponent : ATTRIBUTE
+	public partial class at_domainComponent : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeValue : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeValue : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public string Value;
 
@@ -2888,7 +2888,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_domainComponent()
 		{
 			this.Type = default(string);
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_domainComponent;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_domainComponent;
 		}
 
 		public new static at_domainComponent Create(Asn1F.AsnReader Reader)
@@ -2912,9 +2912,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		}
 	}
 
-	public partial class at_emailAddress : ATTRIBUTE
+	public partial class at_emailAddress : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE
 	{
-		public partial class TypeValue : Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.ATTRIBUTE_Type
+		public partial class TypeValue : Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.ATTRIBUTE_Type
 		{
 			public string Value;
 
@@ -2970,7 +2970,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public at_emailAddress()
 		{
 			this.Type = default(string);
-			this.id = Waher.Security.SHA3.Definitions.PKIX1Explicit_2009._DefinedValues.id_emailAddress;
+			this.id = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009._DefinedValues.id_emailAddress;
 		}
 
 		public new static at_emailAddress Create(Asn1F.AsnReader Reader)
@@ -3004,9 +3004,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public _Options _choice;
 		public SingleAttribute[][] rdnSequence;
 
-		public static Name Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name Create(Asn1F.AsnReader Reader)
 		{
-			Name _Result = new Name();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3027,7 +3027,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out Name _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -3045,7 +3045,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new Name();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3152,14 +3152,14 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public TBSCertificate toBeSigned;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate toBeSigned;
 		public algorithmIdentifierSeq algorithmIdentifier;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value signature;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value signature;
 		public byte[] _rawsignature;
 
-		public static Certificate Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Certificate Create(Asn1F.AsnReader Reader)
 		{
-			Certificate _Result = new Certificate();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Certificate _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Certificate();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3172,16 +3172,16 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.toBeSigned = TBSCertificate.Create(Reader);
+			this.toBeSigned = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate.Create(Reader);
 			this.algorithmIdentifier = algorithmIdentifierSeq.Create(Reader);
 			this._rawsignature = ReadBitString(Reader);
 
 			Reader.ThrowIfNotEmpty();
 
-			this.signature = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value>(this.algorithmIdentifier?.algorithm, this._rawsignature, Reader.RuleSet);
+			this.signature = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value>(this.algorithmIdentifier?.algorithm, this._rawsignature, Reader.RuleSet);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out Certificate _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Certificate _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3189,7 +3189,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new Certificate();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Certificate();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3232,7 +3232,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public partial class signatureSeq : Asn1.Construct
 		{
 			public Asn1.ObjectId algorithm;
-			public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
+			public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
 			public byte[] _rawparameters;
 
 			public static signatureSeq Create(Asn1F.AsnReader Reader)
@@ -3255,7 +3255,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 
 				Reader.ThrowIfNotEmpty();
 
-				this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+				this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 			}
 
 			public static bool TryCreate(Asn1F.AsnReader Reader, out signatureSeq _Result)
@@ -3302,20 +3302,20 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public Version? version = Version.v1;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version? version = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version.v1;
 		public System.Numerics.BigInteger serialNumber;
 		public signatureSeq signature;
-		public Name issuer;
-		public Validity validity;
-		public Name subject;
-		public SubjectPublicKeyInfo subjectPublicKeyInfo;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name issuer;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity validity;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name subject;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo subjectPublicKeyInfo;
 		public byte[] issuerUniqueID;
 		public byte[] subjectUniqueID;
-		public Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension[] extensions;
+		public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension[] extensions;
 
-		public static TBSCertificate Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate Create(Asn1F.AsnReader Reader)
 		{
-			TBSCertificate _Result = new TBSCertificate();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3328,16 +3328,16 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			TryReadEnumerationExplicit<Version>(Reader, 0, this.version, out this.version);
+			TryReadEnumerationExplicit<Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version>(Reader, 0, this.version, out this.version);
 			this.serialNumber = ReadInteger(Reader);
 			this.signature = signatureSeq.Create(Reader);
-			this.issuer = Name.Create(Reader);
-			this.validity = Validity.Create(Reader);
-			this.subject = Name.Create(Reader);
-			this.subjectPublicKeyInfo = SubjectPublicKeyInfo.Create(Reader);
+			this.issuer = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name.Create(Reader);
+			this.validity = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity.Create(Reader);
+			this.subject = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name.Create(Reader);
+			this.subjectPublicKeyInfo = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo.Create(Reader);
 			TryReadBitStringImplicit(Reader, 1, this.issuerUniqueID, out this.issuerUniqueID);
 			TryReadBitStringImplicit(Reader, 2, this.subjectUniqueID, out this.subjectUniqueID);
-			TryReadArrayExplicit<Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension>(Reader, 3, (Asn1F.AsnReader _Reader1, out Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.extensions, out this.extensions);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension>(Reader, 3, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.extensions, out this.extensions);
 			if (!(this.extensions is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.extensions, _DefinedValues.extensionsSize)))
@@ -3345,7 +3345,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out TBSCertificate _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3353,7 +3353,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new TBSCertificate();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertificate();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3367,7 +3367,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		{
 			using (Writer.PushSequence(Tag))
 			{
-				if (this.version.HasValue && !this.version.Value.Equals(Version.v1))
+				if (this.version.HasValue && !this.version.Value.Equals(Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version.v1))
 					WriteIntegerExplicit(Writer, 0, (long)this.version.Value);
 				WriteInteger(Writer, this.serialNumber);
 				this.signature.Write(Writer);
@@ -3385,7 +3385,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 						throw new Asn1F.AsnContentException("extensions out of bounds.");
 				}
 				if (!(this.extensions is null))
-					WriteArrayExplicit(Writer, 3, this.extensions, (Asn1F.AsnWriter _Writer1, Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
+					WriteArrayExplicit(Writer, 3, this.extensions, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 
@@ -3432,12 +3432,12 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 
 	public partial class Validity : Asn1.Construct
 	{
-		public Time notBefore;
-		public Time notAfter;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time notBefore;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time notAfter;
 
-		public static Validity Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity Create(Asn1F.AsnReader Reader)
 		{
-			Validity _Result = new Validity();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3450,13 +3450,13 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.notBefore = Time.Create(Reader);
-			this.notAfter = Time.Create(Reader);
+			this.notBefore = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time.Create(Reader);
+			this.notAfter = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time.Create(Reader);
 
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out Validity _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3464,7 +3464,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new Validity();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Validity();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3512,9 +3512,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public System.DateTimeOffset? utcTime;
 		public System.DateTimeOffset? generalTime;
 
-		public static Time Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time Create(Asn1F.AsnReader Reader)
 		{
-			Time _Result = new Time();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3542,7 +3542,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out Time _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -3563,7 +3563,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 					return false;
 			}
 
-			_Result = new Time();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3609,7 +3609,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public partial class algorithmSeq : Asn1.Construct
 		{
 			public Asn1.ObjectId algorithm;
-			public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IPUBLIC_KEY_Params parameters;
+			public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IPUBLIC_KEY_Params parameters;
 			public byte[] _rawparameters;
 
 			public static algorithmSeq Create(Asn1F.AsnReader Reader)
@@ -3632,7 +3632,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 
 				Reader.ThrowIfNotEmpty();
 
-				this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.IPUBLIC_KEY_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+				this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.IPUBLIC_KEY_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 			}
 
 			public static bool TryCreate(Asn1F.AsnReader Reader, out algorithmSeq _Result)
@@ -3682,9 +3682,9 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public algorithmSeq algorithm;
 		public byte[] subjectPublicKey;
 
-		public static SubjectPublicKeyInfo Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo Create(Asn1F.AsnReader Reader)
 		{
-			SubjectPublicKeyInfo _Result = new SubjectPublicKeyInfo();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3703,7 +3703,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out SubjectPublicKeyInfo _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3711,7 +3711,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new SubjectPublicKeyInfo();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.SubjectPublicKeyInfo();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3820,14 +3820,14 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public TBSCertList toBeSigned;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList toBeSigned;
 		public algorithmIdentifierSeq algorithmIdentifier;
-		public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value signature;
+		public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value signature;
 		public byte[] _rawsignature;
 
-		public static CertificateList Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.CertificateList Create(Asn1F.AsnReader Reader)
 		{
-			CertificateList _Result = new CertificateList();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.CertificateList _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.CertificateList();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3840,16 +3840,16 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			this.toBeSigned = TBSCertList.Create(Reader);
+			this.toBeSigned = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList.Create(Reader);
 			this.algorithmIdentifier = algorithmIdentifierSeq.Create(Reader);
 			this._rawsignature = ReadBitString(Reader);
 
 			Reader.ThrowIfNotEmpty();
 
-			this.signature = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value>(this.algorithmIdentifier?.algorithm, this._rawsignature, Reader.RuleSet);
+			this.signature = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Value>(this.algorithmIdentifier?.algorithm, this._rawsignature, Reader.RuleSet);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out CertificateList _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.CertificateList _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3857,7 +3857,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new CertificateList();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.CertificateList();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3900,7 +3900,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public partial class signatureSeq : Asn1.Construct
 		{
 			public Asn1.ObjectId algorithm;
-			public Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
+			public Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params parameters;
 			public byte[] _rawparameters;
 
 			public static signatureSeq Create(Asn1F.AsnReader Reader)
@@ -3923,7 +3923,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 
 				Reader.ThrowIfNotEmpty();
 
-				this.parameters = DecodeIdentifiable<Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
+				this.parameters = DecodeIdentifiable<Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ISIGNATURE_ALGORITHM_Params>(this.algorithm, this._rawparameters, Reader.RuleSet);
 			}
 
 			public static bool TryCreate(Asn1F.AsnReader Reader, out signatureSeq _Result)
@@ -3973,8 +3973,8 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public partial class revokedCertificatesSeq : Asn1.Construct
 		{
 			public System.Numerics.BigInteger userCertificate;
-			public Time revocationDate;
-			public Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension[] crlEntryExtensions;
+			public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time revocationDate;
+			public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension[] crlEntryExtensions;
 
 			public static revokedCertificatesSeq Create(Asn1F.AsnReader Reader)
 			{
@@ -3992,8 +3992,8 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			{
 				Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
 				this.userCertificate = ReadInteger(Reader);
-				this.revocationDate = Time.Create(Reader);
-				TryReadSequenceOf<Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.crlEntryExtensions, out this.crlEntryExtensions);
+				this.revocationDate = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time.Create(Reader);
+				TryReadSequenceOf<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension>(Reader, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.crlEntryExtensions, out this.crlEntryExtensions);
 				if (!(this.crlEntryExtensions is null))
 				{
 					if (!(Asn1.Construct.CheckSize(this.crlEntryExtensions, _DefinedValues.crlEntryExtensionsSize)))
@@ -4031,7 +4031,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 							throw new Asn1F.AsnContentException("crlEntryExtensions out of bounds.");
 					}
 					if (!(this.crlEntryExtensions is null))
-						WriteArray(Writer, this.crlEntryExtensions, (Asn1F.AsnWriter _Writer1, Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
+						WriteArray(Writer, this.crlEntryExtensions, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
 				}
 			}
 
@@ -4054,17 +4054,17 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public Version? version;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version? version;
 		public signatureSeq signature;
-		public Name issuer;
-		public Time thisUpdate;
-		public Time nextUpdate;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name issuer;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time thisUpdate;
+		public Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time nextUpdate;
 		public revokedCertificatesSeq[] revokedCertificates;
-		public Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension[] crlExtensions;
+		public Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension[] crlExtensions;
 
-		public static TBSCertList Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList Create(Asn1F.AsnReader Reader)
 		{
-			TBSCertList _Result = new TBSCertList();
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList _Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -4077,18 +4077,18 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 		public override void Read(Asn1F.AsnReader Reader0, Asn1F.Asn1Tag? Tag)
 		{
 			Asn1F.AsnReader Reader = Reader0.ReadSequence(Tag);
-			TryReadEnumeration<Version>(Reader, Asn1F.UniversalTagNumber.Integer, this.version, out this.version);
+			TryReadEnumeration<Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Version>(Reader, Asn1F.UniversalTagNumber.Integer, this.version, out this.version);
 			this.signature = signatureSeq.Create(Reader);
-			this.issuer = Name.Create(Reader);
-			this.thisUpdate = Time.Create(Reader);
-			Time.TryCreate(Reader, out this.nextUpdate);
+			this.issuer = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Name.Create(Reader);
+			this.thisUpdate = Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time.Create(Reader);
+			Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.Time.TryCreate(Reader, out this.nextUpdate);
 			TryReadSequenceOf<revokedCertificatesSeq>(Reader, (Asn1F.AsnReader _Reader1, out revokedCertificatesSeq _Item1) => revokedCertificatesSeq.TryCreate(_Reader1, out _Item1), this.revokedCertificates, out this.revokedCertificates);
 			if (!(this.revokedCertificates is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.revokedCertificates, _DefinedValues.revokedCertificatesSize)))
 					throw new Asn1F.AsnContentException("revokedCertificates out of bounds.");
 			}
-			TryReadArrayExplicit<Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.crlExtensions, out this.crlExtensions);
+			TryReadArrayExplicit<Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension>(Reader, 0, (Asn1F.AsnReader _Reader1, out Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension.TryCreate(_Reader1, out _Item1), this.crlExtensions, out this.crlExtensions);
 			if (!(this.crlExtensions is null))
 			{
 				if (!(Asn1.Construct.CheckSize(this.crlExtensions, _DefinedValues.crlExtensionsSize)))
@@ -4096,7 +4096,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out TBSCertList _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -4104,7 +4104,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 				return false;
 			}
 
-			_Result = new TBSCertList();
+			_Result = new Waher.Security.PKCS.Certificates.PKIX1Explicit_2009.TBSCertList();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -4138,7 +4138,7 @@ namespace Waher.Security.SHA3.Definitions.PKIX1Explicit_2009
 						throw new Asn1F.AsnContentException("crlExtensions out of bounds.");
 				}
 				if (!(this.crlExtensions is null))
-					WriteArrayExplicit(Writer, 0, this.crlExtensions, (Asn1F.AsnWriter _Writer1, Waher.Security.SHA3.Definitions.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
+					WriteArrayExplicit(Writer, 0, this.crlExtensions, (Asn1F.AsnWriter _Writer1, Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009.Extension _Item1) => _Item1.Write(_Writer1));
 			}
 		}
 

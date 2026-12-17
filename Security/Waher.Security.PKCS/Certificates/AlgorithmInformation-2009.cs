@@ -1,17 +1,17 @@
 ﻿using Asn1 = Waher.Content.Asn1;
 using Asn1F = System.Formats.Asn1;
-using Waher.Security.SHA3.Definitions.PKIX1Implicit_2009;
+using Waher.Security.PKCS.Certificates.PKIX1Implicit_2009;
 
 /********************************************************************************
  *
  * NOTE: This code has been automatically generated from ASN.1 file:
- * C:\My Projects\IoTGateway\Security\Waher.Security.SHA3\Definitions\Asn1\AlgorithmInformation-2009.asn1
+ * C:\My Projects\IoTGateway\Security\Waher.Security.PKCS\Certificates\Asn1\RFC5912\AlgorithmInformation-2009.asn1
  *
  ********************************************************************************/
 
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
-namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
+namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 {
 	[Asn1.Extensible]
 	public enum ParamOptions
@@ -240,7 +240,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 		public object KeyValue;
 		public object Params;
 		public ParamOptions? paramPresence = ParamOptions.absent;
-		public KeyUsage? keyUsage;
+		public Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage? keyUsage;
 		public object PrivateKey;
 
 		public PUBLIC_KEY()
@@ -266,7 +266,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 			TryReadAnyExplicit(Reader, 1, this.KeyValue, out this.KeyValue);
 			TryReadAnyExplicit(Reader, 2, this.Params, out this.Params);
 			TryReadEnumerationExplicit<ParamOptions>(Reader, 3, this.paramPresence, out this.paramPresence);
-			TryReadEnumerationExplicit<KeyUsage>(Reader, 4, this.keyUsage, out this.keyUsage);
+			TryReadEnumerationExplicit<Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage>(Reader, 4, this.keyUsage, out this.keyUsage);
 			TryReadAnyExplicit(Reader, 5, this.PrivateKey, out this.PrivateKey);
 
 			Reader.ThrowIfNotEmpty();
@@ -975,9 +975,9 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 		{
 		}
 
-		public static ALGORITHM Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ALGORITHM Create(Asn1F.AsnReader Reader)
 		{
-			ALGORITHM _Result = new ALGORITHM();
+			Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ALGORITHM _Result = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ALGORITHM();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -998,7 +998,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out ALGORITHM _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ALGORITHM _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -1006,7 +1006,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 				return false;
 			}
 
-			_Result = new ALGORITHM();
+			_Result = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ALGORITHM();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -1148,9 +1148,9 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 		public ISMIME_CAPS_Type parameters;
 		public byte[] _rawparameters;
 
-		public static SMIMECapability Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIMECapability Create(Asn1F.AsnReader Reader)
 		{
-			SMIMECapability _Result = new SMIMECapability();
+			Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIMECapability _Result = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIMECapability();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -1171,7 +1171,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 			this.parameters = DecodeIdentifiable<ISMIME_CAPS_Type>(this.capabilityID, this._rawparameters, Reader.RuleSet);
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out SMIMECapability _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIMECapability _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -1179,7 +1179,7 @@ namespace Waher.Security.SHA3.Definitions.AlgorithmInformation_2009
 				return false;
 			}
 
-			_Result = new SMIMECapability();
+			_Result = new Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SMIMECapability();
 			_Result.Read(Reader);
 			return true;
 		}

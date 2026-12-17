@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 		<PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
@@ -29,6 +30,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\Images\Icon_64x64.png">
       <Pack>True</Pack>
       <PackagePath></PackagePath>
@@ -52,13 +54,19 @@
 
 	<!--
 		C# classes are generated from the SHA-3 module of RFC 9688 (SHA3-OIDs-2023: SHA-3 hash
-		functions, and HMAC, RSA, ECDSA and key derivation algorithms using them), the SHAKE
+		functions, and HMAC, RSA, ECDSA and key derivation algorithms using them), and the SHAKE
 		module of RFC 8692 (PKIXAlgsForSHAKE-2019: SHAKE128 and SHAKE256, and RSASSA-PSS and
-		ECDSA signature algorithms using them), and the RFC 5912 modules they import, directly
-		or indirectly. Imported modules are stored in the same folder, named after the modules.
+		ECDSA signature algorithms using them).
+
+		The RFC 5912 modules they import, directly or indirectly, are only used as references
+		(-r switch): No code is generated for them here. Generated code refers to the classes
+		generated for them in Waher.Security.PKCS, in the namespace
+		Waher.Security.PKCS.Certificates. Types defined in the RFC 5912 modules, identified by
+		Object Identifiers defined here, are generated as derived classes, with the suffix
+		Identified (for example ECDSA_Sig_ValueIdentified).
 	-->
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
-		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.SHA3.Definitions -o &quot;$(ProjectDir)Definitions&quot; -i &quot;$(ProjectDir)Definitions\Asn1\RFC9688.asn1&quot; -i &quot;$(ProjectDir)Definitions\Asn1\RFC8692.asn1&quot;" />
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.SHA3.Definitions -o &quot;$(ProjectDir)Definitions&quot; -r &quot;$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC5912&quot; Waher.Security.PKCS.Certificates -i &quot;$(ProjectDir)Definitions\Asn1\RFC9688.asn1&quot; -i &quot;$(ProjectDir)Definitions\Asn1\RFC8692.asn1&quot;" />
 	</Target>
 
 </Project>

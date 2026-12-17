@@ -129,6 +129,8 @@ namespace Waher.Content.Asn1.Model
 
 				State.Settings.SetExporting(this.identifier, true);
 
+				Dictionary<string, bool> Namespaces = new Dictionary<string, bool>();
+
 				if (!(this.body.Imports is null))
 				{
 					if (this.imported is null)
@@ -153,11 +155,13 @@ namespace Waher.Content.Asn1.Model
 						}
 					}
 
-					Dictionary<string, bool> Namespaces = new Dictionary<string, bool>();
-
 					foreach (KeyValuePair<string, Asn1Document> P in this.imported)
 					{
-						if (!State.Settings.ContainsCode(P.Key) &&
+						// Code is not generated for modules used as references. Code
+						// generated for them previously, is referenced instead.
+
+						if (!P.Value.IsReference &&
+							!State.Settings.ContainsCode(P.Key) &&
 							!State.Settings.IsExporting(P.Key))
 						{
 							string CSharp = await P.Value.ExportCSharp(State.Settings);
@@ -166,8 +170,11 @@ namespace Waher.Content.Asn1.Model
 
 						// The namespace of a module is defined by the identifier of the
 						// module, which may differ from the name used when importing it.
+						// Code for modules used as references has been generated in the
+						// namespaces of the references.
 
-						string Namespace = State.Settings.Namespace(P.Value.Root?.Identifier ?? P.Key);
+						string Namespace = State.Settings.Namespace(P.Value,
+							P.Value.Root?.Identifier ?? P.Key);
 
 						if (!Namespaces.ContainsKey(Namespace))
 						{
@@ -197,7 +204,8 @@ namespace Waher.Content.Asn1.Model
 							if (Defining == ImportedDocument || Defining.Root is null)
 								continue;
 
-							string Namespace = State.Settings.Namespace(Defining.Root.Identifier);
+							string Namespace = State.Settings.Namespace(Defining,
+								Defining.Root.Identifier);
 
 							if (!Namespaces.ContainsKey(Namespace))
 							{
@@ -209,11 +217,25 @@ namespace Waher.Content.Asn1.Model
 							}
 						}
 					}
-
-					Output.AppendLine();
 				}
-				else
-					Output.AppendLine();
+
+				// Predefined classes (TYPE-IDENTIFIER, ABSTRACT-SYNTAX) and types (EXTERNAL,
+				// ObjectDescriptor) used by modules used as references, have been generated
+				// in the namespaces of the references, and are not generated again.
+
+				foreach (string Namespace in State.Settings.GetPredefinedReferenceNamespaces(this.Document))
+				{
+					if (!Namespaces.ContainsKey(Namespace))
+					{
+						Namespaces[Namespace] = true;
+
+						Output.Append("using ");
+						Output.Append(Namespace);
+						Output.AppendLine(";");
+					}
+				}
+
+				Output.AppendLine();
 
 				JSON.Indent(Output, Indent);
 				Output.Append('/');
@@ -277,13 +299,20 @@ namespace Waher.Content.Asn1.Model
 				await this.body.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
 				State.ClosePending(Output);
 
+				// Types defined in modules used as references, identified by Object
+				// Identifiers of information objects defined in this module.
+
+				await State.Settings.IdentifiableTypes.ExportReferencedTypes(Output, State, Indent);
+				State.ClosePending(Output);
+
 				Indent--;
 				JSON.Indent(Output, Indent);
 				Output.AppendLine("}");
 				Output.AppendLine();
 
 				// Predefined classes (TYPE-IDENTIFIER, ABSTRACT-SYNTAX) are not defined in
-				// any module. They are generated once, in the base namespace.
+				// any module. They are generated once, in the base namespace, unless they are
+				// available in the namespace of a reference.
 
 				foreach (Asn1ClassDefinition Class in this.Document.PredefinedClassesUsed)
 				{
@@ -304,7 +333,8 @@ namespace Waher.Content.Asn1.Model
 				}
 
 				// Predefined types (EXTERNAL, ObjectDescriptor) are not defined in any
-				// module. They are generated once, in the base namespace.
+				// module. They are generated once, in the base namespace, unless they are
+				// available in the namespace of a reference.
 
 				foreach (Asn1TypeDefinition TypeDef in this.Document.PredefinedTypesUsed)
 				{

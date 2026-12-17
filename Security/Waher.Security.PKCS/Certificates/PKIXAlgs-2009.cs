@@ -1,18 +1,18 @@
 ﻿using Asn1 = Waher.Content.Asn1;
 using Asn1F = System.Formats.Asn1;
-using Waher.Security.SHA3.Definitions.AlgorithmInformation_2009;
-using Waher.Security.SHA3.Definitions.PKIX1_PSS_OAEP_Algorithms_2009;
+using Waher.Security.PKCS.Certificates.AlgorithmInformation_2009;
+using Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009;
 
 /********************************************************************************
  *
  * NOTE: This code has been automatically generated from ASN.1 file:
- * C:\My Projects\IoTGateway\Security\Waher.Security.SHA3\Definitions\Asn1\PKIXAlgs-2009.asn1
+ * C:\My Projects\IoTGateway\Security\Waher.Security.PKCS\Certificates\Asn1\RFC5912\PKIXAlgs-2009.asn1
  *
  ********************************************************************************/
 
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
-namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
+namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 {
 	public static partial class _DefinedValues
 	{
@@ -120,7 +120,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed1()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
 		}
 
 		public new static unnamed1 Create(Asn1F.AsnReader Reader)
@@ -148,7 +148,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed2()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
 		}
 
 		public new static unnamed2 Create(Asn1F.AsnReader Reader)
@@ -176,7 +176,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed3()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
 		}
 
 		public new static unnamed3 Create(Asn1F.AsnReader Reader)
@@ -204,7 +204,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed4()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
 		}
 
 		public new static unnamed4 Create(Asn1F.AsnReader Reader)
@@ -232,7 +232,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed5()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
 		}
 
 		public new static unnamed5 Create(Asn1F.AsnReader Reader)
@@ -260,7 +260,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed6()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
 		}
 
 		public new static unnamed6 Create(Asn1F.AsnReader Reader)
@@ -288,7 +288,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed7()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
 		}
 
 		public new static unnamed7 Create(Asn1F.AsnReader Reader)
@@ -316,7 +316,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed8()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
 		}
 
 		public new static unnamed8 Create(Asn1F.AsnReader Reader)
@@ -344,7 +344,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed9()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
 		}
 
 		public new static unnamed9 Create(Asn1F.AsnReader Reader)
@@ -372,7 +372,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed10()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
 		}
 
 		public new static unnamed10 Create(Asn1F.AsnReader Reader)
@@ -400,7 +400,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed11()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
 		}
 
 		public new static unnamed11 Create(Asn1F.AsnReader Reader)
@@ -426,7 +426,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class pk_rsa : PUBLIC_KEY
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_Params
 		{
 			public object Value;
 
@@ -478,11 +478,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public pk_rsa()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.rsaEncryption;
-			this.KeyValue = new RSAPublicKey();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.rsaEncryption;
+			this.KeyValue = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyEncipherment | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.dataEncipherment | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.cRLSign;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyEncipherment | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.dataEncipherment | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.cRLSign;
 		}
 
 		public new static pk_rsa Create(Asn1F.AsnReader Reader)
@@ -506,14 +506,14 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class RSAPublicKey : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
+	public partial class RSAPublicKey : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
 	{
 		public System.Numerics.BigInteger modulus;
 		public System.Numerics.BigInteger publicExponent;
 
-		public static RSAPublicKey Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey Create(Asn1F.AsnReader Reader)
 		{
-			RSAPublicKey _Result = new RSAPublicKey();
+			Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey _Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -532,7 +532,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out RSAPublicKey _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -540,7 +540,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 				return false;
 			}
 
-			_Result = new RSAPublicKey();
+			_Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.RSAPublicKey();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -599,11 +599,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_dsa()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_dsa;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_dsa;
 			this.KeyValue = default(System.Numerics.BigInteger);
 			this.Params = new DSA_Params();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.inheritable;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.cRLSign;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.inheritable;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.cRLSign;
 		}
 
 		public new static pk_dsa Create(Asn1F.AsnReader Reader)
@@ -627,7 +627,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class DSA_Params : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_Params
+	public partial class DSA_Params : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_Params
 	{
 		public System.Numerics.BigInteger p;
 		public System.Numerics.BigInteger q;
@@ -719,7 +719,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class DSAPublicKeyValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
+	public partial class DSAPublicKeyValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
 	{
 		public System.Numerics.BigInteger Value;
 
@@ -776,11 +776,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_dh()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dhpublicnumber;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dhpublicnumber;
 			this.KeyValue = default(System.Numerics.BigInteger);
-			this.Params = new DomainParameters();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.inheritable;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.decipherOnly;
+			this.Params = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters();
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.inheritable;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.decipherOnly;
 		}
 
 		public new static pk_dh Create(Asn1F.AsnReader Reader)
@@ -804,7 +804,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class DomainParameters : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_Params
+	public partial class DomainParameters : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_Params
 	{
 		public System.Numerics.BigInteger p;
 		public System.Numerics.BigInteger g;
@@ -812,9 +812,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		public System.Numerics.BigInteger? j;
 		public ValidationParams validationParams;
 
-		public static DomainParameters Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters Create(Asn1F.AsnReader Reader)
 		{
-			DomainParameters _Result = new DomainParameters();
+			Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters _Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -836,7 +836,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out DomainParameters _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -844,7 +844,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 				return false;
 			}
 
-			_Result = new DomainParameters();
+			_Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.DomainParameters();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -978,7 +978,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class DHPublicKeyValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
+	public partial class DHPublicKeyValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
 	{
 		public System.Numerics.BigInteger Value;
 
@@ -1035,10 +1035,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_kea()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_keyExchangeAlgorithm;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_keyExchangeAlgorithm;
 			this.Params = default(byte[]);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.decipherOnly;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.decipherOnly;
 		}
 
 		public new static pk_kea Create(Asn1F.AsnReader Reader)
@@ -1062,7 +1062,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class KEA_Params_IdValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_Params
+	public partial class KEA_Params_IdValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_Params
 	{
 		public byte[] Value;
 
@@ -1119,11 +1119,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_ec()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_ecPublicKey;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_ecPublicKey;
 			this.KeyValue = default(byte[]);
-			this.Params = new ECParameters();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.cRLSign;
+			this.Params = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters();
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.digitalSignature | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.nonRepudiation | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyCertSign | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.cRLSign;
 		}
 
 		public new static pk_ec Create(Asn1F.AsnReader Reader)
@@ -1147,7 +1147,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class ECPointValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
+	public partial class ECPointValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_KeyValue
 	{
 		public byte[] Value;
 
@@ -1206,11 +1206,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_ecDH()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_ecDH;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_ecDH;
 			this.KeyValue = default(byte[]);
-			this.Params = new ECParameters();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.decipherOnly;
+			this.Params = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters();
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.decipherOnly;
 		}
 
 		public new static pk_ecDH Create(Asn1F.AsnReader Reader)
@@ -1238,11 +1238,11 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public pk_ecMQV()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_ecMQV;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_ecMQV;
 			this.KeyValue = default(byte[]);
-			this.Params = new ECParameters();
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
-			this.keyUsage = Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.SHA3.Definitions.PKIX1Implicit_2009.KeyUsage.decipherOnly;
+			this.Params = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters();
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
+			this.keyUsage = Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.keyAgreement | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.encipherOnly | Waher.Security.PKCS.Certificates.PKIX1Implicit_2009.KeyUsage.decipherOnly;
 		}
 
 		public new static pk_ecMQV Create(Asn1F.AsnReader Reader)
@@ -1266,7 +1266,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class ECParameters : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.PUBLIC_KEY_Params
+	public partial class ECParameters : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.PUBLIC_KEY_Params
 	{
 		public enum _Options
 		{
@@ -1276,9 +1276,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		public _Options _choice;
 		public Asn1.ObjectId namedCurve;
 
-		public static ECParameters Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters Create(Asn1F.AsnReader Reader)
 		{
-			ECParameters _Result = new ECParameters();
+			Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters _Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -1299,7 +1299,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 			}
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out ECParameters _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters _Result)
 		{
 			if (!Reader.HasData)
 			{
@@ -1317,7 +1317,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 					return false;
 			}
 
-			_Result = new ECParameters();
+			_Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECParameters();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -1443,7 +1443,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed12()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.secp192r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.secp192r1;
 		}
 
 		public new static unnamed12 Create(Asn1F.AsnReader Reader)
@@ -1471,7 +1471,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed13()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect163k1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect163k1;
 		}
 
 		public new static unnamed13 Create(Asn1F.AsnReader Reader)
@@ -1499,7 +1499,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed14()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect163r2;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect163r2;
 		}
 
 		public new static unnamed14 Create(Asn1F.AsnReader Reader)
@@ -1527,7 +1527,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed15()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.secp224r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.secp224r1;
 		}
 
 		public new static unnamed15 Create(Asn1F.AsnReader Reader)
@@ -1555,7 +1555,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed16()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect233k1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect233k1;
 		}
 
 		public new static unnamed16 Create(Asn1F.AsnReader Reader)
@@ -1583,7 +1583,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed17()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect233r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect233r1;
 		}
 
 		public new static unnamed17 Create(Asn1F.AsnReader Reader)
@@ -1611,7 +1611,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed18()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.secp256r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.secp256r1;
 		}
 
 		public new static unnamed18 Create(Asn1F.AsnReader Reader)
@@ -1639,7 +1639,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed19()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect283k1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect283k1;
 		}
 
 		public new static unnamed19 Create(Asn1F.AsnReader Reader)
@@ -1667,7 +1667,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed20()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect283r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect283r1;
 		}
 
 		public new static unnamed20 Create(Asn1F.AsnReader Reader)
@@ -1695,7 +1695,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed21()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.secp384r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.secp384r1;
 		}
 
 		public new static unnamed21 Create(Asn1F.AsnReader Reader)
@@ -1723,7 +1723,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed22()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect409k1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect409k1;
 		}
 
 		public new static unnamed22 Create(Asn1F.AsnReader Reader)
@@ -1751,7 +1751,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed23()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect409r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect409r1;
 		}
 
 		public new static unnamed23 Create(Asn1F.AsnReader Reader)
@@ -1779,7 +1779,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed24()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.secp521r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.secp521r1;
 		}
 
 		public new static unnamed24 Create(Asn1F.AsnReader Reader)
@@ -1807,7 +1807,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed25()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect571k1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect571k1;
 		}
 
 		public new static unnamed25 Create(Asn1F.AsnReader Reader)
@@ -1835,7 +1835,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed26()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sect571r1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sect571r1;
 		}
 
 		public new static unnamed26 Create(Asn1F.AsnReader Reader)
@@ -1861,7 +1861,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_rsaWithMD2 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -1913,9 +1913,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_rsaWithMD2()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_md2() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed27();
@@ -1946,7 +1946,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed27()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md2WithRSAEncryption;
 		}
 
 		public new static unnamed27 Create(Asn1F.AsnReader Reader)
@@ -1972,7 +1972,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_rsaWithMD5 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2024,9 +2024,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_rsaWithMD5()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_md5() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed28();
@@ -2057,7 +2057,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed28()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.md5WithRSAEncryption;
 		}
 
 		public new static unnamed28 Create(Asn1F.AsnReader Reader)
@@ -2083,7 +2083,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_rsaWithSHA1 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2135,9 +2135,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_rsaWithSHA1()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.required;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.required;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha1() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_rsa() };
 			this.smimeCaps = new unnamed29();
@@ -2168,7 +2168,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed29()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.sha1WithRSAEncryption;
 		}
 
 		public new static unnamed29 Create(Asn1F.AsnReader Reader)
@@ -2194,7 +2194,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_dsaWithSHA1 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2246,10 +2246,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_dsaWithSHA1()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
 			this.Value = new DSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha1() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_dsa() };
 			this.smimeCaps = new unnamed30();
@@ -2280,7 +2280,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed30()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha1;
 		}
 
 		public new static unnamed30 Create(Asn1F.AsnReader Reader)
@@ -2306,7 +2306,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_dsaWithSHA224 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2358,10 +2358,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_dsaWithSHA224()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
 			this.Value = new DSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha224() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_dsa() };
 			this.smimeCaps = new unnamed31();
@@ -2392,7 +2392,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed31()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha224;
 		}
 
 		public new static unnamed31 Create(Asn1F.AsnReader Reader)
@@ -2418,7 +2418,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_dsaWithSHA256 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2470,10 +2470,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_dsaWithSHA256()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
 			this.Value = new DSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha256() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_dsa() };
 			this.smimeCaps = new unnamed32();
@@ -2504,7 +2504,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed32()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.dsa_with_sha256;
 		}
 
 		public new static unnamed32 Create(Asn1F.AsnReader Reader)
@@ -2530,7 +2530,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_ecdsaWithSHA1 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2582,10 +2582,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_ecdsaWithSHA1()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
-			this.Value = new ECDSA_Sig_Value();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
+			this.Value = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha1() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed33();
@@ -2616,7 +2616,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed33()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA1;
 		}
 
 		public new static unnamed33 Create(Asn1F.AsnReader Reader)
@@ -2642,7 +2642,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_ecdsaWithSHA224 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2694,10 +2694,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_ecdsaWithSHA224()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
-			this.Value = new ECDSA_Sig_Value();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
+			this.Value = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha224() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed34();
@@ -2728,7 +2728,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed34()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA224;
 		}
 
 		public new static unnamed34 Create(Asn1F.AsnReader Reader)
@@ -2754,7 +2754,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_ecdsaWithSHA256 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2806,10 +2806,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_ecdsaWithSHA256()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
-			this.Value = new ECDSA_Sig_Value();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
+			this.Value = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha256() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed35();
@@ -2840,7 +2840,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed35()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA256;
 		}
 
 		public new static unnamed35 Create(Asn1F.AsnReader Reader)
@@ -2866,7 +2866,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_ecdsaWithSHA384 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -2918,10 +2918,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_ecdsaWithSHA384()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
-			this.Value = new ECDSA_Sig_Value();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
+			this.Value = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha384() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed36();
@@ -2952,7 +2952,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed36()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA384;
 		}
 
 		public new static unnamed36 Create(Asn1F.AsnReader Reader)
@@ -2978,7 +2978,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class sa_ecdsaWithSHA512 : SIGNATURE_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -3030,10 +3030,10 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public sa_ecdsaWithSHA512()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
-			this.Value = new ECDSA_Sig_Value();
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
+			this.Value = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.absent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.absent;
 			this.HashSet = new DIGEST_ALGORITHM[] { new mda_sha512() };
 			this.PublicKeySet = new PUBLIC_KEY[] { new pk_ec() };
 			this.smimeCaps = new unnamed37();
@@ -3064,7 +3064,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 	{
 		public unnamed37()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.ecdsa_with_SHA512;
 		}
 
 		public new static unnamed37 Create(Asn1F.AsnReader Reader)
@@ -3088,7 +3088,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class DSA_Sig_Value : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Value
+	public partial class DSA_Sig_Value : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Value
 	{
 		public System.Numerics.BigInteger r;
 		public System.Numerics.BigInteger s;
@@ -3177,14 +3177,14 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		}
 	}
 
-	public partial class ECDSA_Sig_Value : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Value
+	public partial class ECDSA_Sig_Value : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.SIGNATURE_ALGORITHM_Value
 	{
 		public System.Numerics.BigInteger r;
 		public System.Numerics.BigInteger s;
 
-		public static ECDSA_Sig_Value Create(Asn1F.AsnReader Reader)
+		public static Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value Create(Asn1F.AsnReader Reader)
 		{
-			ECDSA_Sig_Value _Result = new ECDSA_Sig_Value();
+			Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value _Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			_Result.Read(Reader);
 			return _Result;
 		}
@@ -3203,7 +3203,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 			Reader.ThrowIfNotEmpty();
 		}
 
-		public static bool TryCreate(Asn1F.AsnReader Reader, out ECDSA_Sig_Value _Result)
+		public static bool TryCreate(Asn1F.AsnReader Reader, out Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value _Result)
 		{
 			if (!Reader.HasData || !Reader.PeekTag().HasSameClassAndValue(Asn1F.Asn1Tag.Sequence))
 			{
@@ -3211,7 +3211,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 				return false;
 			}
 
-			_Result = new ECDSA_Sig_Value();
+			_Result = new Waher.Security.PKCS.Certificates.PKIXAlgs_2009.ECDSA_Sig_Value();
 			_Result.Read(Reader);
 			return true;
 		}
@@ -3250,10 +3250,6 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 		{
 			switch (Oid?.Oid)
 			{
-				case "2.16.840.1.101.3.4.3.9":   // sa-ecdsaWithSHA3-224
-				case "2.16.840.1.101.3.4.3.10":   // sa-ecdsaWithSHA3-256
-				case "2.16.840.1.101.3.4.3.11":   // sa-ecdsaWithSHA3-384
-				case "2.16.840.1.101.3.4.3.12":   // sa-ecdsaWithSHA3-512
 				case "1.2.840.10045.4.1":   // sa-ecdsaWithSHA1
 				case "1.2.840.10045.4.3.1":   // sa-ecdsaWithSHA224
 				case "1.2.840.10045.4.3.2":   // sa-ecdsaWithSHA256
@@ -3274,7 +3270,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class mda_md2 : DIGEST_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -3326,9 +3322,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public mda_md2()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_md2;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_md2;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
 		}
 
 		public new static mda_md2 Create(Asn1F.AsnReader Reader)
@@ -3354,7 +3350,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class mda_md5 : DIGEST_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -3406,9 +3402,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public mda_md5()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_md5;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_md5;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
 		}
 
 		public new static mda_md5 Create(Asn1F.AsnReader Reader)
@@ -3434,7 +3430,7 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 	public partial class mda_sha1 : DIGEST_ALGORITHM
 	{
-		public partial class ParamsValue : Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
+		public partial class ParamsValue : Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.DIGEST_ALGORITHM_Params
 		{
 			public object Value;
 
@@ -3486,9 +3482,9 @@ namespace Waher.Security.SHA3.Definitions.PKIXAlgs_2009
 
 		public mda_sha1()
 		{
-			this.id = Waher.Security.SHA3.Definitions.PKIXAlgs_2009._DefinedValues.id_sha1;
+			this.id = Waher.Security.PKCS.Certificates.PKIXAlgs_2009._DefinedValues.id_sha1;
 			this.Params = default(object);
-			this.paramPresence = Waher.Security.SHA3.Definitions.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
+			this.paramPresence = Waher.Security.PKCS.Certificates.AlgorithmInformation_2009.ParamOptions.preferredAbsent;
 		}
 
 		public new static mda_sha1 Create(Asn1F.AsnReader Reader)

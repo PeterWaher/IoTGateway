@@ -9,6 +9,7 @@
     <license type="file">Meta\LICENSE.txt</license>
     <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Events.MQTT.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
+    <readme>README.md</readme>
     <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>Implements an event sink that outputs events to an MQTT topic, for UWP.</description>
@@ -26,6 +27,7 @@
 		</dependencies>
   </metadata>
   <files>
+    <file src="README.md" target="" />
     <file src="..\..\Images\Icon_64x64.png" target="Meta" />
     <file src="..\..\LICENSE.txt" target="Meta" />
 

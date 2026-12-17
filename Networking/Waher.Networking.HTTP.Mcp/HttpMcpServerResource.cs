@@ -841,13 +841,13 @@ namespace Waher.Networking.HTTP.Mcp
 				return;
 			}
 
-			if (!(Content.Decoded is Dictionary<string, object> Form))
+			if (!(Content.Decoded is Dictionary<string, object?> Form))
 			{
 				await Response.SendResponse(new BadRequestException("Expected form data."));
 				return;
 			}
 
-			if (!Form.TryGetValue("_p_", out object Obj) ||
+			if (!Form.TryGetValue("_p_", out object? Obj) ||
 				!(Obj is string ParametersToken) ||
 				!JwtToken.TryParse(ParametersToken, out JwtToken ParsedToken) ||
 				!this.JwtFactory!.IsValid(ParsedToken) ||
@@ -983,7 +983,7 @@ namespace Waher.Networking.HTTP.Mcp
 		{
 			this.RegisterToolNoNotification(Method, Attributes);
 
-			Dictionary<string, object> Notification = new Dictionary<string, object>()
+			Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 			{
 				{ "jsonrpc", "2.0" },
 				{ "method", "notifications/tools/list_changed" }
@@ -1062,7 +1062,7 @@ namespace Waher.Networking.HTTP.Mcp
 		{
 			this.RegisterPromptNoNotification(Method, Attributes);
 
-			Dictionary<string, object> Notification = new Dictionary<string, object>()
+			Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 			{
 				{ "jsonrpc", "2.0" },
 				{ "method", "notifications/prompts/list_changed" }
@@ -1169,16 +1169,16 @@ namespace Waher.Networking.HTTP.Mcp
 			"connection and exchange information about capabilities.", true)]
 		[JsonRpcDocName("initialize")]
 		[return: JsonRpcDocumentation("Server capabilities and information.")]
-		protected Dictionary<string, object> Initialize(IJsonRpcCall Call,
+		protected Dictionary<string, object?> Initialize(IJsonRpcCall Call,
 
 			[JsonRpcDocumentation("Protocol Version")]
 			string ProtocolVersion,
 
 			[JsonRpcDocumentation("Client capabilities")]
-			Dictionary<string, object> Capabilities,
+			Dictionary<string, object?> Capabilities,
 
 			[JsonRpcDocumentation("Client information")]
-			Dictionary<string, object> ClientInfo)
+			Dictionary<string, object?> ClientInfo)
 		{
 			if (!ClientCapabilities.TryParse(Capabilities, out ClientCapabilities? CapabilitiesParsed))
 				CapabilitiesParsed = null;
@@ -1224,33 +1224,33 @@ namespace Waher.Networking.HTTP.Mcp
 				Session.ReceiveText(sb.ToString());
 			}
 
-			Dictionary<string, object> ServerCapabilities = new Dictionary<string, object>();
+			Dictionary<string, object?> ServerCapabilities = new Dictionary<string, object?>();
 
 			// TODO:
 			//{
-			//	{ "logging", new Dictionary<string, object>() },
-			//	{ "completions", new Dictionary<string, object>() },
-			//	{ "tasks", new Dictionary<string, object>()
+			//	{ "logging", new Dictionary<string, object?>() },
+			//	{ "completions", new Dictionary<string, object?>() },
+			//	{ "tasks", new Dictionary<string, object?>()
 			//		{
-			//			{ "list", new Dictionary<string, object>() },
-			//			{ "cancel", new Dictionary<string, object>() },
-			//			{ "requests", new Dictionary<string, object>()
+			//			{ "list", new Dictionary<string, object?>() },
+			//			{ "cancel", new Dictionary<string, object?>() },
+			//			{ "requests", new Dictionary<string, object?>()
 			//				{
-			//					{ "tools", new Dictionary<string, object>()
+			//					{ "tools", new Dictionary<string, object?>()
 			//						{
-			//							{ "call", new Dictionary<string, object>() }
+			//							{ "call", new Dictionary<string, object?>() }
 			//						}
 			//					}
 			//				}
 			//			}
 			//		}
 			//	},
-			//	{ "experimental", new Dictionary<string, object>() }
+			//	{ "experimental", new Dictionary<string, object?>() }
 			//};
 
 			if (this.hasPrompts)
 			{
-				ServerCapabilities["prompts"] = new Dictionary<string, object>()
+				ServerCapabilities["prompts"] = new Dictionary<string, object?>()
 				{
 					{ "listChanged", true }
 				};
@@ -1258,7 +1258,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			if (this.hasTools)
 			{
-				ServerCapabilities["tools"] = new Dictionary<string, object>()
+				ServerCapabilities["tools"] = new Dictionary<string, object?>()
 				{
 					{ "listChanged", true }
 				};
@@ -1266,7 +1266,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			if (this.HasResources)
 			{
-				ServerCapabilities["resources"] = new Dictionary<string, object>()
+				ServerCapabilities["resources"] = new Dictionary<string, object?>()
 				{
 					{ "subscribe", true },
 					{ "listChanged", true }
@@ -1277,7 +1277,7 @@ namespace Waher.Networking.HTTP.Mcp
 			if (string.IsNullOrEmpty(WebSite))
 				WebSite = Call.GetBaseUrl();
 
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "protocolVersion", "2025-11-25" },
 				{ "capabilities", ServerCapabilities },
@@ -1410,7 +1410,7 @@ namespace Waher.Networking.HTTP.Mcp
 		[JsonRpcDocumentation("Lists available MCP server tools.")]
 		[JsonRpcDocName("tools/list")]
 		[return: JsonRpcDocumentation("Dictionary containing the list of tools.")]
-		protected async Task<Dictionary<string, object>?> Tools_List(IJsonRpcCall Call,
+		protected async Task<Dictionary<string, object?>?> Tools_List(IJsonRpcCall Call,
 
 			[JsonRpcDocumentation("Cursor for pagination.")]
 			string? Cursor = null)
@@ -1453,7 +1453,7 @@ namespace Waher.Networking.HTTP.Mcp
 			ChunkedList<Tool> Tools = new ChunkedList<Tool>();
 			int Next = Offset + MaxCount;
 
-			Dictionary<string, object> Result = new Dictionary<string, object>();
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 
 			lock (this.tools)
 			{
@@ -1485,7 +1485,7 @@ namespace Waher.Networking.HTTP.Mcp
 			int i = 0;
 			int c = Tools.Count;
 
-			Dictionary<string, object>[] ToolsJson = new Dictionary<string, object>[c];
+			Dictionary<string, object?>[] ToolsJson = new Dictionary<string, object?>[c];
 
 			foreach (Tool Tool in Tools)
 				ToolsJson[i++] = await Tool.ToJson(this);
@@ -1521,7 +1521,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <param name="Call">JSON-RPC call object.</param>
 		/// <param name="Session">MCP session object.</param>
 		/// <returns>Authenticated user, if any.</returns>
-		protected async Task<IUser?> GetAuthenticatedUser(IJsonRpcCall Call,
+		public async Task<IUser?> GetAuthenticatedUser(IJsonRpcCall Call,
 			Session Session)
 		{
 			if (!await Call.CheckAuthentication(Session, this.requiresAuthentication,
@@ -1666,17 +1666,17 @@ namespace Waher.Networking.HTTP.Mcp
 
 			if (ToolResult is null)
 				Result["content"] = Array.Empty<object>();
-			else if (ToolResult is Dictionary<string, object> StructuredContent)
+			else if (ToolResult is Dictionary<string, object?> StructuredContent)
 			{
 				Result["content"] = new object[]
 				{
-					new Dictionary<string, object>()
+					new Dictionary<string, object?>()
 					{
 						{ "type", "text" },
 						{ "text", JSON.Encode(StructuredContent, false) }
 					}
 				};
-				Result["structuredContent"] = new Dictionary<string, object>()
+				Result["structuredContent"] = new Dictionary<string, object?>()
 				{
 					{ "result", StructuredContent }
 				};
@@ -1693,13 +1693,13 @@ namespace Waher.Networking.HTTP.Mcp
 
 						Result["content"] = new object[]
 						{
-							new Dictionary<string, object>()
+							new Dictionary<string, object?>()
 							{
 								{ "type", "text" },
 								{ "text", JSON.Encode(StructuredContent, false) }
 							}
 						};
-						Result["structuredContent"] = new Dictionary<string, object>()
+						Result["structuredContent"] = new Dictionary<string, object?>()
 						{
 							{ "result", StructuredContent }
 						};
@@ -1733,13 +1733,13 @@ namespace Waher.Networking.HTTP.Mcp
 
 					Result["content"] = new object[]
 					{
-						new Dictionary<string, object>()
+						new Dictionary<string, object?>()
 						{
 							{ "type", "text" },
 							{ "text", JSON.Encode(StructuredContent, false) }
 						}
 					};
-					Result["structuredContent"] = new Dictionary<string, object>()
+					Result["structuredContent"] = new Dictionary<string, object?>()
 					{
 						{ "result", StructuredContent }
 					};
@@ -1762,7 +1762,7 @@ namespace Waher.Networking.HTTP.Mcp
 		[JsonRpcDocumentation("Lists available MCP server prompts.")]
 		[JsonRpcDocName("prompts/list")]
 		[return: JsonRpcDocumentation("Dictionary containing the list of prompts.")]
-		protected async Task<Dictionary<string, object>?> Prompts_List(IJsonRpcCall Call,
+		protected async Task<Dictionary<string, object?>?> Prompts_List(IJsonRpcCall Call,
 
 			[JsonRpcDocumentation("Cursor for pagination.")]
 			string? Cursor = null)
@@ -1805,7 +1805,7 @@ namespace Waher.Networking.HTTP.Mcp
 			ChunkedList<Prompt> Prompts = new ChunkedList<Prompt>();
 			int Next = Offset + MaxCount;
 
-			Dictionary<string, object> Result = new Dictionary<string, object>();
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 
 			lock (this.prompts)
 			{
@@ -1837,7 +1837,7 @@ namespace Waher.Networking.HTTP.Mcp
 			int i = 0;
 			int c = Prompts.Count;
 
-			Dictionary<string, object>[] PromptsJson = new Dictionary<string, object>[c];
+			Dictionary<string, object?>[] PromptsJson = new Dictionary<string, object?>[c];
 
 			foreach (Prompt Prompt in Prompts)
 				PromptsJson[i++] = await Prompt.ToJson(this);
@@ -2002,11 +2002,11 @@ namespace Waher.Networking.HTTP.Mcp
 
 			int i = 0;
 			int c = Messages.Count;
-			Dictionary<string, object>[] EncodedMessages = new Dictionary<string, object>[c];
+			Dictionary<string, object?>[] EncodedMessages = new Dictionary<string, object?>[c];
 
 			foreach (PromptMessage Message in Messages)
 			{
-				Dictionary<string, object> Content;
+				Dictionary<string, object?> Content;
 
 				if (Message.IsEncoded)
 					Content = Message.Encoded!;
@@ -2019,7 +2019,7 @@ namespace Waher.Networking.HTTP.Mcp
 					Content = await Encoder.Encode(Message.Content);
 				}
 
-				EncodedMessages[i++] = new Dictionary<string, object>()
+				EncodedMessages[i++] = new Dictionary<string, object?>()
 				{
 					{ "role", Message.Role.ToString().ToLower() },
 					{ "content", Content }
@@ -2050,7 +2050,7 @@ namespace Waher.Networking.HTTP.Mcp
 		[JsonRpcDocumentation("Lists available MCP server resources.")]
 		[JsonRpcDocName("resources/list")]
 		[return: JsonRpcDocumentation("Dictionary containing the list of resources.")]
-		protected virtual async Task<Dictionary<string, object>?> Resources_List(
+		protected virtual async Task<Dictionary<string, object?>?> Resources_List(
 			IJsonRpcCall Call,
 
 			[JsonRpcDocumentation("Cursor for pagination.")]
@@ -2093,7 +2093,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			Resource[] AllResources = await this.GetResources(Call, User, Session);
 			ChunkedList<Resource> Resources = new ChunkedList<Resource>();
-			Dictionary<string, object> Result = new Dictionary<string, object>();
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 			int Next = Offset + MaxCount;
 
 			foreach (Resource Resource in AllResources)
@@ -2123,7 +2123,7 @@ namespace Waher.Networking.HTTP.Mcp
 			int i = 0;
 			int c = Resources.Count;
 
-			Dictionary<string, object>[] ResourcesJson = new Dictionary<string, object>[c];
+			Dictionary<string, object?>[] ResourcesJson = new Dictionary<string, object?>[c];
 
 			foreach (Resource Resource in Resources)
 				ResourcesJson[i++] = Resource.ToJson();
@@ -2147,7 +2147,7 @@ namespace Waher.Networking.HTTP.Mcp
 		[JsonRpcDocumentation("Reads an MCP server resource.")]
 		[JsonRpcDocName("resources/read")]
 		[return: JsonRpcDocumentation("Dictionary containing the contents of the resource.")]
-		protected virtual async Task<Dictionary<string, object>?> Resources_Read(
+		protected virtual async Task<Dictionary<string, object?>?> Resources_Read(
 			IJsonRpcCall Call,
 
 			[JsonRpcDocumentation("URI of the resource to read.")]
@@ -2209,17 +2209,17 @@ namespace Waher.Networking.HTTP.Mcp
 			await RuntimeCounters.IncrementCounter("MCP.Resource." + Resource.Name);
 			await RuntimeCounters.IncrementCounter("MCP.User.Resource." + Session.UserName);
 
-			Dictionary<string, object>? MetaData = _Meta as Dictionary<string, object>;
+			Dictionary<string, object?>? MetaData = _Meta as Dictionary<string, object?>;
 
 			IResourceContent[] Content = await Resource.Read(MetaData);
 			int i, c = Content.Length;
 
-			Dictionary<string, object>[] Contents = new Dictionary<string, object>[c];
+			Dictionary<string, object?>[] Contents = new Dictionary<string, object?>[c];
 
 			for (i = 0; i < c; i++)
 				Contents[i] = Content[i].Encode();
 
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "contents",Contents }
 			};
@@ -2414,7 +2414,7 @@ namespace Waher.Networking.HTTP.Mcp
 		{
 			try
 			{
-				Dictionary<string, object> Notification = new Dictionary<string, object>()
+				Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 				{
 					{ "jsonrpc", "2.0" },
 					{ "method", "notifications/resources/list_changed" }
@@ -2446,7 +2446,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <param name="Notification">Notification to send.</param>
 		/// <returns>Task representing the asynchronous operation.</returns>
 		protected Task SendNotification(Predicate<IJsonRpcSession?> Filter,
-			Dictionary<string, object> Notification)
+			Dictionary<string, object?> Notification)
 		{
 			return this.SendEvent(
 				Filter,
@@ -2478,11 +2478,11 @@ namespace Waher.Networking.HTTP.Mcp
 		{
 			try
 			{
-				Dictionary<string, object> Notification = new Dictionary<string, object>()
+				Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 				{
 					{ "jsonrpc", "2.0" },
 					{ "method", "notifications/resources/updated" },
-					{ "params", new Dictionary<string, object>()
+					{ "params", new Dictionary<string, object?>()
 						{
 							{ "uri", Uri.OriginalString }
 						}
@@ -2912,10 +2912,10 @@ namespace Waher.Networking.HTTP.Mcp
 				Message, "elicitation/create", ElicitationRequest, Session,
 				async Result =>
 				{
-					if (!(Result is Dictionary<string, object> ResultObj))
+					if (!(Result is Dictionary<string, object?> ResultObj))
 						throw new BadRequestException("Invalid response.");
 
-					if (!ResultObj.TryGetValue("action", out object Obj) ||
+					if (!ResultObj.TryGetValue("action", out object? Obj) ||
 						!(Obj is string Action))
 					{
 						throw new BadRequestException("Expected action.");
@@ -2930,7 +2930,7 @@ namespace Waher.Networking.HTTP.Mcp
 							if (!ResultObj.TryGetValue("content", out Obj))
 								throw new BadRequestException("Missing content.");
 
-							if (!(Obj is Dictionary<string, object> Properties))
+							if (!(Obj is Dictionary<string, object?> Properties))
 								throw new BadRequestException("Invalid content.");
 
 							await SetProperties(InputRequest, Properties);
@@ -2954,7 +2954,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 				async Task Completed(object _, EventArgs e)
 				{
-					Dictionary<string, object> Notification = new Dictionary<string, object>()
+					Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 					{
 						{ "jsonrpc", "2.0" },
 						{ "method", "notifications/elicitation/complete" },
@@ -3015,10 +3015,10 @@ namespace Waher.Networking.HTTP.Mcp
 				Message, "elicitation/create", ElicitationRequest, Session,
 				Result =>
 				{
-					if (!(Result is Dictionary<string, object> ResultObj))
+					if (!(Result is Dictionary<string, object?> ResultObj))
 						return Task.FromResult<bool?>(false);
 
-					if (!ResultObj.TryGetValue("action", out object Obj) ||
+					if (!ResultObj.TryGetValue("action", out object? Obj) ||
 						!(Obj is string Action))
 					{
 						return Task.FromResult<bool?>(false);
@@ -3036,7 +3036,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			async Task Completed(object _, EventArgs e)
 			{
-				Dictionary<string, object> Notification = new Dictionary<string, object>()
+				Dictionary<string, object?> Notification = new Dictionary<string, object?>()
 				{
 					{ "jsonrpc", "2.0" },
 					{ "method", "notifications/elicitation/complete" },
@@ -3069,14 +3069,14 @@ namespace Waher.Networking.HTTP.Mcp
 			return true;
 		}
 
-		internal static async Task SetProperties(object Object, Dictionary<string, object> Properties)
+		internal static async Task SetProperties(object Object, Dictionary<string, object?> Properties)
 		{
 			Type T = Object.GetType();
 
-			foreach (KeyValuePair<string, object> P in Properties)
+			foreach (KeyValuePair<string, object?> P in Properties)
 			{
-				object Value = P.Value;
-				Dictionary<string, object>? SubProperties = Value as Dictionary<string, object>;
+				object? Value = P.Value;
+				Dictionary<string, object?>? SubProperties = Value as Dictionary<string, object?>;
 				bool IsSubProperties = !(SubProperties is null);
 				McpFileUploadParameterAttribute? FileParameter;
 

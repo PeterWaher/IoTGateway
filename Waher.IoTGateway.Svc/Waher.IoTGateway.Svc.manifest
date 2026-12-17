@@ -1356,6 +1356,7 @@
 	<Variable name="GATEWAY_CA_CUSTOM" default="false" label="true or 1 if gateway should use a custom Certificate Authority (must support ACME), false or 0 if Let’s Encrypt should be used to generate certificates for the gateway."/>
 	<Variable name="GATEWAY_ACME_EMAIL" default="" label="E-mail address for contact person associated with generated certificates."/>
 	<Variable name="GATEWAY_ACME_ACCEPT_TOS" default="true" label="If Certificate Authority Terms of Services are accepted."/>
+	<Variable name="GATEWAY_ACME_KEY" default="P-384" label="Type of key to use in generated certificates: P-384 (default) or P-256 for ECDSA keys on the NIST P-384 or P-256 elliptic curves, or RSA for RSA keys of 4096 bits. ECDSA keys are recommended. Choose RSA only if certificates must also work with older clients."/>
 	<!--~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~-->
 	<!-- Variables used if GATEWAY_DYNDNS is set to "true" or "1" -->
 	<Variable name="GATEWAY_DYNDNS_TEMPLATE" default="" label="Name of template to use for reporting IP address changes to the Dynamic DNS-service."/>

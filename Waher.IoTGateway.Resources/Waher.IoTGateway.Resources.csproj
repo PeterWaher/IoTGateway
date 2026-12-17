@@ -17,6 +17,7 @@
 		<AssemblyVersion>1.0.0</AssemblyVersion>
 		<FileVersion>1.0.0</FileVersion>
 		<GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 		<FileUpgradeFlags>40</FileUpgradeFlags>
@@ -269,6 +270,7 @@
 		<None Remove="Transforms\EventXmlToHtml.xslt" />
 		<None Remove="Transforms\SnifferXmlToHtml.xslt" />
 		<None Remove="Waher.IoTGateway.Resources.manifest" />
+		<None Update="README.md" Pack="true" PackagePath="\" />
 		<None Include="..\LICENSE.txt">
 			<Pack>True</Pack>
 			<PackagePath />

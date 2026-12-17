@@ -9,6 +9,7 @@
 		<license type="file">Meta\LICENSE.txt</license>
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Arduino</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
+		<readme>README.md</readme>
 		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>UWP class library that publishes nodes for interaction with Arduinos and connected modules via Firmata.</description>
@@ -29,6 +30,7 @@
 		</dependencies>
 	</metadata>
 	<files>
+		<file src="README.md" target="" />
 		<file src="..\..\Images\Icon_64x64.png" target="Meta" />
 		<file src="..\..\LICENSE.txt" target="Meta" />
 

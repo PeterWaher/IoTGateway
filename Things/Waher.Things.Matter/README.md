@@ -1,11 +1,18 @@
-Waher.Things.Matter
-======================
+# Waher.Things.Matter
 
-The **Waher.Things.Matter** library integrates [Matter](https://csa-iot.org/all-solutions/matter/) devices into the
-IoT Gateway architecture, as sensors and actuators in the metering topology. It contains a Matter *controller*
-(commissioner and administrator), implemented in C# for .NET Standard 2.1 without third-party protocol or
-cryptography libraries, and metering nodes publishing Matter devices and their endpoints as readable and
-controllable nodes.
+Integrate Matter devices as sensors and actuators in the IoT Gateway. The controller supports on-network commissioning with PASE, attestation, operational credentials, CASE sessions, DNS-SD discovery, onboarding payloads and Interaction Model reads, writes, invocations and subscriptions.
+
+## Getting started
+
+This package targets .NET Standard 2.1 (`netstandard2.1`). Run the following command in your project directory.
+
+```shell
+dotnet add package Waher.Things.Matter
+```
+
+## Commissioning
+
+Start with a device already on the IP network and a gateway with the metering module. The commissioning steps, supported clusters and current limitations are described below.
 
 Metering nodes
 -----------------
@@ -79,3 +86,10 @@ of the Matter SDK. Node.js (v20 or later) must be installed. The matter.js packa
 first time the tests are run. Tests requiring test devices are reported as inconclusive if Node.js is not available.
 Optionally, the environment variable `MATTER_TEST_PAIRING_CODE` can be set to the pairing code of a physical device,
 to run additional tests against it.
+
+## Documentation and feedback
+
+- [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Matter)
+- [Tests and examples](https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Matter.Test)
+- [Report an issue](https://github.com/PeterWaher/IoTGateway/issues)
+- [License](https://github.com/PeterWaher/IoTGateway/blob/master/LICENSE.txt)

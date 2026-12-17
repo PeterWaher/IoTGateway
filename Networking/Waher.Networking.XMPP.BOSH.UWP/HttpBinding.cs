@@ -214,6 +214,7 @@ namespace Waher.Networking.XMPP.BOSH
 			try
 			{
 				StringBuilder Xml;
+				long Rid;
 				int i, c;
 
 				lock (this.httpClients)
@@ -246,13 +247,14 @@ namespace Waher.Networking.XMPP.BOSH
 					}
 
 					this.GenerateKeysLocked();
+					Rid = this.rid++;
 
 					Xml = new StringBuilder();
 
 					Xml.Append("<body content='text/xml; charset=utf-8' from='");
 					Xml.Append(XML.Encode(this.xmppClient.BareJID));
 					Xml.Append("' hold='1' rid='");
-					Xml.Append((this.rid++).ToString());
+					Xml.Append(Rid.ToString());
 					Xml.Append("' to='");
 					Xml.Append(XML.Encode(this.xmppClient.Domain));
 					Xml.Append("' newkey='");
@@ -381,7 +383,7 @@ namespace Waher.Networking.XMPP.BOSH
 
 						case "ack":
 							if (!long.TryParse(Attr.Value, out long l) ||
-								l != this.rid)
+								l != Rid)
 							{
 								throw new Exception("Response acknowledgement invalid.");
 							}
@@ -454,18 +456,17 @@ namespace Waher.Networking.XMPP.BOSH
 		public override void CloseSession()
 		{
 			this.terminated = true;
-			if (!(this.httpClients is null))
+
+			HttpClient[] HttpClients = this.httpClients;	// DisposeAsync can replace the array during error handling.
+			if (!(HttpClients is null))
 			{
-				int i, c = this.httpClients.Length;
+				int i, c = HttpClients.Length;
 
 				for (i = 0; i < c; i++)
 				{
 					this.active[i] = false;
-					if (!(this.httpClients[i] is null))
-					{
-						this.httpClients[i].Dispose();
-						this.httpClients[i] = null;
-					}
+					HttpClients[i]?.Dispose();
+					HttpClients[i] = null;
 				}
 			}
 		}

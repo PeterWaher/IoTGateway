@@ -665,6 +665,7 @@ namespace Waher.Networking.HTTP.Test
 		[DataRow("2.0", false)]
 		[DataRow("1.1", true)]
 		[DataRow("2.0", true)]
+		[Timeout(5 * 60000, CooperativeCancellation = true)]
 		public async Task Test_14_Pong(string ProtocolVersion, bool Encryption)
 		{
 			this.webSocketListener.Connected += (Sender, e) =>
@@ -680,17 +681,18 @@ namespace Waher.Networking.HTTP.Test
 			using SocketsHttpHandler Handler = PrepareHandler();
 			using ClientWebSocket Client = CreateClient(ProtocolVersion);
 			await Client.ConnectAsync(GetUri(Encryption),
-				new HttpMessageInvoker(Handler), CancellationToken.None);
+				new HttpMessageInvoker(Handler), this.TestContext.CancellationToken);
 
 			int i;
 
 			for (i = 0; i < 3; i++)
 			{
 				await Client.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(i.ToString())),
-					WebSocketMessageType.Text, true, CancellationToken.None);
+					WebSocketMessageType.Text, true, this.TestContext.CancellationToken);
 
 				ArraySegment<byte> Buffer = new(new byte[16]);
-				WebSocketReceiveResult Result = await Client.ReceiveAsync(Buffer, CancellationToken.None);
+				WebSocketReceiveResult Result = await Client.ReceiveAsync(Buffer, 
+					this.TestContext.CancellationToken);
 
 				Assert.AreEqual(WebSocketMessageType.Text, Result.MessageType);
 				Assert.IsTrue(Result.EndOfMessage);
@@ -699,7 +701,7 @@ namespace Waher.Networking.HTTP.Test
 
 				Assert.AreEqual(i, int.Parse(s));
 
-				Thread.Sleep(60000);    // ClientWebSocket sends unsolicited pong messages to keep the connection alive.
+				await Task.Delay(60000, this.TestContext.CancellationToken);    // ClientWebSocket sends unsolicited pong messages to keep the connection alive.
 			}
 		}
 

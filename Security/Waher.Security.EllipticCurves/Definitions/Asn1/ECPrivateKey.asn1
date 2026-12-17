@@ -1,0 +1,36 @@
+﻿-- ASN.1 module extracted from IETF RFC 5915, with the following change:
+--
+-- 1. Erratum 3962 (verified): parameters is an ECParameters. The module used
+--    ECParameters {{ NamedCurve }}, but ECParameters in PKIXAlgs-2009 is not
+--    parameterized.
+
+ECPrivateKey { iso(1) identified-organization(3) dod(6)
+  internet(1) security(5) mechanisms(5) pkix(7) id-mod(0)
+  id-mod-ecprivateKey(65) }
+
+DEFINITIONS EXPLICIT TAGS ::=
+
+BEGIN
+
+-- EXPORTS ALL;
+
+IMPORTS
+
+-- FROM New PKIX ASN.1 [RFC5912]
+
+ECParameters, NamedCurve
+  FROM PKIXAlgs-2009
+    { iso(1) identified-organization(3) dod(6) internet(1)
+      security(5) mechanisms(5) pkix(7) id-mod(0)
+      id-mod-pkix1-algorithms2008-02(56) }
+
+;
+
+ECPrivateKey ::= SEQUENCE {
+  version        INTEGER { ecPrivkeyVer1(1) } (ecPrivkeyVer1),
+  privateKey     OCTET STRING,
+  parameters [0] ECParameters OPTIONAL,
+  publicKey  [1] BIT STRING OPTIONAL
+}
+
+END

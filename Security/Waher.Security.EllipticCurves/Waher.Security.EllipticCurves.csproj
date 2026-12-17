@@ -75,4 +75,22 @@ Brainpool P-512
     <PackageReference Include="System.Net.Http" Version="4.3.4" />
     <PackageReference Include="System.Text.RegularExpressions" Version="4.3.1" />
   </ItemGroup>
+
+	<!--
+		C# classes are generated from the Safecurves-pkix-18 module of RFC 8410 (Object
+		Identifiers, algorithms, public keys and private keys of X25519, X448, Ed25519 and
+		Ed448), and the ECPrivateKey module of RFC 5915 (private keys of curves identified by
+		id-ecPublicKey). Errata applied to the modules are listed at the top of each file.
+
+		The modules they import, directly or indirectly, are only used as references (-r switch):
+		No code is generated for them here. Generated code refers to the classes generated for
+		them in Waher.Security.PKCS, in the namespace Waher.Security.PKCS.Certificates. RFC 5912
+		modules are found in Certificates\Asn1\RFC5912, and the AES key wrap algorithms
+		(CMSAesRsaesOaep-2009) used by the key agreement algorithms of RFC 8410 in
+		Certificates\Asn1\RFC5911.
+	-->
+	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.EllipticCurves.Definitions -o &quot;$(ProjectDir)Definitions&quot; -r &quot;$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC5912&quot; Waher.Security.PKCS.Certificates -r &quot;$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC5911&quot; Waher.Security.PKCS.Certificates -i &quot;$(ProjectDir)Definitions\Asn1\Safecurves-pkix-18.asn1&quot; -i &quot;$(ProjectDir)Definitions\Asn1\ECPrivateKey.asn1&quot;" />
+	</Target>
+
 </Project>

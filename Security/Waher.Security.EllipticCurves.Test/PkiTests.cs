@@ -8,13 +8,17 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Waher.Content.Asn1;
 using Waher.Runtime.Inventory;
+using Waher.Security.EllipticCurves.Definitions.Safecurves_pkix_18;
 using Waher.Security.PKCS;
+using Waher.Security.PKCS.Certificates.AlgorithmInformation_2009;
 using Waher.Security.PKCS.Certificates.PKCS_10;
+using Waher.Security.PKCS.Certificates.PKCS_8;
 using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.SignatureAlgorithms;
 using Waher.Security.SHA3;
 using DotNetCertificateRequest = System.Security.Cryptography.X509Certificates.CertificateRequest;
+using ECPrivateKeyType = Waher.Security.EllipticCurves.Definitions.ECPrivateKey.ECPrivateKey;
 
 namespace Waher.Security.EllipticCurves.Test
 {
@@ -715,6 +719,86 @@ namespace Waher.Security.EllipticCurves.Test
 			Assert.IsTrue(Key.VerifyData(data, LoadedKey.SignData(data, HashAlgorithmName.SHA256), HashAlgorithmName.SHA256));
 		}
 
+		[TestMethod]
+		[DataRow("1.3.101.110")]    // id-X25519
+		[DataRow("1.3.101.111")]    // id-X448
+		[DataRow("1.3.101.112")]    // id-Ed25519
+		[DataRow("1.3.101.113")]    // id-Ed448
+		public void Test_21_Generated_Private_Key_Type(string CurveOID)
+		{
+			// Private keys of the curves of RFC 8410 (CurvePrivateKey) are decoded by the type
+			// generated from the Safecurves-pkix-18 module in this library. It is found by the
+			// Object Identifier of the algorithm, through the interface generated for the
+			// PRIVATE-KEY field of PUBLIC-KEY objects in Waher.Security.PKCS.
+
+			Assert.IsInstanceOfType<CurvePrivateKeyValue>(
+				IdentifiableType.FindBest<IPUBLIC_KEY_PrivateKey>(new ObjectId(CurveOID)));
+		}
+
+		[TestMethod]
+		public void Test_22_CurvePrivateKey_Generated_Type()
+		{
+			// RFC 8410, §10.3: Example private key, decoded using the generated types.
+
+			byte[] Seed = Convert.FromHexString("D4EE72DBF913584AD5B6D8F1F769F8AD3AFE7C28CBF1D4FBE097A88F44755842");
+			CurvePrivateKeyValue Key = DecodeCurvePrivateKey(PfxEncoder.EncodePrivateKeyInfo(new Edwards25519(Seed)), "1.3.101.112");
+
+			Assert.AreEqual(Convert.ToHexString(Seed), Convert.ToHexString(Key.Value));
+
+			// Decoded private keys of the other curves result in the same public keys.
+
+			Edwards448 Ed448 = new();
+			Key = DecodeCurvePrivateKey(PfxEncoder.EncodePrivateKeyInfo(Ed448), "1.3.101.113");
+
+			Assert.AreEqual(Convert.ToHexString(Ed448.PublicKey), Convert.ToHexString(new Edwards448(Key.Value).PublicKey));
+
+			Curve25519 X25519 = new(RandomNumberGenerator.GetBytes(32));
+			Key = DecodeCurvePrivateKey(PfxEncoder.EncodePrivateKeyInfo(X25519), "1.3.101.110");
+
+			Assert.AreEqual(Convert.ToHexString(X25519.PublicKey), Convert.ToHexString(new Curve25519(Key.Value).PublicKey));
+
+			Curve448 X448 = new(RandomNumberGenerator.GetBytes(56));
+			Key = DecodeCurvePrivateKey(PfxEncoder.EncodePrivateKeyInfo(X448), "1.3.101.111");
+
+			Assert.AreEqual(Convert.ToHexString(X448.PublicKey), Convert.ToHexString(new Curve448(Key.Value).PublicKey));
+		}
+
+		[TestMethod]
+		[DataRow("1.2.840.10045.3.1.7")]
+		[DataRow("1.3.132.0.34")]
+		[DataRow("1.3.132.0.35")]
+		[DataRow("1.3.36.3.3.2.8.1.1.7")]
+		public void Test_23_ECPrivateKey_Generated_Type(string CurveOID)
+		{
+			// RFC 5915: Private keys of curves identified by id-ecPublicKey, exported by the
+			// library and by .NET, decoded using the type generated from the ECPrivateKey
+			// module in this library.
+
+			using ECDsa Key = CreateKey(CurveOID);
+			ECParameters Parameters = Key.ExportParameters(true);
+			string D = Convert.ToHexString(Parameters.D);
+			string Q = Convert.ToHexString(GetUncompressedPoint(Key));
+
+			// Exported by the library: The named curve and the public key are included.
+
+			ECPrivateKeyType Decoded = DecodeECPrivateKey(
+				PfxEncoder.EncodePrivateKeyInfo(SignatureAlgorithm.CreateFromKey(Key)), CurveOID);
+
+			Assert.AreEqual(ECPrivateKeyType.versionEnum.ecPrivkeyVer1, Decoded.version);
+			Assert.AreEqual(D, Convert.ToHexString(Decoded.privateKey));
+			Assert.IsNotNull(Decoded.parameters);
+			Assert.AreEqual(CurveOID, Decoded.parameters.namedCurve.Oid);
+			Assert.AreEqual(Q, Convert.ToHexString(Decoded.publicKey));
+
+			// Exported by .NET.
+
+			Decoded = DecodeECPrivateKey(Key.ExportPkcs8PrivateKey(), CurveOID);
+
+			Assert.AreEqual(ECPrivateKeyType.versionEnum.ecPrivkeyVer1, Decoded.version);
+			Assert.AreEqual(D, Convert.ToHexString(Decoded.privateKey));
+			Assert.AreEqual(Q, Convert.ToHexString(Decoded.publicKey));
+		}
+
 		#endregion
 
 		#region Helper methods
@@ -770,6 +854,60 @@ namespace Waher.Security.EllipticCurves.Test
 			Object.Write(Writer);
 
 			return Writer.Encode();
+		}
+
+		private static PrivateKeyInfo DecodePrivateKeyInfo(byte[] Encoded, string AlgorithmOID)
+		{
+			AsnReader Reader = new(Encoded, AsnEncodingRules.DER);
+			PrivateKeyInfo Result = PrivateKeyInfo.Create(Reader);
+			Reader.ThrowIfNotEmpty();
+
+			Assert.AreEqual(AlgorithmOID, Result.privateKeyAlgorithm.algorithm.Oid);
+
+			return Result;
+		}
+
+		private static CurvePrivateKeyValue DecodeCurvePrivateKey(byte[] Encoded, string CurveOID)
+		{
+			PrivateKeyInfo Info = DecodePrivateKeyInfo(Encoded, CurveOID);
+
+			// RFC 8410, §7: No algorithm parameters.
+
+			Assert.IsNull(Info.privateKeyAlgorithm._rawparameters);
+
+			IPUBLIC_KEY_PrivateKey Key = Construct.DecodeIdentifiable<IPUBLIC_KEY_PrivateKey>(
+				Info.privateKeyAlgorithm.algorithm, Info.privateKey, AsnEncodingRules.DER);
+
+			Assert.IsInstanceOfType<CurvePrivateKeyValue>(Key);
+
+			// Encoding the decoded private key results in the original encoding.
+
+			Assert.AreEqual(Convert.ToHexString(Info.privateKey),
+				Convert.ToHexString(Construct.EncodeIdentifiable(Key, null, AsnEncodingRules.DER)));
+
+			return (CurvePrivateKeyValue)Key;
+		}
+
+		private static ECPrivateKeyType DecodeECPrivateKey(byte[] Encoded, string CurveOID)
+		{
+			PrivateKeyInfo Info = DecodePrivateKeyInfo(Encoded, "1.2.840.10045.2.1");   // id-ecPublicKey
+
+			// RFC 5480, §2.1.1: The named curve is the parameter of the algorithm.
+
+			AsnWriter Writer = new(AsnEncodingRules.DER);
+			Writer.WriteObjectIdentifier(CurveOID);
+
+			Assert.AreEqual(Convert.ToHexString(Writer.Encode()), Convert.ToHexString(Info.privateKeyAlgorithm._rawparameters));
+
+			AsnReader Reader = new(Info.privateKey, AsnEncodingRules.DER);
+			ECPrivateKeyType Result = ECPrivateKeyType.Create(Reader);
+			Reader.ThrowIfNotEmpty();
+
+			// Encoding the decoded private key results in the original encoding.
+
+			Assert.AreEqual(Convert.ToHexString(Info.privateKey), Convert.ToHexString(Encode(Result)));
+
+			return Result;
 		}
 
 		/// <summary>

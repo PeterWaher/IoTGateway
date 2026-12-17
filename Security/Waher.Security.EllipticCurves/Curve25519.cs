@@ -48,7 +48,7 @@ namespace Waher.Security.EllipticCurves
 		/// Object Identity of the curve: id-X25519 (RFC 8410). Keys are used for key
 		/// agreement, and cannot create signatures.
 		/// </summary>
-		public override string CurveOID => "1.3.101.110";
+		public override string CurveOID => Definitions.Safecurves_pkix_18._DefinedValues.id_X25519.Oid;
 
 		/// <summary>
 		/// Exports the private key, as a CurvePrivateKey (RFC 8410, §7): The 32-byte private

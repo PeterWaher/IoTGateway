@@ -297,6 +297,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is HashAlgorithm _Typed)) return false;
+			if (this.GetType() == typeof(HashAlgorithm) && Object.GetType() != typeof(HashAlgorithm)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -335,7 +336,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -446,7 +449,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -557,7 +562,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -668,7 +675,9 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1058,6 +1067,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignatureAlg _Typed)) return false;
+			if (this.GetType() == typeof(SignatureAlg) && Object.GetType() != typeof(SignatureAlg)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1367,6 +1377,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MACAlgorithm _Typed)) return false;
+			if (this.GetType() == typeof(MACAlgorithm) && Object.GetType() != typeof(MACAlgorithm)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1640,6 +1651,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CustomizationValue _Typed)) return false;
+			if (this.GetType() == typeof(CustomizationValue) && Object.GetType() != typeof(CustomizationValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1730,6 +1742,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KDF2_HashFunction _Typed)) return false;
+			if (this.GetType() == typeof(KDF2_HashFunction) && Object.GetType() != typeof(KDF2_HashFunction)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1820,6 +1833,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KDF3_HashFunction _Typed)) return false;
+			if (this.GetType() == typeof(KDF3_HashFunction) && Object.GetType() != typeof(KDF3_HashFunction)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1910,6 +1924,7 @@ namespace Waher.Security.SHA3.Definitions.SHA3_OIDs_2023
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyDerivationFunction _Typed)) return false;
+			if (this.GetType() == typeof(KeyDerivationFunction) && Object.GetType() != typeof(KeyDerivationFunction)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;

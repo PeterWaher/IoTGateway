@@ -44,7 +44,8 @@ namespace Waher.Things.Metering
 		public MeteringTopology()
 		{
 			this.lastChanged = RuntimeSettings.Get(SourceID + ".LastChanged", DateTime.MinValue);
-			instance ??= this;
+			if (instance is null)
+				instance = this;
 		}
 
 		/// <summary>

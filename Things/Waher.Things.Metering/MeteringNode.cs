@@ -56,7 +56,8 @@ namespace Waher.Things.Metering
 		/// <param name="Node">Metering node.</param>
 		public static implicit operator ThingReference(MeteringNode Node)
 		{
-			Node.thingReference ??= new ThingReference(Node.nodeId, Node.SourceId, Node.Partition);
+			if (Node.thingReference is null)
+				Node.thingReference = new ThingReference(Node.nodeId, Node.SourceId, Node.Partition);
 
 			return Node.thingReference;
 		}
@@ -549,21 +550,23 @@ namespace Waher.Things.Metering
 		/// <returns>A Node ID that does not exist in the database.</returns>
 		public static async Task<string> GetUniqueNodeId(string NodeId)
 		{
-			using Semaphore Semaphore = await Semaphores.BeginWrite("Metering." + NodeId);
-			string Suffix = string.Empty;
-			string s;
-			int i = 1;
-
-			while (true)
+			using (Semaphore Semaphore = await Semaphores.BeginWrite("Metering." + NodeId))
 			{
-				if (await Database.FindFirstIgnoreRest<MeteringNode>(
-					new FilterFieldEqualTo("NodeId", s = NodeId + Suffix)) is null)
-				{
-					return s;
-				}
+				string Suffix = string.Empty;
+				string s;
+				int i = 1;
 
-				i++;
-				Suffix = " (" + i.ToString() + ")";
+				while (true)
+				{
+					if (await Database.FindFirstIgnoreRest<MeteringNode>(
+						new FilterFieldEqualTo("NodeId", s = NodeId + Suffix)) is null)
+					{
+						return s;
+					}
+
+					i++;
+					Suffix = " (" + i.ToString() + ")";
+				}
 			}
 		}
 
@@ -792,7 +795,9 @@ namespace Waher.Things.Metering
 				{
 					if (Child.SiblingOrdinal != Expected)
 					{
-						ToUpdate ??= new ChunkedList<MeteringNode>();
+						if (ToUpdate is null)
+							ToUpdate = new ChunkedList<MeteringNode>();
+
 						ToUpdate.Add(Child);
 						Child.siblingOrdinal = Expected;
 					}
@@ -895,15 +900,17 @@ namespace Waher.Things.Metering
 				Result.AddLast(new Int32Parameter("NrChildren", await Namespace.GetStringAsync(3, "#Children"), i));
 			}
 
-			string s = this.state switch
+			string s;
+
+			switch (this.state)
 			{
-				NodeState.Information => await Namespace.GetStringAsync(8, "Information"),
-				NodeState.WarningUnsigned => await Namespace.GetStringAsync(9, "Unsigned Warning"),
-				NodeState.WarningSigned => await Namespace.GetStringAsync(10, "Warning"),
-				NodeState.ErrorUnsigned => await Namespace.GetStringAsync(11, "Unsigned Error"),
-				NodeState.ErrorSigned => await Namespace.GetStringAsync(12, "Error"),
-				_ => null,
-			};
+				case NodeState.Information: s = await Namespace.GetStringAsync(8, "Information"); break;
+				case NodeState.WarningUnsigned: s = await Namespace.GetStringAsync(9, "Unsigned Warning"); break;
+				case NodeState.WarningSigned: s = await Namespace.GetStringAsync(10, "Warning"); break;
+				case NodeState.ErrorUnsigned: s = await Namespace.GetStringAsync(11, "Unsigned Error"); break;
+				case NodeState.ErrorSigned: s = await Namespace.GetStringAsync(12, "Error"); break;
+				default: s = null; break;
+			}
 
 			if (!string.IsNullOrEmpty(s))
 				Result.AddLast(new StringParameter("State", await Namespace.GetStringAsync(5, "State"), s));

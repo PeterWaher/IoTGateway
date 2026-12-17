@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+	<metadata minClientVersion="3.2">
+		<id>Waher.Things.Metering.UWP</id>
+		<version>2.3.2</version>
+		<title>Waher.Things.Metering.UWP</title>
+		<authors>Peter Waher</authors>
+		<owners>Waher Data AB</owners>
+		<license type="file">Meta\LICENSE.txt</license>
+		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Metering.UWP</projectUrl>
+		<icon>Meta\Icon_64x64.png</icon>
+		<readme>README.md</readme>
+		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+		<requireLicenseAcceptance>true</requireLicenseAcceptance>
+		<description>Contains a basic metering architecture.</description>
+		<copyright>Copyright © Waher Data AB 2017-2026. All rights reserved.</copyright>
+		<tags>IoT Metering uwp</tags>
+		<dependencies>
+			<dependency id="Waher.Content" version="3.6.5"/>
+			<dependency id="Waher.Content.Images" version="3.2.2"/>
+			<dependency id="Waher.Events" version="1.4.8"/>
+			<dependency id="Waher.Networking.UWP" version="4.7.1"/>
+			<dependency id="Waher.Networking.XMPP.UWP" version="4.4.1"/>
+			<dependency id="Waher.Persistence" version="2.1.0"/>
+			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
+			<dependency id="Waher.Runtime.Inventory" version="1.5.1"/>
+			<dependency id="Waher.Runtime.Language" version="1.2.1"/>
+			<dependency id="Waher.Runtime.Settings" version="1.2.3"/>
+			<dependency id="Waher.Runtime.Threading" version="2.2.1"/>
+			<dependency id="Waher.Things" version="3.5.2"/>
+		</dependencies>
+	</metadata>
+	<files>
+		<file src="README.md" target="" />
+		<file src="..\..\Images\Icon_64x64.png" target="Meta" />
+		<file src="..\..\LICENSE.txt" target="Meta" />
+
+		<!-- Architecture-independent reference library for use at compile-time. -->
+		<file src="bin\Release\Waher.Things.Metering.UWP.dll" target="ref\uap10.0" />
+		<file src="bin\Release\Waher.Things.Metering.UWP.pdb" target="ref\uap10.0" />
+
+		<!-- XML documentation file goes together with the reference library. -->
+		<file src="bin\x86\Release\Waher.Things.Metering.UWP.XML" target="ref\uap10.0" />
+
+		<!-- Resource files go together with the reference library. -->
+		<file src="bin\Release\Waher.Things.Metering.UWP.pri" target="ref\uap10.0" />
+
+		<file src="bin\Release\Language\Waher.Things.Metering.en.lng" target="ref\uap10.0\Waher.Things.Metering.UWP\Language" />
+
+		<!-- The architecture-specific files go in architecture-specific directories. -->
+		<file src="bin\x86\Release\Waher.Things.Metering.UWP.dll" target="runtimes\win10-x86\lib\uap10.0" />
+		<file src="bin\x86\Release\Waher.Things.Metering.UWP.pdb" target="runtimes\win10-x86\lib\uap10.0" />
+
+		<file src="bin\x64\Release\Waher.Things.Metering.UWP.dll" target="runtimes\win10-x64\lib\uap10.0" />
+		<file src="bin\x64\Release\Waher.Things.Metering.UWP.pdb" target="runtimes\win10-x64\lib\uap10.0" />
+
+		<file src="bin\arm\Release\Waher.Things.Metering.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
+		<file src="bin\arm\Release\Waher.Things.Metering.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
+	</files>
+</package>

@@ -110,6 +110,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- A reference to the entire .Net Framework and Windows SDK are automatically included -->
+    <None Include="README.md" />
     <None Include="Package.nuspec">
       <SubType>Designer</SubType>
     </None>
@@ -236,8 +237,7 @@ xcopy "$(SolutionDir)Networking\Waher.Networking.CoAP\Transport\*.cs" "$(Project
 </PreBuildEvent>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <PostBuildEvent>cd "$(ProjectDir)bin"
-"$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
+    <PostBuildEvent>call "$(ProjectDir)..\..\PackUwp.cmd" "$(ProjectDir)Package.nuspec" "$(ProjectDir)bin"</PostBuildEvent>
   </PropertyGroup>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
        Other similar extension points exist, see Microsoft.Common.targets.

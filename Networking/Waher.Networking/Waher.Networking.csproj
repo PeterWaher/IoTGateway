@@ -3,6 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">True</GeneratePackageOnBuild>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 		<Authors>Peter Waher</Authors>
@@ -31,6 +32,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Remove="Schema\SnifferOutput.xsd" />
+    <None Update="README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\Images\Icon_64x64.png">
       <Pack>True</Pack>
       <PackagePath />

@@ -17,6 +17,7 @@
     <FileVersion>4.0.0</FileVersion>
 		<Version>4.0.0</Version>
 		<GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 		<PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
@@ -35,6 +36,7 @@
     <ProjectReference Include="..\Waher.Networking.UPnP\Waher.Networking.UPnP.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\Images\Icon_64x64.png">
       <Pack>True</Pack>
       <PackagePath></PackagePath>

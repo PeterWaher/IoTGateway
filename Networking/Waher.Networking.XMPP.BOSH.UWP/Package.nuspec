@@ -9,6 +9,7 @@
     <license type="file">Meta\LICENSE.txt</license>
     <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.XMPP.BOSH.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
+    <readme>README.md</readme>
     <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>Class library adding the HTTP alternative binding mechanism to the XMPP client defined in Waher.Networking.XMPP, as defined in:
@@ -29,6 +30,7 @@ XEP-0206: XMPP Over BOSH
     </dependencies>
   </metadata>
   <files>
+    <file src="README.md" target="" />
     <file src="..\..\Images\Icon_64x64.png" target="Meta" />
     <file src="..\..\LICENSE.txt" target="Meta" />
 

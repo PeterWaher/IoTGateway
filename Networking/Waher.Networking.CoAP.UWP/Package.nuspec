@@ -9,6 +9,7 @@
     <license type="file">Meta\LICENSE.txt</license>
     <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.CoAP.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
+    <readme>README.md</readme>
     <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>UWP class library for communication using the CoAP protocol. DTLS encryption available through the use of the Waher.Security.DTLS library, including support for Connection Identifiers, as defined in RFC 9146.</description>
@@ -27,6 +28,7 @@
     </dependencies>
   </metadata>
   <files>
+    <file src="README.md" target="" />
     <file src="..\..\Images\Icon_64x64.png" target="Meta" />
     <file src="..\..\LICENSE.txt" target="Meta" />
 

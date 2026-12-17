@@ -2193,12 +2193,12 @@ namespace Waher.Networking.XMPP.P2P
 						switch (E2.LocalName)
 						{
 							case "e2e":
-								if (Array.IndexOf(E2eEndpoint.NamespacesIoTHarmonizationE2E, E.NamespaceURI) >= 0)
+								if (Array.IndexOf(E2eEndpoint.NamespacesIoTHarmonizationE2E, E2.NamespaceURI) >= 0)
 									E2E = E2;
 								break;
 
 							case "p2p":
-								if (Array.IndexOf(NamespacesIoTHarmonizationP2P, E.NamespaceURI) >= 0)
+								if (Array.IndexOf(NamespacesIoTHarmonizationP2P, E2.NamespaceURI) >= 0)
 									P2P = E2;
 								break;
 						}

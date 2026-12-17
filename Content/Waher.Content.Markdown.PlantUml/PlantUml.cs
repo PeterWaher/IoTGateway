@@ -55,6 +55,7 @@ namespace Waher.Content.Markdown.PlantUml
 		ICodeContentContractsRenderer, ICodeContentLatexRenderer, ICodeContentWpfXamlRenderer, ICodeContentXamarinFormsXamlRenderer
 	{
 		private const int chartGenerationTimeout = 30000;
+		private const int outputReadTimeout = 5000;
 
 		private static readonly AsyncProcessor<ChartRecord> queue = new AsyncProcessor<ChartRecord>(1, "PlantUML processor");
 		private static readonly Random rnd = new Random();
@@ -435,49 +436,82 @@ namespace Waher.Content.Markdown.PlantUml
 					WindowStyle = ProcessWindowStyle.Hidden
 				};
 
-				Process P = new Process();
-				TaskCompletionSource<int> ExitSource = new TaskCompletionSource<int>();
-
-				P.Exited += (Sender, e) =>
+				using (Process P = new Process())
 				{
-					ExitSource.TrySetResult(P.ExitCode);
-				};
+					TaskCompletionSource<bool> ExitSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-				Task _ = Task.Delay(chartGenerationTimeout).ContinueWith(Prev =>
-				{
-					try
+					P.StartInfo = ProcessInformation;
+					P.EnableRaisingEvents = true;
+					P.Exited += (Sender, e) => ExitSource.TrySetResult(true);
+					P.Start();
+
+					// Output is read while the process runs, so that a full pipe
+					// buffer cannot block the process.
+
+					Task<string> StdOut = P.StandardOutput.ReadToEndAsync();
+					Task<string> StdErr = P.StandardError.ReadToEndAsync();
+					ObserveExceptions(StdOut);
+					ObserveExceptions(StdErr);
+
+					using (CancellationTokenSource TimeoutSource = CancellationTokenSource.CreateLinkedTokenSource(Cancel))
 					{
-						P.Kill();
+						Task Timeout = Task.Delay(chartGenerationTimeout, TimeoutSource.Token);
 
-						foreach (GraphInfo Info in this.files)
+						if (await Task.WhenAny(ExitSource.Task, Timeout) != ExitSource.Task)
 						{
-							if (File.Exists(Info.ImageFileName))
-								File.Delete(Info.ImageFileName);
+							try
+							{
+								P.Kill();
+							}
+							catch (Exception ex)
+							{
+								Log.Exception(ex);
+							}
+
+							foreach (GraphInfo Info in this.files)
+							{
+								try
+								{
+									if (File.Exists(Info.ImageFileName))
+										File.Delete(Info.ImageFileName);
+								}
+								catch (Exception ex)
+								{
+									Log.Exception(ex);
+								}
+							}
+
+							Cancel.ThrowIfCancellationRequested();
+							throw new TimeoutException("PlantUML process did not terminate properly.");
 						}
+
+						TimeoutSource.Cancel();
 					}
-					catch (Exception ex)
+
+					if (P.ExitCode != 0)
 					{
-						Log.Exception(ex);
+						string Error = await GetOutput(StdErr);
+						if (string.IsNullOrEmpty(Error))
+							Error = "PlantUML exited with code " + P.ExitCode.ToString() + ".";
+
+						this.result.TrySetException(new Exception(Error));
 					}
-					finally
-					{
-						ExitSource.TrySetException(new TimeoutException("PlantUML process did not terminate properly."));
-					}
-
-					return Task.CompletedTask;
-				});
-
-				P.StartInfo = ProcessInformation;
-				P.EnableRaisingEvents = true;
-				P.Start();
-
-				int ExitCode = await ExitSource.Task;
-
-				if (ExitCode != 0)
-				{
-					string Error = P.StandardError.ReadToEnd();
-					this.result.TrySetException(new Exception(Error));
 				}
+			}
+
+			private static async Task<string> GetOutput(Task<string> Output)
+			{
+				Task Timeout = Task.Delay(outputReadTimeout);
+
+				if (await Task.WhenAny(Output, Timeout) == Output && Output.Status == TaskStatus.RanToCompletion)
+					return Output.Result;
+				else
+					return string.Empty;
+			}
+
+			private static void ObserveExceptions(Task T)
+			{
+				T.ContinueWith(Prev => Prev.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
 			}
 
 			/// <summary>

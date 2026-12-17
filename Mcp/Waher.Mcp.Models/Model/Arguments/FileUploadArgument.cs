@@ -1,7 +1,9 @@
-﻿using System.Xml;
+﻿using System;
+using System.Xml;
 using Waher.Content.Xml;
+using Waher.Script;
 
-namespace Waher.Mcp.Models.Model
+namespace Waher.Mcp.Models.Model.Arguments
 {
 	/// <summary>
 	/// Camera capture enumeration
@@ -28,8 +30,9 @@ namespace Waher.Mcp.Models.Model
 		/// Represents a file upload input argument.
 		/// </summary>
 		/// <param name="Xml">XML definition</param>
-		public FileUploadArgument(XmlElement Xml)
-			: base(Xml)
+		/// <param name="Position">Argument position.</param>
+		public FileUploadArgument(XmlElement Xml, int Position)
+			: base(Xml, Position)
 		{
 			this.Accept = Xml.HasAttribute("accept") 
 				? XML.Attribute(Xml, "accept")
@@ -41,6 +44,11 @@ namespace Waher.Mcp.Models.Model
 		}
 
 		/// <summary>
+		/// Type of argument
+		/// </summary>
+		public override Type ParameterType => typeof(object);
+
+		/// <summary>
 		/// Internet-Content Type(s) to accept.
 		/// </summary>
 		public string? Accept { get; }
@@ -49,5 +57,23 @@ namespace Waher.Mcp.Models.Model
 		/// Camera capture direction.
 		/// </summary>
 		public CaptureDirection? Capture { get; }
+
+		/// <summary>
+		/// If argument has a default value.
+		/// </summary>
+		public override bool HasDefaultValue => false;
+
+		/// <summary>
+		/// Default value of argument.
+		/// </summary>
+		public override object? DefaultValue => null;
+
+		/// <summary>
+		/// Sets the value of the argument in a set of variables.
+		/// </summary>
+		public override void SetArgument(McpVariables Variables, object? Value)
+		{
+			Variables[this.Name] = Value;
+		}
 	}
 }

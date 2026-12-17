@@ -317,10 +317,10 @@ namespace Waher.Mcp.Models
 
 					lock (this.manager.models)
 					{
-						if (this.manager.models.TryGetValue(this.fileName, 
+						if (this.manager.models.TryGetValue(this.fileName,
 							out McpServerModel Prev))
 						{
-							Log.Notice("Stopping MCP server model due to file update.", 
+							Log.Notice("Stopping MCP server model due to file update.",
 								this.fileName);
 
 							this.manager.models.Remove(this.fileName);

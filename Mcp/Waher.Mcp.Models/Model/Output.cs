@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Xml;
 using Waher.Content.Xml;
 using Waher.Runtime.Collections;
+using Waher.Script;
 
 namespace Waher.Mcp.Models.Model
 {
@@ -61,5 +63,16 @@ namespace Waher.Mcp.Models.Model
 		/// Description of response.
 		/// </summary>
 		public string Description { get; }
+
+		/// <summary>
+		/// Gets the properties of the output.
+		/// </summary>
+		/// <param name="Variables">Variables</param>
+		/// <param name="Properties">Parameters</param>
+		public void GetProperties(McpVariables Variables, Dictionary<string, object?> Properties)
+		{
+			foreach (OutputProperty Property in this.outputProperties)
+				Property.GetProperty(Variables, Properties);
+		}
 	}
 }

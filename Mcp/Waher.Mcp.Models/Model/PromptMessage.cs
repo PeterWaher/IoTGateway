@@ -1,32 +1,18 @@
-﻿using System.Xml;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Xml;
 using Waher.Content.Xml;
-using Waher.Script;
 
 namespace Waher.Mcp.Models.Model
 {
-	/// <summary>
-	/// Role of prompt message.
-	/// </summary>
-	public enum Role
-	{
-		/// <summary>
-		/// Message for assistant
-		/// </summary>
-		Assistant,
-
-		/// <summary>
-		/// Message for user
-		/// </summary>
-		User
-	}
-
 	/// <summary>
 	/// Defines a prompt message
 	/// </summary>
 	public class PromptMessage
 	{
-		private readonly string script;
-		private readonly Expression parsed;
+		private readonly OnExecute? onExecute;
+		private readonly Output? output;
 
 		/// <summary>
 		/// Defines a prompt message
@@ -34,45 +20,57 @@ namespace Waher.Mcp.Models.Model
 		/// <param name="Xml">XML definition</param>
 		public PromptMessage(XmlElement Xml)
 		{
-			this.Role = XML.Attribute(Xml, "role", Role.User);
-			this.SessionVariable = XML.Attribute(Xml, "sessionVariable");
-			this.UserVariable = XML.Attribute(Xml, "userVariable");
-			this.CallVariable = XML.Attribute(Xml, "callVariable");
-			this.RequestVariable = XML.Attribute(Xml, "requestVariable");
-			this.ResponseVariable = XML.Attribute(Xml, "responseVariable");
+			this.onExecute = null;
+			this.output = null;
 
-			this.script = Xml.InnerText;
-			this.parsed = new Expression(this.script);
+			this.Role = XML.Attribute(Xml, "role", Networking.HTTP.Mcp.Model.McpRole.User);
+
+			foreach (XmlNode N in Xml.ChildNodes)
+			{
+				if (!(N is XmlElement E))
+					continue;
+
+				switch (E.LocalName)
+				{
+					case "OnExecute":
+						this.onExecute = new OnExecute(E);
+						break;
+
+					case "Output":
+						this.output = new Output(E);
+						break;
+
+					default:
+						throw new Exception("Unrecognized element: " + E.LocalName);
+				}
+			}
+
+			this.onExecute ??= new OnExecute();
+			this.output ??= new Output();
 		}
-
-		/// <summary>
-		/// Variable to store the MCP session in.
-		/// </summary>
-		public string SessionVariable { get; }
-
-		/// <summary>
-		/// Variable to store the authenticated user object.
-		/// </summary>
-		public string UserVariable { get; }
-
-		/// <summary>
-		/// Variable to store the JSON-RPC call reference.
-		/// </summary>
-		public string CallVariable { get; }
-
-		/// <summary>
-		/// Variable to store the HTTP Request object
-		/// </summary>
-		public string RequestVariable { get; }
-
-		/// <summary>
-		/// Variable to store the HTTP Response object
-		/// </summary>
-		public string ResponseVariable { get; }
 
 		/// <summary>
 		/// Role of message
 		/// </summary>
-		public Role Role { get; }
+		public Networking.HTTP.Mcp.Model.McpRole Role { get; }
+
+		/// <summary>
+		/// Gets an MCP Prompt message, based on the definition in the dynamic prompt message.
+		/// </summary>
+		/// <param name="Variables">Current set of variables.</param>
+		/// <returns>MCP Prompt message.</returns>
+		public async Task<Networking.HTTP.Mcp.Model.PromptMessage> GetMessage(
+			McpVariables Variables)
+		{
+			await this.onExecute!.EvaluateAsync(Variables);
+
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
+			this.output!.GetProperties(Variables, Result);
+
+			Networking.HTTP.Mcp.Model.PromptMessage Message =
+				new Networking.HTTP.Mcp.Model.PromptMessage(this.Role, Result);
+
+			return Message;
+		}
 	}
 }

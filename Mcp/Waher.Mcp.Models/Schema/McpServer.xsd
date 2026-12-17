@@ -24,36 +24,8 @@
 						<xs:sequence>
 							<xs:element name="RequiredPrivilege" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
 							<xs:element name="Input" type="Input"/>
-							<xs:element name="OnExecute">
-								<xs:complexType>
-									<xs:simpleContent>
-										<xs:extension base="xs:string">
-											<xs:attribute name="sessionVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="userVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="callVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="requestVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="responseVariable" type="xs:string" use="optional"/>
-										</xs:extension>
-									</xs:simpleContent>
-								</xs:complexType>
-							</xs:element>
-							<xs:element name="Output">
-								<xs:complexType>
-									<xs:sequence>
-										<xs:element name="Property" minOccurs="0" maxOccurs="unbounded">
-											<xs:complexType>
-												<xs:attribute name="name" type="xs:string" use="required"/>
-												<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
-												<xs:attribute name="variable" type="xs:string" use="required"/>
-												<xs:attribute name="title" type="xs:string" use="required"/>
-												<xs:attribute name="description" type="xs:string" use="required"/>
-											</xs:complexType>
-										</xs:element>
-									</xs:sequence>
-									<xs:attribute name="title" type="xs:string" use="required"/>
-									<xs:attribute name="description" type="xs:string" use="required"/>
-								</xs:complexType>
-							</xs:element>
+							<xs:element name="OnExecute" type="OnExecute"/>
+							<xs:element name="Output" type="Output"/>
 							<xs:element name="MetaData" type="MetaData" minOccurs="0" maxOccurs="unbounded"/>
 						</xs:sequence>
 						<xs:attribute name="name" type="xs:string" use="required"/>
@@ -76,20 +48,16 @@
 							<xs:element name="Input" type="Input"/>
 							<xs:element name="PromptMessage" minOccurs="1" maxOccurs="unbounded">
 								<xs:complexType>
-									<xs:simpleContent>
-										<xs:extension base="xs:string">
-											<xs:attribute name="role" type="Role" use="required"/>
-											<xs:attribute name="sessionVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="userVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="callVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="requestVariable" type="xs:string" use="optional"/>
-											<xs:attribute name="responseVariable" type="xs:string" use="optional"/>
-										</xs:extension>
-									</xs:simpleContent>
+									<xs:sequence>
+										<xs:element name="OnExecute" type="OnExecute"/>
+										<xs:element name="Output" type="Output"/>
+									</xs:sequence>
+									<xs:attribute name="role" type="Role" use="required"/>
 								</xs:complexType>
 							</xs:element>
 							<xs:element name="MetaData" type="MetaData" minOccurs="0" maxOccurs="unbounded"/>
 						</xs:sequence>
+						<xs:attribute name="name" type="xs:string" use="required"/>
 						<xs:attribute name="title" type="xs:string" use="required"/>
 						<xs:attribute name="description" type="xs:string" use="required"/>
 						<xs:attribute name="iconsMethod" type="xs:string" use="optional"/>
@@ -111,11 +79,40 @@
 			<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
 			<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
 			<xs:element name="IntegerArgument" type="IntegerArgument"/>
-			<xs:element name="MetaDataArgument" type="MetaDataArgument"/>
 			<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
 			<xs:element name="PasswordArgument" type="PasswordArgument"/>
 			<xs:element name="StringArgument" type="StringArgument"/>
 		</xs:choice>
+	</xs:complexType>
+
+	<xs:complexType name="Output">
+		<xs:sequence>
+			<xs:element name="Property" minOccurs="0" maxOccurs="unbounded">
+				<xs:complexType>
+					<xs:attribute name="name" type="xs:string" use="required"/>
+					<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
+					<xs:attribute name="variable" type="xs:string" use="required"/>
+					<xs:attribute name="title" type="xs:string" use="required"/>
+					<xs:attribute name="description" type="xs:string" use="required"/>
+				</xs:complexType>
+			</xs:element>
+		</xs:sequence>
+		<xs:attribute name="title" type="xs:string" use="required"/>
+		<xs:attribute name="description" type="xs:string" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="OnExecute">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="sessionVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="userVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="callVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="requestVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="responseVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="metaDataVariable" type="xs:string" use="optional"/>
+				<xs:attribute name="idVariable" type="xs:string" use="optional"/>
+			</xs:extension>
+		</xs:simpleContent>
 	</xs:complexType>
 
 	<xs:complexType name="Argument" abstract="true">
@@ -201,12 +198,6 @@
 				<xs:attribute name="min" type="xs:integer" use="optional"/>
 				<xs:attribute name="max" type="xs:integer" use="optional"/>
 			</xs:extension>
-		</xs:complexContent>
-	</xs:complexType>
-
-	<xs:complexType name="MetaDataArgument">
-		<xs:complexContent>
-			<xs:extension base="Argument"/>
 		</xs:complexContent>
 	</xs:complexType>
 

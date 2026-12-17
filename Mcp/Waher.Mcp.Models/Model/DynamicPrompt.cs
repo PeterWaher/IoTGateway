@@ -1,9 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Xml;
 using Waher.Events.XMPP;
-using Waher.Networking.HTTP.Mcp;
+using Waher.Networking.HTTP.JsonRpc;
+using Waher.Networking.HTTP.JsonRpc.Methods;
+using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Models.Model
@@ -11,21 +14,26 @@ namespace Waher.Mcp.Models.Model
 	/// <summary>
 	/// Represents an MCP server prompt, defined in XML.
 	/// </summary>
-	public class DynamicPrompt
+	public class DynamicPrompt : IProtectedMethodInfo
 	{
+		private readonly string fileName;
 		private readonly Input input;
 		private readonly PromptMessage[] messages;
+		private McpServerModel? mcpServer;
 
 		/// <summary>
 		/// Represents an MCP server prompt, defined in XML.
 		/// </summary>
 		/// <param name="Xml">XML definition.</param>
-		public DynamicPrompt(XmlElement Xml)
+		/// <param name="FileName">Name of the file containing the XML definition.</param>
+		public DynamicPrompt(XmlElement Xml, string FileName)
 		{
 			ChunkedList<string> RequiredPrivileges = new ChunkedList<string>();
 			ChunkedList<PromptMessage> PromptMessages = new ChunkedList<PromptMessage>();
 			ChunkedList<KeyValuePair<string, object>> MetaData = new ChunkedList<KeyValuePair<string, object>>();
 
+			this.fileName = FileName;
+			this.Name = XML.Attribute(Xml, "name");
 			this.Title = XML.Attribute(Xml, "title");
 			this.Description = XML.Attribute(Xml, "description");
 			this.IconsMethod = XML.Attribute(Xml, "iconsMethod");
@@ -77,6 +85,11 @@ namespace Waher.Mcp.Models.Model
 		}
 
 		/// <summary>
+		/// Name of tool
+		/// </summary>
+		public string Name { get; }
+
+		/// <summary>
 		/// A human-readable title for the prompt.
 		/// </summary>
 		public string Title { get; }
@@ -107,9 +120,114 @@ namespace Waher.Mcp.Models.Model
 		/// Registers the tool on the MCP Server.
 		/// </summary>
 		/// <param name="McpServer">MCP Server.</param>
-		public void Register(HttpMcpServerResource McpServer)
+		public void Register(McpServerModel McpServer)
+		{
+			this.mcpServer = McpServer;
+
+			McpServerPromptAttribute Attribute = new McpServerPromptAttribute(this.Title,
+				this.Description, this.IconsMethod, this.MetaData);
+
+			McpServer.RegisterPrompt(this, Attribute);
+		}
+
+		#region IProtectedMethodInfo
+
+		/// <summary>
+		/// Name of method to use in documentation
+		/// </summary>
+		public string DocumentationName => this.Name;
+
+		/// <summary>
+		/// Full name of method.
+		/// </summary>
+		public string FullName => this.fileName + "#" + this.Name;
+
+		/// <summary>
+		/// Type of return value.
+		/// </summary>
+		public Type ReturnType => typeof(Networking.HTTP.Mcp.Model.PromptMessage[]);
+
+		/// <summary>
+		/// Return parameter
+		/// </summary>
+		public IProtectedParameterInfo ReturnParameter => new DynamicPromptReturnInfo(this);
+
+		/// <summary>
+		/// Web service hosting the method.
+		/// </summary>
+		public JsonRpcWebService WebService => this.mcpServer!;
+
+		/// <summary>
+		/// Executes the method.
+		/// </summary>
+		/// <param name="WebService">Web service</param>
+		/// <param name="Parameters">Parameters</param>
+		/// <returns>Return value from method.</returns>
+		public async Task<object?> Execute(JsonRpcWebService WebService, object?[]? Parameters)
+		{
+			McpVariables Variables = new McpVariables(this.mcpServer!.CommonVariables,
+				Parameters);
+
+			await Variables.CheckAuthenticatedUser(this.mcpServer!);
+
+			if (!(Parameters is null))
+				this.input.SetArguments(Variables, Parameters);
+
+			int i, c = this.messages.Length;
+			Networking.HTTP.Mcp.Model.PromptMessage[] Result = 
+				new Networking.HTTP.Mcp.Model.PromptMessage[c];
+
+			for (i = 0; i < c; i++)
+				Result[i] = await this.messages[i].GetMessage(Variables);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Gets available documentation for the method. Value represents documentation text,
+		/// and Key represents if the documentation is in Markdown format (true) or 
+		/// plain text (false).
+		/// </summary>
+		/// <returns>Array of documentation entries.</returns>
+		public KeyValuePair<bool, string>[] GetMethodDocumentation()
 		{
 			// TODO
+			return new KeyValuePair<bool, string>[0];
 		}
+
+		/// <summary>
+		/// Gets available parameters.
+		/// </summary>
+		/// <returns>Array of parameters.</returns>
+		public IProtectedParameterInfo[] GetParameters()
+		{
+			// TODO
+			return new IProtectedParameterInfo[0];
+		}
+
+		/// <summary>
+		/// Gets required privileges for the user calling the method, if any.
+		/// If no privilege requirements are found, null is returned.
+		/// </summary>
+		/// <returns>Array of required privileges, or null if none.</returns>
+		public string[]? GetRequiredPrivileges()
+		{
+			// TODO
+			return null;
+		}
+
+		/// <summary>
+		/// Gets available documentation for the return value. Value represents documentation text,
+		/// and Key represents if the documentation is in Markdown format (true) or 
+		/// plain text (false).
+		/// </summary>
+		/// <returns>Array of documentation entries.</returns>
+		public KeyValuePair<bool, string>[] GetReturnValueDocumentation()
+		{
+			// TODO
+			return new KeyValuePair<bool, string>[0];
+		}
+
+		#endregion
 	}
 }

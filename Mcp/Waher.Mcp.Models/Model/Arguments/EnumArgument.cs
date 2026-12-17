@@ -1,9 +1,11 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Xml;
 using Waher.Content.Xml;
 using Waher.Runtime.Collections;
+using Waher.Script;
 
-namespace Waher.Mcp.Models.Model
+namespace Waher.Mcp.Models.Model.Arguments
 {
 	/// <summary>
 	/// Represents an enumeration-valued input argument.
@@ -16,8 +18,9 @@ namespace Waher.Mcp.Models.Model
 		/// Represents an enumeration-valued input argument.
 		/// </summary>
 		/// <param name="Xml">XML definition</param>
-		public EnumArgument(XmlElement Xml)
-			: base(Xml)
+		/// <param name="Position">Argument position.</param>
+		public EnumArgument(XmlElement Xml, int Position)
+			: base(Xml, Position)
 		{
 			this.Default = Xml.HasAttribute("default")
 				? XML.Attribute(Xml, "default")
@@ -43,8 +46,43 @@ namespace Waher.Mcp.Models.Model
 		}
 
 		/// <summary>
+		/// Type of argument
+		/// </summary>
+		public override Type ParameterType => typeof(string);
+
+		/// <summary>
 		/// Default value.
 		/// </summary>
 		public string? Default { get; }
+
+		/// <summary>
+		/// If argument has a default value.
+		/// </summary>
+		public override bool HasDefaultValue => !(this.Default is null);
+
+		/// <summary>
+		/// Default value of argument.
+		/// </summary>
+		public override object? DefaultValue => this.Default;
+
+		/// <summary>
+		/// Sets the value of the argument in a set of variables.
+		/// </summary>
+		public override void SetArgument(McpVariables Variables, object? Value)
+		{
+			if (Value is string s)
+			{
+				foreach (KeyValuePair<string, string> P in this.values)
+				{
+					if (P.Key == s)
+					{
+						Variables[this.Name] = s;
+						return;
+					}
+				}
+			}
+			
+			throw new ArgumentException("Invalid enumeration value.", this.Name);
+		}
 	}
 }

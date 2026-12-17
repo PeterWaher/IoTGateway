@@ -1,5 +1,7 @@
-﻿using System.Xml;
+﻿using System.Collections.Generic;
+using System.Xml;
 using Waher.Content.Xml;
+using Waher.Script;
 
 namespace Waher.Mcp.Models.Model
 {
@@ -45,5 +47,19 @@ namespace Waher.Mcp.Models.Model
 		/// Description of property
 		/// </summary>
 		public string Description { get; }
+
+		/// <summary>
+		/// Gets the value of the property.
+		/// </summary>
+		/// <param name="Variables">Variables</param>
+		/// <param name="Parameters">Parameters</param>
+		public void GetProperty(McpVariables Variables, Dictionary<string, object?> Parameters)
+		{
+			if (!string.IsNullOrEmpty(this.Variable) &&
+				Variables.TryGetVariable(this.Variable, out Variable v))
+			{
+				Parameters[this.Name] = v.ValueObject;
+			}
+		}
 	}
 }

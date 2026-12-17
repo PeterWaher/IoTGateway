@@ -43,8 +43,26 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\Waher.Security.E2ee\Waher.Security.E2ee.csproj" />
+	  <ProjectReference Include="..\Waher.Security.PKCS\Waher.Security.PKCS.csproj" />
 	  <ProjectReference Include="..\Waher.Security.SHA3\Waher.Security.SHA3.csproj" />
 	  <ProjectReference Include="..\Waher.Security\Waher.Security.csproj" />
 	</ItemGroup>
+
+	<!--
+		C# classes are generated from the ML-DSA module of RFC 9881 (X509-ML-DSA-2025: Object
+		Identifiers, signature algorithms, public keys and private keys of ML-DSA-44, ML-DSA-65
+		and ML-DSA-87), and the ML-KEM module of RFC 9935 (X509-ML-KEM-2025: Object
+		Identifiers, public keys and private keys of ML-KEM-512, ML-KEM-768 and ML-KEM-1024).
+		Errata applied to the modules are listed at the top of each file.
+
+		The modules they import, directly or indirectly, are only used as references (-r switch):
+		No code is generated for them here. Generated code refers to the classes generated for
+		them in Waher.Security.PKCS, in the namespace Waher.Security.PKCS.Certificates. RFC 5912
+		modules are found in Certificates\Asn1\RFC5912, and the KEM-ALGORITHM class
+		(KEMAlgorithmInformation-2023) in Certificates\Asn1\RFC9629.
+	-->
+	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PQC.Definitions -o &quot;$(ProjectDir)Definitions&quot; -r &quot;$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC5912&quot; Waher.Security.PKCS.Certificates -r &quot;$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC9629&quot; Waher.Security.PKCS.Certificates -i &quot;$(ProjectDir)Definitions\Asn1\X509-ML-DSA-2025.asn1&quot; -i &quot;$(ProjectDir)Definitions\Asn1\X509-ML-KEM-2025.asn1&quot;" />
+	</Target>
 
 </Project>

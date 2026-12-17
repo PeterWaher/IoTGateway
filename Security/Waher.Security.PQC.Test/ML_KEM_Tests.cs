@@ -10,7 +10,14 @@ namespace Waher.Security.PQC.Test
 		[AssemblyInitialize]
 		public static void AssemblyInit(TestContext _)
 		{
-			Types.Initialize(typeof(Expression).Assembly);
+			// Types identified by Object Identifiers, generated from ASN.1 definitions, are
+			// found using the inventory of types.
+
+			Types.Initialize(
+				typeof(Expression).Assembly,
+				typeof(Content.Asn1.Construct).Assembly,        // Waher.Content.Asn1
+				typeof(PKCS.CertificateRequest).Assembly,       // Waher.Security.PKCS
+				typeof(ML_DSA).Assembly);                       // Waher.Security.PQC
 		}
 
 		/// <summary>

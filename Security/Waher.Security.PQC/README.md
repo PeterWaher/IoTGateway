@@ -14,6 +14,8 @@ dotnet add package Waher.Security.PQC
 
 Select `ML_KEM` for key encapsulation or `ML_DSA` for signing. Match the parameter set to the other end of the protocol. See the test project for key generation, encapsulation and signature examples.
 
+To use ML-DSA keys in Public Key Infrastructure (PKI), as defined in RFC 9881, use `MlDsa44`, `MlDsa65` or `MlDsa87` in the `Waher.Security.PQC.SignatureAlgorithms` namespace. They sign certificate requests (`Waher.Security.PKCS.CertificateRequest`), and export private keys to PFX files (`Waher.Security.PKCS.Pfx.PfxEncoder`).
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Security/Waher.Security.PQC)

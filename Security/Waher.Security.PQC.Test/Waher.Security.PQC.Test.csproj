@@ -1,7 +1,13 @@
 <Project Sdk="MSTest.Sdk/4.4.0">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <!--
+      .NET 10 is used to check keys, signatures and encapsulations created by Waher.Security.PQC
+      against the ML-DSA and ML-KEM implementations of .NET (System.Security.Cryptography.MLDsa and
+      MLKem, available from .NET 10). See InteroperabilityTests.cs. Waher.Security.PQC itself
+      targets .NET Standard 2.0.
+      -->
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -11,10 +17,6 @@
       -->
     <TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="System.Text.Json" Version="10.0.16" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Runtime\Waher.Runtime.Profiling\Waher.Runtime.Profiling.csproj" />

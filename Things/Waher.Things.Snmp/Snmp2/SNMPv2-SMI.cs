@@ -146,6 +146,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ObjectSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ObjectSyntax) && Object.GetType() != typeof(ObjectSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.application_wide, _Typed.application_wide)) return false;
 			return true;
@@ -269,6 +270,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SimpleSyntax _Typed)) return false;
+			if (this.GetType() == typeof(SimpleSyntax) && Object.GetType() != typeof(SimpleSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.integer_value, _Typed.integer_value)) return false;
 			if (!AreEqual(this.string_value, _Typed.string_value)) return false;
 			if (!AreEqual(this.objectID_value, _Typed.objectID_value)) return false;
@@ -447,6 +449,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ApplicationSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ApplicationSyntax) && Object.GetType() != typeof(ApplicationSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.ipAddress_value, _Typed.ipAddress_value)) return false;
 			if (!AreEqual(this.counter_value, _Typed.counter_value)) return false;
 			if (!AreEqual(this.timeticks_value, _Typed.timeticks_value)) return false;

@@ -133,6 +133,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ObjectSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ObjectSyntax) && Object.GetType() != typeof(ObjectSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.application_wide, _Typed.application_wide)) return false;
 			return true;
@@ -260,6 +261,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SimpleSyntax _Typed)) return false;
+			if (this.GetType() == typeof(SimpleSyntax) && Object.GetType() != typeof(SimpleSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.number, _Typed.number)) return false;
 			if (!AreEqual(this.@string, _Typed.@string)) return false;
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
@@ -419,6 +421,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ApplicationSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ApplicationSyntax) && Object.GetType() != typeof(ApplicationSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.counter, _Typed.counter)) return false;
 			if (!AreEqual(this.gauge, _Typed.gauge)) return false;
@@ -518,6 +521,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1155_SMI
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NetworkAddress _Typed)) return false;
+			if (this.GetType() == typeof(NetworkAddress) && Object.GetType() != typeof(NetworkAddress)) return Object.Equals(this);
 			if (!AreEqual(this.internet, _Typed.internet)) return false;
 			return true;
 		}

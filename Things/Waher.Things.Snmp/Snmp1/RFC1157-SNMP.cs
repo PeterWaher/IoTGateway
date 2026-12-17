@@ -83,6 +83,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Message _Typed)) return false;
+			if (this.GetType() == typeof(Message) && Object.GetType() != typeof(Message)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.community, _Typed.community)) return false;
 			if (!AreEqual(this.data, _Typed.data)) return false;
@@ -224,6 +225,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDUs _Typed)) return false;
+			if (this.GetType() == typeof(PDUs) && Object.GetType() != typeof(PDUs)) return Object.Equals(this);
 			if (!AreEqual(this.get_request, _Typed.get_request)) return false;
 			if (!AreEqual(this.get_next_request, _Typed.get_next_request)) return false;
 			if (!AreEqual(this.get_response, _Typed.get_response)) return false;
@@ -317,6 +319,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDU _Typed)) return false;
+			if (this.GetType() == typeof(PDU) && Object.GetType() != typeof(PDU)) return Object.Equals(this);
 			if (!AreEqual(this.request_id, _Typed.request_id)) return false;
 			if (!AreEqual(this.error_status, _Typed.error_status)) return false;
 			if (!AreEqual(this.error_index, _Typed.error_index)) return false;
@@ -419,6 +422,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Trap_PDU _Typed)) return false;
+			if (this.GetType() == typeof(Trap_PDU) && Object.GetType() != typeof(Trap_PDU)) return Object.Equals(this);
 			if (!AreEqual(this.enterprise, _Typed.enterprise)) return false;
 			if (!AreEqual(this.agent_addr, _Typed.agent_addr)) return false;
 			if (!AreEqual(this.generic_trap, _Typed.generic_trap)) return false;
@@ -497,6 +501,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1157_SNMP
 		public override bool Equals(object Object)
 		{
 			if (!(Object is VarBind _Typed)) return false;
+			if (this.GetType() == typeof(VarBind) && Object.GetType() != typeof(VarBind)) return Object.Equals(this);
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;

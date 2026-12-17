@@ -136,6 +136,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ObjectSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ObjectSyntax) && Object.GetType() != typeof(ObjectSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.application_wide, _Typed.application_wide)) return false;
 			return true;
@@ -259,6 +260,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SimpleSyntax _Typed)) return false;
+			if (this.GetType() == typeof(SimpleSyntax) && Object.GetType() != typeof(SimpleSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.integer_value, _Typed.integer_value)) return false;
 			if (!AreEqual(this.string_value, _Typed.string_value)) return false;
 			if (!AreEqual(this.objectID_value, _Typed.objectID_value)) return false;
@@ -437,6 +439,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ApplicationSyntax _Typed)) return false;
+			if (this.GetType() == typeof(ApplicationSyntax) && Object.GetType() != typeof(ApplicationSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.ipAddress_value, _Typed.ipAddress_value)) return false;
 			if (!AreEqual(this.counter_value, _Typed.counter_value)) return false;
 			if (!AreEqual(this.timeticks_value, _Typed.timeticks_value)) return false;
@@ -623,6 +626,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDUs _Typed)) return false;
+			if (this.GetType() == typeof(PDUs) && Object.GetType() != typeof(PDUs)) return Object.Equals(this);
 			if (!AreEqual(this.get_request, _Typed.get_request)) return false;
 			if (!AreEqual(this.get_next_request, _Typed.get_next_request)) return false;
 			if (!AreEqual(this.get_bulk_request, _Typed.get_bulk_request)) return false;
@@ -747,6 +751,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDU _Typed)) return false;
+			if (this.GetType() == typeof(PDU) && Object.GetType() != typeof(PDU)) return Object.Equals(this);
 			if (!AreEqual(this.request_id, _Typed.request_id)) return false;
 			if (!AreEqual(this.error_status, _Typed.error_status)) return false;
 			if (!AreEqual(this.error_index, _Typed.error_index)) return false;
@@ -843,6 +848,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BulkPDU _Typed)) return false;
+			if (this.GetType() == typeof(BulkPDU) && Object.GetType() != typeof(BulkPDU)) return Object.Equals(this);
 			if (!AreEqual(this.request_id, _Typed.request_id)) return false;
 			if (!AreEqual(this.non_repeaters, _Typed.non_repeaters)) return false;
 			if (!AreEqual(this.max_repetitions, _Typed.max_repetitions)) return false;
@@ -1006,6 +1012,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 			public override bool Equals(object Object)
 			{
 				if (!(Object is unnamed1Choice _Typed)) return false;
+				if (this.GetType() == typeof(unnamed1Choice) && Object.GetType() != typeof(unnamed1Choice)) return Object.Equals(this);
 				if (!AreEqual(this.@value, _Typed.@value)) return false;
 				if (!AreEqual(this.unSpecified, _Typed.unSpecified)) return false;
 				if (!AreEqual(this.noSuchObject, _Typed.noSuchObject)) return false;
@@ -1080,6 +1087,7 @@ namespace Waher.Things.Snmp.Snmp2.SNMPv2_PDU
 		public override bool Equals(object Object)
 		{
 			if (!(Object is VarBind _Typed)) return false;
+			if (this.GetType() == typeof(VarBind) && Object.GetType() != typeof(VarBind)) return Object.Equals(this);
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.unnamed1, _Typed.unnamed1)) return false;
 			return true;

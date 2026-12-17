@@ -138,6 +138,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1212
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IndexSyntax _Typed)) return false;
+			if (this.GetType() == typeof(IndexSyntax) && Object.GetType() != typeof(IndexSyntax)) return Object.Equals(this);
 			if (!AreEqual(this.number, _Typed.number)) return false;
 			if (!AreEqual(this.@string, _Typed.@string)) return false;
 			if (!AreEqual(this.@object, _Typed.@object)) return false;

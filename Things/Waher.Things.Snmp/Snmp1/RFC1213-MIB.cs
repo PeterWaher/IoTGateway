@@ -427,6 +427,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IfEntry _Typed)) return false;
+			if (this.GetType() == typeof(IfEntry) && Object.GetType() != typeof(IfEntry)) return Object.Equals(this);
 			if (!AreEqual(this.ifIndex, _Typed.ifIndex)) return false;
 			if (!AreEqual(this.ifDescr, _Typed.ifDescr)) return false;
 			if (!AreEqual(this.ifType, _Typed.ifType)) return false;
@@ -540,6 +541,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AtEntry _Typed)) return false;
+			if (this.GetType() == typeof(AtEntry) && Object.GetType() != typeof(AtEntry)) return Object.Equals(this);
 			if (!AreEqual(this.atIfIndex, _Typed.atIfIndex)) return false;
 			if (!AreEqual(this.atPhysAddress, _Typed.atPhysAddress)) return false;
 			if (!AreEqual(this.atNetAddress, _Typed.atNetAddress)) return false;
@@ -633,6 +635,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IpAddrEntry _Typed)) return false;
+			if (this.GetType() == typeof(IpAddrEntry) && Object.GetType() != typeof(IpAddrEntry)) return Object.Equals(this);
 			if (!AreEqual(this.ipAdEntAddr, _Typed.ipAdEntAddr)) return false;
 			if (!AreEqual(this.ipAdEntIfIndex, _Typed.ipAdEntIfIndex)) return false;
 			if (!AreEqual(this.ipAdEntNetMask, _Typed.ipAdEntNetMask)) return false;
@@ -754,6 +757,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IpRouteEntry _Typed)) return false;
+			if (this.GetType() == typeof(IpRouteEntry) && Object.GetType() != typeof(IpRouteEntry)) return Object.Equals(this);
 			if (!AreEqual(this.ipRouteDest, _Typed.ipRouteDest)) return false;
 			if (!AreEqual(this.ipRouteIfIndex, _Typed.ipRouteIfIndex)) return false;
 			if (!AreEqual(this.ipRouteMetric1, _Typed.ipRouteMetric1)) return false;
@@ -856,6 +860,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IpNetToMediaEntry _Typed)) return false;
+			if (this.GetType() == typeof(IpNetToMediaEntry) && Object.GetType() != typeof(IpNetToMediaEntry)) return Object.Equals(this);
 			if (!AreEqual(this.ipNetToMediaIfIndex, _Typed.ipNetToMediaIfIndex)) return false;
 			if (!AreEqual(this.ipNetToMediaPhysAddress, _Typed.ipNetToMediaPhysAddress)) return false;
 			if (!AreEqual(this.ipNetToMediaNetAddress, _Typed.ipNetToMediaNetAddress)) return false;
@@ -955,6 +960,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TcpConnEntry _Typed)) return false;
+			if (this.GetType() == typeof(TcpConnEntry) && Object.GetType() != typeof(TcpConnEntry)) return Object.Equals(this);
 			if (!AreEqual(this.tcpConnState, _Typed.tcpConnState)) return false;
 			if (!AreEqual(this.tcpConnLocalAddress, _Typed.tcpConnLocalAddress)) return false;
 			if (!AreEqual(this.tcpConnLocalPort, _Typed.tcpConnLocalPort)) return false;
@@ -1039,6 +1045,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UdpEntry _Typed)) return false;
+			if (this.GetType() == typeof(UdpEntry) && Object.GetType() != typeof(UdpEntry)) return Object.Equals(this);
 			if (!AreEqual(this.udpLocalAddress, _Typed.udpLocalAddress)) return false;
 			if (!AreEqual(this.udpLocalPort, _Typed.udpLocalPort)) return false;
 			return true;
@@ -1184,6 +1191,7 @@ namespace Waher.Things.Snmp.Snmp1.RFC1213_MIB
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EgpNeighEntry _Typed)) return false;
+			if (this.GetType() == typeof(EgpNeighEntry) && Object.GetType() != typeof(EgpNeighEntry)) return Object.Equals(this);
 			if (!AreEqual(this.egpNeighState, _Typed.egpNeighState)) return false;
 			if (!AreEqual(this.egpNeighAddr, _Typed.egpNeighAddr)) return false;
 			if (!AreEqual(this.egpNeighAs, _Typed.egpNeighAs)) return false;

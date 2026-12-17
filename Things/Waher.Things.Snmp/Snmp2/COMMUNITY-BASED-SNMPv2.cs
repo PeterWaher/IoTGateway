@@ -77,6 +77,7 @@ namespace Waher.Things.Snmp.Snmp2.COMMUNITY_BASED_SNMPv2
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Message _Typed)) return false;
+			if (this.GetType() == typeof(Message) && Object.GetType() != typeof(Message)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.community, _Typed.community)) return false;
 			if (!AreEqual(this.data, _Typed.data)) return false;

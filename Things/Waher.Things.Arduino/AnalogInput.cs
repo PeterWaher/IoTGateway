@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Persistence.Attributes;
+using Waher.Runtime.Collections;
 using Waher.Runtime.Language;
 using Waher.Script;
 using Waher.Script.Objects;
@@ -163,7 +164,7 @@ namespace Waher.Things.Arduino
 				RemoteDevice Device = await this.GetDevice()
 					?? throw new Exception("Device not ready.");
 
-				List<Field> Fields = new List<Field>();
+				ChunkedList<Field> Fields = new ChunkedList<Field>();
 				DateTime Now = DateTime.Now;
 
 				if (!this.initialized)
@@ -197,7 +198,7 @@ namespace Waher.Things.Arduino
 			}
 		}
 
-		private async Task CalcMomentary(List<Field> Fields, DateTime Now, ushort Raw)
+		private async Task CalcMomentary(ChunkedList<Field> Fields, DateTime Now, ushort Raw)
 		{
 			Fields.Add(new Int32Field(this, Now, "Raw", Raw, FieldType.Momentary, FieldQoS.AutomaticReadout, typeof(Module).Namespace, 26));
 
@@ -262,12 +263,12 @@ namespace Waher.Things.Arduino
 		/// </summary>
 		public async Task Pin_ValueChanged(ushort Value)
 		{
-			List<Field> Fields = new List<Field>();
+			ChunkedList<Field> Fields = new ChunkedList<Field>();
 
 			await this.CalcMomentary(Fields, DateTime.Now, Value);
 
 			foreach (Field F in Fields)
-				this.NewMomentaryValues(F);
+				await this.NewMomentaryValues(F);
 		}
 
 		/// <summary>

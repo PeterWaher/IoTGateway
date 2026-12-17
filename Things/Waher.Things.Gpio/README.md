@@ -6,7 +6,7 @@ Expose onboard general-purpose input/output (GPIO) pins as UWP metering nodes.
 
 In Visual Studio, select the Universal Windows Platform (UWP) project in the NuGet Package Manager Console. The library project targets Windows 10 with a minimum version of 10.0.16299.0.
 
-Building this project from source requires UWP-compatible versions of `Waher.Networking.XMPP` and `Waher.Things.Metering`. The .NET Standard 2.1 builds of those dependencies are incompatible with this UWP target.
+The library uses the UWP builds `Waher.Networking.XMPP.UWP` and `Waher.Things.Metering.UWP`. The .NET Standard 2.1 packages `Waher.Networking.XMPP` and `Waher.Things.Metering` are incompatible with this UWP target.
 
 ```powershell
 Install-Package Waher.Things.Gpio

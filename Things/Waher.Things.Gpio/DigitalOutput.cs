@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.Devices.Gpio;
 using Waher.Persistence.Attributes;
+using Waher.Runtime.Collections;
 using Waher.Runtime.Language;
 using Waher.Things.Attributes;
 using Waher.Things.DisplayableParameters;
@@ -142,7 +143,7 @@ namespace Waher.Things.Gpio
 					this.SetDriveMode(this.mode);
 				}
 
-				List<Field> Fields = new List<Field>();
+				ChunkedList<Field> Fields = new ChunkedList<Field>();
 				DateTime Now = DateTime.Now;
 
 				if (Request.IsIncluded(FieldType.Momentary))

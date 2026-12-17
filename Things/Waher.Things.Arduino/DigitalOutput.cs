@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Events;
+using Waher.Runtime.Collections;
 using Waher.Runtime.Language;
 using Waher.Things.ControlParameters;
 using Waher.Things.DisplayableParameters;
@@ -59,7 +60,7 @@ namespace Waher.Things.Arduino
 				RemoteDevice Device = await this.GetDevice()
 					?? throw new Exception("Device not ready.");
 
-				List<Field> Fields = new List<Field>();
+				ChunkedList<Field> Fields = new ChunkedList<Field>();
 				DateTime Now = DateTime.Now;
 
 				if (!this.initialized)

@@ -79,9 +79,9 @@ namespace Waher.Things.Arduino
 		/// <summary>
 		/// TODO
 		/// </summary>
-		protected override void SortChildrenAfterLoadLocked(List<MeteringNode> Children)
+		protected override MeteringNode[] SortChildrenAfterLoadLocked(List<MeteringNode> Children)
 		{
-			base.SortChildrenAfterLoadLocked(Children);
+			MeteringNode[] Result = base.SortChildrenAfterLoadLocked(Children);
 
 			if (!(Children is null))
 			{
@@ -103,6 +103,8 @@ namespace Waher.Things.Arduino
 					});
 				}
 			}
+
+			return Result;
 		}
 
 		/// <summary>

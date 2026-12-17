@@ -395,8 +395,7 @@ namespace Waher.Events.Syslog
 			ms.WriteByte((byte)' ');
 			ms.Write(this.EncodeValue(Event.Message));
 
-			ms.WriteByte((byte)'\r');
-			ms.WriteByte((byte)'\n');
+			// No line ending here: framing (octet counting, CRLF, LF or NUL) is added when sending (RFC 6587).
 
 			return ms.ToArray();
 		}

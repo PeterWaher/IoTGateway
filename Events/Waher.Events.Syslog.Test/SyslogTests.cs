@@ -6,8 +6,9 @@ using Waher.Runtime.Threading;
 namespace Waher.Events.Syslog.Test
 {
 	/// <summary>
-	/// Tests run using a Visual Syslog Server as recipient.
-	/// https://github.com/MaxBelkov/visualsyslog/
+	/// Tests send events to localhost:514. If no syslog server listens there (such as
+	/// Visual Syslog Server, https://github.com/MaxBelkov/visualsyslog/), the tests start
+	/// their own receiver, and also check that each event arrives.
 	/// </summary>
 	[TestClass]
 	public sealed class SyslogTests
@@ -15,6 +16,7 @@ namespace Waher.Events.Syslog.Test
 		private static TextWriterSniffer? sniffer;
 		private static ConsoleEventSink? consoleSink;
 		private static SyslogClient? client;
+		private static SyslogTestServer? server;
 
 		[AssemblyInitialize]
 		public static Task AssemblyInitialize(TestContext _)
@@ -24,13 +26,30 @@ namespace Waher.Events.Syslog.Test
 				typeof(Log).Assembly,
 				typeof(SyslogEventSink).Assembly);
 
+			server = SyslogTestServer.TryStart(514);
+
 			return Task.CompletedTask;
 		}
 
 		[AssemblyCleanup]
 		public static async Task AssemblyCleanup()
 		{
+			server?.Dispose();
+			server = null;
+
 			await Log.TerminateAsync();
+		}
+
+		/// <summary>
+		/// Checks that the event reached the test receiver, if the tests run their own.
+		/// </summary>
+		private static async Task AssertReceived(string Message, params string[] Also)
+		{
+			if (server is null)
+				return;     // An external syslog server receives the events.
+
+			string? Line = await server.WaitFor(TimeSpan.FromSeconds(10), [Message, .. Also]);
+			Assert.IsNotNull(Line, "Event not received by syslog server: " + Message);
 		}
 
 		[ClassInitialize]
@@ -103,6 +122,8 @@ namespace Waher.Events.Syslog.Test
 
 			await client!.Send(new Event(Type, Message, Object, Actor, EventId, Level,
 				Facility, Module, StackTrace), true);
+
+			await AssertReceived(Message, "\"" + Type.ToString() + "\"", Object, Actor, EventId);
 		}
 
 		private static async Task SetupClient(string Host, int Port, bool Tls,
@@ -160,6 +181,8 @@ namespace Waher.Events.Syslog.Test
 				Facility, Module, StackTrace,
 				new KeyValuePair<string, object>(Tag1Name, Tag1Value)),
 				true);
+
+			await AssertReceived(Message, Tag1Name + "=\"" + Tag1Value.ToString() + "\"");
 		}
 
 		[TestMethod]
@@ -202,6 +225,9 @@ namespace Waher.Events.Syslog.Test
 				new KeyValuePair<string, object>(Tag1Name, Tag1Value),
 				new KeyValuePair<string, object>(Tag2Name, Tag2Value)),
 				true);
+
+			await AssertReceived(Message, Tag1Name + "=\"" + Tag1Value.ToString() + "\"",
+				Tag2Name + "=\"" + Tag2Value.ToString() + "\"");
 		}
 	}
 }

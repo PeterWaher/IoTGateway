@@ -603,20 +603,20 @@ authorization and encryption.
 
 The folder also contains the following unit test projects:
 
-| Project                                | Type     | Project description |
-|----------------------------------------|----------|---------------------|
-| **Waher.Security.ACME.Test**           | .NET 8.0 | The [Waher.Security.ACME.Test](Security/Waher.Security.ACME.Test) project contains unit tests for the  [Waher.Security.ACME](Security/Waher.Security.ACME) project. |
-| **Waher.Security.ChaChaPoly.Test**     | .NET 8.0 | The [Waher.Security.ChaChaPoly.Test](Security/Waher.Security.ChaChaPoly.Test) project contains unit tests for the  [Waher.Security.ChaChaPoly](Security/Waher.Security.ChaChaPoly) project. |
-| **Waher.Security.DTLS.Test**           | .NET 8.0 | The [Waher.Security.DTLS.Test](Security/Waher.Security.DTLS.Test) project contains unit tests for the  [Waher.Security.DTLS](Security/Waher.Security.DTLS) project. |
-| **Waher.Security.EllipticCurves.Test** | .NET 8.0 | The [Waher.Security.EllipticCurves.Test](Security/Waher.Security.EllipticCurves.Test) project contains unit tests for the  [Waher.Security.EllipticCurves](Security/Waher.Security.EllipticCurves) project. |
-| **Waher.Security.JWT.Test**            | .NET 8.0 | The [Waher.Security.JWT.Test](Security/Waher.Security.JWT.Test) project contains unit tests for the  [Waher.Security.JWT](Security/Waher.Security.JWT) project. |
-| **Waher.Security.LoginMonitor.Test**   | .NET 8.0 | The [Waher.Security.LoginMonitor.Test](Security/Waher.Security.LoginMonitor.Test) project contains unit tests for the  [Waher.Security.LoginMonitor](Security/Waher.Security.LoginMonitor) project. |
-| **Waher.Security.PKCS.Test**           | .NET 8.0 | The [Waher.Security.PKCS.Test](Security/Waher.Security.PKCS.Test) project contains unit tests for the  [Waher.Security.PKCS](Security/Waher.Security.PKCS) project. |
-| **Waher.Security.PQC.Test**            | .NET 8.0 | The [Waher.Security.PQC.Test](Security/Waher.Security.PQC.Test) project contains unit tests for the  [Waher.Security.PQC](Security/Waher.Security.PQC) project. |
-| **Waher.Security.SHA3.Test**           | .NET 8.0 | The [Waher.Security.SHA3.Test](Security/Waher.Security.SHA3.Test) project contains unit tests for the  [Waher.Security.SHA3](Security/Waher.Security.SHA3) project. |
-| **Waher.Security.SPF.Test**            | .NET 8.0 | The [Waher.Security.SPF.Test](Security/Waher.Security.SPF.Test) project contains unit tests for the  [Waher.Security.SPF](Security/Waher.Security.SPF) project. |
-| **Waher.Security.TOTP.Test**           | .NET 8.0 | The [Waher.Security.TOTP.Test](Security/Waher.Security.TOTP.Test) project contains unit tests for the  [Waher.Security.TOTP](Security/Waher.Security.TOTP) project. |
-| **Waher.Security.WAF.Test**            | .NET 8.0 | The [Waher.Security.WAF.Test](Security/Waher.Security.WAF.Test) project contains unit tests for the  [Waher.Security.WAF](Security/Waher.Security.WAF) project. |
+| Project                                | Type      | Project description |
+|----------------------------------------|-----------|---------------------|
+| **Waher.Security.ACME.Test**           | .NET 8.0  | The [Waher.Security.ACME.Test](Security/Waher.Security.ACME.Test) project contains unit tests for the  [Waher.Security.ACME](Security/Waher.Security.ACME) project. |
+| **Waher.Security.ChaChaPoly.Test**     | .NET 8.0  | The [Waher.Security.ChaChaPoly.Test](Security/Waher.Security.ChaChaPoly.Test) project contains unit tests for the  [Waher.Security.ChaChaPoly](Security/Waher.Security.ChaChaPoly) project. |
+| **Waher.Security.DTLS.Test**           | .NET 8.0  | The [Waher.Security.DTLS.Test](Security/Waher.Security.DTLS.Test) project contains unit tests for the  [Waher.Security.DTLS](Security/Waher.Security.DTLS) project. |
+| **Waher.Security.EllipticCurves.Test** | .NET 8.0  | The [Waher.Security.EllipticCurves.Test](Security/Waher.Security.EllipticCurves.Test) project contains unit tests for the  [Waher.Security.EllipticCurves](Security/Waher.Security.EllipticCurves) project. |
+| **Waher.Security.JWT.Test**            | .NET 8.0  | The [Waher.Security.JWT.Test](Security/Waher.Security.JWT.Test) project contains unit tests for the  [Waher.Security.JWT](Security/Waher.Security.JWT) project. |
+| **Waher.Security.LoginMonitor.Test**   | .NET 8.0  | The [Waher.Security.LoginMonitor.Test](Security/Waher.Security.LoginMonitor.Test) project contains unit tests for the  [Waher.Security.LoginMonitor](Security/Waher.Security.LoginMonitor) project. |
+| **Waher.Security.PKCS.Test**           | .NET 8.0  | The [Waher.Security.PKCS.Test](Security/Waher.Security.PKCS.Test) project contains unit tests for the  [Waher.Security.PKCS](Security/Waher.Security.PKCS) project. |
+| **Waher.Security.PQC.Test**            | .NET 10.0 | The [Waher.Security.PQC.Test](Security/Waher.Security.PQC.Test) project contains unit tests for the  [Waher.Security.PQC](Security/Waher.Security.PQC) project. It targets .NET 10.0, to check keys, signatures and encapsulations created by the library against the ML-DSA and ML-KEM implementations of .NET. |
+| **Waher.Security.SHA3.Test**           | .NET 8.0  | The [Waher.Security.SHA3.Test](Security/Waher.Security.SHA3.Test) project contains unit tests for the  [Waher.Security.SHA3](Security/Waher.Security.SHA3) project. |
+| **Waher.Security.SPF.Test**            | .NET 8.0  | The [Waher.Security.SPF.Test](Security/Waher.Security.SPF.Test) project contains unit tests for the  [Waher.Security.SPF](Security/Waher.Security.SPF) project. |
+| **Waher.Security.TOTP.Test**           | .NET 8.0  | The [Waher.Security.TOTP.Test](Security/Waher.Security.TOTP.Test) project contains unit tests for the  [Waher.Security.TOTP](Security/Waher.Security.TOTP) project. |
+| **Waher.Security.WAF.Test**            | .NET 8.0  | The [Waher.Security.WAF.Test](Security/Waher.Security.WAF.Test) project contains unit tests for the  [Waher.Security.WAF](Security/Waher.Security.WAF) project. |
 
 Services
 ----------------------

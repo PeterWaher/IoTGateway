@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
 		<GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">True</GeneratePackageOnBuild>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>
 		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
@@ -43,6 +44,7 @@
     <ProjectReference Include="..\..\Things\Waher.Things\Waher.Things.csproj" />
   </ItemGroup>
 	<ItemGroup>
+		<None Update="README.md" Pack="true" PackagePath="\" />
 		<None Include="..\..\Images\Icon_64x64.png">
 			<Pack>True</Pack>
 			<PackagePath />

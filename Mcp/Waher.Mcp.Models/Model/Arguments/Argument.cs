@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Xml;
+using Waher.Content.Markdown;
 using Waher.Content.Xml;
 using Waher.Networking.HTTP.JsonRpc.Methods;
+using Waher.Runtime.Collections;
 using Waher.Script;
 
 namespace Waher.Mcp.Models.Model.Arguments
@@ -91,7 +94,6 @@ namespace Waher.Mcp.Models.Model.Arguments
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetDocumentation()
 		{
-			// TODO
 			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
@@ -103,7 +105,7 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public T? GetCustomAttribute<T>()
 			where T : Attribute
 		{
-			// TODO
+			// TODO: Custom attribute
 			return null;
 		}
 
@@ -115,7 +117,7 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public IEnumerable<T> GetCustomAttributes<T>()
 			where T : Attribute
 		{
-			// TODO
+			// TODO: Custom attributes
 			return Array.Empty<T>();
 		}
 

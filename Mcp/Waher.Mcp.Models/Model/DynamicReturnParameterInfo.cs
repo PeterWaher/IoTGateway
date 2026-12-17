@@ -24,14 +24,14 @@ namespace Waher.Mcp.Models.Model
 
 		public KeyValuePair<bool, string>[] GetDocumentation()
 		{
-			// TODO
-			return new KeyValuePair<bool, string>[0];
+			// TODO: Return parameter documentation.
+			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		public T? GetCustomAttribute<T>()
 			where T : Attribute
 		{
-			// TODO
+			// TODO: Custom attribute
 			return default;
 		}
 
@@ -43,7 +43,7 @@ namespace Waher.Mcp.Models.Model
 		public IEnumerable<T> GetCustomAttributes<T>()
 			where T : Attribute
 		{
-			// TODO
+			// TODO: Custom attributes
 			return Array.Empty<T>();
 		}
 	}

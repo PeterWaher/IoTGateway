@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using Waher.Content.Markdown;
 using Waher.Content.Xml;
 using Waher.Events.XMPP;
 using Waher.Networking.HTTP.JsonRpc;
@@ -191,8 +193,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetMethodDocumentation()
 		{
-			// TODO
-			return new KeyValuePair<bool, string>[0];
+			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		/// <summary>
@@ -201,8 +202,16 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of parameters.</returns>
 		public IProtectedParameterInfo[] GetParameters()
 		{
-			// TODO
-			return new IProtectedParameterInfo[0];
+			int i, c = this.input!.Count;
+			IProtectedParameterInfo[] Parameters = new IProtectedParameterInfo[c +
+				McpVariables.NrSpecialArguments];
+
+			McpVariables.SetSpecialArguments(Parameters);
+
+			for (i = 0; i < c; i++)
+				Parameters[i + McpVariables.NrSpecialArguments] = this.input.Arguments[i];
+
+			return Parameters;
 		}
 
 		/// <summary>
@@ -212,7 +221,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of required privileges, or null if none.</returns>
 		public string[]? GetRequiredPrivileges()
 		{
-			// TODO
+			// TODO: Privileges
 			return null;
 		}
 
@@ -224,8 +233,8 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetReturnValueDocumentation()
 		{
-			// TODO
-			return new KeyValuePair<bool, string>[0];
+			// TODO: Return value documentation
+			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		#endregion

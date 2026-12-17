@@ -252,8 +252,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetMethodDocumentation()
 		{
-			// TODO
-			return new KeyValuePair<bool, string>[0];
+			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		/// <summary>
@@ -263,7 +262,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of required privileges, or null if none.</returns>
 		public string[]? GetRequiredPrivileges()
 		{
-			// TODO
+			// TODO: Privileges
 			return null;
 		}
 
@@ -275,8 +274,8 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetReturnValueDocumentation()
 		{
-			// TODO
-			return new KeyValuePair<bool, string>[0];
+			// TODO: Return value documentation.
+			return Array.Empty<KeyValuePair<bool, string>>();
 		}
 
 		#endregion

@@ -84,6 +84,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_42
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DomainParameters _Typed)) return false;
+			if (this.GetType() == typeof(DomainParameters) && Object.GetType() != typeof(DomainParameters)) return Object.Equals(this);
 			if (!AreEqual(this.p, _Typed.p)) return false;
 			if (!AreEqual(this.g, _Typed.g)) return false;
 			if (!AreEqual(this.q, _Typed.q)) return false;
@@ -160,6 +161,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_42
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ValidationParms _Typed)) return false;
+			if (this.GetType() == typeof(ValidationParms) && Object.GetType() != typeof(ValidationParms)) return Object.Equals(this);
 			if (!AreEqual(this.seed, _Typed.seed)) return false;
 			if (!AreEqual(this.pgenCounter, _Typed.pgenCounter)) return false;
 			return true;

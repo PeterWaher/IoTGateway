@@ -102,6 +102,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificationRequestInfo _Typed)) return false;
+			if (this.GetType() == typeof(CertificationRequestInfo) && Object.GetType() != typeof(CertificationRequestInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.subject, _Typed.subject)) return false;
 			if (!AreEqual(this.subjectPKInfo, _Typed.subjectPKInfo)) return false;
@@ -176,6 +177,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubjectPublicKeyInfo _Typed)) return false;
+			if (this.GetType() == typeof(SubjectPublicKeyInfo) && Object.GetType() != typeof(SubjectPublicKeyInfo)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqual(this.subjectPublicKey, _Typed.subjectPublicKey)) return false;
 			return true;
@@ -259,6 +261,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Attribute _Typed)) return false;
+			if (this.GetType() == typeof(Attribute) && Object.GetType() != typeof(Attribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqualIdentifiables(this.values, this._rawvalues, _Typed.values, _Typed._rawvalues)) return false;
 			return true;
@@ -331,6 +334,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificationRequest _Typed)) return false;
+			if (this.GetType() == typeof(CertificationRequest) && Object.GetType() != typeof(CertificationRequest)) return Object.Equals(this);
 			if (!AreEqual(this.certificationRequestInfo, _Typed.certificationRequestInfo)) return false;
 			if (!AreEqual(this.signatureAlgorithm, _Typed.signatureAlgorithm)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -407,6 +411,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_10
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AlgorithmIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(AlgorithmIdentifier) && Object.GetType() != typeof(AlgorithmIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;

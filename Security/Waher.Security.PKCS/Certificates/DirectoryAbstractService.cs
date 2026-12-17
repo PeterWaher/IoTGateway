@@ -229,6 +229,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CommonArguments _Typed)) return false;
+			if (this.GetType() == typeof(CommonArguments) && Object.GetType() != typeof(CommonArguments)) return Object.Equals(this);
 			if (!AreEqual(this.serviceControls, _Typed.serviceControls)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.requestor, _Typed.requestor)) return false;
@@ -369,6 +370,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CommonArgumentsSeq _Typed)) return false;
+			if (this.GetType() == typeof(CommonArgumentsSeq) && Object.GetType() != typeof(CommonArgumentsSeq)) return Object.Equals(this);
 			if (!AreEqual(this.serviceControls, _Typed.serviceControls)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.requestor, _Typed.requestor)) return false;
@@ -507,6 +509,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CommonResults _Typed)) return false;
+			if (this.GetType() == typeof(CommonResults) && Object.GetType() != typeof(CommonResults)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -599,6 +602,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CommonResultsSeq _Typed)) return false;
+			if (this.GetType() == typeof(CommonResultsSeq) && Object.GetType() != typeof(CommonResultsSeq)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -688,6 +692,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is manageDSAITPlaneRefSeq _Typed)) return false;
+				if (this.GetType() == typeof(manageDSAITPlaneRefSeq) && Object.GetType() != typeof(manageDSAITPlaneRefSeq)) return Object.Equals(this);
 				if (!AreEqual(this.dsaName, _Typed.dsaName)) return false;
 				if (!AreEqual(this.agreementID, _Typed.agreementID)) return false;
 				return true;
@@ -820,6 +825,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ServiceControls _Typed)) return false;
+			if (this.GetType() == typeof(ServiceControls) && Object.GetType() != typeof(ServiceControls)) return Object.Equals(this);
 			if (!AreEqual(this.options, _Typed.options)) return false;
 			if (!AreEqual(this.priority, _Typed.priority)) return false;
 			if (!AreEqual(this.timeLimit, _Typed.timeLimit)) return false;
@@ -892,6 +898,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ServiceControlOptionsValue _Typed)) return false;
+			if (this.GetType() == typeof(ServiceControlOptionsValue) && Object.GetType() != typeof(ServiceControlOptionsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1008,6 +1015,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is attributesChoice _Typed)) return false;
+				if (this.GetType() == typeof(attributesChoice) && Object.GetType() != typeof(attributesChoice)) return Object.Equals(this);
 				if (!AreEqual(this.allUserAttributes, _Typed.allUserAttributes)) return false;
 				if (!AreEqual(this.@select, _Typed.@select)) return false;
 				return true;
@@ -1118,6 +1126,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is extraAttributesChoice _Typed)) return false;
+				if (this.GetType() == typeof(extraAttributesChoice) && Object.GetType() != typeof(extraAttributesChoice)) return Object.Equals(this);
 				if (!AreEqual(this.allOperationalAttributes, _Typed.allOperationalAttributes)) return false;
 				if (!AreEqual(this.@select, _Typed.@select)) return false;
 				return true;
@@ -1234,6 +1243,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EntryInformationSelection _Typed)) return false;
+			if (this.GetType() == typeof(EntryInformationSelection) && Object.GetType() != typeof(EntryInformationSelection)) return Object.Equals(this);
 			if (!AreEqual(this.attributes, _Typed.attributes)) return false;
 			if (!AreEqual(this.infoTypes, _Typed.infoTypes)) return false;
 			if (!AreEqual(this.extraAttributes, _Typed.extraAttributes)) return false;
@@ -1345,6 +1355,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContextSelection _Typed)) return false;
+			if (this.GetType() == typeof(ContextSelection) && Object.GetType() != typeof(ContextSelection)) return Object.Equals(this);
 			if (!AreEqual(this.allContexts, _Typed.allContexts)) return false;
 			if (!AreEqual(this.selectedContexts, _Typed.selectedContexts)) return false;
 			return true;
@@ -1447,6 +1458,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is contextAssertionsChoice _Typed)) return false;
+				if (this.GetType() == typeof(contextAssertionsChoice) && Object.GetType() != typeof(contextAssertionsChoice)) return Object.Equals(this);
 				if (!AreEqual(this.preference, _Typed.preference)) return false;
 				if (!AreEqual(this.all, _Typed.all)) return false;
 				return true;
@@ -1513,6 +1525,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TypeAndContextAssertion _Typed)) return false;
+			if (this.GetType() == typeof(TypeAndContextAssertion) && Object.GetType() != typeof(TypeAndContextAssertion)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.contextAssertions, _Typed.contextAssertions)) return false;
 			return true;
@@ -1617,6 +1630,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is FamilyReturn _Typed)) return false;
+			if (this.GetType() == typeof(FamilyReturn) && Object.GetType() != typeof(FamilyReturn)) return Object.Equals(this);
 			if (!AreEqual(this.memberSelect, _Typed.memberSelect)) return false;
 			if (!AreEqual(this.familySelect, _Typed.familySelect)) return false;
 			return true;
@@ -1719,6 +1733,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 				if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 				return true;
@@ -1812,6 +1827,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EntryInformation _Typed)) return false;
+			if (this.GetType() == typeof(EntryInformation) && Object.GetType() != typeof(EntryInformation)) return Object.Equals(this);
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.fromEntry, _Typed.fromEntry)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
@@ -1918,6 +1934,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is FamilyEntries _Typed)) return false;
+			if (this.GetType() == typeof(FamilyEntries) && Object.GetType() != typeof(FamilyEntries)) return Object.Equals(this);
 			if (!AreEqual(this.family_class, _Typed.family_class)) return false;
 			if (!AreEqual(this.familyEntries, _Typed.familyEntries)) return false;
 			return true;
@@ -2037,6 +2054,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 				if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 				return true;
@@ -2121,6 +2139,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is FamilyEntry _Typed)) return false;
+			if (this.GetType() == typeof(FamilyEntry) && Object.GetType() != typeof(FamilyEntry)) return Object.Equals(this);
 			if (!AreEqual(this.rdn, _Typed.rdn)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			if (!AreEqual(this.family_info, _Typed.family_info)) return false;
@@ -2249,6 +2268,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Filter _Typed)) return false;
+			if (this.GetType() == typeof(Filter) && Object.GetType() != typeof(Filter)) return Object.Equals(this);
 			if (!AreEqual(this.item, _Typed.item)) return false;
 			if (!AreEqual(this.and, _Typed.and)) return false;
 			if (!AreEqual(this.or, _Typed.or)) return false;
@@ -2383,6 +2403,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is stringsChoice _Typed)) return false;
+					if (this.GetType() == typeof(stringsChoice) && Object.GetType() != typeof(stringsChoice)) return Object.Equals(this);
 					if (!AreEqual(this.initial, _Typed.initial)) return false;
 					if (!AreEqual(this.any, _Typed.any)) return false;
 					if (!AreEqual(this.final, _Typed.final)) return false;
@@ -2453,6 +2474,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is substringsSeq _Typed)) return false;
+				if (this.GetType() == typeof(substringsSeq) && Object.GetType() != typeof(substringsSeq)) return Object.Equals(this);
 				if (!AreEqual(this.type, _Typed.type)) return false;
 				if (!AreEqual(this.strings, _Typed.strings)) return false;
 				return true;
@@ -2629,6 +2651,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is FilterItem _Typed)) return false;
+			if (this.GetType() == typeof(FilterItem) && Object.GetType() != typeof(FilterItem)) return Object.Equals(this);
 			if (!AreEqual(this.equality, _Typed.equality)) return false;
 			if (!AreEqual(this.substrings, _Typed.substrings)) return false;
 			if (!AreEqual(this.greaterOrEqual, _Typed.greaterOrEqual)) return false;
@@ -2738,6 +2761,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MatchingRuleAssertion _Typed)) return false;
+			if (this.GetType() == typeof(MatchingRuleAssertion) && Object.GetType() != typeof(MatchingRuleAssertion)) return Object.Equals(this);
 			if (!AreEqual(this.matchingRule, _Typed.matchingRule)) return false;
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.matchValue, _Typed.matchValue)) return false;
@@ -2835,6 +2859,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is newRequestSeq _Typed)) return false;
+				if (this.GetType() == typeof(newRequestSeq) && Object.GetType() != typeof(newRequestSeq)) return Object.Equals(this);
 				if (!AreEqual(this.pageSize, _Typed.pageSize)) return false;
 				if (!AreEqual(this.sortKeys, _Typed.sortKeys)) return false;
 				if (!AreEqual(this.reverse, _Typed.reverse)) return false;
@@ -2954,6 +2979,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PagedResultsRequest _Typed)) return false;
+			if (this.GetType() == typeof(PagedResultsRequest) && Object.GetType() != typeof(PagedResultsRequest)) return Object.Equals(this);
 			if (!AreEqual(this.newRequest, _Typed.newRequest)) return false;
 			if (!AreEqual(this.queryReference, _Typed.queryReference)) return false;
 			if (!AreEqual(this.abandonQuery, _Typed.abandonQuery)) return false;
@@ -3025,6 +3051,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SortKey _Typed)) return false;
+			if (this.GetType() == typeof(SortKey) && Object.GetType() != typeof(SortKey)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.orderingRule, _Typed.orderingRule)) return false;
 			return true;
@@ -3152,6 +3179,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SecurityParameters _Typed)) return false;
+			if (this.GetType() == typeof(SecurityParameters) && Object.GetType() != typeof(SecurityParameters)) return Object.Equals(this);
 			if (!AreEqual(this.certification_path, _Typed.certification_path)) return false;
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.time, _Typed.time)) return false;
@@ -3275,6 +3303,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Time _Typed)) return false;
+			if (this.GetType() == typeof(Time) && Object.GetType() != typeof(Time)) return Object.Equals(this);
 			if (!AreEqual(this.utcTime, _Typed.utcTime)) return false;
 			if (!AreEqual(this.generalizedTime, _Typed.generalizedTime)) return false;
 			return true;
@@ -3397,6 +3426,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DirectoryBindArgument _Typed)) return false;
+			if (this.GetType() == typeof(DirectoryBindArgument) && Object.GetType() != typeof(DirectoryBindArgument)) return Object.Equals(this);
 			if (!AreEqual(this.credentials, _Typed.credentials)) return false;
 			if (!AreEqual(this.versions, _Typed.versions)) return false;
 			return true;
@@ -3536,6 +3566,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Credentials _Typed)) return false;
+			if (this.GetType() == typeof(Credentials) && Object.GetType() != typeof(Credentials)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.strong, _Typed.strong)) return false;
 			if (!AreEqual(this.externalProcedure, _Typed.externalProcedure)) return false;
@@ -3650,6 +3681,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is time1Choice _Typed)) return false;
+					if (this.GetType() == typeof(time1Choice) && Object.GetType() != typeof(time1Choice)) return Object.Equals(this);
 					if (!AreEqual(this.utc, _Typed.utc)) return false;
 					if (!AreEqual(this.gt, _Typed.gt)) return false;
 					return true;
@@ -3754,6 +3786,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is time2Choice _Typed)) return false;
+					if (this.GetType() == typeof(time2Choice) && Object.GetType() != typeof(time2Choice)) return Object.Equals(this);
 					if (!AreEqual(this.utc, _Typed.utc)) return false;
 					if (!AreEqual(this.gt, _Typed.gt)) return false;
 					return true;
@@ -3853,6 +3886,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is validitySet _Typed)) return false;
+				if (this.GetType() == typeof(validitySet) && Object.GetType() != typeof(validitySet)) return Object.Equals(this);
 				if (!AreEqual(this.time1, _Typed.time1)) return false;
 				if (!AreEqual(this.time2, _Typed.time2)) return false;
 				if (!AreEqual(this.random1, _Typed.random1)) return false;
@@ -3972,6 +4006,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is passwordChoice _Typed)) return false;
+				if (this.GetType() == typeof(passwordChoice) && Object.GetType() != typeof(passwordChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unprotected, _Typed.unprotected)) return false;
 				if (!AreEqual(this.@protected, _Typed.@protected)) return false;
 				if (!AreEqual(this.userPwd, _Typed.userPwd)) return false;
@@ -4047,6 +4082,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SimpleCredentials _Typed)) return false;
+			if (this.GetType() == typeof(SimpleCredentials) && Object.GetType() != typeof(SimpleCredentials)) return Object.Equals(this);
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.validity, _Typed.validity)) return false;
 			if (!AreEqual(this.password, _Typed.password)) return false;
@@ -4147,6 +4183,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is StrongCredentials _Typed)) return false;
+			if (this.GetType() == typeof(StrongCredentials) && Object.GetType() != typeof(StrongCredentials)) return Object.Equals(this);
 			if (!AreEqual(this.certification_path, _Typed.certification_path)) return false;
 			if (!AreEqual(this.bind_token, _Typed.bind_token)) return false;
 			if (!AreEqual(this.name, _Typed.name)) return false;
@@ -4251,6 +4288,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SpkmCredentials _Typed)) return false;
+			if (this.GetType() == typeof(SpkmCredentials) && Object.GetType() != typeof(SpkmCredentials)) return Object.Equals(this);
 			if (!AreEqual(this.req, _Typed.req)) return false;
 			if (!AreEqual(this.rep, _Typed.rep)) return false;
 			return true;
@@ -4422,6 +4460,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is mechanismChoice _Typed)) return false;
+				if (this.GetType() == typeof(mechanismChoice) && Object.GetType() != typeof(mechanismChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -4499,6 +4538,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SaslCredentials _Typed)) return false;
+			if (this.GetType() == typeof(SaslCredentials) && Object.GetType() != typeof(SaslCredentials)) return Object.Equals(this);
 			if (!AreEqual(this.mechanism, _Typed.mechanism)) return false;
 			if (!AreEqual(this.credentials, _Typed.credentials)) return false;
 			if (!AreEqual(this.saslAbort, _Typed.saslAbort)) return false;
@@ -4572,6 +4612,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Token _Typed)) return false;
+			if (this.GetType() == typeof(Token) && Object.GetType() != typeof(Token)) return Object.Equals(this);
 			if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 			if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -4652,6 +4693,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TokenContent _Typed)) return false;
+			if (this.GetType() == typeof(TokenContent) && Object.GetType() != typeof(TokenContent)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.time, _Typed.time)) return false;
@@ -4757,6 +4799,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DirectoryBindResult _Typed)) return false;
+			if (this.GetType() == typeof(DirectoryBindResult) && Object.GetType() != typeof(DirectoryBindResult)) return Object.Equals(this);
 			if (!AreEqual(this.credentials, _Typed.credentials)) return false;
 			if (!AreEqual(this.versions, _Typed.versions)) return false;
 			if (!AreEqual(this.pwdResponseValue, _Typed.pwdResponseValue)) return false;
@@ -4869,6 +4912,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is warningChoice _Typed)) return false;
+				if (this.GetType() == typeof(warningChoice) && Object.GetType() != typeof(warningChoice)) return Object.Equals(this);
 				if (!AreEqual(this.timeLeft, _Typed.timeLeft)) return false;
 				if (!AreEqual(this.graceRemaining, _Typed.graceRemaining)) return false;
 				return true;
@@ -4946,6 +4990,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PwdResponseValue _Typed)) return false;
+			if (this.GetType() == typeof(PwdResponseValue) && Object.GetType() != typeof(PwdResponseValue)) return Object.Equals(this);
 			if (!AreEqual(this.warning, _Typed.warning)) return false;
 			if (!AreEqual(this.error, _Typed.error)) return false;
 			return true;
@@ -5052,6 +5097,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 					public override bool Equals(object Object)
 					{
 						if (!(Object is errorChoice _Typed)) return false;
+						if (this.GetType() == typeof(errorChoice) && Object.GetType() != typeof(errorChoice)) return Object.Equals(this);
 						if (!AreEqual(this.serviceError, _Typed.serviceError)) return false;
 						if (!AreEqual(this.securityError, _Typed.securityError)) return false;
 						return true;
@@ -5144,6 +5190,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.versions, _Typed.versions)) return false;
 					if (!AreEqual(this.error, _Typed.error)) return false;
 					if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -5250,6 +5297,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 						public override bool Equals(object Object)
 						{
 							if (!(Object is errorChoice _Typed)) return false;
+							if (this.GetType() == typeof(errorChoice) && Object.GetType() != typeof(errorChoice)) return Object.Equals(this);
 							if (!AreEqual(this.serviceError, _Typed.serviceError)) return false;
 							if (!AreEqual(this.securityError, _Typed.securityError)) return false;
 							return true;
@@ -5342,6 +5390,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.versions, _Typed.versions)) return false;
 						if (!AreEqual(this.error, _Typed.error)) return false;
 						if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -5413,6 +5462,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -5513,6 +5563,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -5643,6 +5694,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -5743,6 +5795,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ReadArgument _Typed)) return false;
+			if (this.GetType() == typeof(ReadArgument) && Object.GetType() != typeof(ReadArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -5928,6 +5981,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ReadArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ReadArgumentData) && Object.GetType() != typeof(ReadArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.selection, _Typed.selection)) return false;
 			if (!AreEqual(this.modifyRightsRequest, _Typed.modifyRightsRequest)) return false;
@@ -6027,6 +6081,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -6127,6 +6182,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ReadResult _Typed)) return false;
+			if (this.GetType() == typeof(ReadResult) && Object.GetType() != typeof(ReadResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -6249,6 +6305,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ReadResultData _Typed)) return false;
+			if (this.GetType() == typeof(ReadResultData) && Object.GetType() != typeof(ReadResultData)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.modifyRights, _Typed.modifyRights)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -6371,6 +6428,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is itemChoice _Typed)) return false;
+				if (this.GetType() == typeof(itemChoice) && Object.GetType() != typeof(itemChoice)) return Object.Equals(this);
 				if (!AreEqual(this.entry, _Typed.entry)) return false;
 				if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 				if (!AreEqual(this.@value, _Typed.@value)) return false;
@@ -6448,6 +6506,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyRightsSeq _Typed)) return false;
+			if (this.GetType() == typeof(ModifyRightsSeq) && Object.GetType() != typeof(ModifyRightsSeq)) return Object.Equals(this);
 			if (!AreEqual(this.item, _Typed.item)) return false;
 			if (!AreEqual(this.permission, _Typed.permission)) return false;
 			return true;
@@ -6552,6 +6611,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -6652,6 +6712,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CompareArgument _Typed)) return false;
+			if (this.GetType() == typeof(CompareArgument) && Object.GetType() != typeof(CompareArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -6829,6 +6890,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CompareArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(CompareArgumentData) && Object.GetType() != typeof(CompareArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.purported, _Typed.purported)) return false;
 			if (!AreEqual(this.serviceControls, _Typed.serviceControls)) return false;
@@ -6926,6 +6988,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7026,6 +7089,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CompareResult _Typed)) return false;
+			if (this.GetType() == typeof(CompareResult) && Object.GetType() != typeof(CompareResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -7165,6 +7229,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CompareResultData _Typed)) return false;
+			if (this.GetType() == typeof(CompareResultData) && Object.GetType() != typeof(CompareResultData)) return Object.Equals(this);
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.matched, _Typed.matched)) return false;
 			if (!AreEqual(this.fromEntry, _Typed.fromEntry)) return false;
@@ -7281,6 +7346,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7381,6 +7447,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonArgument _Typed)) return false;
+			if (this.GetType() == typeof(AbandonArgument) && Object.GetType() != typeof(AbandonArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -7446,6 +7513,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(AbandonArgumentData) && Object.GetType() != typeof(AbandonArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.invokeID, _Typed.invokeID)) return false;
 			return true;
 		}
@@ -7519,6 +7587,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7619,6 +7688,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -7718,6 +7788,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonResult _Typed)) return false;
+			if (this.GetType() == typeof(AbandonResult) && Object.GetType() != typeof(AbandonResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -7809,6 +7880,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonResultData _Typed)) return false;
+			if (this.GetType() == typeof(AbandonResultData) && Object.GetType() != typeof(AbandonResultData)) return Object.Equals(this);
 			if (!AreEqual(this.invokeID, _Typed.invokeID)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -7919,6 +7991,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -8019,6 +8092,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ListArgument _Typed)) return false;
+			if (this.GetType() == typeof(ListArgument) && Object.GetType() != typeof(ListArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -8204,6 +8278,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ListArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ListArgumentData) && Object.GetType() != typeof(ListArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.pagedResults, _Typed.pagedResults)) return false;
 			if (!AreEqual(this.listFamily, _Typed.listFamily)) return false;
@@ -8303,6 +8378,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -8405,6 +8481,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ListResult _Typed)) return false;
+			if (this.GetType() == typeof(ListResult) && Object.GetType() != typeof(ListResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -8486,6 +8563,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is subordinatesSeq _Typed)) return false;
+					if (this.GetType() == typeof(subordinatesSeq) && Object.GetType() != typeof(subordinatesSeq)) return Object.Equals(this);
 					if (!AreEqual(this.rdn, _Typed.rdn)) return false;
 					if (!AreEqual(this.aliasEntry, _Typed.aliasEntry)) return false;
 					if (!AreEqual(this.fromEntry, _Typed.fromEntry)) return false;
@@ -8618,6 +8696,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is listInfoSet _Typed)) return false;
+				if (this.GetType() == typeof(listInfoSet) && Object.GetType() != typeof(listInfoSet)) return Object.Equals(this);
 				if (!AreEqual(this.name, _Typed.name)) return false;
 				if (!AreEqual(this.subordinates, _Typed.subordinates)) return false;
 				if (!AreEqual(this.partialOutcomeQualifier, _Typed.partialOutcomeQualifier)) return false;
@@ -8726,6 +8805,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ListResultData _Typed)) return false;
+			if (this.GetType() == typeof(ListResultData) && Object.GetType() != typeof(ListResultData)) return Object.Equals(this);
 			if (!AreEqual(this.listInfo, _Typed.listInfo)) return false;
 			if (!AreEqual(this.uncorrelatedListInfo, _Typed.uncorrelatedListInfo)) return false;
 			return true;
@@ -8841,6 +8921,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is entryCountChoice _Typed)) return false;
+				if (this.GetType() == typeof(entryCountChoice) && Object.GetType() != typeof(entryCountChoice)) return Object.Equals(this);
 				if (!AreEqual(this.bestEstimate, _Typed.bestEstimate)) return false;
 				if (!AreEqual(this.lowEstimate, _Typed.lowEstimate)) return false;
 				if (!AreEqual(this.exact, _Typed.exact)) return false;
@@ -9002,6 +9083,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PartialOutcomeQualifier _Typed)) return false;
+			if (this.GetType() == typeof(PartialOutcomeQualifier) && Object.GetType() != typeof(PartialOutcomeQualifier)) return Object.Equals(this);
 			if (!AreEqual(this.limitProblem, _Typed.limitProblem)) return false;
 			if (!AreEqual(this.unexplored, _Typed.unexplored)) return false;
 			if (!AreEqual(this.unavailableCriticalExtensions, _Typed.unavailableCriticalExtensions)) return false;
@@ -9126,6 +9208,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -9226,6 +9309,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchArgument _Typed)) return false;
+			if (this.GetType() == typeof(SearchArgument) && Object.GetType() != typeof(SearchArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -9520,6 +9604,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(SearchArgumentData) && Object.GetType() != typeof(SearchArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.baseObject, _Typed.baseObject)) return false;
 			if (!AreEqual(this.subset, _Typed.subset)) return false;
 			if (!AreEqual(this.filter, _Typed.filter)) return false;
@@ -9623,6 +9708,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is HierarchySelectionsValue _Typed)) return false;
+			if (this.GetType() == typeof(HierarchySelectionsValue) && Object.GetType() != typeof(HierarchySelectionsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -9693,6 +9779,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchControlOptionsValue _Typed)) return false;
+			if (this.GetType() == typeof(SearchControlOptionsValue) && Object.GetType() != typeof(SearchControlOptionsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -9810,6 +9897,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is JoinArgument _Typed)) return false;
+			if (this.GetType() == typeof(JoinArgument) && Object.GetType() != typeof(JoinArgument)) return Object.Equals(this);
 			if (!AreEqual(this.joinBaseObject, _Typed.joinBaseObject)) return false;
 			if (!AreEqual(this.domainLocalID, _Typed.domainLocalID)) return false;
 			if (!AreEqual(this.joinSubset, _Typed.joinSubset)) return false;
@@ -9900,6 +9988,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is JoinAttPair _Typed)) return false;
+			if (this.GetType() == typeof(JoinAttPair) && Object.GetType() != typeof(JoinAttPair)) return Object.Equals(this);
 			if (!AreEqual(this.baseAtt, _Typed.baseAtt)) return false;
 			if (!AreEqual(this.joinAtt, _Typed.joinAtt)) return false;
 			if (!AreEqual(this.joinContext, _Typed.joinContext)) return false;
@@ -9975,6 +10064,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -10077,6 +10167,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchResult _Typed)) return false;
+			if (this.GetType() == typeof(SearchResult) && Object.GetType() != typeof(SearchResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -10218,6 +10309,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is searchInfoSet _Typed)) return false;
+				if (this.GetType() == typeof(searchInfoSet) && Object.GetType() != typeof(searchInfoSet)) return Object.Equals(this);
 				if (!AreEqual(this.name, _Typed.name)) return false;
 				if (!AreEqual(this.entries, _Typed.entries)) return false;
 				if (!AreEqual(this.partialOutcomeQualifier, _Typed.partialOutcomeQualifier)) return false;
@@ -10328,6 +10420,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchResultData _Typed)) return false;
+			if (this.GetType() == typeof(SearchResultData) && Object.GetType() != typeof(SearchResultData)) return Object.Equals(this);
 			if (!AreEqual(this.searchInfo, _Typed.searchInfo)) return false;
 			if (!AreEqual(this.uncorrelatedSearchInfo, _Typed.uncorrelatedSearchInfo)) return false;
 			return true;
@@ -10432,6 +10525,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -10532,6 +10626,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AddEntryArgument _Typed)) return false;
+			if (this.GetType() == typeof(AddEntryArgument) && Object.GetType() != typeof(AddEntryArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -10716,6 +10811,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AddEntryArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(AddEntryArgumentData) && Object.GetType() != typeof(AddEntryArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.targetSystem, _Typed.targetSystem)) return false;
@@ -10817,6 +10913,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -10917,6 +11014,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -11016,6 +11114,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AddEntryResult _Typed)) return false;
+			if (this.GetType() == typeof(AddEntryResult) && Object.GetType() != typeof(AddEntryResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -11104,6 +11203,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AddEntryResultData _Typed)) return false;
+			if (this.GetType() == typeof(AddEntryResultData) && Object.GetType() != typeof(AddEntryResultData)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -11212,6 +11312,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -11312,6 +11413,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RemoveEntryArgument _Typed)) return false;
+			if (this.GetType() == typeof(RemoveEntryArgument) && Object.GetType() != typeof(RemoveEntryArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -11483,6 +11585,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RemoveEntryArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(RemoveEntryArgumentData) && Object.GetType() != typeof(RemoveEntryArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.serviceControls, _Typed.serviceControls)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -11580,6 +11683,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -11680,6 +11784,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -11779,6 +11884,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RemoveEntryResult _Typed)) return false;
+			if (this.GetType() == typeof(RemoveEntryResult) && Object.GetType() != typeof(RemoveEntryResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -11867,6 +11973,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RemoveEntryResultData _Typed)) return false;
+			if (this.GetType() == typeof(RemoveEntryResultData) && Object.GetType() != typeof(RemoveEntryResultData)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -11975,6 +12082,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -12075,6 +12183,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyEntryArgument _Typed)) return false;
+			if (this.GetType() == typeof(ModifyEntryArgument) && Object.GetType() != typeof(ModifyEntryArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -12259,6 +12368,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyEntryArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyEntryArgumentData) && Object.GetType() != typeof(ModifyEntryArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.changes, _Typed.changes)) return false;
 			if (!AreEqual(this.selection, _Typed.selection)) return false;
@@ -12360,6 +12470,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -12460,6 +12571,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -12559,6 +12671,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyEntryResult _Typed)) return false;
+			if (this.GetType() == typeof(ModifyEntryResult) && Object.GetType() != typeof(ModifyEntryResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -12651,6 +12764,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyEntryResultData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyEntryResultData) && Object.GetType() != typeof(ModifyEntryResultData)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -12822,6 +12936,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EntryModification _Typed)) return false;
+			if (this.GetType() == typeof(EntryModification) && Object.GetType() != typeof(EntryModification)) return Object.Equals(this);
 			if (!AreEqual(this.addAttribute, _Typed.addAttribute)) return false;
 			if (!AreEqual(this.removeAttribute, _Typed.removeAttribute)) return false;
 			if (!AreEqual(this.addValues, _Typed.addValues)) return false;
@@ -12936,6 +13051,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -13036,6 +13152,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyDNArgument _Typed)) return false;
+			if (this.GetType() == typeof(ModifyDNArgument) && Object.GetType() != typeof(ModifyDNArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -13231,6 +13348,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyDNArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyDNArgumentData) && Object.GetType() != typeof(ModifyDNArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.newRDN, _Typed.newRDN)) return false;
 			if (!AreEqual(this.deleteOldRDN, _Typed.deleteOldRDN)) return false;
@@ -13334,6 +13452,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -13434,6 +13553,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -13533,6 +13653,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyDNResult _Typed)) return false;
+			if (this.GetType() == typeof(ModifyDNResult) && Object.GetType() != typeof(ModifyDNResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -13628,6 +13749,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyDNResultData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyDNResultData) && Object.GetType() != typeof(ModifyDNResultData)) return Object.Equals(this);
 			if (!AreEqual(this.newRDN, _Typed.newRDN)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -13738,6 +13860,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -13838,6 +13961,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChangePasswordArgument _Typed)) return false;
+			if (this.GetType() == typeof(ChangePasswordArgument) && Object.GetType() != typeof(ChangePasswordArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -13909,6 +14033,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChangePasswordArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ChangePasswordArgumentData) && Object.GetType() != typeof(ChangePasswordArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.oldPwd, _Typed.oldPwd)) return false;
 			if (!AreEqual(this.newPwd, _Typed.newPwd)) return false;
@@ -13986,6 +14111,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -14086,6 +14212,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -14185,6 +14312,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChangePasswordResult _Typed)) return false;
+			if (this.GetType() == typeof(ChangePasswordResult) && Object.GetType() != typeof(ChangePasswordResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -14273,6 +14401,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChangePasswordResultData _Typed)) return false;
+			if (this.GetType() == typeof(ChangePasswordResultData) && Object.GetType() != typeof(ChangePasswordResultData)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -14381,6 +14510,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -14481,6 +14611,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministerPasswordArgument _Typed)) return false;
+			if (this.GetType() == typeof(AdministerPasswordArgument) && Object.GetType() != typeof(AdministerPasswordArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -14549,6 +14680,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministerPasswordArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(AdministerPasswordArgumentData) && Object.GetType() != typeof(AdministerPasswordArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.newPwd, _Typed.newPwd)) return false;
 			return true;
@@ -14624,6 +14756,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -14724,6 +14857,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is informationChoice _Typed)) return false;
+				if (this.GetType() == typeof(informationChoice) && Object.GetType() != typeof(informationChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -14823,6 +14957,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministerPasswordResult _Typed)) return false;
+			if (this.GetType() == typeof(AdministerPasswordResult) && Object.GetType() != typeof(AdministerPasswordResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.information, _Typed.information)) return false;
 			return true;
@@ -14911,6 +15046,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministerPasswordResultData _Typed)) return false;
+			if (this.GetType() == typeof(AdministerPasswordResultData) && Object.GetType() != typeof(AdministerPasswordResultData)) return Object.Equals(this);
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
 			if (!AreEqual(this.aliasDereferenced, _Typed.aliasDereferenced)) return false;
@@ -15019,6 +15155,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -15119,6 +15256,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LdapArgument _Typed)) return false;
+			if (this.GetType() == typeof(LdapArgument) && Object.GetType() != typeof(LdapArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -15249,6 +15387,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LdapArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(LdapArgumentData) && Object.GetType() != typeof(LdapArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.ldapMessage, _Typed.ldapMessage)) return false;
 			if (!AreEqual(this.linkId, _Typed.linkId)) return false;
@@ -15348,6 +15487,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -15448,6 +15588,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LdapResult _Typed)) return false;
+			if (this.GetType() == typeof(LdapResult) && Object.GetType() != typeof(LdapResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -15554,6 +15695,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LdapResultData _Typed)) return false;
+			if (this.GetType() == typeof(LdapResultData) && Object.GetType() != typeof(LdapResultData)) return Object.Equals(this);
 			if (!AreEqual(this.ldapMessages, _Typed.ldapMessages)) return false;
 			if (!AreEqual(this.returnToClient, _Typed.returnToClient)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -15665,6 +15807,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -15765,6 +15908,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LinkedArgument _Typed)) return false;
+			if (this.GetType() == typeof(LinkedArgument) && Object.GetType() != typeof(LinkedArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -15898,6 +16042,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LinkedArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(LinkedArgumentData) && Object.GetType() != typeof(LinkedArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.ldapMessage, _Typed.ldapMessage)) return false;
 			if (!AreEqual(this.linkId, _Typed.linkId)) return false;
@@ -16001,6 +16146,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -16101,6 +16247,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -16244,6 +16391,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonedData _Typed)) return false;
+			if (this.GetType() == typeof(AbandonedData) && Object.GetType() != typeof(AbandonedData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -16330,6 +16478,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -16430,6 +16579,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -16578,6 +16728,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AbandonFailedData _Typed)) return false;
+			if (this.GetType() == typeof(AbandonFailedData) && Object.GetType() != typeof(AbandonFailedData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.operation, _Typed.operation)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -16669,6 +16820,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -16769,6 +16921,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -16870,6 +17023,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is problemsSeq _Typed)) return false;
+				if (this.GetType() == typeof(problemsSeq) && Object.GetType() != typeof(problemsSeq)) return Object.Equals(this);
 				if (!AreEqual(this.problem, _Typed.problem)) return false;
 				if (!AreEqual(this.type, _Typed.type)) return false;
 				if (!AreEqual(this.@value, _Typed.@value)) return false;
@@ -16991,6 +17145,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AttributeErrorData _Typed)) return false;
+			if (this.GetType() == typeof(AttributeErrorData) && Object.GetType() != typeof(AttributeErrorData)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.problems, _Typed.problems)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -17086,6 +17241,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -17186,6 +17342,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -17334,6 +17491,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NameErrorData _Typed)) return false;
+			if (this.GetType() == typeof(NameErrorData) && Object.GetType() != typeof(NameErrorData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.matched, _Typed.matched)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -17426,6 +17584,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -17526,6 +17685,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -17668,6 +17828,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ReferralData _Typed)) return false;
+			if (this.GetType() == typeof(ReferralData) && Object.GetType() != typeof(ReferralData)) return Object.Equals(this);
 			if (!AreEqual(this.candidate, _Typed.candidate)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -17749,6 +17910,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -17849,6 +18011,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -18005,6 +18168,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SecurityErrorData _Typed)) return false;
+			if (this.GetType() == typeof(SecurityErrorData) && Object.GetType() != typeof(SecurityErrorData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.spkmInfo, _Typed.spkmInfo)) return false;
 			if (!AreEqual(this.encPwdInfo, _Typed.encPwdInfo)) return false;
@@ -18101,6 +18265,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncPwdInfo _Typed)) return false;
+			if (this.GetType() == typeof(EncPwdInfo) && Object.GetType() != typeof(EncPwdInfo)) return Object.Equals(this);
 			if (!AreEqual(this.algorithms, _Typed.algorithms)) return false;
 			if (!AreEqual(this.pwdQualityRule, _Typed.pwdQualityRule)) return false;
 			return true;
@@ -18176,6 +18341,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -18276,6 +18442,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -18418,6 +18585,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ServiceErrorData _Typed)) return false;
+			if (this.GetType() == typeof(ServiceErrorData) && Object.GetType() != typeof(ServiceErrorData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
 			if (!AreEqual(this.performer, _Typed.performer)) return false;
@@ -18522,6 +18690,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -18622,6 +18791,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -18751,6 +18921,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 			public override bool Equals(object Object)
 			{
 				if (!(Object is attributeInfoChoice _Typed)) return false;
+				if (this.GetType() == typeof(attributeInfoChoice) && Object.GetType() != typeof(attributeInfoChoice)) return Object.Equals(this);
 				if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 				if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 				return true;
@@ -18881,6 +19052,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryAbstractService
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UpdateErrorData _Typed)) return false;
+			if (this.GetType() == typeof(UpdateErrorData) && Object.GetType() != typeof(UpdateErrorData)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.attributeInfo, _Typed.attributeInfo)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;

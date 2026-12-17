@@ -98,6 +98,7 @@ namespace Waher.Security.PKCS.Certificates.DirectoryOSIProtocols
 		public override bool Equals(object Object)
 		{
 			if (!(Object is APPLICATION_CONTEXT _Typed)) return false;
+			if (this.GetType() == typeof(APPLICATION_CONTEXT) && Object.GetType() != typeof(APPLICATION_CONTEXT)) return Object.Equals(this);
 			if (!AreEqual(this.bind_operation, _Typed.bind_operation)) return false;
 			if (!AreEqual(this.Operations, _Typed.Operations)) return false;
 			if (!AreEqual(this.applicationContextName, _Typed.applicationContextName)) return false;

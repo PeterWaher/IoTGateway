@@ -89,6 +89,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DIGEST_ALGORITHM _Typed)) return false;
+			if (this.GetType() == typeof(DIGEST_ALGORITHM) && Object.GetType() != typeof(DIGEST_ALGORITHM)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -194,6 +195,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SIGNATURE_ALGORITHM _Typed)) return false;
+			if (this.GetType() == typeof(SIGNATURE_ALGORITHM) && Object.GetType() != typeof(SIGNATURE_ALGORITHM)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
@@ -311,6 +313,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PUBLIC_KEY _Typed)) return false;
+			if (this.GetType() == typeof(PUBLIC_KEY) && Object.GetType() != typeof(PUBLIC_KEY)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.KeyValue, _Typed.KeyValue)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
@@ -430,6 +433,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEY_TRANSPORT _Typed)) return false;
+			if (this.GetType() == typeof(KEY_TRANSPORT) && Object.GetType() != typeof(KEY_TRANSPORT)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -539,6 +543,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEY_AGREE _Typed)) return false;
+			if (this.GetType() == typeof(KEY_AGREE) && Object.GetType() != typeof(KEY_AGREE)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -648,6 +653,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEY_WRAP _Typed)) return false;
+			if (this.GetType() == typeof(KEY_WRAP) && Object.GetType() != typeof(KEY_WRAP)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -743,6 +749,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEY_DERIVATION _Typed)) return false;
+			if (this.GetType() == typeof(KEY_DERIVATION) && Object.GetType() != typeof(KEY_DERIVATION)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -841,6 +848,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MAC_ALGORITHM _Typed)) return false;
+			if (this.GetType() == typeof(MAC_ALGORITHM) && Object.GetType() != typeof(MAC_ALGORITHM)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -938,6 +946,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CONTENT_ENCRYPTION _Typed)) return false;
+			if (this.GetType() == typeof(CONTENT_ENCRYPTION) && Object.GetType() != typeof(CONTENT_ENCRYPTION)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -1033,6 +1042,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ALGORITHM _Typed)) return false;
+			if (this.GetType() == typeof(ALGORITHM) && Object.GetType() != typeof(ALGORITHM)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Params, _Typed.Params)) return false;
 			if (!AreEqual(this.paramPresence, _Typed.paramPresence)) return false;
@@ -1120,6 +1130,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SMIME_CAPS _Typed)) return false;
+			if (this.GetType() == typeof(SMIME_CAPS) && Object.GetType() != typeof(SMIME_CAPS)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Type, _Typed.Type)) return false;
 			return true;
@@ -1202,6 +1213,7 @@ namespace Waher.Security.PKCS.Certificates.AlgorithmInformation_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SMIMECapability _Typed)) return false;
+			if (this.GetType() == typeof(SMIMECapability) && Object.GetType() != typeof(SMIMECapability)) return Object.Equals(this);
 			if (!AreEqual(this.capabilityID, _Typed.capabilityID)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;

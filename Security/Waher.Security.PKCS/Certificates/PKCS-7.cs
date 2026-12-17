@@ -112,6 +112,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedCertificateOrCertificate _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedCertificateOrCertificate) && Object.GetType() != typeof(ExtendedCertificateOrCertificate)) return Object.Equals(this);
 			if (!AreEqual(this.certificate, _Typed.certificate)) return false;
 			if (!AreEqual(this.extendedCertificate, _Typed.extendedCertificate)) return false;
 			return true;
@@ -182,6 +183,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IssuerAndSerialNumber _Typed)) return false;
+			if (this.GetType() == typeof(IssuerAndSerialNumber) && Object.GetType() != typeof(IssuerAndSerialNumber)) return Object.Equals(this);
 			if (!AreEqual(this.issuer, _Typed.issuer)) return false;
 			if (!AreEqual(this.serialNumber, _Typed.serialNumber)) return false;
 			return true;
@@ -256,6 +258,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContentInfo _Typed)) return false;
+			if (this.GetType() == typeof(ContentInfo) && Object.GetType() != typeof(ContentInfo)) return Object.Equals(this);
 			if (!AreEqual(this.contentType, _Typed.contentType)) return false;
 			if (!AreEqualIdentifiable(this.content, this._rawcontent, _Typed.content, _Typed._rawcontent)) return false;
 			return true;
@@ -339,6 +342,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignedData _Typed)) return false;
+			if (this.GetType() == typeof(SignedData) && Object.GetType() != typeof(SignedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.digestAlgorithms, _Typed.digestAlgorithms)) return false;
 			if (!AreEqual(this.contentInfo, _Typed.contentInfo)) return false;
@@ -434,6 +438,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignerInfo _Typed)) return false;
+			if (this.GetType() == typeof(SignerInfo) && Object.GetType() != typeof(SignerInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.digestAlgorithm, _Typed.digestAlgorithm)) return false;
@@ -514,6 +519,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DigestInfo _Typed)) return false;
+			if (this.GetType() == typeof(DigestInfo) && Object.GetType() != typeof(DigestInfo)) return Object.Equals(this);
 			if (!AreEqual(this.digestAlgorithm, _Typed.digestAlgorithm)) return false;
 			if (!AreEqual(this.digest, _Typed.digest)) return false;
 			return true;
@@ -587,6 +593,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EnvelopedData _Typed)) return false;
+			if (this.GetType() == typeof(EnvelopedData) && Object.GetType() != typeof(EnvelopedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.recipientInfos, _Typed.recipientInfos)) return false;
 			if (!AreEqual(this.encryptedContentInfo, _Typed.encryptedContentInfo)) return false;
@@ -663,6 +670,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncryptedContentInfo _Typed)) return false;
+			if (this.GetType() == typeof(EncryptedContentInfo) && Object.GetType() != typeof(EncryptedContentInfo)) return Object.Equals(this);
 			if (!AreEqual(this.contentType, _Typed.contentType)) return false;
 			if (!AreEqual(this.contentEncryptionAlgorithm, _Typed.contentEncryptionAlgorithm)) return false;
 			if (!AreEqual(this.encryptedContent, _Typed.encryptedContent)) return false;
@@ -741,6 +749,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RecipientInfo _Typed)) return false;
+			if (this.GetType() == typeof(RecipientInfo) && Object.GetType() != typeof(RecipientInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.keyEncryptionAlgorithm, _Typed.keyEncryptionAlgorithm)) return false;
@@ -832,6 +841,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignedAndEnvelopedData _Typed)) return false;
+			if (this.GetType() == typeof(SignedAndEnvelopedData) && Object.GetType() != typeof(SignedAndEnvelopedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.recipientInfos, _Typed.recipientInfos)) return false;
 			if (!AreEqual(this.digestAlgorithms, _Typed.digestAlgorithms)) return false;
@@ -918,6 +928,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DigestedData _Typed)) return false;
+			if (this.GetType() == typeof(DigestedData) && Object.GetType() != typeof(DigestedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.digestAlgorithm, _Typed.digestAlgorithm)) return false;
 			if (!AreEqual(this.contentInfo, _Typed.contentInfo)) return false;
@@ -992,6 +1003,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncryptedData _Typed)) return false;
+			if (this.GetType() == typeof(EncryptedData) && Object.GetType() != typeof(EncryptedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.encryptedContentInfo, _Typed.encryptedContentInfo)) return false;
 			return true;
@@ -1065,6 +1077,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedCertificate _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedCertificate) && Object.GetType() != typeof(ExtendedCertificate)) return Object.Equals(this);
 			if (!AreEqual(this.extendedCertificateInfo, _Typed.extendedCertificateInfo)) return false;
 			if (!AreEqual(this.signatureAlgorithm, _Typed.signatureAlgorithm)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -1140,6 +1153,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_7
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedCertificateInfo _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedCertificateInfo) && Object.GetType() != typeof(ExtendedCertificateInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.certificate, _Typed.certificate)) return false;
 			if (!AreEqual(this.attributes, _Typed.attributes)) return false;

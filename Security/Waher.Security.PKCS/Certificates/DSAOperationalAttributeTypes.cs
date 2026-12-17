@@ -117,6 +117,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSETypeValue _Typed)) return false;
+			if (this.GetType() == typeof(DSETypeValue) && Object.GetType() != typeof(DSETypeValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -368,6 +369,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SupplierOrConsumer _Typed)) return false;
+			if (this.GetType() == typeof(SupplierOrConsumer) && Object.GetType() != typeof(SupplierOrConsumer)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -509,6 +511,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SupplierInformation _Typed)) return false;
+			if (this.GetType() == typeof(SupplierInformation) && Object.GetType() != typeof(SupplierInformation)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -704,6 +707,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SupplierAndConsumers _Typed)) return false;
+			if (this.GetType() == typeof(SupplierAndConsumers) && Object.GetType() != typeof(SupplierAndConsumers)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -858,6 +862,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is AssertionTypeValue _Typed)) return false;
+				if (this.GetType() == typeof(AssertionTypeValue) && Object.GetType() != typeof(AssertionTypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -987,6 +992,7 @@ namespace Waher.Security.PKCS.Certificates.DSAOperationalAttributeTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is AssertionTypeSet _Typed)) return false;
+				if (this.GetType() == typeof(AssertionTypeSet) && Object.GetType() != typeof(AssertionTypeSet)) return Object.Equals(this);
 				if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 				if (!AreEqual(this.agreement_identifier, _Typed.agreement_identifier)) return false;
 				return true;

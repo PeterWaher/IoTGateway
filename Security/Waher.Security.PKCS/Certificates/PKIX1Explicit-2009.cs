@@ -471,6 +471,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520name _Typed)) return false;
+			if (this.GetType() == typeof(X520name) && Object.GetType() != typeof(X520name)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -696,6 +697,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520CommonName _Typed)) return false;
+			if (this.GetType() == typeof(X520CommonName) && Object.GetType() != typeof(X520CommonName)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -917,6 +919,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520LocalityName _Typed)) return false;
+			if (this.GetType() == typeof(X520LocalityName) && Object.GetType() != typeof(X520LocalityName)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1111,6 +1114,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1330,6 +1334,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520StateOrProvinceName _Typed)) return false;
+			if (this.GetType() == typeof(X520StateOrProvinceName) && Object.GetType() != typeof(X520StateOrProvinceName)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1507,6 +1512,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1726,6 +1732,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520OrganizationName _Typed)) return false;
+			if (this.GetType() == typeof(X520OrganizationName) && Object.GetType() != typeof(X520OrganizationName)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1903,6 +1910,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2122,6 +2130,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is X520OrganizationalUnitName _Typed)) return false;
+			if (this.GetType() == typeof(X520OrganizationalUnitName) && Object.GetType() != typeof(X520OrganizationalUnitName)) return Object.Equals(this);
 			if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 			if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2299,6 +2308,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2389,6 +2399,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2471,6 +2482,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2553,6 +2565,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2766,6 +2779,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2856,6 +2870,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2938,6 +2953,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -3067,6 +3083,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Name _Typed)) return false;
+			if (this.GetType() == typeof(Name) && Object.GetType() != typeof(Name)) return Object.Equals(this);
 			if (!AreEqual(this.rdnSequence, _Typed.rdnSequence)) return false;
 			return true;
 		}
@@ -3138,6 +3155,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is algorithmIdentifierSeq _Typed)) return false;
+				if (this.GetType() == typeof(algorithmIdentifierSeq) && Object.GetType() != typeof(algorithmIdentifierSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 				if (!AreEqual(this.parameters, _Typed.parameters)) return false;
 				return true;
@@ -3212,6 +3230,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Certificate _Typed)) return false;
+			if (this.GetType() == typeof(Certificate) && Object.GetType() != typeof(Certificate)) return Object.Equals(this);
 			if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 			if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 			if (!AreEqualIdentifiable(this.signature, this._rawsignature, _Typed.signature, _Typed._rawsignature)) return false;
@@ -3289,6 +3308,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signatureSeq _Typed)) return false;
+				if (this.GetType() == typeof(signatureSeq) && Object.GetType() != typeof(signatureSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 				if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 				return true;
@@ -3392,6 +3412,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TBSCertificate _Typed)) return false;
+			if (this.GetType() == typeof(TBSCertificate) && Object.GetType() != typeof(TBSCertificate)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.serialNumber, _Typed.serialNumber)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3486,6 +3507,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Validity _Typed)) return false;
+			if (this.GetType() == typeof(Validity) && Object.GetType() != typeof(Validity)) return Object.Equals(this);
 			if (!AreEqual(this.notBefore, _Typed.notBefore)) return false;
 			if (!AreEqual(this.notAfter, _Typed.notAfter)) return false;
 			return true;
@@ -3590,6 +3612,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Time _Typed)) return false;
+			if (this.GetType() == typeof(Time) && Object.GetType() != typeof(Time)) return Object.Equals(this);
 			if (!AreEqual(this.utcTime, _Typed.utcTime)) return false;
 			if (!AreEqual(this.generalTime, _Typed.generalTime)) return false;
 			return true;
@@ -3666,6 +3689,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is algorithmSeq _Typed)) return false;
+				if (this.GetType() == typeof(algorithmSeq) && Object.GetType() != typeof(algorithmSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 				if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 				return true;
@@ -3733,6 +3757,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubjectPublicKeyInfo _Typed)) return false;
+			if (this.GetType() == typeof(SubjectPublicKeyInfo) && Object.GetType() != typeof(SubjectPublicKeyInfo)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqual(this.subjectPublicKey, _Typed.subjectPublicKey)) return false;
 			return true;
@@ -3806,6 +3831,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is algorithmIdentifierSeq _Typed)) return false;
+				if (this.GetType() == typeof(algorithmIdentifierSeq) && Object.GetType() != typeof(algorithmIdentifierSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 				if (!AreEqual(this.parameters, _Typed.parameters)) return false;
 				return true;
@@ -3880,6 +3906,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificateList _Typed)) return false;
+			if (this.GetType() == typeof(CertificateList) && Object.GetType() != typeof(CertificateList)) return Object.Equals(this);
 			if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 			if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 			if (!AreEqualIdentifiable(this.signature, this._rawsignature, _Typed.signature, _Typed._rawsignature)) return false;
@@ -3957,6 +3984,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signatureSeq _Typed)) return false;
+				if (this.GetType() == typeof(signatureSeq) && Object.GetType() != typeof(signatureSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 				if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 				return true;
@@ -4038,6 +4066,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is revokedCertificatesSeq _Typed)) return false;
+				if (this.GetType() == typeof(revokedCertificatesSeq) && Object.GetType() != typeof(revokedCertificatesSeq)) return Object.Equals(this);
 				if (!AreEqual(this.userCertificate, _Typed.userCertificate)) return false;
 				if (!AreEqual(this.revocationDate, _Typed.revocationDate)) return false;
 				if (!AreEqual(this.crlEntryExtensions, _Typed.crlEntryExtensions)) return false;
@@ -4145,6 +4174,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Explicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TBSCertList _Typed)) return false;
+			if (this.GetType() == typeof(TBSCertList) && Object.GetType() != typeof(TBSCertList)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
 			if (!AreEqual(this.issuer, _Typed.issuer)) return false;

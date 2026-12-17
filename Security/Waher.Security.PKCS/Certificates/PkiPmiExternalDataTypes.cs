@@ -241,6 +241,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UserNotice _Typed)) return false;
+			if (this.GetType() == typeof(UserNotice) && Object.GetType() != typeof(UserNotice)) return Object.Equals(this);
 			if (!AreEqual(this.noticeRef, _Typed.noticeRef)) return false;
 			if (!AreEqual(this.explicitText, _Typed.explicitText)) return false;
 			return true;
@@ -311,6 +312,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NoticeReference _Typed)) return false;
+			if (this.GetType() == typeof(NoticeReference) && Object.GetType() != typeof(NoticeReference)) return Object.Equals(this);
 			if (!AreEqual(this.organization, _Typed.organization)) return false;
 			if (!AreEqual(this.noticeNumbers, _Typed.noticeNumbers)) return false;
 			return true;
@@ -442,6 +444,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DisplayText _Typed)) return false;
+			if (this.GetType() == typeof(DisplayText) && Object.GetType() != typeof(DisplayText)) return Object.Equals(this);
 			if (!AreEqual(this.visibleString, _Typed.visibleString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
 			if (!AreEqual(this.utf8String, _Typed.utf8String)) return false;
@@ -511,6 +514,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthorityInfoAccessSyntaxValue _Typed)) return false;
+			if (this.GetType() == typeof(AuthorityInfoAccessSyntaxValue) && Object.GetType() != typeof(AuthorityInfoAccessSyntaxValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -596,6 +600,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AccessDescription _Typed)) return false;
+			if (this.GetType() == typeof(AccessDescription) && Object.GetType() != typeof(AccessDescription)) return Object.Equals(this);
 			if (!AreEqual(this.accessMethod, _Typed.accessMethod)) return false;
 			if (!AreEqual(this.accessLocation, _Typed.accessLocation)) return false;
 			return true;
@@ -663,6 +668,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubjectInfoAccessSyntaxValue _Typed)) return false;
+			if (this.GetType() == typeof(SubjectInfoAccessSyntaxValue) && Object.GetType() != typeof(SubjectInfoAccessSyntaxValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -773,6 +779,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ORAddress _Typed)) return false;
+			if (this.GetType() == typeof(ORAddress) && Object.GetType() != typeof(ORAddress)) return Object.Equals(this);
 			if (!AreEqual(this.built_in_standard_attributes, _Typed.built_in_standard_attributes)) return false;
 			if (!AreEqual(this.built_in_domain_defined_attributes, _Typed.built_in_domain_defined_attributes)) return false;
 			if (!AreEqual(this.extension_attributes, _Typed.extension_attributes)) return false;
@@ -925,6 +932,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BuiltInStandardAttributes _Typed)) return false;
+			if (this.GetType() == typeof(BuiltInStandardAttributes) && Object.GetType() != typeof(BuiltInStandardAttributes)) return Object.Equals(this);
 			if (!AreEqual(this.country_name, _Typed.country_name)) return false;
 			if (!AreEqual(this.administration_domain_name, _Typed.administration_domain_name)) return false;
 			if (!AreEqual(this.network_address, _Typed.network_address)) return false;
@@ -1060,6 +1068,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CountryName _Typed)) return false;
+			if (this.GetType() == typeof(CountryName) && Object.GetType() != typeof(CountryName)) return Object.Equals(this);
 			if (!AreEqual(this.x121_dcc_code, _Typed.x121_dcc_code)) return false;
 			if (!AreEqual(this.iso_3166_alpha2_code, _Typed.iso_3166_alpha2_code)) return false;
 			return true;
@@ -1181,6 +1190,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministrationDomainName _Typed)) return false;
+			if (this.GetType() == typeof(AdministrationDomainName) && Object.GetType() != typeof(AdministrationDomainName)) return Object.Equals(this);
 			if (!AreEqual(this.numeric, _Typed.numeric)) return false;
 			if (!AreEqual(this.printable, _Typed.printable)) return false;
 			return true;
@@ -1293,6 +1303,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PrivateDomainName _Typed)) return false;
+			if (this.GetType() == typeof(PrivateDomainName) && Object.GetType() != typeof(PrivateDomainName)) return Object.Equals(this);
 			if (!AreEqual(this.numeric, _Typed.numeric)) return false;
 			if (!AreEqual(this.printable, _Typed.printable)) return false;
 			return true;
@@ -1427,6 +1438,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PersonalName _Typed)) return false;
+			if (this.GetType() == typeof(PersonalName) && Object.GetType() != typeof(PersonalName)) return Object.Equals(this);
 			if (!AreEqual(this.surname, _Typed.surname)) return false;
 			if (!AreEqual(this.given_name, _Typed.given_name)) return false;
 			if (!AreEqual(this.initials, _Typed.initials)) return false;
@@ -1509,6 +1521,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BuiltInDomainDefinedAttribute _Typed)) return false;
+			if (this.GetType() == typeof(BuiltInDomainDefinedAttribute) && Object.GetType() != typeof(BuiltInDomainDefinedAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;
@@ -1583,6 +1596,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtensionAttribute _Typed)) return false;
+			if (this.GetType() == typeof(ExtensionAttribute) && Object.GetType() != typeof(ExtensionAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.extension_attribute_type, _Typed.extension_attribute_type)) return false;
 			if (!AreEqual(this.extension_attribute_value, _Typed.extension_attribute_value)) return false;
 			return true;
@@ -1661,6 +1675,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EXTENSION_ATTRIBUTE _Typed)) return false;
+			if (this.GetType() == typeof(EXTENSION_ATTRIBUTE) && Object.GetType() != typeof(EXTENSION_ATTRIBUTE)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Type, _Typed.Type)) return false;
 			return true;
@@ -1862,6 +1877,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is character_encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 				if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 				return true;
@@ -1960,6 +1976,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalCommonName _Typed)) return false;
+			if (this.GetType() == typeof(UniversalCommonName) && Object.GetType() != typeof(UniversalCommonName)) return Object.Equals(this);
 			if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 			if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 			return true;
@@ -2132,6 +2149,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is character_encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 				if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 				return true;
@@ -2230,6 +2248,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalOrganizationName _Typed)) return false;
+			if (this.GetType() == typeof(UniversalOrganizationName) && Object.GetType() != typeof(UniversalOrganizationName)) return Object.Equals(this);
 			if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 			if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 			return true;
@@ -2393,6 +2412,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TeletexPersonalName _Typed)) return false;
+			if (this.GetType() == typeof(TeletexPersonalName) && Object.GetType() != typeof(TeletexPersonalName)) return Object.Equals(this);
 			if (!AreEqual(this.surname, _Typed.surname)) return false;
 			if (!AreEqual(this.given_name, _Typed.given_name)) return false;
 			if (!AreEqual(this.initials, _Typed.initials)) return false;
@@ -2542,6 +2562,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -2640,6 +2661,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is surnameSet _Typed)) return false;
+				if (this.GetType() == typeof(surnameSet) && Object.GetType() != typeof(surnameSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -2754,6 +2776,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -2852,6 +2875,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is given_nameSet _Typed)) return false;
+				if (this.GetType() == typeof(given_nameSet) && Object.GetType() != typeof(given_nameSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -2966,6 +2990,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -3064,6 +3089,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is initialsSet _Typed)) return false;
+				if (this.GetType() == typeof(initialsSet) && Object.GetType() != typeof(initialsSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -3178,6 +3204,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -3276,6 +3303,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is generation_qualifierSet _Typed)) return false;
+				if (this.GetType() == typeof(generation_qualifierSet) && Object.GetType() != typeof(generation_qualifierSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -3374,6 +3402,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalPersonalName _Typed)) return false;
+			if (this.GetType() == typeof(UniversalPersonalName) && Object.GetType() != typeof(UniversalPersonalName)) return Object.Equals(this);
 			if (!AreEqual(this.surname, _Typed.surname)) return false;
 			if (!AreEqual(this.given_name, _Typed.given_name)) return false;
 			if (!AreEqual(this.initials, _Typed.initials)) return false;
@@ -3550,6 +3579,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is character_encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 				if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 				return true;
@@ -3648,6 +3678,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalOrganizationalUnitName _Typed)) return false;
+			if (this.GetType() == typeof(UniversalOrganizationalUnitName) && Object.GetType() != typeof(UniversalOrganizationalUnitName)) return Object.Equals(this);
 			if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 			if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 			return true;
@@ -3818,6 +3849,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PhysicalDeliveryCountryName _Typed)) return false;
+			if (this.GetType() == typeof(PhysicalDeliveryCountryName) && Object.GetType() != typeof(PhysicalDeliveryCountryName)) return Object.Equals(this);
 			if (!AreEqual(this.x121_dcc_code, _Typed.x121_dcc_code)) return false;
 			if (!AreEqual(this.iso_3166_alpha2_code, _Typed.iso_3166_alpha2_code)) return false;
 			return true;
@@ -3959,6 +3991,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PostalCode _Typed)) return false;
+			if (this.GetType() == typeof(PostalCode) && Object.GetType() != typeof(PostalCode)) return Object.Equals(this);
 			if (!AreEqual(this.numeric_code, _Typed.numeric_code)) return false;
 			if (!AreEqual(this.printable_code, _Typed.printable_code)) return false;
 			return true;
@@ -4444,6 +4477,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UnformattedPostalAddress _Typed)) return false;
+			if (this.GetType() == typeof(UnformattedPostalAddress) && Object.GetType() != typeof(UnformattedPostalAddress)) return Object.Equals(this);
 			if (!AreEqual(this.printable_address, _Typed.printable_address)) return false;
 			if (!AreEqual(this.teletex_string, _Typed.teletex_string)) return false;
 			return true;
@@ -4587,6 +4621,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is character_encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 				if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 				return true;
@@ -4685,6 +4720,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalUnformattedPostalAddress _Typed)) return false;
+			if (this.GetType() == typeof(UniversalUnformattedPostalAddress) && Object.GetType() != typeof(UniversalUnformattedPostalAddress)) return Object.Equals(this);
 			if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 			if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 			return true;
@@ -5084,6 +5120,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDSParameter _Typed)) return false;
+			if (this.GetType() == typeof(PDSParameter) && Object.GetType() != typeof(PDSParameter)) return Object.Equals(this);
 			if (!AreEqual(this.printable_string, _Typed.printable_string)) return false;
 			if (!AreEqual(this.teletex_string, _Typed.teletex_string)) return false;
 			return true;
@@ -5198,6 +5235,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is character_encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 				if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 				return true;
@@ -5296,6 +5334,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalPDSParameter _Typed)) return false;
+			if (this.GetType() == typeof(UniversalPDSParameter) && Object.GetType() != typeof(UniversalPDSParameter)) return Object.Equals(this);
 			if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 			if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 			return true;
@@ -5412,6 +5451,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is e163_4_addressSeq _Typed)) return false;
+				if (this.GetType() == typeof(e163_4_addressSeq) && Object.GetType() != typeof(e163_4_addressSeq)) return Object.Equals(this);
 				if (!AreEqual(this.number, _Typed.number)) return false;
 				if (!AreEqual(this.sub_address, _Typed.sub_address)) return false;
 				return true;
@@ -5510,6 +5550,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedNetworkAddress _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedNetworkAddress) && Object.GetType() != typeof(ExtendedNetworkAddress)) return Object.Equals(this);
 			if (!AreEqual(this.e163_4_address, _Typed.e163_4_address)) return false;
 			if (!AreEqual(this.psap_address, _Typed.psap_address)) return false;
 			return true;
@@ -5657,6 +5698,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TeletexDomainDefinedAttribute _Typed)) return false;
+			if (this.GetType() == typeof(TeletexDomainDefinedAttribute) && Object.GetType() != typeof(TeletexDomainDefinedAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;
@@ -5802,6 +5844,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -5900,6 +5943,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is typeSet _Typed)) return false;
+				if (this.GetType() == typeof(typeSet) && Object.GetType() != typeof(typeSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -6014,6 +6058,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 				public override bool Equals(object Object)
 				{
 					if (!(Object is character_encodingChoice _Typed)) return false;
+					if (this.GetType() == typeof(character_encodingChoice) && Object.GetType() != typeof(character_encodingChoice)) return Object.Equals(this);
 					if (!AreEqual(this.two_octets, _Typed.two_octets)) return false;
 					if (!AreEqual(this.four_octets, _Typed.four_octets)) return false;
 					return true;
@@ -6112,6 +6157,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 			public override bool Equals(object Object)
 			{
 				if (!(Object is @valueSet _Typed)) return false;
+				if (this.GetType() == typeof(@valueSet) && Object.GetType() != typeof(@valueSet)) return Object.Equals(this);
 				if (!AreEqual(this.character_encoding, _Typed.character_encoding)) return false;
 				if (!AreEqual(this.iso_639_language_code, _Typed.iso_639_language_code)) return false;
 				return true;
@@ -6180,6 +6226,7 @@ namespace Waher.Security.PKCS.Certificates.PkiPmiExternalDataTypes
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UniversalDomainDefinedAttribute _Typed)) return false;
+			if (this.GetType() == typeof(UniversalDomainDefinedAttribute) && Object.GetType() != typeof(UniversalDomainDefinedAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;

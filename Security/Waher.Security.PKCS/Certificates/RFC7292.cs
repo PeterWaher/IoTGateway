@@ -129,6 +129,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PFX _Typed)) return false;
+			if (this.GetType() == typeof(PFX) && Object.GetType() != typeof(PFX)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.authSafe, _Typed.authSafe)) return false;
 			if (!AreEqual(this.macData, _Typed.macData)) return false;
@@ -222,6 +223,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MacData _Typed)) return false;
+			if (this.GetType() == typeof(MacData) && Object.GetType() != typeof(MacData)) return Object.Equals(this);
 			if (!AreEqual(this.mac, _Typed.mac)) return false;
 			if (!AreEqual(this.macSalt, _Typed.macSalt)) return false;
 			if (!AreEqual(this.iterations, _Typed.iterations)) return false;
@@ -262,6 +264,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SafeContentsValue _Typed)) return false;
+			if (this.GetType() == typeof(SafeContentsValue) && Object.GetType() != typeof(SafeContentsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -354,6 +357,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SafeBag _Typed)) return false;
+			if (this.GetType() == typeof(SafeBag) && Object.GetType() != typeof(SafeBag)) return Object.Equals(this);
 			if (!AreEqual(this.bagId, _Typed.bagId)) return false;
 			if (!AreEqualIdentifiable(this.bagValue, this._rawbagValue, _Typed.bagValue, _Typed._rawbagValue)) return false;
 			if (!AreEqual(this.bagAttributes, _Typed.bagAttributes)) return false;
@@ -610,6 +614,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertBag _Typed)) return false;
+			if (this.GetType() == typeof(CertBag) && Object.GetType() != typeof(CertBag)) return Object.Equals(this);
 			if (!AreEqual(this.certId, _Typed.certId)) return false;
 			if (!AreEqualIdentifiable(this.certValue, this._rawcertValue, _Typed.certValue, _Typed._rawcertValue)) return false;
 			return true;
@@ -666,6 +671,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -748,6 +754,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -863,6 +870,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CRLBag _Typed)) return false;
+			if (this.GetType() == typeof(CRLBag) && Object.GetType() != typeof(CRLBag)) return Object.Equals(this);
 			if (!AreEqual(this.crlId, _Typed.crlId)) return false;
 			if (!AreEqualIdentifiable(this.crltValue, this._rawcrltValue, _Typed.crltValue, _Typed._rawcrltValue)) return false;
 			return true;
@@ -919,6 +927,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1034,6 +1043,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SecretBag _Typed)) return false;
+			if (this.GetType() == typeof(SecretBag) && Object.GetType() != typeof(SecretBag)) return Object.Equals(this);
 			if (!AreEqual(this.secretTypeId, _Typed.secretTypeId)) return false;
 			if (!AreEqualIdentifiable(this.secretValue, this._rawsecretValue, _Typed.secretValue, _Typed._rawsecretValue)) return false;
 			return true;
@@ -1123,6 +1133,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_12
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PKCS12Attribute _Typed)) return false;
+			if (this.GetType() == typeof(PKCS12Attribute) && Object.GetType() != typeof(PKCS12Attribute)) return Object.Equals(this);
 			if (!AreEqual(this.attrId, _Typed.attrId)) return false;
 			if (!AreEqualIdentifiables(this.attrValues, this._rawattrValues, _Typed.attrValues, _Typed._rawattrValues)) return false;
 			return true;

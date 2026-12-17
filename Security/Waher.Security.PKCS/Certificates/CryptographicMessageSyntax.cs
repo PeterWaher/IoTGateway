@@ -107,6 +107,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContentInfo _Typed)) return false;
+			if (this.GetType() == typeof(ContentInfo) && Object.GetType() != typeof(ContentInfo)) return Object.Equals(this);
 			if (!AreEqual(this.contentType, _Typed.contentType)) return false;
 			if (!AreEqualIdentifiable(this.content, this._rawcontent, _Typed.content, _Typed._rawcontent)) return false;
 			return true;
@@ -207,6 +208,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignedData _Typed)) return false;
+			if (this.GetType() == typeof(SignedData) && Object.GetType() != typeof(SignedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.digestAlgorithms, _Typed.digestAlgorithms)) return false;
 			if (!AreEqual(this.encapContentInfo, _Typed.encapContentInfo)) return false;
@@ -286,6 +288,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncapsulatedContentInfo _Typed)) return false;
+			if (this.GetType() == typeof(EncapsulatedContentInfo) && Object.GetType() != typeof(EncapsulatedContentInfo)) return Object.Equals(this);
 			if (!AreEqual(this.eContentType, _Typed.eContentType)) return false;
 			if (!AreEqual(this.eContent, _Typed.eContent)) return false;
 			return true;
@@ -393,6 +396,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignerInfo _Typed)) return false;
+			if (this.GetType() == typeof(SignerInfo) && Object.GetType() != typeof(SignerInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.sid, _Typed.sid)) return false;
 			if (!AreEqual(this.digestAlgorithm, _Typed.digestAlgorithm)) return false;
@@ -522,6 +526,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SignerIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(SignerIdentifier) && Object.GetType() != typeof(SignerIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.subjectKeyIdentifier, _Typed.subjectKeyIdentifier)) return false;
 			return true;
@@ -592,6 +597,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Attribute _Typed)) return false;
+			if (this.GetType() == typeof(Attribute) && Object.GetType() != typeof(Attribute)) return Object.Equals(this);
 			if (!AreEqual(this.attrType, _Typed.attrType)) return false;
 			if (!AreEqual(this.attrValues, _Typed.attrValues)) return false;
 			return true;
@@ -683,6 +689,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EnvelopedData _Typed)) return false;
+			if (this.GetType() == typeof(EnvelopedData) && Object.GetType() != typeof(EnvelopedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.originatorInfo, _Typed.originatorInfo)) return false;
 			if (!AreEqual(this.recipientInfos, _Typed.recipientInfos)) return false;
@@ -761,6 +768,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OriginatorInfo _Typed)) return false;
+			if (this.GetType() == typeof(OriginatorInfo) && Object.GetType() != typeof(OriginatorInfo)) return Object.Equals(this);
 			if (!AreEqual(this.certs, _Typed.certs)) return false;
 			if (!AreEqual(this.crls, _Typed.crls)) return false;
 			return true;
@@ -835,6 +843,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncryptedContentInfo _Typed)) return false;
+			if (this.GetType() == typeof(EncryptedContentInfo) && Object.GetType() != typeof(EncryptedContentInfo)) return Object.Equals(this);
 			if (!AreEqual(this.contentType, _Typed.contentType)) return false;
 			if (!AreEqual(this.contentEncryptionAlgorithm, _Typed.contentEncryptionAlgorithm)) return false;
 			if (!AreEqual(this.encryptedContent, _Typed.encryptedContent)) return false;
@@ -950,6 +959,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RecipientInfo _Typed)) return false;
+			if (this.GetType() == typeof(RecipientInfo) && Object.GetType() != typeof(RecipientInfo)) return Object.Equals(this);
 			if (!AreEqual(this.ktri, _Typed.ktri)) return false;
 			if (!AreEqual(this.kari, _Typed.kari)) return false;
 			if (!AreEqual(this.kekri, _Typed.kekri)) return false;
@@ -1028,6 +1038,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyTransRecipientInfo _Typed)) return false;
+			if (this.GetType() == typeof(KeyTransRecipientInfo) && Object.GetType() != typeof(KeyTransRecipientInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.rid, _Typed.rid)) return false;
 			if (!AreEqual(this.keyEncryptionAlgorithm, _Typed.keyEncryptionAlgorithm)) return false;
@@ -1134,6 +1145,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RecipientIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(RecipientIdentifier) && Object.GetType() != typeof(RecipientIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.subjectKeyIdentifier, _Typed.subjectKeyIdentifier)) return false;
 			return true;
@@ -1214,6 +1226,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyAgreeRecipientInfo _Typed)) return false;
+			if (this.GetType() == typeof(KeyAgreeRecipientInfo) && Object.GetType() != typeof(KeyAgreeRecipientInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.originator, _Typed.originator)) return false;
 			if (!AreEqual(this.ukm, _Typed.ukm)) return false;
@@ -1335,6 +1348,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OriginatorIdentifierOrKey _Typed)) return false;
+			if (this.GetType() == typeof(OriginatorIdentifierOrKey) && Object.GetType() != typeof(OriginatorIdentifierOrKey)) return Object.Equals(this);
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.subjectKeyIdentifier, _Typed.subjectKeyIdentifier)) return false;
 			if (!AreEqual(this.originatorKey, _Typed.originatorKey)) return false;
@@ -1407,6 +1421,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OriginatorPublicKey _Typed)) return false;
+			if (this.GetType() == typeof(OriginatorPublicKey) && Object.GetType() != typeof(OriginatorPublicKey)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqual(this.publicKey, _Typed.publicKey)) return false;
 			return true;
@@ -1477,6 +1492,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RecipientEncryptedKey _Typed)) return false;
+			if (this.GetType() == typeof(RecipientEncryptedKey) && Object.GetType() != typeof(RecipientEncryptedKey)) return Object.Equals(this);
 			if (!AreEqual(this.rid, _Typed.rid)) return false;
 			if (!AreEqual(this.encryptedKey, _Typed.encryptedKey)) return false;
 			return true;
@@ -1577,6 +1593,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyAgreeRecipientIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(KeyAgreeRecipientIdentifier) && Object.GetType() != typeof(KeyAgreeRecipientIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.issuerAndSerialNumber, _Typed.issuerAndSerialNumber)) return false;
 			if (!AreEqual(this.rKeyId, _Typed.rKeyId)) return false;
 			return true;
@@ -1652,6 +1669,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RecipientKeyIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(RecipientKeyIdentifier) && Object.GetType() != typeof(RecipientKeyIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.subjectKeyIdentifier, _Typed.subjectKeyIdentifier)) return false;
 			if (!AreEqual(this.date, _Typed.date)) return false;
 			if (!AreEqual(this.other, _Typed.other)) return false;
@@ -1730,6 +1748,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEKRecipientInfo _Typed)) return false;
+			if (this.GetType() == typeof(KEKRecipientInfo) && Object.GetType() != typeof(KEKRecipientInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.kekid, _Typed.kekid)) return false;
 			if (!AreEqual(this.keyEncryptionAlgorithm, _Typed.keyEncryptionAlgorithm)) return false;
@@ -1809,6 +1828,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEKIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(KEKIdentifier) && Object.GetType() != typeof(KEKIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.keyIdentifier, _Typed.keyIdentifier)) return false;
 			if (!AreEqual(this.date, _Typed.date)) return false;
 			if (!AreEqual(this.other, _Typed.other)) return false;
@@ -1887,6 +1907,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DigestedData _Typed)) return false;
+			if (this.GetType() == typeof(DigestedData) && Object.GetType() != typeof(DigestedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.digestAlgorithm, _Typed.digestAlgorithm)) return false;
 			if (!AreEqual(this.encapContentInfo, _Typed.encapContentInfo)) return false;
@@ -1975,6 +1996,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncryptedData _Typed)) return false;
+			if (this.GetType() == typeof(EncryptedData) && Object.GetType() != typeof(EncryptedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.encryptedContentInfo, _Typed.encryptedContentInfo)) return false;
 			if (!AreEqual(this.unprotectedAttrs, _Typed.unprotectedAttrs)) return false;
@@ -2092,6 +2114,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthenticatedData _Typed)) return false;
+			if (this.GetType() == typeof(AuthenticatedData) && Object.GetType() != typeof(AuthenticatedData)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.originatorInfo, _Typed.originatorInfo)) return false;
 			if (!AreEqual(this.recipientInfos, _Typed.recipientInfos)) return false;
@@ -2219,6 +2242,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificateChoices _Typed)) return false;
+			if (this.GetType() == typeof(CertificateChoices) && Object.GetType() != typeof(CertificateChoices)) return Object.Equals(this);
 			if (!AreEqual(this.certificate, _Typed.certificate)) return false;
 			if (!AreEqual(this.extendedCertificate, _Typed.extendedCertificate)) return false;
 			if (!AreEqual(this.attrCert, _Typed.attrCert)) return false;
@@ -2291,6 +2315,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IssuerAndSerialNumber _Typed)) return false;
+			if (this.GetType() == typeof(IssuerAndSerialNumber) && Object.GetType() != typeof(IssuerAndSerialNumber)) return Object.Equals(this);
 			if (!AreEqual(this.issuer, _Typed.issuer)) return false;
 			if (!AreEqual(this.serialNumber, _Typed.serialNumber)) return false;
 			return true;
@@ -2375,6 +2400,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OtherKeyAttribute _Typed)) return false;
+			if (this.GetType() == typeof(OtherKeyAttribute) && Object.GetType() != typeof(OtherKeyAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.keyAttrId, _Typed.keyAttrId)) return false;
 			if (!AreEqualIdentifiable(this.keyAttr, this._rawkeyAttr, _Typed.keyAttr, _Typed._rawkeyAttr)) return false;
 			return true;
@@ -2478,6 +2504,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Time _Typed)) return false;
+			if (this.GetType() == typeof(Time) && Object.GetType() != typeof(Time)) return Object.Equals(this);
 			if (!AreEqual(this.utcTime, _Typed.utcTime)) return false;
 			if (!AreEqual(this.generalTime, _Typed.generalTime)) return false;
 			return true;
@@ -2548,6 +2575,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RC2CBCParameter _Typed)) return false;
+			if (this.GetType() == typeof(RC2CBCParameter) && Object.GetType() != typeof(RC2CBCParameter)) return Object.Equals(this);
 			if (!AreEqual(this.rc2ParameterVersion, _Typed.rc2ParameterVersion)) return false;
 			if (!AreEqual(this.iv, _Typed.iv)) return false;
 			return true;
@@ -2621,6 +2649,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedCertificate _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedCertificate) && Object.GetType() != typeof(ExtendedCertificate)) return Object.Equals(this);
 			if (!AreEqual(this.extendedCertificateInfo, _Typed.extendedCertificateInfo)) return false;
 			if (!AreEqual(this.signatureAlgorithm, _Typed.signatureAlgorithm)) return false;
 			if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -2700,6 +2729,7 @@ namespace Waher.Security.PKCS.Certificates.CryptographicMessageSyntax
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedCertificateInfo _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedCertificateInfo) && Object.GetType() != typeof(ExtendedCertificateInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.certificate, _Typed.certificate)) return false;
 			if (!AreEqual(this.attributes, _Typed.attributes)) return false;

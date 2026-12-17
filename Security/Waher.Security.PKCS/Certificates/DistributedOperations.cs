@@ -93,6 +93,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -193,6 +194,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -342,6 +344,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DsaReferralData _Typed)) return false;
+			if (this.GetType() == typeof(DsaReferralData) && Object.GetType() != typeof(DsaReferralData)) return Object.Equals(this);
 			if (!AreEqual(this.reference, _Typed.reference)) return false;
 			if (!AreEqual(this.contextPrefix, _Typed.contextPrefix)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -591,6 +594,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChainingArguments _Typed)) return false;
+			if (this.GetType() == typeof(ChainingArguments) && Object.GetType() != typeof(ChainingArguments)) return Object.Equals(this);
 			if (!AreEqual(this.originator, _Typed.originator)) return false;
 			if (!AreEqual(this.targetObject, _Typed.targetObject)) return false;
 			if (!AreEqual(this.operationProgress, _Typed.operationProgress)) return false;
@@ -737,6 +741,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Time _Typed)) return false;
+			if (this.GetType() == typeof(Time) && Object.GetType() != typeof(Time)) return Object.Equals(this);
 			if (!AreEqual(this.utcTime, _Typed.utcTime)) return false;
 			if (!AreEqual(this.generalizedTime, _Typed.generalizedTime)) return false;
 			return true;
@@ -856,6 +861,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ChainingResults _Typed)) return false;
+			if (this.GetType() == typeof(ChainingResults) && Object.GetType() != typeof(ChainingResults)) return Object.Equals(this);
 			if (!AreEqual(this.info, _Typed.info)) return false;
 			if (!AreEqual(this.crossReferences, _Typed.crossReferences)) return false;
 			if (!AreEqual(this.securityParameters, _Typed.securityParameters)) return false;
@@ -943,6 +949,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CrossReference _Typed)) return false;
+			if (this.GetType() == typeof(CrossReference) && Object.GetType() != typeof(CrossReference)) return Object.Equals(this);
 			if (!AreEqual(this.contextPrefix, _Typed.contextPrefix)) return false;
 			if (!AreEqual(this.accessPoint, _Typed.accessPoint)) return false;
 			return true;
@@ -1035,6 +1042,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OperationProgress _Typed)) return false;
+			if (this.GetType() == typeof(OperationProgress) && Object.GetType() != typeof(OperationProgress)) return Object.Equals(this);
 			if (!AreEqual(this.nameResolutionPhase, _Typed.nameResolutionPhase)) return false;
 			if (!AreEqual(this.nextRDNToBeResolved, _Typed.nextRDNToBeResolved)) return false;
 			return true;
@@ -1125,6 +1133,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TraceItem _Typed)) return false;
+			if (this.GetType() == typeof(TraceItem) && Object.GetType() != typeof(TraceItem)) return Object.Equals(this);
 			if (!AreEqual(this.dsa, _Typed.dsa)) return false;
 			if (!AreEqual(this.targetObject, _Typed.targetObject)) return false;
 			if (!AreEqual(this.operationProgress, _Typed.operationProgress)) return false;
@@ -1241,6 +1250,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AccessPoint _Typed)) return false;
+			if (this.GetType() == typeof(AccessPoint) && Object.GetType() != typeof(AccessPoint)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -1383,6 +1393,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MasterOrShadowAccessPoint _Typed)) return false;
+			if (this.GetType() == typeof(MasterOrShadowAccessPoint) && Object.GetType() != typeof(MasterOrShadowAccessPoint)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -1427,6 +1438,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MasterAndShadowAccessPointsValue _Typed)) return false;
+			if (this.GetType() == typeof(MasterAndShadowAccessPointsValue) && Object.GetType() != typeof(MasterAndShadowAccessPointsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1582,6 +1594,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AccessPointInformation _Typed)) return false;
+			if (this.GetType() == typeof(AccessPointInformation) && Object.GetType() != typeof(AccessPointInformation)) return Object.Equals(this);
 			if (!AreEqual(this.ae_title, _Typed.ae_title)) return false;
 			if (!AreEqual(this.address, _Typed.address)) return false;
 			if (!AreEqual(this.protocolInformation, _Typed.protocolInformation)) return false;
@@ -1663,6 +1676,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DitBridgeKnowledge _Typed)) return false;
+			if (this.GetType() == typeof(DitBridgeKnowledge) && Object.GetType() != typeof(DitBridgeKnowledge)) return Object.Equals(this);
 			if (!AreEqual(this.domainLocalID, _Typed.domainLocalID)) return false;
 			if (!AreEqual(this.accessPoints, _Typed.accessPoints)) return false;
 			return true;
@@ -1827,6 +1841,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContinuationReference _Typed)) return false;
+			if (this.GetType() == typeof(ContinuationReference) && Object.GetType() != typeof(ContinuationReference)) return Object.Equals(this);
 			if (!AreEqual(this.targetObject, _Typed.targetObject)) return false;
 			if (!AreEqual(this.aliasedRDNs, _Typed.aliasedRDNs)) return false;
 			if (!AreEqual(this.operationProgress, _Typed.operationProgress)) return false;
@@ -1958,6 +1973,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSABindArgument _Typed)) return false;
+			if (this.GetType() == typeof(DSABindArgument) && Object.GetType() != typeof(DSABindArgument)) return Object.Equals(this);
 			if (!AreEqual(this.credentials, _Typed.credentials)) return false;
 			if (!AreEqual(this.versions, _Typed.versions)) return false;
 			return true;
@@ -2084,6 +2100,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSACredentials _Typed)) return false;
+			if (this.GetType() == typeof(DSACredentials) && Object.GetType() != typeof(DSACredentials)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.strong, _Typed.strong)) return false;
 			if (!AreEqual(this.externalProcedure, _Typed.externalProcedure)) return false;
@@ -2177,6 +2194,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -2264,6 +2282,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -2333,6 +2352,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -2433,6 +2453,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -2520,6 +2541,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -2607,6 +2629,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -2676,6 +2699,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -2776,6 +2800,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -2894,6 +2919,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -2981,6 +3007,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -3050,6 +3077,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3150,6 +3178,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -3237,6 +3266,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -3324,6 +3354,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -3393,6 +3424,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3493,6 +3525,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -3642,6 +3675,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -3729,6 +3763,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -3798,6 +3833,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3898,6 +3934,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -3985,6 +4022,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -4072,6 +4110,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -4141,6 +4180,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -4241,6 +4281,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -4359,6 +4400,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -4446,6 +4488,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -4515,6 +4558,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -4615,6 +4659,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -4702,6 +4747,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -4789,6 +4835,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -4858,6 +4905,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -4958,6 +5006,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -5076,6 +5125,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -5163,6 +5213,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -5232,6 +5283,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -5332,6 +5384,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -5419,6 +5472,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -5506,6 +5560,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -5575,6 +5630,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -5675,6 +5731,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -5793,6 +5850,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -5880,6 +5938,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -5949,6 +6008,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -6049,6 +6109,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -6136,6 +6197,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -6223,6 +6285,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -6292,6 +6355,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -6392,6 +6456,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -6510,6 +6575,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -6597,6 +6663,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -6666,6 +6733,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -6766,6 +6834,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -6853,6 +6922,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -6940,6 +7010,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -7009,6 +7080,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7109,6 +7181,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -7227,6 +7300,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -7314,6 +7388,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -7383,6 +7458,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7483,6 +7559,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -7570,6 +7647,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -7657,6 +7735,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -7726,6 +7805,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -7826,6 +7906,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -7944,6 +8025,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -8031,6 +8113,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -8100,6 +8183,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -8200,6 +8284,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -8287,6 +8372,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -8374,6 +8460,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -8443,6 +8530,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -8543,6 +8631,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -8661,6 +8750,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -8748,6 +8838,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -8817,6 +8908,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -8917,6 +9009,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -9004,6 +9097,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -9091,6 +9185,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -9160,6 +9255,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -9260,6 +9356,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -9378,6 +9475,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -9465,6 +9563,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -9534,6 +9633,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -9634,6 +9734,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -9721,6 +9822,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -9808,6 +9910,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -9877,6 +9980,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -9977,6 +10081,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -10095,6 +10200,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 					if (!AreEqual(this.argument, _Typed.argument)) return false;
 					return true;
@@ -10182,6 +10288,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedArgument, _Typed.chainedArgument)) return false;
 						if (!AreEqual(this.argument, _Typed.argument)) return false;
 						return true;
@@ -10251,6 +10358,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -10351,6 +10459,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ArgumentTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ArgumentTypeChoice) && Object.GetType() != typeof(ArgumentTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -10438,6 +10547,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is unsignedSet _Typed)) return false;
+					if (this.GetType() == typeof(unsignedSet) && Object.GetType() != typeof(unsignedSet)) return Object.Equals(this);
 					if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					return true;
@@ -10525,6 +10635,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 					public override bool Equals(object Object)
 					{
 						if (!(Object is toBeSignedSet _Typed)) return false;
+						if (this.GetType() == typeof(toBeSignedSet) && Object.GetType() != typeof(toBeSignedSet)) return Object.Equals(this);
 						if (!AreEqual(this.chainedResult, _Typed.chainedResult)) return false;
 						if (!AreEqual(this.result, _Typed.result)) return false;
 						return true;
@@ -10594,6 +10705,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -10694,6 +10806,7 @@ namespace Waher.Security.PKCS.Certificates.DistributedOperations
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ResultTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ResultTypeChoice) && Object.GetType() != typeof(ResultTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;

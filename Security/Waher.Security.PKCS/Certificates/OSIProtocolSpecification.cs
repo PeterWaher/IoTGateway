@@ -120,6 +120,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is mode_selectorSet _Typed)) return false;
+				if (this.GetType() == typeof(mode_selectorSet) && Object.GetType() != typeof(mode_selectorSet)) return Object.Equals(this);
 				if (!AreEqual(this.mode_value, _Typed.mode_value)) return false;
 				return true;
 			}
@@ -217,6 +218,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						public override bool Equals(object Object)
 						{
 							if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+							if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 							if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 							return true;
 						}
@@ -291,6 +293,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					public override bool Equals(object Object)
 					{
 						if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+						if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 						if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 						if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 						if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
@@ -382,6 +385,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is user_dataChoice _Typed)) return false;
+					if (this.GetType() == typeof(user_dataChoice) && Object.GetType() != typeof(user_dataChoice)) return Object.Equals(this);
 					if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 					return true;
 				}
@@ -484,6 +488,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is normal_mode_parametersSeq _Typed)) return false;
+				if (this.GetType() == typeof(normal_mode_parametersSeq) && Object.GetType() != typeof(normal_mode_parametersSeq)) return Object.Equals(this);
 				if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 				if (!AreEqual(this.calling_presentation_selector, _Typed.calling_presentation_selector)) return false;
 				if (!AreEqual(this.called_presentation_selector, _Typed.called_presentation_selector)) return false;
@@ -573,6 +578,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiBind _Typed)) return false;
+			if (this.GetType() == typeof(OsiBind) && Object.GetType() != typeof(OsiBind)) return Object.Equals(this);
 			if (!AreEqual(this.mode_selector, _Typed.mode_selector)) return false;
 			if (!AreEqual(this.normal_mode_parameters, _Typed.normal_mode_parameters)) return false;
 			return true;
@@ -650,6 +656,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Context_listSeq _Typed)) return false;
+			if (this.GetType() == typeof(Context_listSeq) && Object.GetType() != typeof(Context_listSeq)) return Object.Equals(this);
 			if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 			if (!AreEqual(this.abstract_syntax_name, _Typed.abstract_syntax_name)) return false;
 			if (!AreEqual(this.transfer_syntax_name_list, _Typed.transfer_syntax_name_list)) return false;
@@ -792,6 +799,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AARQ_apdu _Typed)) return false;
+			if (this.GetType() == typeof(AARQ_apdu) && Object.GetType() != typeof(AARQ_apdu)) return Object.Equals(this);
 			if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 			if (!AreEqual(this.application_context_name, _Typed.application_context_name)) return false;
 			if (!AreEqual(this.called_AP_title, _Typed.called_AP_title)) return false;
@@ -897,6 +905,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is mode_selectorSet _Typed)) return false;
+				if (this.GetType() == typeof(mode_selectorSet) && Object.GetType() != typeof(mode_selectorSet)) return Object.Equals(this);
 				if (!AreEqual(this.mode_value, _Typed.mode_value)) return false;
 				return true;
 			}
@@ -977,6 +986,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is presentation_context_definition_result_listSeq _Typed)) return false;
+					if (this.GetType() == typeof(presentation_context_definition_result_listSeq) && Object.GetType() != typeof(presentation_context_definition_result_listSeq)) return Object.Equals(this);
 					if (!AreEqual(this.result, _Typed.result)) return false;
 					if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 					return true;
@@ -1068,6 +1078,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						public override bool Equals(object Object)
 						{
 							if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+							if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 							if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 							return true;
 						}
@@ -1142,6 +1153,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					public override bool Equals(object Object)
 					{
 						if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+						if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 						if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 						if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 						if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
@@ -1233,6 +1245,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is user_dataChoice _Typed)) return false;
+					if (this.GetType() == typeof(user_dataChoice) && Object.GetType() != typeof(user_dataChoice)) return Object.Equals(this);
 					if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 					return true;
 				}
@@ -1321,6 +1334,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is normal_mode_parametersSeq _Typed)) return false;
+				if (this.GetType() == typeof(normal_mode_parametersSeq) && Object.GetType() != typeof(normal_mode_parametersSeq)) return Object.Equals(this);
 				if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 				if (!AreEqual(this.responding_presentation_selector, _Typed.responding_presentation_selector)) return false;
 				if (!AreEqual(this.presentation_context_definition_result_list, _Typed.presentation_context_definition_result_list)) return false;
@@ -1408,6 +1422,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiBindResult _Typed)) return false;
+			if (this.GetType() == typeof(OsiBindResult) && Object.GetType() != typeof(OsiBindResult)) return Object.Equals(this);
 			if (!AreEqual(this.mode_selector, _Typed.mode_selector)) return false;
 			if (!AreEqual(this.normal_mode_parameters, _Typed.normal_mode_parameters)) return false;
 			return true;
@@ -1544,6 +1559,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AARE_apdu _Typed)) return false;
+			if (this.GetType() == typeof(AARE_apdu) && Object.GetType() != typeof(AARE_apdu)) return Object.Equals(this);
 			if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 			if (!AreEqual(this.application_context_name, _Typed.application_context_name)) return false;
 			if (!AreEqual(this.result, _Typed.result)) return false;
@@ -1700,6 +1716,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Associate_source_diagnostic _Typed)) return false;
+			if (this.GetType() == typeof(Associate_source_diagnostic) && Object.GetType() != typeof(Associate_source_diagnostic)) return Object.Equals(this);
 			if (!AreEqual(this.acse_service_user, _Typed.acse_service_user)) return false;
 			if (!AreEqual(this.acse_service_provider, _Typed.acse_service_provider)) return false;
 			return true;
@@ -1801,6 +1818,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						public override bool Equals(object Object)
 						{
 							if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+							if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 							if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 							return true;
 						}
@@ -1875,6 +1893,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					public override bool Equals(object Object)
 					{
 						if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+						if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 						if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 						if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 						if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
@@ -1966,6 +1985,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is user_dataChoice _Typed)) return false;
+					if (this.GetType() == typeof(user_dataChoice) && Object.GetType() != typeof(user_dataChoice)) return Object.Equals(this);
 					if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 					return true;
 				}
@@ -2066,6 +2086,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is normal_mode_parametersSeq _Typed)) return false;
+				if (this.GetType() == typeof(normal_mode_parametersSeq) && Object.GetType() != typeof(normal_mode_parametersSeq)) return Object.Equals(this);
 				if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 				if (!AreEqual(this.responding_presentation_selector, _Typed.responding_presentation_selector)) return false;
 				if (!AreEqual(this.presentation_context_definition_result_list, _Typed.presentation_context_definition_result_list)) return false;
@@ -2157,6 +2178,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiBindError _Typed)) return false;
+			if (this.GetType() == typeof(OsiBindError) && Object.GetType() != typeof(OsiBindError)) return Object.Equals(this);
 			if (!AreEqual(this.normal_mode_parameters, _Typed.normal_mode_parameters)) return false;
 			return true;
 		}
@@ -2238,6 +2260,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Result_listSeq _Typed)) return false;
+			if (this.GetType() == typeof(Result_listSeq) && Object.GetType() != typeof(Result_listSeq)) return Object.Equals(this);
 			if (!AreEqual(this.result, _Typed.result)) return false;
 			if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 			if (!AreEqual(this.provider_reason, _Typed.provider_reason)) return false;
@@ -2388,6 +2411,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AAREerr_apdu _Typed)) return false;
+			if (this.GetType() == typeof(AAREerr_apdu) && Object.GetType() != typeof(AAREerr_apdu)) return Object.Equals(this);
 			if (!AreEqual(this.protocol_version, _Typed.protocol_version)) return false;
 			if (!AreEqual(this.application_context_name, _Typed.application_context_name)) return false;
 			if (!AreEqual(this.result, _Typed.result)) return false;
@@ -2495,6 +2519,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+					if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 					if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 					return true;
 				}
@@ -2565,6 +2590,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+				if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 				if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 				if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
 				return true;
@@ -2654,6 +2680,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiUnbind _Typed)) return false;
+			if (this.GetType() == typeof(OsiUnbind) && Object.GetType() != typeof(OsiUnbind)) return Object.Equals(this);
 			if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 			return true;
 		}
@@ -2720,6 +2747,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TheOsiUnbind _Typed)) return false;
+			if (this.GetType() == typeof(TheOsiUnbind) && Object.GetType() != typeof(TheOsiUnbind)) return Object.Equals(this);
 			if (!AreEqual(this.reason, _Typed.reason)) return false;
 			return true;
 		}
@@ -2815,6 +2843,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+					if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 					if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 					return true;
 				}
@@ -2885,6 +2914,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+				if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 				if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 				if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
 				return true;
@@ -2974,6 +3004,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiUnbindResult _Typed)) return false;
+			if (this.GetType() == typeof(OsiUnbindResult) && Object.GetType() != typeof(OsiUnbindResult)) return Object.Equals(this);
 			if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 			return true;
 		}
@@ -3040,6 +3071,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TheOsiUnbindRes _Typed)) return false;
+			if (this.GetType() == typeof(TheOsiUnbindRes) && Object.GetType() != typeof(TheOsiUnbindRes)) return Object.Equals(this);
 			if (!AreEqual(this.reason, _Typed.reason)) return false;
 			return true;
 		}
@@ -3135,6 +3167,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+					if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 					if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 					return true;
 				}
@@ -3205,6 +3238,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+				if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 				if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 				if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
 				return true;
@@ -3294,6 +3328,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiOperation _Typed)) return false;
+			if (this.GetType() == typeof(OsiOperation) && Object.GetType() != typeof(OsiOperation)) return Object.Equals(this);
 			if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 			return true;
 		}
@@ -3418,6 +3453,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiDirectoryOperation _Typed)) return false;
+			if (this.GetType() == typeof(OsiDirectoryOperation) && Object.GetType() != typeof(OsiDirectoryOperation)) return Object.Equals(this);
 			if (!AreEqual(this.request, _Typed.request)) return false;
 			if (!AreEqual(this.result, _Typed.result)) return false;
 			if (!AreEqual(this.error, _Typed.error)) return false;
@@ -3495,6 +3531,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiReq _Typed)) return false;
+			if (this.GetType() == typeof(OsiReq) && Object.GetType() != typeof(OsiReq)) return Object.Equals(this);
 			if (!AreEqual(this.invokeId, _Typed.invokeId)) return false;
 			if (!AreEqual(this.opcode, _Typed.opcode)) return false;
 			if (!AreEqual(this.argument, _Typed.argument)) return false;
@@ -3569,6 +3606,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is resultSeq _Typed)) return false;
+				if (this.GetType() == typeof(resultSeq) && Object.GetType() != typeof(resultSeq)) return Object.Equals(this);
 				if (!AreEqual(this.opcode, _Typed.opcode)) return false;
 				if (!AreEqual(this.result, _Typed.result)) return false;
 				return true;
@@ -3637,6 +3675,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiRes _Typed)) return false;
+			if (this.GetType() == typeof(OsiRes) && Object.GetType() != typeof(OsiRes)) return Object.Equals(this);
 			if (!AreEqual(this.invokeId, _Typed.invokeId)) return false;
 			if (!AreEqual(this.result, _Typed.result)) return false;
 			return true;
@@ -3710,6 +3749,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiErr _Typed)) return false;
+			if (this.GetType() == typeof(OsiErr) && Object.GetType() != typeof(OsiErr)) return Object.Equals(this);
 			if (!AreEqual(this.invokeID, _Typed.invokeID)) return false;
 			if (!AreEqual(this.errcode, _Typed.errcode)) return false;
 			if (!AreEqual(this.error, _Typed.error)) return false;
@@ -3840,6 +3880,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is problemChoice _Typed)) return false;
+				if (this.GetType() == typeof(problemChoice) && Object.GetType() != typeof(problemChoice)) return Object.Equals(this);
 				if (!AreEqual(this.general, _Typed.general)) return false;
 				if (!AreEqual(this.invoke, _Typed.invoke)) return false;
 				if (!AreEqual(this.returnResult, _Typed.returnResult)) return false;
@@ -3910,6 +3951,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OsiRej _Typed)) return false;
+			if (this.GetType() == typeof(OsiRej) && Object.GetType() != typeof(OsiRej)) return Object.Equals(this);
 			if (!AreEqual(this.invokeId, _Typed.invokeId)) return false;
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			return true;
@@ -4046,6 +4088,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PresentationAbort _Typed)) return false;
+			if (this.GetType() == typeof(PresentationAbort) && Object.GetType() != typeof(PresentationAbort)) return Object.Equals(this);
 			if (!AreEqual(this.aru_ppdu, _Typed.aru_ppdu)) return false;
 			if (!AreEqual(this.arp_ppdu, _Typed.arp_ppdu)) return false;
 			return true;
@@ -4141,6 +4184,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 						public override bool Equals(object Object)
 						{
 							if (!(Object is presentation_data_valuesChoice _Typed)) return false;
+							if (this.GetType() == typeof(presentation_data_valuesChoice) && Object.GetType() != typeof(presentation_data_valuesChoice)) return Object.Equals(this);
 							if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 							return true;
 						}
@@ -4211,6 +4255,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 					public override bool Equals(object Object)
 					{
 						if (!(Object is fully_encoded_dataSeq _Typed)) return false;
+						if (this.GetType() == typeof(fully_encoded_dataSeq) && Object.GetType() != typeof(fully_encoded_dataSeq)) return Object.Equals(this);
 						if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 						if (!AreEqual(this.presentation_data_values, _Typed.presentation_data_values)) return false;
 						return true;
@@ -4300,6 +4345,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 				public override bool Equals(object Object)
 				{
 					if (!(Object is user_dataChoice _Typed)) return false;
+					if (this.GetType() == typeof(user_dataChoice) && Object.GetType() != typeof(user_dataChoice)) return Object.Equals(this);
 					if (!AreEqual(this.fully_encoded_data, _Typed.fully_encoded_data)) return false;
 					return true;
 				}
@@ -4370,6 +4416,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 			public override bool Equals(object Object)
 			{
 				if (!(Object is normal_mode_parametersSeq _Typed)) return false;
+				if (this.GetType() == typeof(normal_mode_parametersSeq) && Object.GetType() != typeof(normal_mode_parametersSeq)) return Object.Equals(this);
 				if (!AreEqual(this.presentation_context_identifier_list, _Typed.presentation_context_identifier_list)) return false;
 				if (!AreEqual(this.user_data, _Typed.user_data)) return false;
 				return true;
@@ -4455,6 +4502,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ARU_PPDU _Typed)) return false;
+			if (this.GetType() == typeof(ARU_PPDU) && Object.GetType() != typeof(ARU_PPDU)) return Object.Equals(this);
 			if (!AreEqual(this.normal_mode_parameters, _Typed.normal_mode_parameters)) return false;
 			return true;
 		}
@@ -4527,6 +4575,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Presentation_context_identifier_listSeq _Typed)) return false;
+			if (this.GetType() == typeof(Presentation_context_identifier_listSeq) && Object.GetType() != typeof(Presentation_context_identifier_listSeq)) return Object.Equals(this);
 			if (!AreEqual(this.presentation_context_identifier, _Typed.presentation_context_identifier)) return false;
 			if (!AreEqual(this.transfer_syntax_name, _Typed.transfer_syntax_name)) return false;
 			return true;
@@ -4594,6 +4643,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ABRT_apdu _Typed)) return false;
+			if (this.GetType() == typeof(ABRT_apdu) && Object.GetType() != typeof(ABRT_apdu)) return Object.Equals(this);
 			if (!AreEqual(this.abort_source, _Typed.abort_source)) return false;
 			return true;
 		}
@@ -4671,6 +4721,7 @@ namespace Waher.Security.PKCS.Certificates.OSIProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ARP_PPDU _Typed)) return false;
+			if (this.GetType() == typeof(ARP_PPDU) && Object.GetType() != typeof(ARP_PPDU)) return Object.Equals(this);
 			if (!AreEqual(this.provider_reason, _Typed.provider_reason)) return false;
 			if (!AreEqual(this.event_identifier, _Typed.event_identifier)) return false;
 			return true;

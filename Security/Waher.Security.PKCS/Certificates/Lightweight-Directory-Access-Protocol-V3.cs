@@ -371,6 +371,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 			public override bool Equals(object Object)
 			{
 				if (!(Object is protocolOpChoice _Typed)) return false;
+				if (this.GetType() == typeof(protocolOpChoice) && Object.GetType() != typeof(protocolOpChoice)) return Object.Equals(this);
 				if (!AreEqual(this.bindRequest, _Typed.bindRequest)) return false;
 				if (!AreEqual(this.bindResponse, _Typed.bindResponse)) return false;
 				if (!AreEqual(this.unbindRequest, _Typed.unbindRequest)) return false;
@@ -483,6 +484,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LDAPMessage _Typed)) return false;
+			if (this.GetType() == typeof(LDAPMessage) && Object.GetType() != typeof(LDAPMessage)) return Object.Equals(this);
 			if (!AreEqual(this.messageID, _Typed.messageID)) return false;
 			if (!AreEqual(this.protocolOp, _Typed.protocolOp)) return false;
 			if (!AreEqual(this.controls, _Typed.controls)) return false;
@@ -553,6 +555,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AttributeValueAssertion _Typed)) return false;
+			if (this.GetType() == typeof(AttributeValueAssertion) && Object.GetType() != typeof(AttributeValueAssertion)) return Object.Equals(this);
 			if (!AreEqual(this.attributeDesc, _Typed.attributeDesc)) return false;
 			if (!AreEqual(this.assertionValue, _Typed.assertionValue)) return false;
 			return true;
@@ -621,6 +624,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PartialAttribute _Typed)) return false;
+			if (this.GetType() == typeof(PartialAttribute) && Object.GetType() != typeof(PartialAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.vals, _Typed.vals)) return false;
 			return true;
@@ -750,6 +754,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LDAPResult _Typed)) return false;
+			if (this.GetType() == typeof(LDAPResult) && Object.GetType() != typeof(LDAPResult)) return Object.Equals(this);
 			if (!AreEqual(this.resultCode, _Typed.resultCode)) return false;
 			if (!AreEqual(this.matchedDN, _Typed.matchedDN)) return false;
 			if (!AreEqual(this.diagnosticMessage, _Typed.diagnosticMessage)) return false;
@@ -827,6 +832,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Control _Typed)) return false;
+			if (this.GetType() == typeof(Control) && Object.GetType() != typeof(Control)) return Object.Equals(this);
 			if (!AreEqual(this.controlType, _Typed.controlType)) return false;
 			if (!AreEqual(this.criticality, _Typed.criticality)) return false;
 			if (!AreEqual(this.controlValue, _Typed.controlValue)) return false;
@@ -904,6 +910,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BindRequest _Typed)) return false;
+			if (this.GetType() == typeof(BindRequest) && Object.GetType() != typeof(BindRequest)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.name, _Typed.name)) return false;
 			if (!AreEqual(this.authentication, _Typed.authentication)) return false;
@@ -1008,6 +1015,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthenticationChoice _Typed)) return false;
+			if (this.GetType() == typeof(AuthenticationChoice) && Object.GetType() != typeof(AuthenticationChoice)) return Object.Equals(this);
 			if (!AreEqual(this.simple, _Typed.simple)) return false;
 			if (!AreEqual(this.sasl, _Typed.sasl)) return false;
 			return true;
@@ -1077,6 +1085,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SaslCredentials _Typed)) return false;
+			if (this.GetType() == typeof(SaslCredentials) && Object.GetType() != typeof(SaslCredentials)) return Object.Equals(this);
 			if (!AreEqual(this.mechanism, _Typed.mechanism)) return false;
 			if (!AreEqual(this.credentials, _Typed.credentials)) return false;
 			return true;
@@ -1210,6 +1219,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BindResponse _Typed)) return false;
+			if (this.GetType() == typeof(BindResponse) && Object.GetType() != typeof(BindResponse)) return Object.Equals(this);
 			if (!AreEqual(this.resultCode, _Typed.resultCode)) return false;
 			if (!AreEqual(this.matchedDN, _Typed.matchedDN)) return false;
 			if (!AreEqual(this.diagnosticMessage, _Typed.diagnosticMessage)) return false;
@@ -1327,6 +1337,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchRequest _Typed)) return false;
+			if (this.GetType() == typeof(SearchRequest) && Object.GetType() != typeof(SearchRequest)) return Object.Equals(this);
 			if (!AreEqual(this.baseObject, _Typed.baseObject)) return false;
 			if (!AreEqual(this.scope, _Typed.scope)) return false;
 			if (!AreEqual(this.derefAliases, _Typed.derefAliases)) return false;
@@ -1553,6 +1564,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Filter _Typed)) return false;
+			if (this.GetType() == typeof(Filter) && Object.GetType() != typeof(Filter)) return Object.Equals(this);
 			if (!AreEqual(this.and, _Typed.and)) return false;
 			if (!AreEqual(this.or, _Typed.or)) return false;
 			if (!AreEqual(this.not, _Typed.not)) return false;
@@ -1690,6 +1702,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 			public override bool Equals(object Object)
 			{
 				if (!(Object is substringsChoice _Typed)) return false;
+				if (this.GetType() == typeof(substringsChoice) && Object.GetType() != typeof(substringsChoice)) return Object.Equals(this);
 				if (!AreEqual(this.initial, _Typed.initial)) return false;
 				if (!AreEqual(this.any, _Typed.any)) return false;
 				if (!AreEqual(this.final, _Typed.final)) return false;
@@ -1762,6 +1775,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubstringFilter _Typed)) return false;
+			if (this.GetType() == typeof(SubstringFilter) && Object.GetType() != typeof(SubstringFilter)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.substrings, _Typed.substrings)) return false;
 			return true;
@@ -1839,6 +1853,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MatchingRuleAssertion _Typed)) return false;
+			if (this.GetType() == typeof(MatchingRuleAssertion) && Object.GetType() != typeof(MatchingRuleAssertion)) return Object.Equals(this);
 			if (!AreEqual(this.matchingRule, _Typed.matchingRule)) return false;
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.matchValue, _Typed.matchValue)) return false;
@@ -1911,6 +1926,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchResultEntry _Typed)) return false;
+			if (this.GetType() == typeof(SearchResultEntry) && Object.GetType() != typeof(SearchResultEntry)) return Object.Equals(this);
 			if (!AreEqual(this.objectName, _Typed.objectName)) return false;
 			if (!AreEqual(this.attributes, _Typed.attributes)) return false;
 			return true;
@@ -1989,6 +2005,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 			public override bool Equals(object Object)
 			{
 				if (!(Object is changesSeq _Typed)) return false;
+				if (this.GetType() == typeof(changesSeq) && Object.GetType() != typeof(changesSeq)) return Object.Equals(this);
 				if (!AreEqual(this.operation, _Typed.operation)) return false;
 				if (!AreEqual(this.modification, _Typed.modification)) return false;
 				return true;
@@ -2055,6 +2072,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyRequest _Typed)) return false;
+			if (this.GetType() == typeof(ModifyRequest) && Object.GetType() != typeof(ModifyRequest)) return Object.Equals(this);
 			if (!AreEqual(this.@object, _Typed.@object)) return false;
 			if (!AreEqual(this.changes, _Typed.changes)) return false;
 			return true;
@@ -2123,6 +2141,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AddRequest _Typed)) return false;
+			if (this.GetType() == typeof(AddRequest) && Object.GetType() != typeof(AddRequest)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.attributes, _Typed.attributes)) return false;
 			return true;
@@ -2198,6 +2217,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyDNRequest _Typed)) return false;
+			if (this.GetType() == typeof(ModifyDNRequest) && Object.GetType() != typeof(ModifyDNRequest)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.newrdn, _Typed.newrdn)) return false;
 			if (!AreEqual(this.deleteoldrdn, _Typed.deleteoldrdn)) return false;
@@ -2270,6 +2290,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CompareRequest _Typed)) return false;
+			if (this.GetType() == typeof(CompareRequest) && Object.GetType() != typeof(CompareRequest)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.ava, _Typed.ava)) return false;
 			return true;
@@ -2339,6 +2360,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedRequest _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedRequest) && Object.GetType() != typeof(ExtendedRequest)) return Object.Equals(this);
 			if (!AreEqual(this.requestName, _Typed.requestName)) return false;
 			if (!AreEqual(this.requestValue, _Typed.requestValue)) return false;
 			return true;
@@ -2476,6 +2498,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtendedResponse _Typed)) return false;
+			if (this.GetType() == typeof(ExtendedResponse) && Object.GetType() != typeof(ExtendedResponse)) return Object.Equals(this);
 			if (!AreEqual(this.resultCode, _Typed.resultCode)) return false;
 			if (!AreEqual(this.matchedDN, _Typed.matchedDN)) return false;
 			if (!AreEqual(this.diagnosticMessage, _Typed.diagnosticMessage)) return false;
@@ -2554,6 +2577,7 @@ namespace Waher.Security.PKCS.Certificates.Lightweight_Directory_Access_Protocol
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IntermediateResponse _Typed)) return false;
+			if (this.GetType() == typeof(IntermediateResponse) && Object.GetType() != typeof(IntermediateResponse)) return Object.Equals(this);
 			if (!AreEqual(this.responseName, _Typed.responseName)) return false;
 			if (!AreEqual(this.responseValue, _Typed.responseValue)) return false;
 			return true;

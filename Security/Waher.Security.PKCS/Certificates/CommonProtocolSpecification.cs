@@ -129,6 +129,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OPERATION _Typed)) return false;
+			if (this.GetType() == typeof(OPERATION) && Object.GetType() != typeof(OPERATION)) return Object.Equals(this);
 			if (!AreEqual(this.ArgumentType, _Typed.ArgumentType)) return false;
 			if (!AreEqual(this.ResultType, _Typed.ResultType)) return false;
 			if (!AreEqual(this.Errors, _Typed.Errors)) return false;
@@ -208,6 +209,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ERROR _Typed)) return false;
+			if (this.GetType() == typeof(ERROR) && Object.GetType() != typeof(ERROR)) return Object.Equals(this);
 			if (!AreEqual(this.ParameterType, _Typed.ParameterType)) return false;
 			if (!AreEqual(this.errorCode, _Typed.errorCode)) return false;
 			return true;
@@ -308,6 +310,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Code _Typed)) return false;
+			if (this.GetType() == typeof(Code) && Object.GetType() != typeof(Code)) return Object.Equals(this);
 			if (!AreEqual(this.local, _Typed.local)) return false;
 			if (!AreEqual(this.@global, _Typed.@global)) return false;
 			return true;
@@ -407,6 +410,7 @@ namespace Waher.Security.PKCS.Certificates.CommonProtocolSpecification
 		public override bool Equals(object Object)
 		{
 			if (!(Object is InvokeId _Typed)) return false;
+			if (this.GetType() == typeof(InvokeId) && Object.GetType() != typeof(InvokeId)) return Object.Equals(this);
 			if (!AreEqual(this.present, _Typed.present)) return false;
 			if (!AreEqual(this.absent, _Typed.absent)) return false;
 			return true;

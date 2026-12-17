@@ -93,6 +93,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_8
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PrivateKeyInfo _Typed)) return false;
+			if (this.GetType() == typeof(PrivateKeyInfo) && Object.GetType() != typeof(PrivateKeyInfo)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.privateKeyAlgorithm, _Typed.privateKeyAlgorithm)) return false;
 			if (!AreEqual(this.privateKey, _Typed.privateKey)) return false;
@@ -190,6 +191,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_8
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncryptedPrivateKeyInfo _Typed)) return false;
+			if (this.GetType() == typeof(EncryptedPrivateKeyInfo) && Object.GetType() != typeof(EncryptedPrivateKeyInfo)) return Object.Equals(this);
 			if (!AreEqual(this.encryptionAlgorithm, _Typed.encryptionAlgorithm)) return false;
 			if (!AreEqual(this.encryptedData, _Typed.encryptedData)) return false;
 			return true;

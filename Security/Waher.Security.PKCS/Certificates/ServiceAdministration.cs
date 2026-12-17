@@ -178,6 +178,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchRule _Typed)) return false;
+			if (this.GetType() == typeof(SearchRule) && Object.GetType() != typeof(SearchRule)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.dmdId, _Typed.dmdId)) return false;
 			if (!AreEqual(this.serviceType, _Typed.serviceType)) return false;
@@ -278,6 +279,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SearchRuleId _Typed)) return false;
+			if (this.GetType() == typeof(SearchRuleId) && Object.GetType() != typeof(SearchRuleId)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.dmdId, _Typed.dmdId)) return false;
 			return true;
@@ -365,6 +367,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 			public override bool Equals(object Object)
 			{
 				if (!(Object is defaultValuesSeq _Typed)) return false;
+				if (this.GetType() == typeof(defaultValuesSeq) && Object.GetType() != typeof(defaultValuesSeq)) return Object.Equals(this);
 				if (!AreEqual(this.entryType, _Typed.entryType)) return false;
 				if (!AreEqual(this.values, _Typed.values)) return false;
 				return true;
@@ -495,6 +498,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RequestAttribute _Typed)) return false;
+			if (this.GetType() == typeof(RequestAttribute) && Object.GetType() != typeof(RequestAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 			if (!AreEqual(this.includeSubtypes, _Typed.includeSubtypes)) return false;
 			if (!AreEqualIdentifiables(this.selectedValues, this._rawselectedValues, _Typed.selectedValues, _Typed._rawselectedValues)) return false;
@@ -586,6 +590,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContextProfile _Typed)) return false;
+			if (this.GetType() == typeof(ContextProfile) && Object.GetType() != typeof(ContextProfile)) return Object.Equals(this);
 			if (!AreEqual(this.contextType, _Typed.contextType)) return false;
 			if (!AreEqualIdentifiables(this.contextValue, this._rawcontextValue, _Typed.contextValue, _Typed._rawcontextValue)) return false;
 			return true;
@@ -711,6 +716,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContextCombination _Typed)) return false;
+			if (this.GetType() == typeof(ContextCombination) && Object.GetType() != typeof(ContextCombination)) return Object.Equals(this);
 			if (!AreEqual(this.context, _Typed.context)) return false;
 			if (!AreEqual(this.and, _Typed.and)) return false;
 			if (!AreEqual(this.or, _Typed.or)) return false;
@@ -803,6 +809,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MatchingUse _Typed)) return false;
+			if (this.GetType() == typeof(MatchingUse) && Object.GetType() != typeof(MatchingUse)) return Object.Equals(this);
 			if (!AreEqual(this.restrictionType, _Typed.restrictionType)) return false;
 			if (!AreEqualIdentifiable(this.restrictionValue, this._rawrestrictionValue, _Typed.restrictionValue, _Typed._rawrestrictionValue)) return false;
 			return true;
@@ -928,6 +935,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AttributeCombination _Typed)) return false;
+			if (this.GetType() == typeof(AttributeCombination) && Object.GetType() != typeof(AttributeCombination)) return Object.Equals(this);
 			if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 			if (!AreEqual(this.and, _Typed.and)) return false;
 			if (!AreEqual(this.or, _Typed.or)) return false;
@@ -1050,6 +1058,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 			public override bool Equals(object Object)
 			{
 				if (!(Object is outputValuesChoice _Typed)) return false;
+				if (this.GetType() == typeof(outputValuesChoice) && Object.GetType() != typeof(outputValuesChoice)) return Object.Equals(this);
 				if (!AreEqual(this.selectedValues, _Typed.selectedValues)) return false;
 				if (!AreEqual(this.matchedValuesOnly, _Typed.matchedValuesOnly)) return false;
 				return true;
@@ -1131,6 +1140,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ResultAttribute _Typed)) return false;
+			if (this.GetType() == typeof(ResultAttribute) && Object.GetType() != typeof(ResultAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 			if (!AreEqual(this.outputValues, _Typed.outputValues)) return false;
 			if (!AreEqual(this.contexts, _Typed.contexts)) return false;
@@ -1207,6 +1217,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ControlOptions _Typed)) return false;
+			if (this.GetType() == typeof(ControlOptions) && Object.GetType() != typeof(ControlOptions)) return Object.Equals(this);
 			if (!AreEqual(this.serviceControls, _Typed.serviceControls)) return false;
 			if (!AreEqual(this.searchOptions, _Typed.searchOptions)) return false;
 			if (!AreEqual(this.hierarchyOptions, _Typed.hierarchyOptions)) return false;
@@ -1277,6 +1288,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EntryLimit _Typed)) return false;
+			if (this.GetType() == typeof(EntryLimit) && Object.GetType() != typeof(EntryLimit)) return Object.Equals(this);
 			if (!AreEqual(this.@default, _Typed.@default)) return false;
 			if (!AreEqual(this.max, _Typed.max)) return false;
 			return true;
@@ -1379,6 +1391,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RelaxationPolicy _Typed)) return false;
+			if (this.GetType() == typeof(RelaxationPolicy) && Object.GetType() != typeof(RelaxationPolicy)) return Object.Equals(this);
 			if (!AreEqual(this.basic, _Typed.basic)) return false;
 			if (!AreEqual(this.tightenings, _Typed.tightenings)) return false;
 			if (!AreEqual(this.relaxations, _Typed.relaxations)) return false;
@@ -1475,6 +1488,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MRMapping _Typed)) return false;
+			if (this.GetType() == typeof(MRMapping) && Object.GetType() != typeof(MRMapping)) return Object.Equals(this);
 			if (!AreEqual(this.mapping, _Typed.mapping)) return false;
 			if (!AreEqual(this.substitution, _Typed.substitution)) return false;
 			return true;
@@ -1544,6 +1558,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Mapping _Typed)) return false;
+			if (this.GetType() == typeof(Mapping) && Object.GetType() != typeof(Mapping)) return Object.Equals(this);
 			if (!AreEqual(this.mappingFunction, _Typed.mappingFunction)) return false;
 			if (!AreEqual(this.level, _Typed.level)) return false;
 			return true;
@@ -1617,6 +1632,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MRSubstitution _Typed)) return false;
+			if (this.GetType() == typeof(MRSubstitution) && Object.GetType() != typeof(MRSubstitution)) return Object.Equals(this);
 			if (!AreEqual(this.attribute, _Typed.attribute)) return false;
 			if (!AreEqual(this.oldMatchingRule, _Typed.oldMatchingRule)) return false;
 			if (!AreEqual(this.newMatchingRule, _Typed.newMatchingRule)) return false;
@@ -1753,6 +1769,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SEARCH_RULE _Typed)) return false;
+			if (this.GetType() == typeof(SEARCH_RULE) && Object.GetType() != typeof(SEARCH_RULE)) return Object.Equals(this);
 			if (!AreEqual(this.dmdId, _Typed.dmdId)) return false;
 			if (!AreEqual(this.serviceType, _Typed.serviceType)) return false;
 			if (!AreEqual(this.userClass, _Typed.userClass)) return false;
@@ -1854,6 +1871,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DefaultValuesSeq _Typed)) return false;
+			if (this.GetType() == typeof(DefaultValuesSeq) && Object.GetType() != typeof(DefaultValuesSeq)) return Object.Equals(this);
 			if (!AreEqual(this.entryType, _Typed.entryType)) return false;
 			if (!AreEqual(this.values, _Typed.values)) return false;
 			return true;
@@ -1949,6 +1967,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is REQUEST_ATTRIBUTE _Typed)) return false;
+			if (this.GetType() == typeof(REQUEST_ATTRIBUTE) && Object.GetType() != typeof(REQUEST_ATTRIBUTE)) return Object.Equals(this);
 			if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 			if (!AreEqual(this.SelectedValues, _Typed.SelectedValues)) return false;
 			if (!AreEqual(this.DefaultValues, _Typed.DefaultValues)) return false;
@@ -2058,6 +2077,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is outputValuesChoice _Typed)) return false;
+			if (this.GetType() == typeof(outputValuesChoice) && Object.GetType() != typeof(outputValuesChoice)) return Object.Equals(this);
 			if (!AreEqual(this.selectedValues, _Typed.selectedValues)) return false;
 			if (!AreEqual(this.matchedValuesOnly, _Typed.matchedValuesOnly)) return false;
 			return true;
@@ -2137,6 +2157,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RESULT_ATTRIBUTE _Typed)) return false;
+			if (this.GetType() == typeof(RESULT_ATTRIBUTE) && Object.GetType() != typeof(RESULT_ATTRIBUTE)) return Object.Equals(this);
 			if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
 			if (!AreEqual(this.outputValues, _Typed.outputValues)) return false;
 			if (!AreEqual(this.contexts, _Typed.contexts)) return false;
@@ -2216,6 +2237,7 @@ namespace Waher.Security.PKCS.Certificates.ServiceAdministration
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MATCHING_RESTRICTION _Typed)) return false;
+			if (this.GetType() == typeof(MATCHING_RESTRICTION) && Object.GetType() != typeof(MATCHING_RESTRICTION)) return Object.Equals(this);
 			if (!AreEqual(this.Restriction, _Typed.Restriction)) return false;
 			if (!AreEqual(this.Rules, _Typed.Rules)) return false;
 			if (!AreEqual(this.id, _Typed.id)) return false;

@@ -194,6 +194,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ORAddress _Typed)) return false;
+			if (this.GetType() == typeof(ORAddress) && Object.GetType() != typeof(ORAddress)) return Object.Equals(this);
 			if (!AreEqual(this.built_in_standard_attributes, _Typed.built_in_standard_attributes)) return false;
 			if (!AreEqual(this.built_in_domain_defined_attributes, _Typed.built_in_domain_defined_attributes)) return false;
 			if (!AreEqual(this.extension_attributes, _Typed.extension_attributes)) return false;
@@ -346,6 +347,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BuiltInStandardAttributes _Typed)) return false;
+			if (this.GetType() == typeof(BuiltInStandardAttributes) && Object.GetType() != typeof(BuiltInStandardAttributes)) return Object.Equals(this);
 			if (!AreEqual(this.country_name, _Typed.country_name)) return false;
 			if (!AreEqual(this.administration_domain_name, _Typed.administration_domain_name)) return false;
 			if (!AreEqual(this.network_address, _Typed.network_address)) return false;
@@ -481,6 +483,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CountryName _Typed)) return false;
+			if (this.GetType() == typeof(CountryName) && Object.GetType() != typeof(CountryName)) return Object.Equals(this);
 			if (!AreEqual(this.x121_dcc_code, _Typed.x121_dcc_code)) return false;
 			if (!AreEqual(this.iso_3166_alpha2_code, _Typed.iso_3166_alpha2_code)) return false;
 			return true;
@@ -602,6 +605,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AdministrationDomainName _Typed)) return false;
+			if (this.GetType() == typeof(AdministrationDomainName) && Object.GetType() != typeof(AdministrationDomainName)) return Object.Equals(this);
 			if (!AreEqual(this.numeric, _Typed.numeric)) return false;
 			if (!AreEqual(this.printable, _Typed.printable)) return false;
 			return true;
@@ -714,6 +718,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PrivateDomainName _Typed)) return false;
+			if (this.GetType() == typeof(PrivateDomainName) && Object.GetType() != typeof(PrivateDomainName)) return Object.Equals(this);
 			if (!AreEqual(this.numeric, _Typed.numeric)) return false;
 			if (!AreEqual(this.printable, _Typed.printable)) return false;
 			return true;
@@ -852,6 +857,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PersonalName _Typed)) return false;
+			if (this.GetType() == typeof(PersonalName) && Object.GetType() != typeof(PersonalName)) return Object.Equals(this);
 			if (!AreEqual(this.surname, _Typed.surname)) return false;
 			if (!AreEqual(this.given_name, _Typed.given_name)) return false;
 			if (!AreEqual(this.initials, _Typed.initials)) return false;
@@ -934,6 +940,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BuiltInDomainDefinedAttribute _Typed)) return false;
+			if (this.GetType() == typeof(BuiltInDomainDefinedAttribute) && Object.GetType() != typeof(BuiltInDomainDefinedAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;
@@ -1012,6 +1019,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EXTENSION_ATTRIBUTE _Typed)) return false;
+			if (this.GetType() == typeof(EXTENSION_ATTRIBUTE) && Object.GetType() != typeof(EXTENSION_ATTRIBUTE)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Type, _Typed.Type)) return false;
 			return true;
@@ -1086,6 +1094,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtensionAttribute _Typed)) return false;
+			if (this.GetType() == typeof(ExtensionAttribute) && Object.GetType() != typeof(ExtensionAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.extension_attribute_type, _Typed.extension_attribute_type)) return false;
 			if (!AreEqual(this.extension_attribute_value, _Typed.extension_attribute_value)) return false;
 			return true;
@@ -1313,6 +1322,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeSet _Typed)) return false;
+				if (this.GetType() == typeof(TypeSet) && Object.GetType() != typeof(TypeSet)) return Object.Equals(this);
 				if (!AreEqual(this.surname, _Typed.surname)) return false;
 				if (!AreEqual(this.given_name, _Typed.given_name)) return false;
 				if (!AreEqual(this.initials, _Typed.initials)) return false;
@@ -1516,6 +1526,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.x121_dcc_code, _Typed.x121_dcc_code)) return false;
 				if (!AreEqual(this.iso_3166_alpha2_code, _Typed.iso_3166_alpha2_code)) return false;
 				return true;
@@ -1657,6 +1668,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.numeric_code, _Typed.numeric_code)) return false;
 				if (!AreEqual(this.printable_code, _Typed.printable_code)) return false;
 				return true;
@@ -1968,6 +1980,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeSet _Typed)) return false;
+				if (this.GetType() == typeof(TypeSet) && Object.GetType() != typeof(TypeSet)) return Object.Equals(this);
 				if (!AreEqual(this.printable_address, _Typed.printable_address)) return false;
 				if (!AreEqual(this.teletex_string, _Typed.teletex_string)) return false;
 				return true;
@@ -2249,6 +2262,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PDSParameter _Typed)) return false;
+			if (this.GetType() == typeof(PDSParameter) && Object.GetType() != typeof(PDSParameter)) return Object.Equals(this);
 			if (!AreEqual(this.printable_string, _Typed.printable_string)) return false;
 			if (!AreEqual(this.teletex_string, _Typed.teletex_string)) return false;
 			return true;
@@ -2338,6 +2352,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 				public override bool Equals(object Object)
 				{
 					if (!(Object is e163_4_addressSeq _Typed)) return false;
+					if (this.GetType() == typeof(e163_4_addressSeq) && Object.GetType() != typeof(e163_4_addressSeq)) return Object.Equals(this);
 					if (!AreEqual(this.number, _Typed.number)) return false;
 					if (!AreEqual(this.sub_address, _Typed.sub_address)) return false;
 					return true;
@@ -2436,6 +2451,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.e163_4_address, _Typed.e163_4_address)) return false;
 				if (!AreEqual(this.psap_address, _Typed.psap_address)) return false;
 				return true;
@@ -2546,6 +2562,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PresentationAddress _Typed)) return false;
+			if (this.GetType() == typeof(PresentationAddress) && Object.GetType() != typeof(PresentationAddress)) return Object.Equals(this);
 			if (!AreEqual(this.pSelector, _Typed.pSelector)) return false;
 			if (!AreEqual(this.sSelector, _Typed.sSelector)) return false;
 			if (!AreEqual(this.tSelector, _Typed.tSelector)) return false;
@@ -2697,6 +2714,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_X400Address_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TeletexDomainDefinedAttribute _Typed)) return false;
+			if (this.GetType() == typeof(TeletexDomainDefinedAttribute) && Object.GetType() != typeof(TeletexDomainDefinedAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.@value, _Typed.@value)) return false;
 			return true;

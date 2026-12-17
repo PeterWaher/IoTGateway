@@ -117,6 +117,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is FieldID _Typed)) return false;
+			if (this.GetType() == typeof(FieldID) && Object.GetType() != typeof(FieldID)) return Object.Equals(this);
 			if (!AreEqual(this.fieldType, _Typed.fieldType)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -186,6 +187,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ECDSA_Sig_Value _Typed)) return false;
+			if (this.GetType() == typeof(ECDSA_Sig_Value) && Object.GetType() != typeof(ECDSA_Sig_Value)) return Object.Equals(this);
 			if (!AreEqual(this.r, _Typed.r)) return false;
 			if (!AreEqual(this.s, _Typed.s)) return false;
 			return true;
@@ -262,6 +264,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Characteristic_two _Typed)) return false;
+			if (this.GetType() == typeof(Characteristic_two) && Object.GetType() != typeof(Characteristic_two)) return Object.Equals(this);
 			if (!AreEqual(this.m, _Typed.m)) return false;
 			if (!AreEqual(this.basis, _Typed.basis)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
@@ -336,6 +339,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Pentanomial _Typed)) return false;
+			if (this.GetType() == typeof(Pentanomial) && Object.GetType() != typeof(Pentanomial)) return Object.Equals(this);
 			if (!AreEqual(this.k1, _Typed.k1)) return false;
 			if (!AreEqual(this.k2, _Typed.k2)) return false;
 			if (!AreEqual(this.k3, _Typed.k3)) return false;
@@ -450,6 +454,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Parameters _Typed)) return false;
+			if (this.GetType() == typeof(Parameters) && Object.GetType() != typeof(Parameters)) return Object.Equals(this);
 			if (!AreEqual(this.ecParameters, _Typed.ecParameters)) return false;
 			if (!AreEqual(this.namedCurve, _Typed.namedCurve)) return false;
 			if (!AreEqual(this.implicitlyCA, _Typed.implicitlyCA)) return false;
@@ -535,6 +540,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ECParameters _Typed)) return false;
+			if (this.GetType() == typeof(ECParameters) && Object.GetType() != typeof(ECParameters)) return Object.Equals(this);
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			if (!AreEqual(this.fieldID, _Typed.fieldID)) return false;
 			if (!AreEqual(this.curve, _Typed.curve)) return false;
@@ -623,6 +629,7 @@ namespace Waher.Security.PKCS.Certificates.ANSI_X9_62
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Curve _Typed)) return false;
+			if (this.GetType() == typeof(Curve) && Object.GetType() != typeof(Curve)) return Object.Equals(this);
 			if (!AreEqual(this.a, _Typed.a)) return false;
 			if (!AreEqual(this.b, _Typed.b)) return false;
 			if (!AreEqual(this.seed, _Typed.seed)) return false;

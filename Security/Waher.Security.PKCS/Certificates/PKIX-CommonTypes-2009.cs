@@ -90,6 +90,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ATTRIBUTE _Typed)) return false;
+			if (this.GetType() == typeof(ATTRIBUTE) && Object.GetType() != typeof(ATTRIBUTE)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.Type, _Typed.Type)) return false;
 			if (!AreEqual(this.equality_match, _Typed.equality_match)) return false;
@@ -187,6 +188,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MATCHING_RULE _Typed)) return false;
+			if (this.GetType() == typeof(MATCHING_RULE) && Object.GetType() != typeof(MATCHING_RULE)) return Object.Equals(this);
 			if (!AreEqual(this.ParentMatchingRules, _Typed.ParentMatchingRules)) return false;
 			if (!AreEqual(this.AssertionType, _Typed.AssertionType)) return false;
 			if (!AreEqual(this.uniqueMatchIndicator, _Typed.uniqueMatchIndicator)) return false;
@@ -282,6 +284,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AttributeSet _Typed)) return false;
+			if (this.GetType() == typeof(AttributeSet) && Object.GetType() != typeof(AttributeSet)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqualIdentifiables(this.values, this._rawvalues, _Typed.values, _Typed._rawvalues)) return false;
 			return true;
@@ -354,6 +357,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SingleAttribute _Typed)) return false;
+			if (this.GetType() == typeof(SingleAttribute) && Object.GetType() != typeof(SingleAttribute)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqualIdentifiable(this.@value, this._rawvalue, _Typed.@value, _Typed._rawvalue)) return false;
 			return true;
@@ -431,6 +435,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EXTENSION _Typed)) return false;
+			if (this.GetType() == typeof(EXTENSION) && Object.GetType() != typeof(EXTENSION)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			if (!AreEqual(this.ExtnType, _Typed.ExtnType)) return false;
 			if (!AreEqual(this.Critical, _Typed.Critical)) return false;
@@ -518,6 +523,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Extension _Typed)) return false;
+			if (this.GetType() == typeof(Extension) && Object.GetType() != typeof(Extension)) return Object.Equals(this);
 			if (!AreEqual(this.extnID, _Typed.extnID)) return false;
 			if (!AreEqual(this.critical, _Typed.critical)) return false;
 			if (!AreEqualIdentifiable(this.extnValue, this._rawextnValue, _Typed.extnValue, _Typed._rawextnValue)) return false;
@@ -600,6 +606,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX_CommonTypes_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SecurityCategory _Typed)) return false;
+			if (this.GetType() == typeof(SecurityCategory) && Object.GetType() != typeof(SecurityCategory)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqualIdentifiable(this.@value, this._rawvalue, _Typed.@value, _Typed._rawvalue)) return false;
 			return true;

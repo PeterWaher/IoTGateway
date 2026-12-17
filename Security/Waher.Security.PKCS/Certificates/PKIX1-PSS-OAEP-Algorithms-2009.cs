@@ -254,7 +254,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -365,7 +367,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -476,7 +480,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -587,7 +593,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -791,7 +799,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -871,7 +881,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -951,7 +963,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1031,7 +1045,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1110,6 +1126,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EncodingParametersValue _Typed)) return false;
+			if (this.GetType() == typeof(EncodingParametersValue) && Object.GetType() != typeof(EncodingParametersValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1199,6 +1216,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is HashAlgorithm _Typed)) return false;
+			if (this.GetType() == typeof(HashAlgorithm) && Object.GetType() != typeof(HashAlgorithm)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1254,7 +1272,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1334,7 +1354,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1414,7 +1436,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1494,7 +1518,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1574,7 +1600,9 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1689,6 +1717,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MaskGenAlgorithm _Typed)) return false;
+			if (this.GetType() == typeof(MaskGenAlgorithm) && Object.GetType() != typeof(MaskGenAlgorithm)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1792,6 +1821,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PSourceAlgorithm _Typed)) return false;
+			if (this.GetType() == typeof(PSourceAlgorithm) && Object.GetType() != typeof(PSourceAlgorithm)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -1901,6 +1931,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RSASSA_PSS_params _Typed)) return false;
+			if (this.GetType() == typeof(RSASSA_PSS_params) && Object.GetType() != typeof(RSASSA_PSS_params)) return Object.Equals(this);
 			if (!AreEqual(this.hashAlgorithm, _Typed.hashAlgorithm)) return false;
 			if (!AreEqual(this.maskGenAlgorithm, _Typed.maskGenAlgorithm)) return false;
 			if (!AreEqual(this.saltLength, _Typed.saltLength)) return false;
@@ -1998,6 +2029,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1_PSS_OAEP_Algorithms_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RSAES_OAEP_params _Typed)) return false;
+			if (this.GetType() == typeof(RSAES_OAEP_params) && Object.GetType() != typeof(RSAES_OAEP_params)) return Object.Equals(this);
 			if (!AreEqual(this.hashFunc, _Typed.hashFunc)) return false;
 			if (!AreEqual(this.maskGenFunc, _Typed.maskGenFunc)) return false;
 			if (!AreEqual(this.pSourceFunc, _Typed.pSourceFunc)) return false;

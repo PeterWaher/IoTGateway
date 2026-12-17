@@ -89,6 +89,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is HierarchicalAgreement _Typed)) return false;
+			if (this.GetType() == typeof(HierarchicalAgreement) && Object.GetType() != typeof(HierarchicalAgreement)) return Object.Equals(this);
 			if (!AreEqual(this.rdn, _Typed.rdn)) return false;
 			if (!AreEqual(this.immediateSuperior, _Typed.immediateSuperior)) return false;
 			return true;
@@ -199,6 +200,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SuperiorToSubordinate _Typed)) return false;
+			if (this.GetType() == typeof(SuperiorToSubordinate) && Object.GetType() != typeof(SuperiorToSubordinate)) return Object.Equals(this);
 			if (!AreEqual(this.contextPrefixInfo, _Typed.contextPrefixInfo)) return false;
 			if (!AreEqual(this.entryInfo, _Typed.entryInfo)) return false;
 			if (!AreEqual(this.immediateSuperiorInfo, _Typed.immediateSuperiorInfo)) return false;
@@ -312,6 +314,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Vertex _Typed)) return false;
+			if (this.GetType() == typeof(Vertex) && Object.GetType() != typeof(Vertex)) return Object.Equals(this);
 			if (!AreEqual(this.rdn, _Typed.rdn)) return false;
 			if (!AreEqual(this.admPointInfo, _Typed.admPointInfo)) return false;
 			if (!AreEqual(this.subentries, _Typed.subentries)) return false;
@@ -388,6 +391,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubentryInfo _Typed)) return false;
+			if (this.GetType() == typeof(SubentryInfo) && Object.GetType() != typeof(SubentryInfo)) return Object.Equals(this);
 			if (!AreEqual(this.rdn, _Typed.rdn)) return false;
 			if (!AreEqual(this.info, _Typed.info)) return false;
 			return true;
@@ -496,6 +500,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubordinateToSuperior _Typed)) return false;
+			if (this.GetType() == typeof(SubordinateToSuperior) && Object.GetType() != typeof(SubordinateToSuperior)) return Object.Equals(this);
 			if (!AreEqual(this.accessPoints, _Typed.accessPoints)) return false;
 			if (!AreEqual(this.@alias, _Typed.@alias)) return false;
 			if (!AreEqual(this.entryInfo, _Typed.entryInfo)) return false;
@@ -565,6 +570,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NonSpecificHierarchicalAgreement _Typed)) return false;
+			if (this.GetType() == typeof(NonSpecificHierarchicalAgreement) && Object.GetType() != typeof(NonSpecificHierarchicalAgreement)) return Object.Equals(this);
 			if (!AreEqual(this.immediateSuperior, _Typed.immediateSuperior)) return false;
 			return true;
 		}
@@ -670,6 +676,7 @@ namespace Waher.Security.PKCS.Certificates.HierarchicalOperationalBindings
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NHOBSubordinateToSuperior _Typed)) return false;
+			if (this.GetType() == typeof(NHOBSubordinateToSuperior) && Object.GetType() != typeof(NHOBSubordinateToSuperior)) return Object.Equals(this);
 			if (!AreEqual(this.accessPoints, _Typed.accessPoints)) return false;
 			if (!AreEqual(this.subentries, _Typed.subentries)) return false;
 			return true;

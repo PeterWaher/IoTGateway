@@ -90,6 +90,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_REQ _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_REQ) && Object.GetType() != typeof(SPKM_REQ)) return Object.Equals(this);
 			if (!AreEqual(this.requestToken, _Typed.requestToken)) return false;
 			if (!AreEqual(this.certif_data, _Typed.certif_data)) return false;
 			if (!AreEqual(this.auth_data, _Typed.auth_data)) return false;
@@ -164,6 +165,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificationData _Typed)) return false;
+			if (this.GetType() == typeof(CertificationData) && Object.GetType() != typeof(CertificationData)) return Object.Equals(this);
 			if (!AreEqual(this.certificationPath, _Typed.certificationPath)) return false;
 			if (!AreEqual(this.certificateRevocationList, _Typed.certificateRevocationList)) return false;
 			return true;
@@ -248,6 +250,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificationPath _Typed)) return false;
+			if (this.GetType() == typeof(CertificationPath) && Object.GetType() != typeof(CertificationPath)) return Object.Equals(this);
 			if (!AreEqual(this.userKeyId, _Typed.userKeyId)) return false;
 			if (!AreEqual(this.userCertif, _Typed.userCertif)) return false;
 			if (!AreEqual(this.verifKeyId, _Typed.verifKeyId)) return false;
@@ -327,6 +330,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is REQ_TOKEN _Typed)) return false;
+			if (this.GetType() == typeof(REQ_TOKEN) && Object.GetType() != typeof(REQ_TOKEN)) return Object.Equals(this);
 			if (!AreEqual(this.req_contents, _Typed.req_contents)) return false;
 			if (!AreEqual(this.algId, _Typed.algId)) return false;
 			if (!AreEqual(this.req_integrity, _Typed.req_integrity)) return false;
@@ -438,6 +442,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Req_contents _Typed)) return false;
+			if (this.GetType() == typeof(Req_contents) && Object.GetType() != typeof(Req_contents)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.pvno, _Typed.pvno)) return false;
@@ -542,6 +547,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Context_Data _Typed)) return false;
+			if (this.GetType() == typeof(Context_Data) && Object.GetType() != typeof(Context_Data)) return Object.Equals(this);
 			if (!AreEqual(this.channelId, _Typed.channelId)) return false;
 			if (!AreEqual(this.seq_number, _Typed.seq_number)) return false;
 			if (!AreEqual(this.options, _Typed.options)) return false;
@@ -661,6 +667,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Conf_Algs _Typed)) return false;
+			if (this.GetType() == typeof(Conf_Algs) && Object.GetType() != typeof(Conf_Algs)) return Object.Equals(this);
 			if (!AreEqual(this.algs, _Typed.algs)) return false;
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			return true;
@@ -732,6 +739,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_REP_TI _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_REP_TI) && Object.GetType() != typeof(SPKM_REP_TI)) return Object.Equals(this);
 			if (!AreEqual(this.responseToken, _Typed.responseToken)) return false;
 			if (!AreEqual(this.certif_data, _Typed.certif_data)) return false;
 			return true;
@@ -805,6 +813,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is REP_TI_TOKEN _Typed)) return false;
+			if (this.GetType() == typeof(REP_TI_TOKEN) && Object.GetType() != typeof(REP_TI_TOKEN)) return Object.Equals(this);
 			if (!AreEqual(this.rep_ti_contents, _Typed.rep_ti_contents)) return false;
 			if (!AreEqual(this.algId, _Typed.algId)) return false;
 			if (!AreEqual(this.rep_ti_integ, _Typed.rep_ti_integ)) return false;
@@ -917,6 +926,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Rep_ti_contents _Typed)) return false;
+			if (this.GetType() == typeof(Rep_ti_contents) && Object.GetType() != typeof(Rep_ti_contents)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.pvno, _Typed.pvno)) return false;
@@ -1010,6 +1020,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_REP_IT _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_REP_IT) && Object.GetType() != typeof(SPKM_REP_IT)) return Object.Equals(this);
 			if (!AreEqual(this.responseToken, _Typed.responseToken)) return false;
 			if (!AreEqual(this.algId, _Typed.algId)) return false;
 			if (!AreEqual(this.rep_it_integ, _Typed.rep_it_integ)) return false;
@@ -1103,6 +1114,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is REP_IT_TOKEN _Typed)) return false;
+			if (this.GetType() == typeof(REP_IT_TOKEN) && Object.GetType() != typeof(REP_IT_TOKEN)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.randSrc, _Typed.randSrc)) return false;
@@ -1186,6 +1198,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_ERROR _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_ERROR) && Object.GetType() != typeof(SPKM_ERROR)) return Object.Equals(this);
 			if (!AreEqual(this.errorToken, _Typed.errorToken)) return false;
 			if (!AreEqual(this.algId, _Typed.algId)) return false;
 			if (!AreEqual(this.integrity, _Typed.integrity)) return false;
@@ -1262,6 +1275,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ERROR_TOKEN _Typed)) return false;
+			if (this.GetType() == typeof(ERROR_TOKEN) && Object.GetType() != typeof(ERROR_TOKEN)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			return true;
@@ -1332,6 +1346,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_MIC _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_MIC) && Object.GetType() != typeof(SPKM_MIC)) return Object.Equals(this);
 			if (!AreEqual(this.mic_header, _Typed.mic_header)) return false;
 			if (!AreEqual(this.int_cksum, _Typed.int_cksum)) return false;
 			return true;
@@ -1414,6 +1429,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Mic_Header _Typed)) return false;
+			if (this.GetType() == typeof(Mic_Header) && Object.GetType() != typeof(Mic_Header)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.int_alg, _Typed.int_alg)) return false;
@@ -1488,6 +1504,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SeqNum _Typed)) return false;
+			if (this.GetType() == typeof(SeqNum) && Object.GetType() != typeof(SeqNum)) return Object.Equals(this);
 			if (!AreEqual(this.num, _Typed.num)) return false;
 			if (!AreEqual(this.dir_ind, _Typed.dir_ind)) return false;
 			return true;
@@ -1558,6 +1575,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_WRAP _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_WRAP) && Object.GetType() != typeof(SPKM_WRAP)) return Object.Equals(this);
 			if (!AreEqual(this.wrap_header, _Typed.wrap_header)) return false;
 			if (!AreEqual(this.wrap_body, _Typed.wrap_body)) return false;
 			return true;
@@ -1644,6 +1662,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Wrap_Header _Typed)) return false;
+			if (this.GetType() == typeof(Wrap_Header) && Object.GetType() != typeof(Wrap_Header)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.int_alg, _Typed.int_alg)) return false;
@@ -1720,6 +1739,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Wrap_Body _Typed)) return false;
+			if (this.GetType() == typeof(Wrap_Body) && Object.GetType() != typeof(Wrap_Body)) return Object.Equals(this);
 			if (!AreEqual(this.int_cksum, _Typed.int_cksum)) return false;
 			if (!AreEqual(this.data, _Typed.data)) return false;
 			return true;
@@ -1819,6 +1839,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Conf_Alg _Typed)) return false;
+			if (this.GetType() == typeof(Conf_Alg) && Object.GetType() != typeof(Conf_Alg)) return Object.Equals(this);
 			if (!AreEqual(this.algId, _Typed.algId)) return false;
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			return true;
@@ -1889,6 +1910,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKM_DEL _Typed)) return false;
+			if (this.GetType() == typeof(SPKM_DEL) && Object.GetType() != typeof(SPKM_DEL)) return Object.Equals(this);
 			if (!AreEqual(this.del_header, _Typed.del_header)) return false;
 			if (!AreEqual(this.int_cksum, _Typed.int_cksum)) return false;
 			return true;
@@ -1971,6 +1993,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Del_Header _Typed)) return false;
+			if (this.GetType() == typeof(Del_Header) && Object.GetType() != typeof(Del_Header)) return Object.Equals(this);
 			if (!AreEqual(this.tok_id, _Typed.tok_id)) return false;
 			if (!AreEqual(this.context_id, _Typed.context_id)) return false;
 			if (!AreEqual(this.int_alg, _Typed.int_alg)) return false;
@@ -2045,6 +2068,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is InitialContextToken _Typed)) return false;
+			if (this.GetType() == typeof(InitialContextToken) && Object.GetType() != typeof(InitialContextToken)) return Object.Equals(this);
 			if (!AreEqual(this.thisMech, _Typed.thisMech)) return false;
 			if (!AreEqual(this.innerContextToken, _Typed.innerContextToken)) return false;
 			return true;
@@ -2210,6 +2234,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SPKMInnerContextToken _Typed)) return false;
+			if (this.GetType() == typeof(SPKMInnerContextToken) && Object.GetType() != typeof(SPKMInnerContextToken)) return Object.Equals(this);
 			if (!AreEqual(this.req, _Typed.req)) return false;
 			if (!AreEqual(this.rep_ti, _Typed.rep_ti)) return false;
 			if (!AreEqual(this.rep_it, _Typed.rep_it)) return false;
@@ -2290,6 +2315,7 @@ namespace Waher.Security.PKCS.Certificates.SpkmGssTokens
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthorizationDataSeq _Typed)) return false;
+			if (this.GetType() == typeof(AuthorizationDataSeq) && Object.GetType() != typeof(AuthorizationDataSeq)) return Object.Equals(this);
 			if (!AreEqual(this.ad_type, _Typed.ad_type)) return false;
 			if (!AreEqual(this.ad_data, _Typed.ad_data)) return false;
 			return true;

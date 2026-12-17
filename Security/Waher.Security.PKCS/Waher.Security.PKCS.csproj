@@ -696,7 +696,7 @@
   </ItemGroup>
 
 	<!--
-		C# classes are generated from two root modules, and the modules they import, directly or
+		C# classes are generated from four root modules, and the modules they import, directly or
 		indirectly:
 
 		* The PKCS #12 module (RFC 7292, in Certificates\Asn1\PKCS#12): PKCS #1, #5, #7, #8, #9,
@@ -708,6 +708,16 @@
 		  (DIGEST-ALGORITHM, SIGNATURE-ALGORITHM, PUBLIC-KEY, etc.) and algorithms, used by
 		  more recent ASN.1 modules.
 
+		* The CMSAesRsaesOaep-2009 module (RFC 5911, in Certificates\Asn1\RFC5911): AES content
+		  encryption and key wrap algorithms, used for instance by the key agreement algorithms
+		  of RFC 8410 (X25519 and X448).
+
+		* The KEMAlgorithmInformation-2023 module (RFC 9629, in Certificates\Asn1\RFC9629): The
+		  KEM-ALGORITHM information object class, describing Key Encapsulation Mechanisms, used
+		  for instance by ML-KEM (RFC 9935).
+
+		The last two import RFC 5912 modules, found in the import folder (-f switch).
+
 		Generating all modules in the same run ensures each module (and each predefined class,
 		such as TYPE-IDENTIFIER) is generated once, and that types identified by Object
 		Identifiers support the Object Identifiers of information objects defined in any of the
@@ -715,13 +725,13 @@
 
 		Libraries extending the object model with ASN.1 modules of their own, importing these
 		modules, must reference the code generated here, instead of generating it again: Use
-		the -r switch of Waher.Utility.Asn1ToCSharp, with the folder of the imported modules,
-		and the namespace Waher.Security.PKCS.Certificates. Example (Waher.Security.SHA3):
+		the -r switch of Waher.Utility.Asn1ToCSharp, once for each folder of imported modules,
+		with the namespace Waher.Security.PKCS.Certificates. Example (Waher.Security.SHA3):
 
 		-r "$(ProjectDir)..\Waher.Security.PKCS\Certificates\Asn1\RFC5912" Waher.Security.PKCS.Certificates
 	-->
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
-		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PKCS.Certificates -o &quot;$(ProjectDir)Certificates&quot; -i &quot;$(ProjectDir)Certificates\Asn1\PKCS#12\RFC7292.asn1&quot; -i &quot;$(ProjectDir)Certificates\Asn1\RFC5912\PKIX1Explicit-2009.asn1&quot;" />
+		<Exec Command="&quot;$(ProjectDir)..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Debug\net8.0\win-x86\Waher.Utility.Asn1ToCSharp.exe&quot; -n Waher.Security.PKCS.Certificates -o &quot;$(ProjectDir)Certificates&quot; -f &quot;$(ProjectDir)Certificates\Asn1\RFC5912&quot; -i &quot;$(ProjectDir)Certificates\Asn1\PKCS#12\RFC7292.asn1&quot; -i &quot;$(ProjectDir)Certificates\Asn1\RFC5912\PKIX1Explicit-2009.asn1&quot; -i &quot;$(ProjectDir)Certificates\Asn1\RFC5911\CMSAesRsaesOaep-2009.asn1&quot; -i &quot;$(ProjectDir)Certificates\Asn1\RFC9629\KEMAlgorithmInformation-2023.asn1&quot;" />
 	</Target>
 
 </Project>

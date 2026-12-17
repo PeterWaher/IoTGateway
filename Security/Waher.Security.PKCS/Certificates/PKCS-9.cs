@@ -350,6 +350,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -566,6 +567,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 				public override bool Equals(object Object)
 				{
 					if (!(Object is directoryStringChoice _Typed)) return false;
+					if (this.GetType() == typeof(directoryStringChoice) && Object.GetType() != typeof(directoryStringChoice)) return Object.Equals(this);
 					if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 					if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 					if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -694,6 +696,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.ia5String, _Typed.ia5String)) return false;
 				if (!AreEqual(this.directoryString, _Typed.directoryString)) return false;
 				return true;
@@ -910,6 +913,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1001,6 +1005,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1216,6 +1221,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1308,6 +1314,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1392,6 +1399,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1475,6 +1483,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1689,6 +1698,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1809,6 +1819,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ContentTypeValue _Typed)) return false;
+			if (this.GetType() == typeof(ContentTypeValue) && Object.GetType() != typeof(ContentTypeValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1893,6 +1904,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MessageDigestValue _Typed)) return false;
+			if (this.GetType() == typeof(MessageDigestValue) && Object.GetType() != typeof(MessageDigestValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2008,6 +2020,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RandomNonceValue _Typed)) return false;
+			if (this.GetType() == typeof(RandomNonceValue) && Object.GetType() != typeof(RandomNonceValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2092,6 +2105,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SequenceNumberValue _Typed)) return false;
+			if (this.GetType() == typeof(SequenceNumberValue) && Object.GetType() != typeof(SequenceNumberValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2307,6 +2321,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2427,6 +2442,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtensionRequestValue _Typed)) return false;
+			if (this.GetType() == typeof(ExtensionRequestValue) && Object.GetType() != typeof(ExtensionRequestValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2482,6 +2498,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2565,6 +2582,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2649,6 +2667,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2864,6 +2883,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2984,6 +3004,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SMIMECapabilitiesValue _Typed)) return false;
+			if (this.GetType() == typeof(SMIMECapabilitiesValue) && Object.GetType() != typeof(SMIMECapabilitiesValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3072,6 +3093,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SMIMECapability _Typed)) return false;
+			if (this.GetType() == typeof(SMIMECapability) && Object.GetType() != typeof(SMIMECapability)) return Object.Equals(this);
 			if (!AreEqual(this.algorithm, _Typed.algorithm)) return false;
 			if (!AreEqualIdentifiable(this.parameters, this._rawparameters, _Typed.parameters, _Typed._rawparameters)) return false;
 			return true;
@@ -3244,6 +3266,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 				public override bool Equals(object Object)
 				{
 					if (!(Object is directoryStringChoice _Typed)) return false;
+					if (this.GetType() == typeof(directoryStringChoice) && Object.GetType() != typeof(directoryStringChoice)) return Object.Equals(this);
 					if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 					if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 					if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -3372,6 +3395,7 @@ namespace Waher.Security.PKCS.Certificates.PKCS_9
 			public override bool Equals(object Object)
 			{
 				if (!(Object is AssertionTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(AssertionTypeChoice) && Object.GetType() != typeof(AssertionTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.ia5String, _Typed.ia5String)) return false;
 				if (!AreEqual(this.directoryString, _Typed.directoryString)) return false;
 				return true;

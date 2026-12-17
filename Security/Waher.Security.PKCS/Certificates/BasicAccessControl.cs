@@ -66,6 +66,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -183,6 +184,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 				public override bool Equals(object Object)
 				{
 					if (!(Object is itemFirstSeq _Typed)) return false;
+					if (this.GetType() == typeof(itemFirstSeq) && Object.GetType() != typeof(itemFirstSeq)) return Object.Equals(this);
 					if (!AreEqual(this.protectedItems, _Typed.protectedItems)) return false;
 					if (!AreEqual(this.itemPermissions, _Typed.itemPermissions)) return false;
 					return true;
@@ -251,6 +253,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 				public override bool Equals(object Object)
 				{
 					if (!(Object is userFirstSeq _Typed)) return false;
+					if (this.GetType() == typeof(userFirstSeq) && Object.GetType() != typeof(userFirstSeq)) return Object.Equals(this);
 					if (!AreEqual(this.userClasses, _Typed.userClasses)) return false;
 					if (!AreEqual(this.userPermissions, _Typed.userPermissions)) return false;
 					return true;
@@ -349,6 +352,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 			public override bool Equals(object Object)
 			{
 				if (!(Object is itemOrUserFirstChoice _Typed)) return false;
+				if (this.GetType() == typeof(itemOrUserFirstChoice) && Object.GetType() != typeof(itemOrUserFirstChoice)) return Object.Equals(this);
 				if (!AreEqual(this.itemFirst, _Typed.itemFirst)) return false;
 				if (!AreEqual(this.userFirst, _Typed.userFirst)) return false;
 				return true;
@@ -425,6 +429,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ACIItem _Typed)) return false;
+			if (this.GetType() == typeof(ACIItem) && Object.GetType() != typeof(ACIItem)) return Object.Equals(this);
 			if (!AreEqual(this.identificationTag, _Typed.identificationTag)) return false;
 			if (!AreEqual(this.precedence, _Typed.precedence)) return false;
 			if (!AreEqual(this.authenticationLevel, _Typed.authenticationLevel)) return false;
@@ -632,6 +637,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ProtectedItems _Typed)) return false;
+			if (this.GetType() == typeof(ProtectedItems) && Object.GetType() != typeof(ProtectedItems)) return Object.Equals(this);
 			if (!AreEqual(this.entry, _Typed.entry)) return false;
 			if (!AreEqual(this.allUserAttributeTypes, _Typed.allUserAttributeTypes)) return false;
 			if (!AreEqual(this.attributeType, _Typed.attributeType)) return false;
@@ -722,6 +728,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is MaxValueCount _Typed)) return false;
+			if (this.GetType() == typeof(MaxValueCount) && Object.GetType() != typeof(MaxValueCount)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.maxCount, _Typed.maxCount)) return false;
 			return true;
@@ -790,6 +797,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RestrictedValue _Typed)) return false;
+			if (this.GetType() == typeof(RestrictedValue) && Object.GetType() != typeof(RestrictedValue)) return Object.Equals(this);
 			if (!AreEqual(this.type, _Typed.type)) return false;
 			if (!AreEqual(this.valuesIn, _Typed.valuesIn)) return false;
 			return true;
@@ -902,6 +910,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UserClasses _Typed)) return false;
+			if (this.GetType() == typeof(UserClasses) && Object.GetType() != typeof(UserClasses)) return Object.Equals(this);
 			if (!AreEqual(this.allUsers, _Typed.allUsers)) return false;
 			if (!AreEqual(this.thisEntry, _Typed.thisEntry)) return false;
 			if (!AreEqual(this.name, _Typed.name)) return false;
@@ -990,6 +999,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ItemPermission _Typed)) return false;
+			if (this.GetType() == typeof(ItemPermission) && Object.GetType() != typeof(ItemPermission)) return Object.Equals(this);
 			if (!AreEqual(this.precedence, _Typed.precedence)) return false;
 			if (!AreEqual(this.userClasses, _Typed.userClasses)) return false;
 			if (!AreEqual(this.grantsAndDenials, _Typed.grantsAndDenials)) return false;
@@ -1074,6 +1084,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UserPermission _Typed)) return false;
+			if (this.GetType() == typeof(UserPermission) && Object.GetType() != typeof(UserPermission)) return Object.Equals(this);
 			if (!AreEqual(this.precedence, _Typed.precedence)) return false;
 			if (!AreEqual(this.protectedItems, _Typed.protectedItems)) return false;
 			if (!AreEqual(this.grantsAndDenials, _Typed.grantsAndDenials)) return false;
@@ -1159,6 +1170,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 			public override bool Equals(object Object)
 			{
 				if (!(Object is basicLevelsSeq _Typed)) return false;
+				if (this.GetType() == typeof(basicLevelsSeq) && Object.GetType() != typeof(basicLevelsSeq)) return Object.Equals(this);
 				if (!AreEqual(this.level, _Typed.level)) return false;
 				if (!AreEqual(this.localQualifier, _Typed.localQualifier)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
@@ -1259,6 +1271,7 @@ namespace Waher.Security.PKCS.Certificates.BasicAccessControl
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthenticationLevel _Typed)) return false;
+			if (this.GetType() == typeof(AuthenticationLevel) && Object.GetType() != typeof(AuthenticationLevel)) return Object.Equals(this);
 			if (!AreEqual(this.basicLevels, _Typed.basicLevels)) return false;
 			if (!AreEqual(this.other, _Typed.other)) return false;
 			return true;
@@ -1506,6 +1519,7 @@ namespace Waher.Security.PKCS.Certificates
 			public override bool Equals(object Object)
 			{
 				if (!(Object is encodingChoice _Typed)) return false;
+				if (this.GetType() == typeof(encodingChoice) && Object.GetType() != typeof(encodingChoice)) return Object.Equals(this);
 				if (!AreEqual(this.single_ASN1_type, _Typed.single_ASN1_type)) return false;
 				if (!AreEqual(this.octet_aligned, _Typed.octet_aligned)) return false;
 				if (!AreEqual(this.arbitrary, _Typed.arbitrary)) return false;
@@ -1585,6 +1599,7 @@ namespace Waher.Security.PKCS.Certificates
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EXTERNAL _Typed)) return false;
+			if (this.GetType() == typeof(EXTERNAL) && Object.GetType() != typeof(EXTERNAL)) return Object.Equals(this);
 			if (!AreEqual(this.direct_reference, _Typed.direct_reference)) return false;
 			if (!AreEqual(this.indirect_reference, _Typed.indirect_reference)) return false;
 			if (!AreEqual(this.data_value_descriptor, _Typed.data_value_descriptor)) return false;

@@ -159,6 +159,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is encryptedSeq _Typed)) return false;
+				if (this.GetType() == typeof(encryptedSeq) && Object.GetType() != typeof(encryptedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.encryptedString, _Typed.encryptedString)) return false;
 				return true;
@@ -259,6 +260,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UserPwd _Typed)) return false;
+			if (this.GetType() == typeof(UserPwd) && Object.GetType() != typeof(UserPwd)) return Object.Equals(this);
 			if (!AreEqual(this.clear, _Typed.clear)) return false;
 			if (!AreEqual(this.encrypted, _Typed.encrypted)) return false;
 			return true;
@@ -320,6 +322,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -408,6 +411,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -496,6 +500,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -584,6 +589,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -672,6 +678,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -760,6 +767,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -878,6 +886,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeSeq _Typed)) return false;
+				if (this.GetType() == typeof(TypeSeq) && Object.GetType() != typeof(TypeSeq)) return Object.Equals(this);
 				if (!AreEqual(this.time, _Typed.time)) return false;
 				if (!AreEqual(this.password, _Typed.password)) return false;
 				return true;
@@ -996,6 +1005,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1083,6 +1093,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1170,6 +1181,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1258,6 +1270,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1346,6 +1359,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1473,6 +1487,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PwdVocabularyValue _Typed)) return false;
+			if (this.GetType() == typeof(PwdVocabularyValue) && Object.GetType() != typeof(PwdVocabularyValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1560,6 +1575,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PwdAlphabetValue _Typed)) return false;
+			if (this.GetType() == typeof(PwdAlphabetValue) && Object.GetType() != typeof(PwdAlphabetValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1648,6 +1664,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1736,6 +1753,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1824,6 +1842,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -1912,6 +1931,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2000,6 +2020,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2088,6 +2109,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2176,6 +2198,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2264,6 +2287,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -2352,6 +2376,7 @@ namespace Waher.Security.PKCS.Certificates.PasswordPolicy
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}

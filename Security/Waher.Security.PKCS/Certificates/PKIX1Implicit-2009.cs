@@ -237,6 +237,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthorityKeyIdentifier _Typed)) return false;
+			if (this.GetType() == typeof(AuthorityKeyIdentifier) && Object.GetType() != typeof(AuthorityKeyIdentifier)) return Object.Equals(this);
 			if (!AreEqual(this.keyIdentifier, _Typed.keyIdentifier)) return false;
 			if (!AreEqual(this.authorityCertIssuer, _Typed.authorityCertIssuer)) return false;
 			if (!AreEqual(this.authorityCertSerialNumber, _Typed.authorityCertSerialNumber)) return false;
@@ -294,6 +295,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyIdentifierValue _Typed)) return false;
+			if (this.GetType() == typeof(KeyIdentifierValue) && Object.GetType() != typeof(KeyIdentifierValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -419,6 +421,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KeyUsageValue _Typed)) return false;
+			if (this.GetType() == typeof(KeyUsageValue) && Object.GetType() != typeof(KeyUsageValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -535,6 +538,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PrivateKeyUsagePeriod _Typed)) return false;
+			if (this.GetType() == typeof(PrivateKeyUsagePeriod) && Object.GetType() != typeof(PrivateKeyUsagePeriod)) return Object.Equals(this);
 			if (!AreEqual(this.notBefore, _Typed.notBefore)) return false;
 			if (!AreEqual(this.notAfter, _Typed.notAfter)) return false;
 			return true;
@@ -619,6 +623,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CertificatePoliciesValue _Typed)) return false;
+			if (this.GetType() == typeof(CertificatePoliciesValue) && Object.GetType() != typeof(CertificatePoliciesValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -715,6 +720,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PolicyInformation _Typed)) return false;
+			if (this.GetType() == typeof(PolicyInformation) && Object.GetType() != typeof(PolicyInformation)) return Object.Equals(this);
 			if (!AreEqual(this.policyIdentifier, _Typed.policyIdentifier)) return false;
 			if (!AreEqual(this.policyQualifiers, _Typed.policyQualifiers)) return false;
 			return true;
@@ -796,6 +802,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PolicyQualifierInfo _Typed)) return false;
+			if (this.GetType() == typeof(PolicyQualifierInfo) && Object.GetType() != typeof(PolicyQualifierInfo)) return Object.Equals(this);
 			if (!AreEqual(this.policyQualifierId, _Typed.policyQualifierId)) return false;
 			if (!AreEqualIdentifiable(this.qualifier, this._rawqualifier, _Typed.qualifier, _Typed._rawqualifier)) return false;
 			return true;
@@ -891,6 +898,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CPSuriValue _Typed)) return false;
+			if (this.GetType() == typeof(CPSuriValue) && Object.GetType() != typeof(CPSuriValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -978,6 +986,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is UserNotice _Typed)) return false;
+			if (this.GetType() == typeof(UserNotice) && Object.GetType() != typeof(UserNotice)) return Object.Equals(this);
 			if (!AreEqual(this.noticeRef, _Typed.noticeRef)) return false;
 			if (!AreEqual(this.explicitText, _Typed.explicitText)) return false;
 			return true;
@@ -1065,6 +1074,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NoticeReference _Typed)) return false;
+			if (this.GetType() == typeof(NoticeReference) && Object.GetType() != typeof(NoticeReference)) return Object.Equals(this);
 			if (!AreEqual(this.organization, _Typed.organization)) return false;
 			if (!AreEqual(this.noticeNumbers, _Typed.noticeNumbers)) return false;
 			return true;
@@ -1215,6 +1225,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DisplayText _Typed)) return false;
+			if (this.GetType() == typeof(DisplayText) && Object.GetType() != typeof(DisplayText)) return Object.Equals(this);
 			if (!AreEqual(this.ia5String, _Typed.ia5String)) return false;
 			if (!AreEqual(this.visibleString, _Typed.visibleString)) return false;
 			if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -1318,6 +1329,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PolicyMappingsSeq _Typed)) return false;
+			if (this.GetType() == typeof(PolicyMappingsSeq) && Object.GetType() != typeof(PolicyMappingsSeq)) return Object.Equals(this);
 			if (!AreEqual(this.issuerDomainPolicy, _Typed.issuerDomainPolicy)) return false;
 			if (!AreEqual(this.subjectDomainPolicy, _Typed.subjectDomainPolicy)) return false;
 			return true;
@@ -1356,6 +1368,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PolicyMappingsValue _Typed)) return false;
+			if (this.GetType() == typeof(PolicyMappingsValue) && Object.GetType() != typeof(PolicyMappingsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1438,6 +1451,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is GeneralNamesValue _Typed)) return false;
+			if (this.GetType() == typeof(GeneralNamesValue) && Object.GetType() != typeof(GeneralNamesValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1530,6 +1544,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is otherNameSeq _Typed)) return false;
+				if (this.GetType() == typeof(otherNameSeq) && Object.GetType() != typeof(otherNameSeq)) return Object.Equals(this);
 				if (!AreEqual(this.type_id, _Typed.type_id)) return false;
 				if (!AreEqualIdentifiable(this.@value, this._rawvalue, _Typed.@value, _Typed._rawvalue)) return false;
 				return true;
@@ -1726,6 +1741,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is GeneralName _Typed)) return false;
+			if (this.GetType() == typeof(GeneralName) && Object.GetType() != typeof(GeneralName)) return Object.Equals(this);
 			if (!AreEqual(this.otherName, _Typed.otherName)) return false;
 			if (!AreEqual(this.rfc822Name, _Typed.rfc822Name)) return false;
 			if (!AreEqual(this.dNSName, _Typed.dNSName)) return false;
@@ -1919,6 +1935,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is nameAssignerChoice _Typed)) return false;
+				if (this.GetType() == typeof(nameAssignerChoice) && Object.GetType() != typeof(nameAssignerChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2094,6 +2111,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is partyNameChoice _Typed)) return false;
+				if (this.GetType() == typeof(partyNameChoice) && Object.GetType() != typeof(partyNameChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -2169,6 +2187,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EDIPartyName _Typed)) return false;
+			if (this.GetType() == typeof(EDIPartyName) && Object.GetType() != typeof(EDIPartyName)) return Object.Equals(this);
 			if (!AreEqual(this.nameAssigner, _Typed.nameAssigner)) return false;
 			if (!AreEqual(this.partyName, _Typed.partyName)) return false;
 			return true;
@@ -2265,6 +2284,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubjectDirectoryAttributesValue _Typed)) return false;
+			if (this.GetType() == typeof(SubjectDirectoryAttributesValue) && Object.GetType() != typeof(SubjectDirectoryAttributesValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2391,6 +2411,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is BasicConstraints _Typed)) return false;
+			if (this.GetType() == typeof(BasicConstraints) && Object.GetType() != typeof(BasicConstraints)) return Object.Equals(this);
 			if (!AreEqual(this.cA, _Typed.cA)) return false;
 			if (!AreEqual(this.pathLenConstraint, _Typed.pathLenConstraint)) return false;
 			return true;
@@ -2529,6 +2550,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is NameConstraints _Typed)) return false;
+			if (this.GetType() == typeof(NameConstraints) && Object.GetType() != typeof(NameConstraints)) return Object.Equals(this);
 			if (!AreEqual(this.permittedSubtrees, _Typed.permittedSubtrees)) return false;
 			if (!AreEqual(this.excludedSubtrees, _Typed.excludedSubtrees)) return false;
 			return true;
@@ -2641,6 +2663,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is GeneralSubtree _Typed)) return false;
+			if (this.GetType() == typeof(GeneralSubtree) && Object.GetType() != typeof(GeneralSubtree)) return Object.Equals(this);
 			if (!AreEqual(this.@base, _Typed.@base)) return false;
 			if (!AreEqual(this.minimum, _Typed.minimum)) return false;
 			if (!AreEqual(this.maximum, _Typed.maximum)) return false;
@@ -2764,6 +2787,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is PolicyConstraints _Typed)) return false;
+			if (this.GetType() == typeof(PolicyConstraints) && Object.GetType() != typeof(PolicyConstraints)) return Object.Equals(this);
 			if (!AreEqual(this.requireExplicitPolicy, _Typed.requireExplicitPolicy)) return false;
 			if (!AreEqual(this.inhibitPolicyMapping, _Typed.inhibitPolicyMapping)) return false;
 			return true;
@@ -2819,6 +2843,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SkipCertsValue _Typed)) return false;
+			if (this.GetType() == typeof(SkipCertsValue) && Object.GetType() != typeof(SkipCertsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -2901,6 +2926,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CRLDistributionPointsValue _Typed)) return false;
+			if (this.GetType() == typeof(CRLDistributionPointsValue) && Object.GetType() != typeof(CRLDistributionPointsValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3003,6 +3029,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DistributionPoint _Typed)) return false;
+			if (this.GetType() == typeof(DistributionPoint) && Object.GetType() != typeof(DistributionPoint)) return Object.Equals(this);
 			if (!AreEqual(this.distributionPoint, _Typed.distributionPoint)) return false;
 			if (!AreEqual(this.reasons, _Typed.reasons)) return false;
 			if (!AreEqual(this.cRLIssuer, _Typed.cRLIssuer)) return false;
@@ -3113,6 +3140,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DistributionPointName _Typed)) return false;
+			if (this.GetType() == typeof(DistributionPointName) && Object.GetType() != typeof(DistributionPointName)) return Object.Equals(this);
 			if (!AreEqual(this.fullName, _Typed.fullName)) return false;
 			if (!AreEqual(this.nameRelativeToCRLIssuer, _Typed.nameRelativeToCRLIssuer)) return false;
 			return true;
@@ -3194,6 +3222,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ExtKeyUsageSyntaxValue _Typed)) return false;
+			if (this.GetType() == typeof(ExtKeyUsageSyntaxValue) && Object.GetType() != typeof(ExtKeyUsageSyntaxValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3334,6 +3363,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AuthorityInfoAccessSyntaxValue _Typed)) return false;
+			if (this.GetType() == typeof(AuthorityInfoAccessSyntaxValue) && Object.GetType() != typeof(AuthorityInfoAccessSyntaxValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3419,6 +3449,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is AccessDescription _Typed)) return false;
+			if (this.GetType() == typeof(AccessDescription) && Object.GetType() != typeof(AccessDescription)) return Object.Equals(this);
 			if (!AreEqual(this.accessMethod, _Typed.accessMethod)) return false;
 			if (!AreEqual(this.accessLocation, _Typed.accessLocation)) return false;
 			return true;
@@ -3486,6 +3517,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is SubjectInfoAccessSyntaxValue _Typed)) return false;
+			if (this.GetType() == typeof(SubjectInfoAccessSyntaxValue) && Object.GetType() != typeof(SubjectInfoAccessSyntaxValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3541,6 +3573,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ExtnTypeValue _Typed)) return false;
+				if (this.GetType() == typeof(ExtnTypeValue) && Object.GetType() != typeof(ExtnTypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -3621,6 +3654,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CRLNumberValue _Typed)) return false;
+			if (this.GetType() == typeof(CRLNumberValue) && Object.GetType() != typeof(CRLNumberValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3753,6 +3787,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is IssuingDistributionPoint _Typed)) return false;
+			if (this.GetType() == typeof(IssuingDistributionPoint) && Object.GetType() != typeof(IssuingDistributionPoint)) return Object.Equals(this);
 			if (!AreEqual(this.distributionPoint, _Typed.distributionPoint)) return false;
 			if (!AreEqual(this.onlyContainsUserCerts, _Typed.onlyContainsUserCerts)) return false;
 			if (!AreEqual(this.onlyContainsCACerts, _Typed.onlyContainsCACerts)) return false;
@@ -3888,6 +3923,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CRLReasonValue _Typed)) return false;
+			if (this.GetType() == typeof(CRLReasonValue) && Object.GetType() != typeof(CRLReasonValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -3972,6 +4008,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ExtnTypeValue _Typed)) return false;
+				if (this.GetType() == typeof(ExtnTypeValue) && Object.GetType() != typeof(ExtnTypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -4054,6 +4091,7 @@ namespace Waher.Security.PKCS.Certificates.PKIX1Implicit_2009
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ExtnTypeValue _Typed)) return false;
+				if (this.GetType() == typeof(ExtnTypeValue) && Object.GetType() != typeof(ExtnTypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}

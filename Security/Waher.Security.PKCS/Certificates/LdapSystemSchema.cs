@@ -91,6 +91,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -176,6 +177,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -261,6 +263,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -477,6 +480,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(TypeChoice) && Object.GetType() != typeof(TypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.teletexString, _Typed.teletexString)) return false;
 				if (!AreEqual(this.printableString, _Typed.printableString)) return false;
 				if (!AreEqual(this.bmpString, _Typed.bmpString)) return false;
@@ -570,6 +574,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -655,6 +660,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 			public override bool Equals(object Object)
 			{
 				if (!(Object is TypeValue _Typed)) return false;
+				if (this.GetType() == typeof(TypeValue) && Object.GetType() != typeof(TypeValue)) return Object.Equals(this);
 				if (!AreEqual(this.Value, _Typed.Value)) return false;
 				return true;
 			}
@@ -802,6 +808,7 @@ namespace Waher.Security.PKCS.Certificates.LdapSystemSchema
 		public override bool Equals(object Object)
 		{
 			if (!(Object is LdapSyntaxDescription _Typed)) return false;
+			if (this.GetType() == typeof(LdapSyntaxDescription) && Object.GetType() != typeof(LdapSyntaxDescription)) return Object.Equals(this);
 			if (!AreEqual(this.identifier, _Typed.identifier)) return false;
 			if (!AreEqual(this.description, _Typed.description)) return false;
 			return true;

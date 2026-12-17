@@ -449,7 +449,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -562,6 +564,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is RSAPublicKey _Typed)) return false;
+			if (this.GetType() == typeof(RSAPublicKey) && Object.GetType() != typeof(RSAPublicKey)) return Object.Equals(this);
 			if (!AreEqual(this.modulus, _Typed.modulus)) return false;
 			if (!AreEqual(this.publicExponent, _Typed.publicExponent)) return false;
 			return true;
@@ -686,6 +689,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSA_Params _Typed)) return false;
+			if (this.GetType() == typeof(DSA_Params) && Object.GetType() != typeof(DSA_Params)) return Object.Equals(this);
 			if (!AreEqual(this.p, _Typed.p)) return false;
 			if (!AreEqual(this.q, _Typed.q)) return false;
 			if (!AreEqual(this.g, _Typed.g)) return false;
@@ -743,6 +747,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSAPublicKeyValue _Typed)) return false;
+			if (this.GetType() == typeof(DSAPublicKeyValue) && Object.GetType() != typeof(DSAPublicKeyValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -871,6 +876,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DomainParameters _Typed)) return false;
+			if (this.GetType() == typeof(DomainParameters) && Object.GetType() != typeof(DomainParameters)) return Object.Equals(this);
 			if (!AreEqual(this.p, _Typed.p)) return false;
 			if (!AreEqual(this.g, _Typed.g)) return false;
 			if (!AreEqual(this.q, _Typed.q)) return false;
@@ -964,6 +970,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ValidationParams _Typed)) return false;
+			if (this.GetType() == typeof(ValidationParams) && Object.GetType() != typeof(ValidationParams)) return Object.Equals(this);
 			if (!AreEqual(this.seed, _Typed.seed)) return false;
 			if (!AreEqual(this.pgenCounter, _Typed.pgenCounter)) return false;
 			return true;
@@ -1002,6 +1009,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DHPublicKeyValue _Typed)) return false;
+			if (this.GetType() == typeof(DHPublicKeyValue) && Object.GetType() != typeof(DHPublicKeyValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1086,6 +1094,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is KEA_Params_IdValue _Typed)) return false;
+			if (this.GetType() == typeof(KEA_Params_IdValue) && Object.GetType() != typeof(KEA_Params_IdValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1171,6 +1180,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ECPointValue _Typed)) return false;
+			if (this.GetType() == typeof(ECPointValue) && Object.GetType() != typeof(ECPointValue)) return Object.Equals(this);
 			if (!AreEqual(this.Value, _Typed.Value)) return false;
 			return true;
 		}
@@ -1339,6 +1349,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ECParameters _Typed)) return false;
+			if (this.GetType() == typeof(ECParameters) && Object.GetType() != typeof(ECParameters)) return Object.Equals(this);
 			if (!AreEqual(this.namedCurve, _Typed.namedCurve)) return false;
 			return true;
 		}
@@ -1427,6 +1438,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is CURVE _Typed)) return false;
+			if (this.GetType() == typeof(CURVE) && Object.GetType() != typeof(CURVE)) return Object.Equals(this);
 			if (!AreEqual(this.id, _Typed.id)) return false;
 			return true;
 		}
@@ -1884,7 +1896,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -1995,7 +2009,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2106,7 +2122,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2217,7 +2235,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2329,7 +2349,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2441,7 +2463,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2553,7 +2577,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2665,7 +2691,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2777,7 +2805,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -2889,7 +2919,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -3001,7 +3033,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -3144,6 +3178,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is DSA_Sig_Value _Typed)) return false;
+			if (this.GetType() == typeof(DSA_Sig_Value) && Object.GetType() != typeof(DSA_Sig_Value)) return Object.Equals(this);
 			if (!AreEqual(this.r, _Typed.r)) return false;
 			if (!AreEqual(this.s, _Typed.s)) return false;
 			return true;
@@ -3233,6 +3268,7 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ECDSA_Sig_Value _Typed)) return false;
+			if (this.GetType() == typeof(ECDSA_Sig_Value) && Object.GetType() != typeof(ECDSA_Sig_Value)) return Object.Equals(this);
 			if (!AreEqual(this.r, _Typed.r)) return false;
 			if (!AreEqual(this.s, _Typed.s)) return false;
 			return true;
@@ -3293,7 +3329,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -3373,7 +3411,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()
@@ -3453,7 +3493,9 @@ namespace Waher.Security.PKCS.Certificates.PKIXAlgs_2009
 
 			public override bool Equals(object Object)
 			{
-				return Object is ParamsValue;
+				if (!(Object is ParamsValue)) return false;
+				if (this.GetType() == typeof(ParamsValue) && Object.GetType() != typeof(ParamsValue)) return Object.Equals(this);
+				return true;
 			}
 
 			public override int GetHashCode()

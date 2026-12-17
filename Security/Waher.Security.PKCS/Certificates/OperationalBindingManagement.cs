@@ -138,6 +138,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OPERATIONAL_BINDING _Typed)) return false;
+			if (this.GetType() == typeof(OPERATIONAL_BINDING) && Object.GetType() != typeof(OPERATIONAL_BINDING)) return Object.Equals(this);
 			if (!AreEqual(this.Agreement, _Typed.Agreement)) return false;
 			if (!AreEqual(this.Cooperation, _Typed.Cooperation)) return false;
 			if (!AreEqual(this.both, _Typed.both)) return false;
@@ -229,6 +230,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OP_BINDING_COOP _Typed)) return false;
+			if (this.GetType() == typeof(OP_BINDING_COOP) && Object.GetType() != typeof(OP_BINDING_COOP)) return Object.Equals(this);
 			if (!AreEqual(this.applContext, _Typed.applContext)) return false;
 			if (!AreEqual(this.Operations, _Typed.Operations)) return false;
 			return true;
@@ -320,6 +322,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OP_BIND_ROLE _Typed)) return false;
+			if (this.GetType() == typeof(OP_BIND_ROLE) && Object.GetType() != typeof(OP_BIND_ROLE)) return Object.Equals(this);
 			if (!AreEqual(this.establish, _Typed.establish)) return false;
 			if (!AreEqual(this.EstablishParam, _Typed.EstablishParam)) return false;
 			if (!AreEqual(this.modify, _Typed.modify)) return false;
@@ -432,6 +435,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -532,6 +536,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EstablishOperationalBindingArgument _Typed)) return false;
+			if (this.GetType() == typeof(EstablishOperationalBindingArgument) && Object.GetType() != typeof(EstablishOperationalBindingArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -647,6 +652,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is initiatorChoice _Typed)) return false;
+				if (this.GetType() == typeof(initiatorChoice) && Object.GetType() != typeof(initiatorChoice)) return Object.Equals(this);
 				if (!AreEqual(this.symmetric, _Typed.symmetric)) return false;
 				if (!AreEqual(this.roleA_initiates, _Typed.roleA_initiates)) return false;
 				if (!AreEqual(this.roleB_initiates, _Typed.roleB_initiates)) return false;
@@ -736,6 +742,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EstablishOperationalBindingArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(EstablishOperationalBindingArgumentData) && Object.GetType() != typeof(EstablishOperationalBindingArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqual(this.bindingID, _Typed.bindingID)) return false;
 			if (!AreEqual(this.accessPoint, _Typed.accessPoint)) return false;
@@ -813,6 +820,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OperationalBindingID _Typed)) return false;
+			if (this.GetType() == typeof(OperationalBindingID) && Object.GetType() != typeof(OperationalBindingID)) return Object.Equals(this);
 			if (!AreEqual(this.identifier, _Typed.identifier)) return false;
 			if (!AreEqual(this.version, _Typed.version)) return false;
 			return true;
@@ -914,6 +922,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is validFromChoice _Typed)) return false;
+				if (this.GetType() == typeof(validFromChoice) && Object.GetType() != typeof(validFromChoice)) return Object.Equals(this);
 				if (!AreEqual(this.now, _Typed.now)) return false;
 				if (!AreEqual(this.time, _Typed.time)) return false;
 				return true;
@@ -1013,6 +1022,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is validUntilChoice _Typed)) return false;
+				if (this.GetType() == typeof(validUntilChoice) && Object.GetType() != typeof(validUntilChoice)) return Object.Equals(this);
 				if (!AreEqual(this.explicitTermination, _Typed.explicitTermination)) return false;
 				if (!AreEqual(this.time, _Typed.time)) return false;
 				return true;
@@ -1081,6 +1091,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Validity _Typed)) return false;
+			if (this.GetType() == typeof(Validity) && Object.GetType() != typeof(Validity)) return Object.Equals(this);
 			if (!AreEqual(this.validFrom, _Typed.validFrom)) return false;
 			if (!AreEqual(this.validUntil, _Typed.validUntil)) return false;
 			return true;
@@ -1185,6 +1196,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is Time _Typed)) return false;
+			if (this.GetType() == typeof(Time) && Object.GetType() != typeof(Time)) return Object.Equals(this);
 			if (!AreEqual(this.utcTime, _Typed.utcTime)) return false;
 			if (!AreEqual(this.generalizedTime, _Typed.generalizedTime)) return false;
 			return true;
@@ -1258,6 +1270,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -1358,6 +1371,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EstablishOperationalBindingResult _Typed)) return false;
+			if (this.GetType() == typeof(EstablishOperationalBindingResult) && Object.GetType() != typeof(EstablishOperationalBindingResult)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -1473,6 +1487,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is initiatorChoice _Typed)) return false;
+				if (this.GetType() == typeof(initiatorChoice) && Object.GetType() != typeof(initiatorChoice)) return Object.Equals(this);
 				if (!AreEqual(this.symmetric, _Typed.symmetric)) return false;
 				if (!AreEqual(this.roleA_replies, _Typed.roleA_replies)) return false;
 				if (!AreEqual(this.roleB_replies, _Typed.roleB_replies)) return false;
@@ -1574,6 +1589,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is EstablishOperationalBindingResultData _Typed)) return false;
+			if (this.GetType() == typeof(EstablishOperationalBindingResultData) && Object.GetType() != typeof(EstablishOperationalBindingResultData)) return Object.Equals(this);
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqual(this.bindingID, _Typed.bindingID)) return false;
 			if (!AreEqual(this.accessPoint, _Typed.accessPoint)) return false;
@@ -1690,6 +1706,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -1790,6 +1807,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyOperationalBindingArgument _Typed)) return false;
+			if (this.GetType() == typeof(ModifyOperationalBindingArgument) && Object.GetType() != typeof(ModifyOperationalBindingArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -1905,6 +1923,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is initiatorChoice _Typed)) return false;
+				if (this.GetType() == typeof(initiatorChoice) && Object.GetType() != typeof(initiatorChoice)) return Object.Equals(this);
 				if (!AreEqual(this.symmetric, _Typed.symmetric)) return false;
 				if (!AreEqual(this.roleA_initiates, _Typed.roleA_initiates)) return false;
 				if (!AreEqual(this.roleB_initiates, _Typed.roleB_initiates)) return false;
@@ -1999,6 +2018,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyOperationalBindingArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyOperationalBindingArgumentData) && Object.GetType() != typeof(ModifyOperationalBindingArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqual(this.bindingID, _Typed.bindingID)) return false;
 			if (!AreEqual(this.accessPoint, _Typed.accessPoint)) return false;
@@ -2111,6 +2131,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is validFromChoice _Typed)) return false;
+				if (this.GetType() == typeof(validFromChoice) && Object.GetType() != typeof(validFromChoice)) return Object.Equals(this);
 				if (!AreEqual(this.now, _Typed.now)) return false;
 				if (!AreEqual(this.time, _Typed.time)) return false;
 				return true;
@@ -2222,6 +2243,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is validUntilChoice _Typed)) return false;
+				if (this.GetType() == typeof(validUntilChoice) && Object.GetType() != typeof(validUntilChoice)) return Object.Equals(this);
 				if (!AreEqual(this.explicitTermination, _Typed.explicitTermination)) return false;
 				if (!AreEqual(this.time, _Typed.time)) return false;
 				if (!AreEqual(this.unchanged, _Typed.unchanged)) return false;
@@ -2292,6 +2314,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifiedValidity _Typed)) return false;
+			if (this.GetType() == typeof(ModifiedValidity) && Object.GetType() != typeof(ModifiedValidity)) return Object.Equals(this);
 			if (!AreEqual(this.validFrom, _Typed.validFrom)) return false;
 			if (!AreEqual(this.validUntil, _Typed.validUntil)) return false;
 			return true;
@@ -2367,6 +2390,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -2467,6 +2491,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is @protectedChoice _Typed)) return false;
+				if (this.GetType() == typeof(@protectedChoice) && Object.GetType() != typeof(@protectedChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -2564,6 +2589,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyOperationalBindingResult _Typed)) return false;
+			if (this.GetType() == typeof(ModifyOperationalBindingResult) && Object.GetType() != typeof(ModifyOperationalBindingResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.@protected, _Typed.@protected)) return false;
 			return true;
@@ -2668,6 +2694,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is ModifyOperationalBindingResultData _Typed)) return false;
+			if (this.GetType() == typeof(ModifyOperationalBindingResultData) && Object.GetType() != typeof(ModifyOperationalBindingResultData)) return Object.Equals(this);
 			if (!AreEqual(this.newBindingID, _Typed.newBindingID)) return false;
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqualIdentifiable(this.newAgreement, this._rawnewAgreement, _Typed.newAgreement, _Typed._rawnewAgreement)) return false;
@@ -2783,6 +2810,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is signedSeq _Typed)) return false;
+				if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 				if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 				if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 				if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -2883,6 +2911,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TerminateOperationalBindingArgument _Typed)) return false;
+			if (this.GetType() == typeof(TerminateOperationalBindingArgument) && Object.GetType() != typeof(TerminateOperationalBindingArgument)) return Object.Equals(this);
 			if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 			if (!AreEqual(this.signed, _Typed.signed)) return false;
 			return true;
@@ -2998,6 +3027,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is initiatorChoice _Typed)) return false;
+				if (this.GetType() == typeof(initiatorChoice) && Object.GetType() != typeof(initiatorChoice)) return Object.Equals(this);
 				if (!AreEqual(this.symmetric, _Typed.symmetric)) return false;
 				if (!AreEqual(this.roleA_initiates, _Typed.roleA_initiates)) return false;
 				if (!AreEqual(this.roleB_initiates, _Typed.roleB_initiates)) return false;
@@ -3078,6 +3108,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TerminateOperationalBindingArgumentData _Typed)) return false;
+			if (this.GetType() == typeof(TerminateOperationalBindingArgumentData) && Object.GetType() != typeof(TerminateOperationalBindingArgumentData)) return Object.Equals(this);
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqual(this.bindingID, _Typed.bindingID)) return false;
 			if (!AreEqual(this.initiator, _Typed.initiator)) return false;
@@ -3159,6 +3190,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3259,6 +3291,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is @protectedChoice _Typed)) return false;
+				if (this.GetType() == typeof(@protectedChoice) && Object.GetType() != typeof(@protectedChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -3356,6 +3389,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TerminateOperationalBindingResult _Typed)) return false;
+			if (this.GetType() == typeof(TerminateOperationalBindingResult) && Object.GetType() != typeof(TerminateOperationalBindingResult)) return Object.Equals(this);
 			if (!AreEqual(this.@null, _Typed.@null)) return false;
 			if (!AreEqual(this.@protected, _Typed.@protected)) return false;
 			return true;
@@ -3454,6 +3488,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is TerminateOperationalBindingResultData _Typed)) return false;
+			if (this.GetType() == typeof(TerminateOperationalBindingResultData) && Object.GetType() != typeof(TerminateOperationalBindingResultData)) return Object.Equals(this);
 			if (!AreEqual(this.bindingID, _Typed.bindingID)) return false;
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqual(this.terminateAt, _Typed.terminateAt)) return false;
@@ -3539,6 +3574,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 				public override bool Equals(object Object)
 				{
 					if (!(Object is signedSeq _Typed)) return false;
+					if (this.GetType() == typeof(signedSeq) && Object.GetType() != typeof(signedSeq)) return Object.Equals(this);
 					if (!AreEqual(this.toBeSigned, _Typed.toBeSigned)) return false;
 					if (!AreEqual(this.algorithmIdentifier, _Typed.algorithmIdentifier)) return false;
 					if (!AreEqual(this.signature, _Typed.signature)) return false;
@@ -3639,6 +3675,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 			public override bool Equals(object Object)
 			{
 				if (!(Object is ParameterTypeChoice _Typed)) return false;
+				if (this.GetType() == typeof(ParameterTypeChoice) && Object.GetType() != typeof(ParameterTypeChoice)) return Object.Equals(this);
 				if (!AreEqual(this.unsigned, _Typed.unsigned)) return false;
 				if (!AreEqual(this.signed, _Typed.signed)) return false;
 				return true;
@@ -3790,6 +3827,7 @@ namespace Waher.Security.PKCS.Certificates.OperationalBindingManagement
 		public override bool Equals(object Object)
 		{
 			if (!(Object is OpBindingErrorParam _Typed)) return false;
+			if (this.GetType() == typeof(OpBindingErrorParam) && Object.GetType() != typeof(OpBindingErrorParam)) return Object.Equals(this);
 			if (!AreEqual(this.problem, _Typed.problem)) return false;
 			if (!AreEqual(this.bindingType, _Typed.bindingType)) return false;
 			if (!AreEqualIdentifiable(this.agreementProposal, this._rawagreementProposal, _Typed.agreementProposal, _Typed._rawagreementProposal)) return false;

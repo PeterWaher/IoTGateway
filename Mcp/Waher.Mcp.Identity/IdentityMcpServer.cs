@@ -191,7 +191,7 @@ namespace Waher.Mcp.Identity
 		/// <param name="Cursor">Cursor for pagination.</param>
 		/// <returns>Dictionary containing the list of resources.</returns>
 		[RequiredPrivilege(ListPrivilege)]
-		protected override Task<Dictionary<string, object>?> Resources_List(
+		protected override Task<Dictionary<string, object?>?> Resources_List(
 			IJsonRpcCall Call, string? Cursor = null)
 		{
 			return base.Resources_List(Call, Cursor);
@@ -205,7 +205,7 @@ namespace Waher.Mcp.Identity
 		/// <param name="_Meta">Associated meta-data, if available.</param>
 		/// <returns>Dictionary containing the result of the tool call.</returns>
 		[RequiredPrivilege(ReadPrivilege)]
-		protected override async Task<Dictionary<string, object>?> Resources_Read(
+		protected override async Task<Dictionary<string, object?>?> Resources_Read(
 			IJsonRpcCall Call, Uri Uri, [JsonRpcMetaDataArgument] object? _Meta = null)
 		{
 			return await base.Resources_Read(Call, Uri, _Meta);

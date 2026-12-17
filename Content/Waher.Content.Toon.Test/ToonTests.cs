@@ -32,7 +32,7 @@ namespace Waher.Content.Toon.Test
 		public void Test_01_Encode(string JsonTestsFileName)
 		{
 			string Json = File.ReadAllText(JsonTestsFileName);
-			Dictionary<string, object>? Decoded = JSON.Parse(Json) as Dictionary<string, object>;
+			Dictionary<string, object?>? Decoded = JSON.Parse(Json) as Dictionary<string, object>;
 			Assert.IsNotNull(Decoded);
 
 			Assert.IsTrue(Decoded.TryGetValue("tests", out object? Tests));

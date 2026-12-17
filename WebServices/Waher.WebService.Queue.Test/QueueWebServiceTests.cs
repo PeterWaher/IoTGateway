@@ -349,7 +349,7 @@ namespace Waher.WebService.Queue.Test
 
 			Response.AssertOk();
 
-			Dictionary<string, object>? Event2 = Response.Decoded as Dictionary<string, object>;
+			Dictionary<string, object?>? Event2 = Response.Decoded as Dictionary<string, object>;
 			Assert.IsNotNull(Event2);
 
 			Assert.AreEqual((int)Event.Timestamp.ToUniversalTime().Subtract(JSON.UnixEpoch).TotalSeconds, Event2["Timestamp"]);
@@ -370,7 +370,7 @@ namespace Waher.WebService.Queue.Test
 
 			for (int i = 0; i < Event.Tags.Length; i++)
 			{
-				Dictionary<string, object>? Tag = Tags.GetValue(i) as Dictionary<string, object>;
+				Dictionary<string, object?>? Tag = Tags.GetValue(i) as Dictionary<string, object>;
 				Assert.IsNotNull(Tag);
 
 				Assert.AreEqual(Event.Tags[i].Name, Tag!["Name"]);

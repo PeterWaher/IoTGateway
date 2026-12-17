@@ -41,7 +41,7 @@ namespace Waher.Mcp.Identity.Resources
 		/// <param name="MetaData">Associated meta-data, if available.</param>
 		/// <returns>Content objects read.</returns>
 		public override Task<IResourceContent[]> Read(
-			Dictionary<string, object>? MetaData)
+			Dictionary<string, object?>? MetaData)
 		{
 			string s = TOON.Encode(this.identity.ToJson(), false);
 

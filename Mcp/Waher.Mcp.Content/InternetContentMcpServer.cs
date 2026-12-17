@@ -129,7 +129,7 @@ namespace Waher.Mcp.Content
 			int Timeout = 30000,
 
 			[McpParameter("AdditionalHeaders", "Additional headers to include in the request.")]
-			Dictionary<string, object>? AdditionalHeaders = null)
+			Dictionary<string, object?>? AdditionalHeaders = null)
 		{
 			ContentResponse Content = await InternetContent.GetAsync(Uri, Certificate,
 				Timeout, GetHeaders(Accept, AcceptLanguage, AdditionalHeaders));
@@ -154,7 +154,7 @@ namespace Waher.Mcp.Content
 		}
 
 		private static KeyValuePair<string, string>[] GetHeaders(string Accept,
-			string AcceptLanguage, Dictionary<string, object>? AdditionalHeaders)
+			string AcceptLanguage, Dictionary<string, object?>? AdditionalHeaders)
 		{
 			ChunkedList<KeyValuePair<string, string>> Headers =
 				new ChunkedList<KeyValuePair<string, string>>(2 + (AdditionalHeaders?.Count ?? 0));
@@ -215,7 +215,7 @@ namespace Waher.Mcp.Content
 			int Timeout = 30000,
 
 			[McpParameter("AdditionalHeaders", "Additional headers to include in the request.")]
-			Dictionary<string, object>? AdditionalHeaders = null)
+			Dictionary<string, object?>? AdditionalHeaders = null)
 		{
 			ContentResponse Content = await InternetContent.PostAsync(Uri, Payload,
 				Certificate, Timeout, GetHeaders(Accept, AcceptLanguage, AdditionalHeaders));
@@ -263,7 +263,7 @@ namespace Waher.Mcp.Content
 			int Timeout = 30000,
 
 			[McpParameter("AdditionalHeaders", "Additional headers to include in the request.")]
-			Dictionary<string, object>? AdditionalHeaders = null)
+			Dictionary<string, object?>? AdditionalHeaders = null)
 		{
 			ContentResponse Content = await InternetContent.PutAsync(Uri, Payload,
 				Certificate, Timeout, GetHeaders(Accept, AcceptLanguage, AdditionalHeaders));
@@ -306,7 +306,7 @@ namespace Waher.Mcp.Content
 			int Timeout = 30000,
 
 			[McpParameter("AdditionalHeaders", "Additional headers to include in the request.")]
-			Dictionary<string, object>? AdditionalHeaders = null)
+			Dictionary<string, object?>? AdditionalHeaders = null)
 		{
 			ContentResponse Content = await InternetContent.DeleteAsync(Uri, Certificate,
 				Timeout, GetHeaders(Accept, AcceptLanguage, AdditionalHeaders));
@@ -354,7 +354,7 @@ namespace Waher.Mcp.Content
 			int Timeout = 30000,
 
 			[McpParameter("AdditionalHeaders", "Additional headers to include in the request.")]
-			Dictionary<string, object>? AdditionalHeaders = null)
+			Dictionary<string, object?>? AdditionalHeaders = null)
 		{
 			ContentResponse Content = await InternetContent.QueryAsync(Uri, Payload,
 				Certificate, Timeout, GetHeaders(Accept, AcceptLanguage, AdditionalHeaders));

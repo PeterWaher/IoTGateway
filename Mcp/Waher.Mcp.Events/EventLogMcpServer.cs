@@ -163,7 +163,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Debug(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -215,7 +215,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Informational(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -267,7 +267,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Notice(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -319,7 +319,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Warning(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -371,7 +371,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Error(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -423,7 +423,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Critical(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -477,7 +477,7 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Alert(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
@@ -530,12 +530,12 @@ namespace Waher.Mcp.Events
 
 			[McpParameter("Meta Data", "Additional meta data that may be of interest to an observer, to log with the event, as key-value pairs.")]
 			[McpMetaDataArgument]
-			Dictionary<string, object>? MetaData = null)
+			Dictionary<string, object?>? MetaData = null)
 		{
 			Log.Emergency(Message, Object, Actor, EventId, Level, Facility, Module, GetTags(MetaData));
 		}
 
-		private static KeyValuePair<string, object>[] GetTags(Dictionary<string, object>? MetaData)
+		private static KeyValuePair<string, object>[] GetTags(Dictionary<string, object?>? MetaData)
 		{
 			int c = MetaData?.Count ?? 0;
 			KeyValuePair<string, object>[] Tags = new KeyValuePair<string, object>[c];

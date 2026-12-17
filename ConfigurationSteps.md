@@ -199,6 +199,7 @@ If Encryption is configured (`GATEWAY_ENCRYPTION` variable), the following varia
 | `GATEWAY_CA_CUSTOM`           | `true` or `1` if gateway should use a custom Certificate Authority (must support ACME), `false` or `0` if [Let's Encrypt](https://letsencrypt.org/) should be used to generate certificates for the gateway. |
 | `GATEWAY_ACME_EMAIL`          | E-mail address for contact person associated with generated certificates.                                                                                                                                    |
 | `GATEWAY_ACME_ACCEPT_TOS`     | If Certificate Authority Terms of Services are accepted.                                                                                                                                                     |
+| `GATEWAY_ACME_KEY`            | Type of key used in certificates: `P-384` (default) or `P-256` (ECDSA keys on the NIST P-384 or P-256 curves), or `RSA` (RSA keys of 4096 bits).                                                             |
 
 If Dynamic DNS is configured (`GATEWAY_DYNDNS` variable), the following variables define its operation:
 

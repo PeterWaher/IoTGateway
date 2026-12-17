@@ -234,6 +234,7 @@ function TestAcme()
     Req.customCA = document.getElementById("CustomCA").checked;
     Req.acceptToS = document.getElementById("AcceptToS").checked;
     Req.acmeDirectory = document.getElementById("AcmeDirectory").value;
+    Req.certificateKeyType = document.getElementById("CertificateKeyType").value;
 
     xhttp.open("POST", "/Settings/TestCA", true);
     xhttp.setRequestHeader("Content-Type", "application/json");

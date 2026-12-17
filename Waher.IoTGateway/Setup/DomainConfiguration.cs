@@ -22,6 +22,8 @@ using Waher.Security.ACME;
 using Waher.Security.PKCS;
 using Waher.Security.PKCS.Pfx;
 using Waher.Security.PKCS.SignatureAlgorithms;
+using AlgorithmOIDs = Waher.Security.PKCS.Certificates.AlgorithmObjectIdentifiers._DefinedValues;
+using ObjectId = Waher.Content.Asn1.ObjectId;
 
 namespace Waher.IoTGateway.Setup
 {
@@ -30,6 +32,28 @@ namespace Waher.IoTGateway.Setup
 	/// </summary>
 	public class DomainConfiguration : SystemMultiStepConfiguration, IEncryptedProperties
 	{
+		/// <summary>
+		/// Key type of certificates using RSA keys, of 4096 bits.
+		/// </summary>
+		private const string RsaKeyType = "RSA";
+
+		/// <summary>
+		/// Default key type of certificates: ECDSA keys on the NIST P-384 curve. Elliptic curve
+		/// keys are preferred over RSA keys.
+		/// </summary>
+		private const string DefaultKeyType = "P-384";
+
+		/// <summary>
+		/// Key types of certificates using ECDSA keys, and the Object Identities of their
+		/// named curves (RFC 5480). Let's Encrypt accepts ECDSA keys on the P-256 and P-384
+		/// curves.
+		/// </summary>
+		private static readonly Dictionary<string, ObjectId> ellipticCurveKeyTypes = new Dictionary<string, ObjectId>()
+		{
+			{ "P-256", AlgorithmOIDs.secp256r1 },
+			{ "P-384", AlgorithmOIDs.secp384r1 }
+		};
+
 		private static DomainConfiguration instance = null;
 
 		private HttpResource testDomainNames = null;
@@ -55,6 +79,7 @@ namespace Waher.IoTGateway.Setup
 		private string contactEMail = string.Empty;
 		private string urlToS = string.Empty;
 		private string password = string.Empty;
+		private string certificateKeyType = DefaultKeyType;
 		private string dynDnsTemplate = string.Empty;
 		private string checkIpScript = string.Empty;
 		private string updateIpScript = string.Empty;
@@ -188,6 +213,18 @@ namespace Waher.IoTGateway.Setup
 		}
 
 		/// <summary>
+		/// Type of key used in certificates: P-384 (the default) or P-256 (ECDSA keys on the
+		/// NIST P-384 or P-256 curves), or RSA (RSA keys of 4096 bits). The type is used the
+		/// next time a certificate is created.
+		/// </summary>
+		[DefaultValue(DefaultKeyType)]
+		public string CertificateKeyType
+		{
+			get => this.certificateKeyType;
+			set => this.certificateKeyType = value;
+		}
+
+		/// <summary>
 		/// Certificate
 		/// </summary>
 		[DefaultValueNull]
@@ -266,7 +303,8 @@ namespace Waher.IoTGateway.Setup
 		/// <see cref="EncryptedPrivateKey"/>, and the unencrypted <see cref="PrivateKey"/>
 		/// property used by older versions is cleared.
 		/// </summary>
-		/// <param name="Key">Private key.</param>
+		/// <param name="Key">Private key, or null, if the key is not an RSA key. Such keys
+		/// are only stored in the PFX container. (See <see cref="PFX"/>.)</param>
 		internal void SetPrivateKey(byte[] Key)
 		{
 			this.encryptedPrivateKey = Key;
@@ -919,6 +957,19 @@ namespace Waher.IoTGateway.Setup
 				return;
 			}
 
+			string CertificateKeyType = this.certificateKeyType;
+
+			if (Parameters.TryGetValue("certificateKeyType", out Obj))	// Optional, as pages loaded from earlier versions do not send it.
+			{
+				if (!(Obj is string KeyType) || !IsCertificateKeyType(KeyType))
+				{
+					await Response.SendResponse(new BadRequestException());
+					return;
+				}
+
+				CertificateKeyType = KeyType;
+			}
+
 			if (!Parameters.TryGetValue("domainName", out Obj) || !(Obj is string DomainName) ||
 				!Parameters.TryGetValue("dynamicDns", out Obj) || !(Obj is bool DynamicDns) ||
 				!Parameters.TryGetValue("dynDnsTemplate", out Obj) || !(Obj is string DynDnsTemplate) ||
@@ -966,6 +1017,7 @@ namespace Waher.IoTGateway.Setup
 			this.acmeDirectory = AcmeDirectory;
 			this.contactEMail = ContactEMail;
 			this.acceptToS = AcceptToS;
+			this.certificateKeyType = CertificateKeyType;
 
 			Response.StatusCode = 200;
 			Response.StatusMessage = "OK";
@@ -1431,11 +1483,33 @@ namespace Waher.IoTGateway.Setup
 					}
 				}
 
-				using (RSACryptoServiceProvider RSA = new RSACryptoServiceProvider(4096))   // TODO: Make configurable
+				RSACryptoServiceProvider RsaKey;
+				ISignatureAlgorithm SignAlg;
+
+				if (TryGetEllipticCurve(this.certificateKeyType, out ObjectId CurveOid))
+				{
+					RsaKey = null;
+					SignAlg = CreateKey(CurveOid);
+
+					if (SignAlg is null)
+					{
+						string Msg = "No implementation of the " + this.certificateKeyType + " elliptic curve found.";
+
+						if (EnvironmentSetup)
+							this.LogEnvironmentError(Msg, GATEWAY_ACME_KEY, this.certificateKeyType);
+
+						return Msg;
+					}
+				}
+				else
+				{
+					RsaKey = new RSACryptoServiceProvider(4096);
+					SignAlg = new RsaSha256(RsaKey);
+				}
+
+				using (RsaKey)
 				{
 					await Status.Raise(this, "Finalizing order.");
-
-					SignatureAlgorithm SignAlg = new RsaSha256(RSA);
 
 					Order = await Order.FinalizeOrder(new Security.PKCS.CertificateRequest(SignAlg)
 					{
@@ -1488,7 +1562,7 @@ namespace Waher.IoTGateway.Setup
 					}
 
 					this.certificate = Certificate.Export(X509ContentType.Cert);
-					this.SetPrivateKey(RSA.ExportCspBlob(true));
+					this.SetPrivateKey(RsaKey?.ExportCspBlob(true));	// ECDSA keys are only stored in the PFX container.
 					this.pfx = Pfx;
 					this.password = Password;
 
@@ -1520,6 +1594,52 @@ namespace Waher.IoTGateway.Setup
 			{
 				this.inProgress = false;
 			}
+		}
+
+		/// <summary>
+		/// Checks if a key type of certificates is supported. (See
+		/// <see cref="CertificateKeyType"/>.)
+		/// </summary>
+		/// <param name="KeyType">Key type.</param>
+		/// <returns>If the key type is supported.</returns>
+		private static bool IsCertificateKeyType(string KeyType)
+		{
+			return KeyType == RsaKeyType || TryGetEllipticCurve(KeyType, out _);
+		}
+
+		/// <summary>
+		/// Gets the Object Identity of the named curve used by a key type of certificates
+		/// using ECDSA keys.
+		/// </summary>
+		/// <param name="KeyType">Key type. (See <see cref="CertificateKeyType"/>.)</param>
+		/// <param name="CurveOid">Object Identity of the named curve, if found.</param>
+		/// <returns>If the key type uses ECDSA keys.</returns>
+		private static bool TryGetEllipticCurve(string KeyType, out ObjectId CurveOid)
+		{
+			if (KeyType is null)
+			{
+				CurveOid = null;
+				return false;
+			}
+
+			return ellipticCurveKeyTypes.TryGetValue(KeyType, out CurveOid);
+		}
+
+		/// <summary>
+		/// Creates a new key, using the signature algorithm best supporting an Object
+		/// Identifier, among the algorithms in the inventory of types. (See
+		/// <see cref="Primitives.TryFindAlgorithm{T}(ObjectId, out T)"/>.) The key is
+		/// generated by the constructor of the algorithm found.
+		/// </summary>
+		/// <param name="AlgorithmOid">Object Identifier, for instance of a named curve.</param>
+		/// <returns>Algorithm with a new key, or null, if no algorithm supports the Object
+		/// Identifier.</returns>
+		private static ISignatureAlgorithm CreateKey(ObjectId AlgorithmOid)
+		{
+			if (!Primitives.TryFindAlgorithm(AlgorithmOid, out ISignatureAlgorithm Algorithm))
+				return null;
+
+			return (ISignatureAlgorithm)Activator.CreateInstance(Algorithm.GetType());
 		}
 
 		/// <summary>
@@ -1827,6 +1947,12 @@ namespace Waher.IoTGateway.Setup
 		public const string GATEWAY_ACME_ACCEPT_TOS = nameof(GATEWAY_ACME_ACCEPT_TOS);
 
 		/// <summary>
+		/// Type of key used in certificates: P-384 (default), P-256 or RSA. P-384 and P-256 create
+		/// ECDSA keys on the NIST P-384 and P-256 curves. RSA creates RSA keys of 4096 bits.
+		/// </summary>
+		public const string GATEWAY_ACME_KEY = nameof(GATEWAY_ACME_KEY);
+
+		/// <summary>
 		/// Default Human-readable name for gateway.
 		/// </summary>
 		public const string GATEWAY_HR_NAME = nameof(GATEWAY_HR_NAME);
@@ -2004,6 +2130,21 @@ namespace Waher.IoTGateway.Setup
 
 					if (!this.TryGetEnvironmentVariable(GATEWAY_ACME_ACCEPT_TOS, true, out this.acceptToS))
 						return false;
+
+					if (this.TryGetEnvironmentVariable(GATEWAY_ACME_KEY, false, out Value))
+					{
+						Value = Value.ToUpperInvariant();
+
+						if (!IsCertificateKeyType(Value))
+						{
+							this.LogEnvironmentError("Supported key types are P-384, P-256 and RSA.", GATEWAY_ACME_KEY, Value);
+							return false;
+						}
+
+						this.certificateKeyType = Value;
+					}
+					else
+						this.certificateKeyType = DefaultKeyType;
 				}
 			}
 

@@ -164,6 +164,19 @@ to provide is the URL to their ACME Directory below.
 
 </div>
 
+The certificate can use an ECDSA key on an elliptic curve, or an RSA key. ECDSA keys are recommended: they are smaller and faster
+than RSA keys, and work with modern clients. Choose RSA only if the certificate must also work with older clients. The key type is
+used the next time a certificate is created.
+
+<p>
+<label for="CertificateKeyType">Certificate key type:</label>  
+<select id="CertificateKeyType" name="CertificateKeyType" style="width:auto" title="Type of key used in the certificate.">
+<option value="P-384"{{(KeyType:=Config.CertificateKeyType)="P-384"?" selected":""}}>ECDSA, NIST P-384 (recommended)</option>
+<option value="P-256"{{KeyType="P-256"?" selected":""}}>ECDSA, NIST P-256</option>
+<option value="RSA"{{KeyType="RSA"?" selected":""}}>RSA (4096 bits)</option>
+</select>
+</p>
+
 <p>Press the Test button to test access to the Certificate Authority. An attempt to create a certificate will be made.</p>
 <p id="PleaseWait" style="display:none" class="message">Please wait while the machine attempts to create a certificate.</p>
 <p id="CertificateError" class="error" style="display:none"></p>

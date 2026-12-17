@@ -9,6 +9,7 @@
 		<license type="file">Meta\LICENSE.txt</license>
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Security/Waher.Security.JWT.UWP</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
+		<readme>README.md</readme>
 		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>Helps UWP applications with the creation and validation of JSON Web Tokens (JWT), as defined in RFC 7519.</description>
@@ -26,6 +27,7 @@
 		</dependencies>
 	</metadata>
 	<files>
+		<file src="README.md" target="" />
 		<file src="..\..\Images\Icon_64x64.png" target="Meta" />
 		<file src="..\..\LICENSE.txt" target="Meta" />
 

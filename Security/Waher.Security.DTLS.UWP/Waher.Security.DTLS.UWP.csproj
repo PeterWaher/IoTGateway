@@ -186,6 +186,7 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <None Include="README.md" />
     <None Include="Package.nuspec">
       <SubType>Designer</SubType>
     </None>
@@ -215,8 +216,7 @@ xcopy "$(SolutionDir)Security\Waher.Security.DTLS\Events\*.cs" "$(ProjectDir)Eve
 </PreBuildEvent>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <PostBuildEvent>cd "$(ProjectDir)bin"
-"$(SolutionDir)..\nuget" pack ..\Package.nuspec</PostBuildEvent>
+    <PostBuildEvent>call "$(ProjectDir)..\..\PackUwp.cmd" "$(ProjectDir)Package.nuspec" "$(ProjectDir)bin"</PostBuildEvent>
   </PropertyGroup>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
        Other similar extension points exist, see Microsoft.Common.targets.

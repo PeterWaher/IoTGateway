@@ -61,7 +61,7 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 		/// </summary>
 		/// <typeparam name="T">Type of attribute to retrieve.</typeparam>
 		/// <returns>Attribute if found, null if not found.</returns>
-		T GetCustomAttribute<T>() 
+		T? GetCustomAttribute<T>() 
 			where T : Attribute;
 
 		/// <summary>

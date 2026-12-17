@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.IO;
 using System.Numerics;
 using System.Text;
@@ -46,6 +47,15 @@ namespace Waher.Content.Asn1
 	/// named after the types, with the suffix Identified. (Partial classes cannot span
 	/// assemblies.) Value classes for such types are generated in full, in the namespaces
 	/// of the modules defining the information objects.
+	///
+	/// SEQUENCE, SET and CHOICE types identified by the same Object Identifiers as older
+	/// types, defined in modules imported directly or indirectly (including modules used
+	/// as references), reuse the classes of the older types, if identical. SEQUENCE and
+	/// SET types extending older types with optional components, derive from the classes
+	/// of the older types, and only declare the components added. Their classes are
+	/// better at supporting the Object Identifiers than the classes of the older types.
+	/// Classes of older types, known to be superseded when generated, are obsolete for
+	/// these Object Identifiers (see <see cref="Derivation"/>).
 	/// </summary>
 	internal class CSharpIdentifiableTypes
 	{
@@ -61,6 +71,9 @@ namespace Waher.Content.Asn1
 		private readonly Dictionary<Asn1FieldDefinition, IdentifiedContent> contents =
 			new Dictionary<Asn1FieldDefinition, IdentifiedContent>();
 		private readonly Dictionary<Asn1Node, bool> valueTypes = new Dictionary<Asn1Node, bool>();
+		private readonly Dictionary<Asn1Node, Derivation> derivations = new Dictionary<Asn1Node, Derivation>();
+		private readonly Dictionary<Asn1Document, Dictionary<Asn1Document, bool>> importedDocuments =
+			new Dictionary<Asn1Document, Dictionary<Asn1Document, bool>>();
 
 		/// <summary>
 		/// Keeps track of types identified by Object Identifiers, when generating C# code.
@@ -787,6 +800,8 @@ namespace Waher.Content.Asn1
 		{
 			if (!this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
 				return "Asn1.Construct";
+			else if (this.TryGetDerivation(Construct, out Derivation Derivation))
+				return GetBaseTypes(List, Derivation.GetBaseClassReference(State), State);
 			else
 				return GetBaseTypes(List, null, State);
 		}
@@ -853,7 +868,10 @@ namespace Waher.Content.Asn1
 			Asn1Node Construct)
 		{
 			if (this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
-				ExportMembers(Output, Indent, List, null);
+			{
+				this.TryGetDerivation(Construct, out Derivation Derivation);
+				ExportMembers(Output, Indent, List, null, Derivation, this.GetObsoleteOids(Construct));
+			}
 		}
 
 		/// <summary>
@@ -866,8 +884,13 @@ namespace Waher.Content.Asn1
 		/// explicitly, in a class deriving from a class generated previously for a type
 		/// defined in a document used as a reference, or null, if the members override the
 		/// members of the partial abstract base classes.</param>
+		/// <param name="Derivation">Derivation of the type from an older type identified by
+		/// some of the same Object Identifiers, or null if not derived.</param>
+		/// <param name="ObsoleteOids">Object Identifiers supported by classes of newer types,
+		/// deriving from the class, or null if none.</param>
 		private static void ExportMembers(StringBuilder Output, int Indent,
-			ChunkedList<Identification> List, string ClassName)
+			ChunkedList<Identification> List, string ClassName, Derivation Derivation,
+			Dictionary<string, bool> ObsoleteOids)
 		{
 			Dictionary<string, ChunkedList<string>> NamesByOid = new Dictionary<string, ChunkedList<string>>();
 			ChunkedList<string> Oids = new ChunkedList<string>();
@@ -910,27 +933,28 @@ namespace Waher.Content.Asn1
 			JSON.Indent(Output, Indent + 1);
 			Output.AppendLine("{");
 
+			// Classes deriving from the classes of older types identified by the same Object
+			// Identifiers, are better at supporting them than the classes they derive from.
+			// Classes known to be superseded by classes of newer types when generated, are
+			// obsolete.
+
+			ChunkedList<string> Supported = new ChunkedList<string>();
+			ChunkedList<string> Superseding = new ChunkedList<string>();
+			ChunkedList<string> Obsolete = new ChunkedList<string>();
+
 			foreach (string Oid in Oids)
 			{
-				JSON.Indent(Output, Indent + 2);
-				Output.Append("case \"");
-				Output.Append(Oid);
-				Output.Append("\":");
-
-				ChunkedList<string> Names = NamesByOid[Oid];
-
-				if (Names.Count > 0)
-				{
-					Output.Append("   // ");
-					Output.Append(string.Join(", ", Names.ToArray()));
-				}
-
-				Output.AppendLine();
+				if (ObsoleteOids?.ContainsKey(Oid) ?? false)
+					Obsolete.Add(Oid);
+				else if (Derivation?.Supersedes(Oid) ?? false)
+					Superseding.Add(Oid);
+				else
+					Supported.Add(Oid);
 			}
 
-			JSON.Indent(Output, Indent + 3);
-			Output.AppendLine("return Waher.Runtime.Inventory.Grade.Ok;");
-			Output.AppendLine();
+			ExportCases(Output, Indent + 2, Supported, NamesByOid, "Ok");
+			ExportCases(Output, Indent + 2, Superseding, NamesByOid, Derivation?.Grade);
+			ExportCases(Output, Indent + 2, Obsolete, NamesByOid, "Barely");
 
 			JSON.Indent(Output, Indent + 2);
 			Output.AppendLine("default:");
@@ -976,6 +1000,527 @@ namespace Waher.Content.Asn1
 
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
+		}
+
+		/// <summary>
+		/// Exports cases of the switch statement of the Supports method, returning a grade.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Oids">Object Identifiers supported with the grade.</param>
+		/// <param name="NamesByOid">Names of information objects, by Object Identifier.</param>
+		/// <param name="Grade">Name of grade.</param>
+		private static void ExportCases(StringBuilder Output, int Indent,
+			ChunkedList<string> Oids, Dictionary<string, ChunkedList<string>> NamesByOid,
+			string Grade)
+		{
+			if (Oids.Count == 0)
+				return;
+
+			foreach (string Oid in Oids)
+			{
+				JSON.Indent(Output, Indent);
+				Output.Append("case \"");
+				Output.Append(Oid);
+				Output.Append("\":");
+
+				ChunkedList<string> Names = NamesByOid[Oid];
+
+				if (Names.Count > 0)
+				{
+					Output.Append("   // ");
+					Output.Append(string.Join(", ", Names.ToArray()));
+				}
+
+				Output.AppendLine();
+			}
+
+			JSON.Indent(Output, Indent + 1);
+			Output.Append("return Waher.Runtime.Inventory.Grade.");
+			Output.Append(Grade);
+			Output.AppendLine(";");
+			Output.AppendLine();
+		}
+
+		#endregion
+
+		#region Derived types
+
+		/// <summary>
+		/// Tries to get the derivation of a SEQUENCE, SET or CHOICE type identified by Object
+		/// Identifiers, from an older type identified by some of the same Object Identifiers.
+		/// Older types are defined in modules imported by the module defining the type,
+		/// directly or indirectly (including modules used as references).
+		///
+		/// If the type is identical to the older type, and the class of the older type
+		/// supports all Object Identifiers identifying the type, no class is generated for
+		/// the type. The class of the older type is used instead.
+		///
+		/// If a SEQUENCE or SET type defines the same components as the older type, and
+		/// adds optional components, the class generated for the type derives from the
+		/// class of the older type, and only declares the components added. Code finding
+		/// or referencing the class of the older type, also finds or references the class
+		/// of the type. Values of the older type are values of the type.
+		///
+		/// Other types identified by the same Object Identifiers are generated in parallel,
+		/// as unrelated classes.
+		/// </summary>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <param name="Derivation">Derivation, if found.</param>
+		/// <returns>If the type derives from an older type.</returns>
+		internal bool TryGetDerivation(Asn1Node Construct, out Derivation Derivation)
+		{
+			if (!(Construct is Asn1Sequence || Construct is Asn1Set || Construct is Asn1Choice) ||
+				!this.identifications.TryGetValue(Construct, out ChunkedList<Identification> List))
+			{
+				Derivation = null;
+				return false;
+			}
+
+			if (!this.derivations.TryGetValue(Construct, out Derivation))
+			{
+				this.derivations[Construct] = null;     // In case of recursion.
+
+				Derivation = this.FindDerivation((Asn1List)Construct, List);
+				this.derivations[Construct] = Derivation;
+			}
+
+			return !(Derivation is null);
+		}
+
+		/// <summary>
+		/// Checks if no class is generated for a type, as it is identical to an older type
+		/// identified by the same Object Identifiers. The class of the older type is used
+		/// instead.
+		/// </summary>
+		/// <param name="Node">SEQUENCE, SET or CHOICE type, or type definition.</param>
+		/// <param name="TypeDefinition">Definition of the older type, if found.</param>
+		/// <returns>If the class of an older type is used for the type.</returns>
+		internal bool TryGetReusedClass(Asn1Node Node, out Asn1TypeDefinition TypeDefinition)
+		{
+			if (Node is Asn1TypeDefinition TypeDef)
+				Node = TypeDef.Definition;
+
+			if (this.TryGetDerivation(Node, out Derivation Derivation) && Derivation.Identical)
+			{
+				TypeDefinition = Derivation.BaseDefinition;
+				return true;
+			}
+			else
+			{
+				TypeDefinition = null;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Gets the definition of the type, whose class is generated for a type defined by a
+		/// type definition.
+		/// </summary>
+		/// <param name="TypeDef">Type definition.</param>
+		/// <returns>Type definition of the class.</returns>
+		private Asn1TypeDefinition GetClassDefinition(Asn1TypeDefinition TypeDef)
+		{
+			return this.TryGetReusedClass(TypeDef, out Asn1TypeDefinition Reused) ? Reused : TypeDef;
+		}
+
+		/// <summary>
+		/// Gets the Object Identifiers for which the class of a type is superseded by classes
+		/// of newer types deriving from it, as known when its code is generated. The class is
+		/// obsolete for these Object Identifiers.
+		/// </summary>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <returns>Object Identifiers, or null if none.</returns>
+		private Dictionary<string, bool> GetObsoleteOids(Asn1Node Construct)
+		{
+			Dictionary<string, bool> Result = null;
+
+			foreach (Asn1Node Node in this.identifications.Keys)
+			{
+				if (Node != Construct &&
+					this.TryGetDerivation(Node, out Derivation Derivation) &&
+					!Derivation.Identical &&
+					Derivation.Base == Construct)
+				{
+					foreach (string Oid in Derivation.Oids)
+					{
+						if (Result is null)
+							Result = new Dictionary<string, bool>();
+
+						Result[Oid] = true;
+					}
+				}
+			}
+
+			return Result;
+		}
+
+		private Derivation FindDerivation(Asn1List Construct, ChunkedList<Identification> List)
+		{
+			if (!IsTypeDefinition(Construct, out _))
+				return null;
+
+			Asn1Document Document = Construct.Document;
+			bool Referenced = Document.IsReference;
+			Derivation Result = null;
+
+			foreach (KeyValuePair<Asn1Node, ChunkedList<Identification>> P in this.identifications)
+			{
+				if (P.Key == Construct ||
+					P.Key.GetType() != Construct.GetType() ||
+					!IsTypeDefinition((Asn1List)P.Key, out Asn1TypeDefinition BaseDefinition) ||
+					!this.Imports(Document, P.Key.Document) ||
+					this.Imports(P.Key.Document, Document))
+				{
+					continue;
+				}
+
+				Asn1List Base = (Asn1List)P.Key;
+				Dictionary<string, bool> Oids = null;
+				bool Covered = true;
+
+				foreach (Identification Identification in List)
+				{
+					// Classes generated previously for types defined in documents used as
+					// references, only support identifications made in documents used as
+					// references. (Other identifications are supported by classes deriving
+					// from them, generated for the document being exported.)
+
+					if (Referenced && !Identification.DefinedInReference)
+						continue;
+
+					bool Found = false;
+					bool Implemented = false;
+
+					foreach (Identification BaseIdentification in P.Value)
+					{
+						if (BaseIdentification.Oid == Identification.Oid &&
+							BaseIdentification.Interface.Class == Identification.Interface.Class &&
+							BaseIdentification.Interface.FieldName == Identification.Interface.FieldName &&
+							(!Base.Document.IsReference || BaseIdentification.DefinedInReference))
+						{
+							Found = true;
+
+							if (BaseIdentification.Interface.IsOrDerivesFrom(Identification.Interface))
+								Implemented = true;
+						}
+					}
+
+					if (Found)
+					{
+						if (Oids is null)
+							Oids = new Dictionary<string, bool>();
+
+						Oids[Identification.Oid] = true;
+					}
+
+					if (!Implemented)
+						Covered = false;
+				}
+
+				if (Oids is null)
+					continue;
+
+				// Classes are not generated for types reusing the classes of older types.
+
+				if (this.TryGetDerivation(Base, out Derivation BaseDerivation) &&
+					BaseDerivation.Identical)
+				{
+					continue;
+				}
+
+				Dictionary<Asn1FieldDefinition, bool> Inherited = GetInheritedComponents(Base,
+					Construct, out bool Identical);
+
+				if (Inherited is null)
+					continue;
+
+				Identical &= Covered;
+
+				// Options of CHOICE types are enumerated, and cannot be extended. Types
+				// defined by inherited components are nested in the classes of the older
+				// types, and are not generated again.
+
+				if (!Identical && (Construct is Asn1Choice || DefinesTypes(Inherited.Keys)))
+					continue;
+
+				int Depth = (BaseDerivation?.Depth ?? 0) + 1;
+
+				if (Result is null ||
+					Depth > Result.Depth ||
+					(Depth == Result.Depth && Identical && !Result.Identical))
+				{
+					Result = new Derivation(Base, BaseDefinition, Identical, Oids, Inherited, Depth);
+				}
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Checks if a SEQUENCE, SET or CHOICE type is defined by a type definition in the
+		/// module where its class is generated. (Types instantiated from parameterized
+		/// types, and types defined in information objects, are not compared.)
+		/// </summary>
+		/// <param name="Construct">SEQUENCE, SET or CHOICE type.</param>
+		/// <param name="TypeDefinition">Type definition, if found.</param>
+		/// <returns>If the type is defined by a type definition.</returns>
+		private static bool IsTypeDefinition(Asn1List Construct, out Asn1TypeDefinition TypeDefinition)
+		{
+			if (Construct.TypeDefinition &&
+				Construct.Parent is Asn1TypeDefinition TypeDef &&
+				TypeDef.Definition == Construct &&
+				TypeDef.Document == Construct.Document &&
+				!TypeDef.Template)
+			{
+				TypeDefinition = TypeDef;
+				return true;
+			}
+			else
+			{
+				TypeDefinition = null;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Checks if a document imports another document, directly or indirectly.
+		/// </summary>
+		/// <param name="Document">Document.</param>
+		/// <param name="Imported">Document that may be imported.</param>
+		/// <returns>If the document imports the other document.</returns>
+		private bool Imports(Asn1Document Document, Asn1Document Imported)
+		{
+			if (!this.importedDocuments.TryGetValue(Document, out Dictionary<Asn1Document, bool> Documents))
+			{
+				Documents = new Dictionary<Asn1Document, bool>();
+				AddImportedDocuments(Document, Documents);
+				this.importedDocuments[Document] = Documents;
+			}
+
+			return Documents.ContainsKey(Imported);
+		}
+
+		private static void AddImportedDocuments(Asn1Document Document,
+			Dictionary<Asn1Document, bool> Documents)
+		{
+			Asn1Import[] Imports = Document.Root?.Body?.Imports;
+			if (Imports is null)
+				return;
+
+			foreach (Asn1Import Import in Imports)
+			{
+				Asn1Document Imported = Import.ImportedDocument;    // Loaded when included.
+
+				if (Imported is null || Documents.ContainsKey(Imported))
+					continue;
+
+				Documents[Imported] = true;
+				AddImportedDocuments(Imported, Documents);
+			}
+		}
+
+		/// <summary>
+		/// Gets the components of a type, defined as in an older type. The type must
+		/// define all components of the older type, in the same order, and with the same
+		/// tags. Components added must be optional, so that values of the older type are
+		/// values of the type.
+		/// </summary>
+		/// <param name="Base">Older type.</param>
+		/// <param name="Construct">Type.</param>
+		/// <param name="Identical">If the types are identical.</param>
+		/// <returns>Components of the type inherited from the older type, or null, if the
+		/// type does not extend the older type.</returns>
+		private static Dictionary<Asn1FieldDefinition, bool> GetInheritedComponents(
+			Asn1List Base, Asn1List Construct, out bool Identical)
+		{
+			Identical = false;
+
+			// Values of the older type, with unknown extensions, must be accepted.
+
+			if (Base.Extensible && !Construct.Extensible)
+				return null;
+
+			// Tags of type definitions are encoded by the classes generated for the types.
+
+			bool Tagged = Base.TryGetTypeDefinitionTag(out Asn1Tag BaseTag, out Asn1Tags BaseTagMode);
+
+			if (Tagged != Construct.TryGetTypeDefinitionTag(out Asn1Tag Tag, out Asn1Tags TagMode) ||
+				(Tagged && (!BaseTag.Equals(Tag) || BaseTagMode != TagMode)))
+			{
+				return null;
+			}
+
+			Dictionary<Asn1FieldDefinition, bool> Inherited = new Dictionary<Asn1FieldDefinition, bool>();
+			Asn1FieldDefinition[] BaseFields = GetFields(Base);
+			bool BaseAutomatic = Base.AutomaticTags;
+			bool Automatic = Construct.AutomaticTags;
+			bool Added = false;
+			int i = 0;
+			int c = BaseFields.Length;
+			int Index = 0;
+
+			foreach (Asn1FieldDefinition Field in GetFields(Construct))
+			{
+				if (i < c && BaseFields[i].Name == Field.Name)
+				{
+					Asn1FieldDefinition BaseField = BaseFields[i];
+					Asn1Tags? BaseTags = BaseField.GetTags(BaseAutomatic ? i : (int?)null, out int BaseIndex);
+					Asn1Tags? Tags = Field.GetTags(Automatic ? Index : (int?)null, out int TagIndex);
+
+					// Extension additions are optional, which affects the C# types of the
+					// fields declared for them.
+
+					if (BaseTags != Tags ||
+						BaseIndex != TagIndex ||
+						(BaseField.Optional ?? false) != (Field.Optional ?? false) ||
+						(BaseField.Type.Optional ?? false) != (Field.Type.Optional ?? false) ||
+						!SameDefinition(BaseField, Field))
+					{
+						return null;
+					}
+
+					Inherited[Field] = true;
+					i++;
+				}
+				else if (Field.Optional ?? false)
+					Added = true;
+				else
+					return null;
+
+				Index++;
+			}
+
+			if (i < c)
+				return null;
+
+			Identical = !Added && Base.Extensible == Construct.Extensible;
+
+			return Inherited;
+		}
+
+		private static Asn1FieldDefinition[] GetFields(Asn1List List)
+		{
+			ChunkedList<Asn1FieldDefinition> Result = new ChunkedList<Asn1FieldDefinition>();
+
+			foreach (Asn1Node Node in List.Nodes)
+			{
+				if (Node is Asn1FieldDefinition Field)
+					Result.Add(Field);
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Checks if two components are defined in the same way, in the documents defining
+		/// them: Definitions must consist of the same tokens, and identifiers must refer to
+		/// the same definitions (or to corresponding definitions within the components
+		/// themselves, such as named numbers). Tags must be encoded in the same way.
+		/// </summary>
+		/// <param name="Field1">Component 1.</param>
+		/// <param name="Field2">Component 2.</param>
+		/// <returns>If the components are defined in the same way.</returns>
+		private static bool SameDefinition(Asn1FieldDefinition Field1, Asn1FieldDefinition Field2)
+		{
+			string[] Tokens1 = Field1.DefinitionTokens;
+			string[] Tokens2 = Field2.DefinitionTokens;
+
+			if (Tokens1 is null || Tokens2 is null || Tokens1.Length != Tokens2.Length)
+				return false;
+
+			Asn1Document Document1 = Field1.Document;
+			Asn1Document Document2 = Field2.Document;
+			bool Tagged = false;
+			int i, c = Tokens1.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				string Token = Tokens1[i];
+
+				if (Token != Tokens2[i])
+					return false;
+
+				if (Token == "[")
+					Tagged = true;
+
+				bool Found1 = Document1.namedNodes.TryGetValue(Token, out Asn1Node Node1);
+				bool Found2 = Document2.namedNodes.TryGetValue(Token, out Asn1Node Node2);
+
+				if (Found1 != Found2)
+					return false;
+
+				if (Found1 &&
+					Node1 != Node2 &&
+					!(IsDefinedIn(Node1, Field1) && IsDefinedIn(Node2, Field2)) &&
+					!SamePredefinedClass(Node1, Node2))
+				{
+					return false;
+				}
+			}
+
+			// Tags, and components of types defined by the components, are encoded in
+			// accordance with the defaults of the modules defining them.
+
+			Asn1Tags? Tags1 = Document1.Root?.Tags;
+			Asn1Tags? Tags2 = Document2.Root?.Tags;
+
+			if (Tags1 != Tags2 &&
+				(Tagged || Tags1 == Asn1Tags.Automatic || Tags2 == Asn1Tags.Automatic))
+			{
+				return false;
+			}
+
+			return Document1.ExtensibilityImplied == Document2.ExtensibilityImplied;
+		}
+
+		/// <summary>
+		/// Checks if two nodes are the same predefined class. Each document defines the
+		/// predefined classes, but their code is only generated once.
+		/// </summary>
+		/// <param name="Node1">Node 1.</param>
+		/// <param name="Node2">Node 2.</param>
+		/// <returns>If both nodes are the same predefined class.</returns>
+		private static bool SamePredefinedClass(Asn1Node Node1, Asn1Node Node2)
+		{
+			return (Node1 is TypeIdentifier && Node2 is TypeIdentifier) ||
+				(Node1 is AbstractSyntax && Node2 is AbstractSyntax);
+		}
+
+		/// <summary>
+		/// Checks if a node is defined within another node.
+		/// </summary>
+		/// <param name="Node">Node.</param>
+		/// <param name="Ancestor">Potential ancestor node.</param>
+		/// <returns>If the node is defined within the ancestor node.</returns>
+		private static bool IsDefinedIn(Asn1Node Node, Asn1Node Ancestor)
+		{
+			while (!(Node is null))
+			{
+				if (Node == Ancestor)
+					return true;
+
+				Node = Node.Parent;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Checks if components define types of their own (SEQUENCE, SET, CHOICE and
+		/// enumerated types). Such types are generated as nested classes.
+		/// </summary>
+		/// <param name="Fields">Components.</param>
+		/// <returns>If any of the components define types.</returns>
+		private static bool DefinesTypes(IEnumerable<Asn1FieldDefinition> Fields)
+		{
+			foreach (Asn1FieldDefinition Field in Fields)
+			{
+				if (!Field.ForEach(Node => !(Node is Asn1List)))
+					return true;
+			}
+
+			return false;
 		}
 
 		#endregion
@@ -1145,26 +1690,21 @@ namespace Waher.Content.Asn1
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("{");
 
-			if (Null)
-			{
-				JSON.Indent(Output, Indent + 1);
-				Output.Append("return Object is ");
-				Output.Append(ClassName);
-				Output.AppendLine(";");
-			}
-			else
-			{
-				JSON.Indent(Output, Indent + 1);
-				Output.Append("if (!(Object is ");
-				Output.Append(ClassName);
-				Output.AppendLine(" _Typed)) return false;");
+			JSON.Indent(Output, Indent + 1);
+			Output.Append("if (!(Object is ");
+			Output.Append(ClassName);
+			Output.AppendLine(Null ? ")) return false;" : " _Typed)) return false;");
 
+			Asn1Node.ExportEqualsDelegationCSharp(Output, Indent + 1, ClassName);
+
+			if (!Null)
+			{
 				JSON.Indent(Output, Indent + 1);
 				Output.AppendLine("if (!AreEqual(this.Value, _Typed.Value)) return false;");
-
-				JSON.Indent(Output, Indent + 1);
-				Output.AppendLine("return true;");
 			}
+
+			JSON.Indent(Output, Indent + 1);
+			Output.AppendLine("return true;");
 
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
@@ -1194,7 +1734,7 @@ namespace Waher.Content.Asn1
 
 			// Types identified by Object Identifiers (IIdentifiableType)
 
-			ExportMembers(Output, Indent, List, null);
+			ExportMembers(Output, Indent, List, null, null, null);
 
 			Indent--;
 
@@ -1265,8 +1805,10 @@ namespace Waher.Content.Asn1
 				}
 				else if (P.Key.Parent is Asn1TypeDefinition ConstructDef)
 				{
+					// Classes are not generated for types reusing the classes of older types.
+
 					AddUnique(Constructs, ValueTypes, Asn1Node.ToCSharp(ConstructDef.Name) + "Identified",
-						ConstructDef, Local);
+						this.GetClassDefinition(ConstructDef), Local);
 				}
 
 				// Types defined in information objects in documents used as references, are
@@ -1331,7 +1873,7 @@ namespace Waher.Content.Asn1
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("{");
 
-			ExportMembers(Output, Indent + 1, List, ClassName);
+			ExportMembers(Output, Indent + 1, List, ClassName, null, null);
 
 			JSON.Indent(Output, Indent);
 			Output.AppendLine("}");
@@ -1926,6 +2468,118 @@ namespace Waher.Content.Asn1
 
 				return false;
 			}
+		}
+	}
+
+	/// <summary>
+	/// Derivation of a SEQUENCE, SET or CHOICE type identified by Object Identifiers, from
+	/// an older type identified by some of the same Object Identifiers, defined in a module
+	/// imported directly or indirectly (including modules used as references).
+	///
+	/// If the types are identical, and the class of the older type supports all Object
+	/// Identifiers identifying the type, the class of the older type is used for the type.
+	/// Otherwise, the class of the type derives from the class of the older type, and only
+	/// declares the components added. For the Object Identifiers identifying both types,
+	/// it returns <see cref="Waher.Runtime.Inventory.Grade.Excellent"/>, or
+	/// <see cref="Waher.Runtime.Inventory.Grade.Perfect"/> if the older type derives from
+	/// another type in turn, so that it is preferred over the classes it derives from,
+	/// when types are found using <see cref="Waher.Runtime.Inventory.Types"/>. If the class
+	/// of the older type is generated together with the class of the type (i.e. when it is
+	/// known the class of the older type is superseded), the class of the older type returns
+	/// <see cref="Waher.Runtime.Inventory.Grade.Barely"/> for these Object Identifiers.
+	///
+	/// Instances of the class of the type, without values for the components added, are
+	/// equal to the corresponding instances of the class of the older type, and have the
+	/// same hash codes.
+	/// </summary>
+	internal class Derivation
+	{
+		private readonly Dictionary<string, bool> oids;
+		private readonly Dictionary<Asn1FieldDefinition, bool> inherited;
+
+		/// <summary>
+		/// Derivation of a SEQUENCE, SET or CHOICE type identified by Object Identifiers,
+		/// from an older type identified by some of the same Object Identifiers.
+		/// </summary>
+		/// <param name="Base">Older type.</param>
+		/// <param name="BaseDefinition">Type definition of the older type.</param>
+		/// <param name="Identical">If the types are identical, and the class of the older
+		/// type is used for the type.</param>
+		/// <param name="Oids">Object Identifiers identifying both types.</param>
+		/// <param name="Inherited">Components of the type, defined as in the older type.</param>
+		/// <param name="Depth">Number of types derived from (1, if the older type does not
+		/// derive from another type).</param>
+		public Derivation(Asn1List Base, Asn1TypeDefinition BaseDefinition, bool Identical,
+			Dictionary<string, bool> Oids, Dictionary<Asn1FieldDefinition, bool> Inherited,
+			int Depth)
+		{
+			this.Base = Base;
+			this.BaseDefinition = BaseDefinition;
+			this.Identical = Identical;
+			this.oids = Oids;
+			this.inherited = Inherited;
+			this.Depth = Depth;
+		}
+
+		/// <summary>
+		/// Older type.
+		/// </summary>
+		public Asn1List Base { get; }
+
+		/// <summary>
+		/// Type definition of the older type.
+		/// </summary>
+		public Asn1TypeDefinition BaseDefinition { get; }
+
+		/// <summary>
+		/// If the types are identical, and the class of the older type is used for the
+		/// type. No class is generated for the type.
+		/// </summary>
+		public bool Identical { get; }
+
+		/// <summary>
+		/// Number of types derived from (1, if the older type does not derive from another
+		/// type).
+		/// </summary>
+		public int Depth { get; }
+
+		/// <summary>
+		/// Name of the grade returned for the Object Identifiers identifying both types.
+		/// </summary>
+		public string Grade => this.Depth <= 1 ? "Excellent" : "Perfect";
+
+		/// <summary>
+		/// Object Identifiers identifying both types, in dotted notation.
+		/// </summary>
+		public IEnumerable<string> Oids => this.oids.Keys;
+
+		/// <summary>
+		/// Checks if an Object Identifier identifies both types.
+		/// </summary>
+		/// <param name="Oid">Object Identifier, in dotted notation.</param>
+		/// <returns>If the Object Identifier identifies both types.</returns>
+		public bool Supersedes(string Oid) => this.oids.ContainsKey(Oid);
+
+		/// <summary>
+		/// Checks if a component of the type is defined as in the older type. Such
+		/// components are declared by the class of the older type.
+		/// </summary>
+		/// <param name="Component">Component of the type.</param>
+		/// <returns>If the component is inherited from the class of the older type.</returns>
+		public bool Inherits(Asn1Node Component)
+		{
+			return Component is Asn1FieldDefinition Field && this.inherited.ContainsKey(Field);
+		}
+
+		/// <summary>
+		/// Gets a reference to the class of the older type, from code being generated.
+		/// </summary>
+		/// <param name="State">C# export state.</param>
+		/// <returns>C# reference.</returns>
+		public string GetBaseClassReference(CSharpExportState State)
+		{
+			return Asn1Node.ToCSharp(this.BaseDefinition.Document.GetFullyQualifiedName(
+				State.Settings, this.BaseDefinition.Name));
 		}
 	}
 

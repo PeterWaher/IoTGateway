@@ -1,4 +1,6 @@
 ﻿using System.Formats.Asn1;
+using System.Text;
+using System.Threading.Tasks;
 using Waher.Content.Asn1.Model.Types;
 using Waher.Runtime.Collections;
 
@@ -138,6 +140,103 @@ namespace Waher.Content.Asn1.Model
 				Tag = default;
 				Tags = default;
 				return false;
+			}
+		}
+
+		/// <summary>
+		/// Exports the type check of the Equals method of the class generated for a SEQUENCE,
+		/// SET or CHOICE type.
+		///
+		/// Instances of classes derived from the class, such as classes of newer types
+		/// extending the type (see <see cref="Derivation"/>), are compared by the derived
+		/// classes, as they know about the components they add. Classes of newer types
+		/// compare themselves with instances of the classes they derive from, using the
+		/// classes they derive from, if no values are set for the components added.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="TypeName">C# name of the class.</param>
+		/// <param name="Derivation">Derivation of the type from an older type, or null if
+		/// not derived. (CHOICE types are not derived.)</param>
+		internal async Task ExportEqualsTypeCheck(StringBuilder Output, CSharpExportState State,
+			int Indent, string TypeName, Derivation Derivation)
+		{
+			JSON.Indent(Output, Indent);
+			Output.Append("if (!(Object is ");
+			Output.Append(TypeName);
+
+			if (Derivation is null)
+				Output.AppendLine(" _Typed)) return false;");
+			else
+			{
+				Output.AppendLine(" _Typed))");
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("{");
+
+				foreach (Asn1Node Node in this.Nodes)
+				{
+					if (Node is Asn1FieldDefinition FieldDef && !Derivation.Inherits(FieldDef))
+					{
+						JSON.Indent(Output, Indent + 1);
+						Output.Append("if (");
+						await FieldDef.ExportPresentCSharp(Output, State, Indent + 1, "this");
+						Output.AppendLine(") return false;");
+					}
+				}
+
+				JSON.Indent(Output, Indent + 1);
+				Output.AppendLine("return base.Equals(Object);");
+				JSON.Indent(Output, Indent);
+				Output.AppendLine("}");
+				Output.AppendLine();
+			}
+
+			ExportEqualsDelegationCSharp(Output, Indent, TypeName);
+		}
+
+		/// <summary>
+		/// Exports the calculation of hash codes, in the GetHashCode method of the class
+		/// generated for a SEQUENCE or SET type. Hash codes of instances of classes of newer
+		/// types, without values for the components added, are equal to the hash codes of
+		/// the corresponding instances of the classes they derive from.
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="Derivation">Derivation of the type from an older type, or null if
+		/// not derived.</param>
+		internal async Task ExportHashCodeCSharp(StringBuilder Output, CSharpExportState State,
+			int Indent, Derivation Derivation)
+		{
+			JSON.Indent(Output, Indent);
+			Output.AppendLine(Derivation is null ? "int _Result = 0;" : "int _Result = base.GetHashCode();");
+
+			foreach (Asn1Node Node in this.Nodes)
+			{
+				// Values identified by Object Identifiers are equal if their decoded
+				// values or encodings are equal. They are not included in hash codes.
+
+				if (!(Node is Asn1FieldDefinition FieldDef) ||
+					(Derivation?.Inherits(FieldDef) ?? false) ||
+					State.Settings.IdentifiableTypes.TryGetIdentifiedContent(FieldDef, out _))
+				{
+					continue;
+				}
+
+				JSON.Indent(Output, Indent);
+
+				if (!(Derivation is null))
+				{
+					Output.Append("if (");
+					await FieldDef.ExportPresentCSharp(Output, State, Indent, "this");
+					Output.AppendLine(")");
+					JSON.Indent(Output, Indent + 1);
+				}
+
+				Output.Append("_Result ^= _Result << 5 ^ CalcHashCode(this.");
+				Output.Append(ToCSharp(FieldDef.Name));
+				Output.AppendLine(");");
 			}
 		}
 	}

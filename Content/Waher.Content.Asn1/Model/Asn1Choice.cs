@@ -145,6 +145,12 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State,
 			int Indent, CSharpExportPass Pass)
 		{
+			// Classes of older types identified by the same Object Identifiers are used for
+			// identical types.
+
+			if (State.Settings.IdentifiableTypes.TryGetReusedClass(this, out _))
+				return;
+
 			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 			{
 				foreach (Asn1Node Node in this.Nodes)
@@ -605,12 +611,9 @@ namespace Waher.Content.Asn1.Model
 
 					Indent++;
 
-					JSON.Indent(Output, Indent);
-					Output.Append("if (!(Object is ");
-					Output.Append(ToCSharp(this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Choice");
-					Output.AppendLine(" _Typed)) return false;");
+					await this.ExportEqualsTypeCheck(Output, State, Indent,
+						ToCSharp(this.Name) + (this.TypeDefinition ? string.Empty : "Choice"),
+						null);
 
 					foreach (Asn1Node Node in this.Nodes)
 					{

@@ -761,6 +761,49 @@ namespace Waher.Content.Asn1
 			}
 		}
 
+		/// <summary>
+		/// Gets the tokens of a portion of the document. Whitespace and comments are
+		/// skipped. The current position is restored afterwards.
+		/// </summary>
+		/// <param name="Start">Start position.</param>
+		/// <param name="End">End position.</param>
+		/// <returns>Tokens.</returns>
+		internal string[] GetTokens(int Start, int End)
+		{
+			ChunkedList<string> Tokens = new ChunkedList<string>();
+			int PosBak = this.pos;
+			int RowBak = this.row;
+			int RowPosBak = this.rowPos;
+			string s;
+
+			try
+			{
+				this.pos = Start;
+
+				while (true)
+				{
+					this.SkipWhiteSpace();
+
+					if (this.pos >= End)
+						break;
+
+					s = this.NextToken();
+					if (string.IsNullOrEmpty(s))
+						break;
+
+					Tokens.Add(s);
+				}
+			}
+			finally
+			{
+				this.pos = PosBak;
+				this.row = RowBak;
+				this.rowPos = RowPosBak;
+			}
+
+			return Tokens.ToArray();
+		}
+
 		internal string PeekNextToken(int PosDelta)
 		{
 			int Bak = this.pos;
@@ -1679,10 +1722,21 @@ namespace Waher.Content.Asn1
 					}
 					else
 					{
-						return new Asn1FieldDefinition(s,
+						Asn1FieldDefinition FieldDef = new Asn1FieldDefinition(s,
 							Class.HasValue && TagValue.HasValue ?
 							new Asn1Tag(Class.Value, TagValue.Value) : (Asn1Tag?)null,
 							Type, this);
+
+						// Definitions of components are compared with the definitions of
+						// components of types defined in other modules, when generating code
+						// for types identified by the same Object Identifiers. Components of
+						// types instantiated from parameterized types depend on the actual
+						// parameters, and are not compared.
+
+						if (this.arguments is null)
+							FieldDef.SetDefinitionPosition(PosBak, this.pos);
+
+						return FieldDef;
 					}
 				}
 			}

@@ -1,0 +1,115 @@
+DerivationBase DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module used as a reference, defining types identified by Object Identifiers.
+    -- Modules importing it define newer versions of the types, identified by the same
+    -- Object Identifiers.
+
+    ALGORITHM ::= CLASS {
+        &id         OBJECT IDENTIFIER UNIQUE,
+        &Params     OPTIONAL
+    }
+    WITH SYNTAX { IDENTIFIER &id [PARAMS &Params] }
+
+    AlgorithmIdentifier{ALGORITHM:AlgorithmSet} ::= SEQUENCE {
+        algorithm   ALGORITHM.&id ({AlgorithmSet}),
+        parameters  ALGORITHM.&Params ({AlgorithmSet}{@algorithm}) OPTIONAL
+    }
+
+    BaseAlgorithmIdentifier ::= AlgorithmIdentifier{{BaseAlgorithms}}
+
+    BaseAlgorithms ALGORITHM ::= {
+        extendedAlg |
+        identicalAlg |
+        choiceAlg |
+        reidentifiedAlg |
+        changedAlg |
+        restrictedAlg |
+        contractedAlg |
+        mandatoryAlg |
+        chainAlg |
+        setAlg,
+        ...
+    }
+
+    extendedAlg     ALGORITHM ::= { IDENTIFIER id-extendedAlg       PARAMS ExtendedParameters }
+    identicalAlg    ALGORITHM ::= { IDENTIFIER id-identicalAlg      PARAMS IdenticalParameters }
+    choiceAlg       ALGORITHM ::= { IDENTIFIER id-choiceAlg         PARAMS IdenticalChoice }
+    reidentifiedAlg ALGORITHM ::= { IDENTIFIER id-reidentifiedAlg   PARAMS ReidentifiedParameters }
+    changedAlg      ALGORITHM ::= { IDENTIFIER id-changedAlg        PARAMS ChangedParameters }
+    restrictedAlg   ALGORITHM ::= { IDENTIFIER id-restrictedAlg     PARAMS RestrictedParameters }
+    contractedAlg   ALGORITHM ::= { IDENTIFIER id-contractedAlg     PARAMS ContractedParameters }
+    mandatoryAlg    ALGORITHM ::= { IDENTIFIER id-mandatoryAlg      PARAMS MandatoryParameters }
+    chainAlg        ALGORITHM ::= { IDENTIFIER id-chainAlg          PARAMS ChainParameters }
+    setAlg          ALGORITHM ::= { IDENTIFIER id-setAlg            PARAMS SetParameters }
+
+    -- Extended in newer modules by extension additions.
+
+    ExtendedParameters ::= SEQUENCE {
+        rounds      INTEGER (1..1000),
+        label       UTF8String OPTIONAL,
+        ...
+    }
+
+    -- Defined in the same way in newer modules.
+
+    IdenticalParameters ::= SEQUENCE {
+        flag        BOOLEAN,
+        size        INTEGER
+    }
+
+    IdenticalChoice ::= CHOICE {
+        number      INTEGER,
+        text        UTF8String
+    }
+
+    ReidentifiedParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    -- Changed in newer modules, in ways where values of these types are not values of
+    -- the newer types.
+
+    ChangedParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    RestrictedParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    ContractedParameters ::= SEQUENCE {
+        value       INTEGER,
+        extra       INTEGER OPTIONAL
+    }
+
+    MandatoryParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    -- Extended in a newer module, and again in a module importing it.
+
+    ChainParameters ::= SEQUENCE {
+        first       INTEGER
+    }
+
+    -- Extended in newer modules by optional components.
+
+    SetParameters ::= SET {
+        number      [0] INTEGER,
+        text        [1] UTF8String OPTIONAL
+    }
+
+    id-derivation      OBJECT IDENTIFIER ::= { iso identified-organization(3) dod(6)
+                                                internet(1) private(4) enterprise(1) 99999 20 }
+    id-derivationAlg    OBJECT IDENTIFIER ::= { id-derivation 1 }
+    id-extendedAlg      OBJECT IDENTIFIER ::= { id-derivationAlg 1 }
+    id-identicalAlg     OBJECT IDENTIFIER ::= { id-derivationAlg 2 }
+    id-choiceAlg        OBJECT IDENTIFIER ::= { id-derivationAlg 3 }
+    id-reidentifiedAlg  OBJECT IDENTIFIER ::= { id-derivationAlg 4 }
+    id-changedAlg       OBJECT IDENTIFIER ::= { id-derivationAlg 5 }
+    id-restrictedAlg    OBJECT IDENTIFIER ::= { id-derivationAlg 6 }
+    id-contractedAlg    OBJECT IDENTIFIER ::= { id-derivationAlg 7 }
+    id-mandatoryAlg     OBJECT IDENTIFIER ::= { id-derivationAlg 8 }
+    id-chainAlg         OBJECT IDENTIFIER ::= { id-derivationAlg 9 }
+    id-setAlg           OBJECT IDENTIFIER ::= { id-derivationAlg 10 }
+END

@@ -1,0 +1,23 @@
+DerivationExtension DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module extending a type defined in a module used as a reference, identified by
+    -- the same Object Identifier. Code is generated for it, together with the code of
+    -- the module importing it. The class of the extended type derives from the class of
+    -- the referenced type.
+
+    IMPORTS
+        ALGORITHM, id-chainAlg
+            FROM DerivationBase;
+
+    ExtensionAlgorithms ALGORITHM ::= { chainAlgV2, ... }
+
+    chainAlgV2 ALGORITHM ::= {
+        IDENTIFIER  id-chainAlg
+        PARAMS      ChainParameters
+    }
+
+    ChainParameters ::= SEQUENCE {
+        first       INTEGER,
+        second      INTEGER OPTIONAL
+    }
+END

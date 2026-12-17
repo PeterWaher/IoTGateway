@@ -83,6 +83,14 @@ namespace Waher.Content.Asn1.Model
 		public override async Task ExportCSharp(StringBuilder Output, CSharpExportState State, 
 			int Indent, CSharpExportPass Pass)
 		{
+			// Classes of older types identified by the same Object Identifiers are used for
+			// identical types. Classes of types extending older types derive from them.
+
+			State.Settings.IdentifiableTypes.TryGetDerivation(this, out Derivation Derivation);
+
+			if (Derivation?.Identical ?? false)
+				return;
+
 			if (Pass == CSharpExportPass.Preprocess || Pass == CSharpExportPass.Variables)
 			{
 				foreach (Asn1Node Node in this.Nodes)
@@ -112,21 +120,31 @@ namespace Waher.Content.Asn1.Model
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("{");
 
-					// Properties
+					// Properties (Components defined as in older types are inherited.)
+
+					int Len = Output.Length;
 
 					Indent++;
 
 					foreach (Asn1Node Node in this.Nodes)
-						await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+					{
+						if (!(Derivation?.Inherits(Node) ?? false))
+							await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Implicit);
+					}
 
 					foreach (Asn1Node Node in this.Nodes)
-						await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					{
+						if (!(Derivation?.Inherits(Node) ?? false))
+							await Node.ExportCSharp(Output, State, Indent, CSharpExportPass.Explicit);
+					}
 
 					// public static T Create(Reader)
 
-					Output.AppendLine();
+					if (Derivation is null || Output.Length > Len)
+						Output.AppendLine();
+
 					JSON.Indent(Output, Indent);
-					Output.Append("public static ");
+					Output.Append(Derivation is null ? "public static " : "public new static ");
 					Output.Append(this.ToCSharpTypeName(State, "Set"));
 					Output.AppendLine(" Create(Asn1F.AsnReader Reader)");
 					JSON.Indent(Output, Indent);
@@ -371,12 +389,9 @@ namespace Waher.Content.Asn1.Model
 
 					Indent++;
 
-					JSON.Indent(Output, Indent);
-					Output.Append("if (!(Object is ");
-					Output.Append(ToCSharp(this.Name));
-					if (!this.TypeDefinition)
-						Output.Append("Set");
-					Output.AppendLine(" _Typed)) return false;");
+					await this.ExportEqualsTypeCheck(Output, State, Indent,
+						ToCSharp(this.Name) + (this.TypeDefinition ? string.Empty : "Set"),
+						Derivation);
 
 					foreach (Asn1Node Node in this.Nodes)
 					{
@@ -420,25 +435,7 @@ namespace Waher.Content.Asn1.Model
 
 					Indent++;
 
-					JSON.Indent(Output, Indent);
-					Output.AppendLine("int _Result = 0;");
-
-					foreach (Asn1Node Node in this.Nodes)
-					{
-						// Values identified by Object Identifiers are equal if their decoded
-						// values or encodings are equal. They are not included in hash codes.
-
-						if (!(Node is Asn1FieldDefinition FieldDef) ||
-							State.Settings.IdentifiableTypes.TryGetIdentifiedContent(FieldDef, out _))
-						{
-							continue;
-						}
-
-						JSON.Indent(Output, Indent);
-						Output.Append("_Result ^= _Result << 5 ^ CalcHashCode(this.");
-						Output.Append(ToCSharp(FieldDef.Name));
-						Output.AppendLine(");");
-					}
+					await this.ExportHashCodeCSharp(Output, State, Indent, Derivation);
 
 					JSON.Indent(Output, Indent);
 					Output.AppendLine("return _Result;");

@@ -400,6 +400,8 @@ namespace Waher.Content.Asn1.Model.Classes
 					Output.Append(ToCSharp(this.Name));
 					Output.AppendLine(" _Typed)) return false;");
 
+					ExportEqualsDelegationCSharp(Output, Indent, ToCSharp(this.Name));
+
 					foreach (Asn1PropertyDefinition PropertyDefinition in this.properties)
 					{
 						JSON.Indent(Output, Indent);

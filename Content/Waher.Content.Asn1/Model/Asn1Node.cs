@@ -494,6 +494,9 @@ namespace Waher.Content.Asn1.Model
 			if (State?.Document is null || this.Document is null)
 				return s;
 
+			if (TryGetReusedClass(State, this, out string Reused))
+				return Reused;
+
 			// Types defined in multiple modules, whose namespaces are all referenced
 			// by the code being generated, are ambiguous if not qualified.
 
@@ -512,7 +515,9 @@ namespace Waher.Content.Asn1.Model
 		internal static string ToCSharp(CSharpExportState State, Asn1Node Node,
 			string Identifier)
 		{
-			if (State?.Settings.ContainsMultipleDefinitions(Identifier) ?? false)
+			if (TryGetReusedClass(State, Node, out string Reused))
+				return Reused;
+			else if (State?.Settings.ContainsMultipleDefinitions(Identifier) ?? false)
 				return ToCSharp(Node.Document.GetFullyQualifiedName(State.Settings, Identifier));
 			else if (!(State?.Document is null) &&
 				!(Node?.Document is null) &&
@@ -544,6 +549,34 @@ namespace Waher.Content.Asn1.Model
 				}
 
 				return s;
+			}
+		}
+
+		/// <summary>
+		/// Checks if no class is generated for a type, as it is identical to an older type
+		/// identified by the same Object Identifiers, defined in an imported module (or a
+		/// module used as a reference). The class of the older type is used instead.
+		/// </summary>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Node">Node defining the type.</param>
+		/// <param name="Reference">Fully qualified C# reference to the class of the older
+		/// type, if reused.</param>
+		/// <returns>If the class of an older type is used for the type.</returns>
+		private static bool TryGetReusedClass(CSharpExportState State, Asn1Node Node,
+			out string Reference)
+		{
+			if (!(State is null) &&
+				(Node is Asn1List || Node is Asn1TypeDefinition) &&
+				State.Settings.IdentifiableTypes.TryGetReusedClass(Node, out Asn1TypeDefinition TypeDef))
+			{
+				Reference = ToCSharp(TypeDef.Document.GetFullyQualifiedName(State.Settings,
+					TypeDef.Name));
+				return true;
+			}
+			else
+			{
+				Reference = null;
+				return false;
 			}
 		}
 
@@ -676,6 +709,31 @@ namespace Waher.Content.Asn1.Model
 			}
 
 			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Exports a statement to the Equals method of a generated class, delegating the
+		/// comparison to objects of classes derived from the class, as they may know about
+		/// components added by newer types. Must follow the check that the object is an
+		/// instance of the class.
+		///
+		/// Only instances of the class itself delegate the comparison. Instances of derived
+		/// classes, calling the method of the class, compare the components declared by the
+		/// class. (Otherwise instances of derived classes not overriding the method would
+		/// delegate the comparison to each other indefinitely.)
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="TypeName">C# name of the class.</param>
+		internal static void ExportEqualsDelegationCSharp(StringBuilder Output, int Indent,
+			string TypeName)
+		{
+			JSON.Indent(Output, Indent);
+			Output.Append("if (this.GetType() == typeof(");
+			Output.Append(TypeName);
+			Output.Append(") && Object.GetType() != typeof(");
+			Output.Append(TypeName);
+			Output.AppendLine(")) return Object.Equals(this);");
 		}
 
 		/// <summary>

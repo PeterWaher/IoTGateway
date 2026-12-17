@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Formats.Asn1;
+using System.Numerics;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -275,6 +276,41 @@ namespace Waher.Content.Asn1.Test
 			Assert.AreEqual("Local", ReadingTests.GetField(Content, "name"));
 		}
 
+		[TestMethod]
+		public async Task Test_12_Equals_Derived_Identifications()
+		{
+			Assembly Base = await GetBaseAssembly();
+			Assembly Referencing = await GetReferencingAssembly();
+
+			Type BaseParameters = GetType(Base, BaseNamespace + ".ReferenceBase.BaseParameters");
+			Type BaseParametersIdentified = GetType(Referencing, ReferencingNamespace + ".Referencing.BaseParametersIdentified");
+
+			// Classes deriving from generated classes, without overriding the Equals method,
+			// compare the components declared by the generated classes.
+
+			object Value1 = CreateBaseParameters(BaseParameters, "Label");
+			object Value2 = CreateBaseParameters(BaseParametersIdentified, "Label");
+			object Value3 = CreateBaseParameters(BaseParametersIdentified, "Label");
+
+			AssertEqualValues(Value1, Value2);
+			AssertEqualValues(Value2, Value3);
+
+			SetField(Value3, "label", "Other");
+
+			AssertDifferentValues(Value1, Value3);
+			AssertDifferentValues(Value2, Value3);
+		}
+
+		private static object CreateBaseParameters(Type T, string Label)
+		{
+			object Result = Activator.CreateInstance(T);
+
+			SetField(Result, "rounds", new BigInteger(10));
+			SetField(Result, "label", Label);
+
+			return Result;
+		}
+
 		private static void WriteBaseParameters(AsnWriter Writer)
 		{
 			using (Writer.PushSequence())
@@ -462,7 +498,16 @@ namespace Waher.Content.Asn1.Test
 
 		#region Helpers
 
-		private static async Task<CSharpTests.CSharpResults> GetResults(string Namespace,
+		/// <summary>
+		/// Generates code for ASN.1 files, and compiles it into an assembly, if not done.
+		/// </summary>
+		/// <param name="Namespace">Base namespace, and name of assembly.</param>
+		/// <param name="ReferenceFolders">Folders with ASN.1 files used as references.</param>
+		/// <param name="References">Images of assemblies compiled previously, from code
+		/// generated for modules used as references.</param>
+		/// <param name="FileNames">ASN.1 files, relative to the Examples folder.</param>
+		/// <returns>Generated code, and compiled assembly.</returns>
+		internal static async Task<CSharpTests.CSharpResults> GetResults(string Namespace,
 			Asn1ReferenceFolder[] ReferenceFolders, byte[][] References, params string[] FileNames)
 		{
 			await synchObject.WaitAsync();
@@ -505,7 +550,7 @@ namespace Waher.Content.Asn1.Test
 		/// values are decoded. Only assemblies with Object Identifiers not used by other
 		/// tests are added.</param>
 		/// <returns>Loaded assembly.</returns>
-		private static async Task<Assembly> GetAssembly(string Namespace,
+		internal static async Task<Assembly> GetAssembly(string Namespace,
 			Func<Task<CSharpTests.CSharpResults>> GetResults, bool AddToInventory)
 		{
 			CSharpTests.CSharpResults Results = await GetResults();
@@ -543,20 +588,20 @@ namespace Waher.Content.Asn1.Test
 			}
 		}
 
-		private static Type GetType(Assembly A, string TypeName)
+		internal static Type GetType(Assembly A, string TypeName)
 		{
 			Type T = A.GetType(TypeName);
 			Assert.IsNotNull(T, "Type not found: " + TypeName);
 			return T;
 		}
 
-		private static void AssertNotContains(string Value, string Substring)
+		internal static void AssertNotContains(string Value, string Substring)
 		{
 			Assert.IsFalse(Value.Contains(Substring, StringComparison.Ordinal),
 				"Unexpected: " + Substring);
 		}
 
-		private static void AssertSet(string[] Expected, IEnumerable<string> Actual)
+		internal static void AssertSet(string[] Expected, IEnumerable<string> Actual)
 		{
 			List<string> Sorted = [.. Actual];
 
@@ -564,6 +609,35 @@ namespace Waher.Content.Asn1.Test
 			Sorted.Sort(StringComparer.Ordinal);
 
 			Assert.AreEqual(string.Join(", ", Expected), string.Join(", ", Sorted));
+		}
+
+		internal static void SetField(object Object, string Name, object Value)
+		{
+			FieldInfo Field = Object.GetType().GetField(Name);
+			Assert.IsNotNull(Field, "Field not found: " + Name);
+
+			Field.SetValue(Object, Value);
+		}
+
+		/// <summary>
+		/// Asserts two values are equal, regardless of which value is compared with the
+		/// other, and that they have the same hash codes.
+		/// </summary>
+		internal static void AssertEqualValues(object Value1, object Value2)
+		{
+			Assert.IsTrue(Value1.Equals(Value2), Value1.GetType().FullName + " not equal to " + Value2.GetType().FullName);
+			Assert.IsTrue(Value2.Equals(Value1), Value2.GetType().FullName + " not equal to " + Value1.GetType().FullName);
+			Assert.AreEqual(Value1.GetHashCode(), Value2.GetHashCode(), "Hash codes differ.");
+		}
+
+		/// <summary>
+		/// Asserts two values are different, regardless of which value is compared with the
+		/// other.
+		/// </summary>
+		internal static void AssertDifferentValues(object Value1, object Value2)
+		{
+			Assert.IsFalse(Value1.Equals(Value2), Value1.GetType().FullName + " equal to " + Value2.GetType().FullName);
+			Assert.IsFalse(Value2.Equals(Value1), Value2.GetType().FullName + " equal to " + Value1.GetType().FullName);
 		}
 
 		#endregion

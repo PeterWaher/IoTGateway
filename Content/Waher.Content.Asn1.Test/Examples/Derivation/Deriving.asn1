@@ -1,0 +1,128 @@
+Deriving DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+    -- Module defining newer versions of types defined in the modules it imports,
+    -- identified by the same Object Identifiers:
+    --
+    -- * Types extending the older types with optional components, derive from the
+    --   classes of the older types, and only declare the components added.
+    -- * Types identical to the older types reuse the classes of the older types. No
+    --   classes are generated for them.
+    -- * Other types are generated as unrelated classes.
+
+    IMPORTS
+        ALGORITHM, AlgorithmIdentifier{}, id-derivationAlg, id-extendedAlg,
+        id-identicalAlg, id-choiceAlg, id-reidentifiedAlg, id-changedAlg,
+        id-restrictedAlg, id-contractedAlg, id-mandatoryAlg, id-chainAlg, id-setAlg
+            FROM DerivationBase
+        ExtensionAlgorithms
+            FROM DerivationExtension;
+
+    DerivingAlgorithmIdentifier ::= AlgorithmIdentifier{{DerivingAlgorithms}}
+
+    DerivingAlgorithms ALGORITHM ::= {
+        ExtensionAlgorithms |
+        extendedAlgV2 |
+        identicalAlgV2 |
+        choiceAlgV2 |
+        reidentifiedAlgV2 |
+        newAlg |
+        changedAlgV2 |
+        restrictedAlgV2 |
+        contractedAlgV2 |
+        mandatoryAlgV2 |
+        chainAlgV3 |
+        setAlgV2,
+        ...
+    }
+
+    extendedAlgV2       ALGORITHM ::= { IDENTIFIER id-extendedAlg       PARAMS ExtendedParameters }
+    identicalAlgV2      ALGORITHM ::= { IDENTIFIER id-identicalAlg      PARAMS IdenticalParameters }
+    choiceAlgV2         ALGORITHM ::= { IDENTIFIER id-choiceAlg         PARAMS IdenticalChoice }
+    reidentifiedAlgV2   ALGORITHM ::= { IDENTIFIER id-reidentifiedAlg   PARAMS ReidentifiedParameters }
+    newAlg              ALGORITHM ::= { IDENTIFIER id-newAlg            PARAMS ReidentifiedParameters }
+    changedAlgV2        ALGORITHM ::= { IDENTIFIER id-changedAlg        PARAMS ChangedParameters }
+    restrictedAlgV2     ALGORITHM ::= { IDENTIFIER id-restrictedAlg     PARAMS RestrictedParameters }
+    contractedAlgV2     ALGORITHM ::= { IDENTIFIER id-contractedAlg     PARAMS ContractedParameters }
+    mandatoryAlgV2      ALGORITHM ::= { IDENTIFIER id-mandatoryAlg      PARAMS MandatoryParameters }
+    chainAlgV3          ALGORITHM ::= { IDENTIFIER id-chainAlg          PARAMS ChainParameters }
+    setAlgV2            ALGORITHM ::= { IDENTIFIER id-setAlg            PARAMS SetParameters }
+
+    -- Extends ExtendedParameters in DerivationBase with an extension addition: The class
+    -- derives from the referenced class, and only declares salt.
+
+    ExtendedParameters ::= SEQUENCE {
+        rounds      INTEGER (1..1000),
+        label       UTF8String OPTIONAL,
+        ...,
+        salt        OCTET STRING
+    }
+
+    -- Identical to the types in DerivationBase: No classes are generated. The referenced
+    -- classes are used.
+
+    IdenticalParameters ::= SEQUENCE {
+        flag        BOOLEAN,
+        size        INTEGER
+    }
+
+    IdenticalChoice ::= CHOICE {
+        number      INTEGER,
+        text        UTF8String
+    }
+
+    -- Identical to the type in DerivationBase, but also identified by an Object Identifier
+    -- the referenced class does not support: The class derives from the referenced class,
+    -- without declaring any components.
+
+    ReidentifiedParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    -- Values of the types in DerivationBase are not values of these types: Unrelated
+    -- classes are generated.
+
+    ChangedParameters ::= SEQUENCE {
+        value       UTF8String
+    }
+
+    RestrictedParameters ::= SEQUENCE {
+        value       INTEGER (0..10)
+    }
+
+    ContractedParameters ::= SEQUENCE {
+        value       INTEGER
+    }
+
+    MandatoryParameters ::= SEQUENCE {
+        value       INTEGER,
+        extra       INTEGER
+    }
+
+    -- Extends ChainParameters in DerivationExtension, which extends ChainParameters in
+    -- DerivationBase.
+
+    ChainParameters ::= SEQUENCE {
+        first       INTEGER,
+        second      INTEGER OPTIONAL,
+        third       INTEGER OPTIONAL
+    }
+
+    -- Extends SetParameters in DerivationBase with an optional component.
+
+    SetParameters ::= SET {
+        number      [0] INTEGER,
+        text        [1] UTF8String OPTIONAL,
+        flag        [2] BOOLEAN OPTIONAL
+    }
+
+    -- Components of types identical to types defined in DerivationBase, use the
+    -- referenced classes.
+
+    Message ::= SEQUENCE {
+        algorithm   DerivingAlgorithmIdentifier,
+        identical   IdenticalParameters OPTIONAL,
+        choice      [0] IdenticalChoice OPTIONAL
+    }
+
+    id-newAlg       OBJECT IDENTIFIER ::= { id-derivationAlg 100 }
+END

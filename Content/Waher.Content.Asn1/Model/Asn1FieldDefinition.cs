@@ -17,6 +17,9 @@ namespace Waher.Content.Asn1.Model
 		private readonly string fieldNameCSharp;
 		private Asn1Type type;
 		private Asn1Tag? tag;
+		private string[] definitionTokens = null;
+		private int definitionStart = -1;
+		private int definitionEnd = -1;
 
 		/// <summary>
 		/// Represents an ASN.1 field definition.
@@ -152,6 +155,39 @@ namespace Waher.Content.Asn1.Model
 		internal void SetTag(Asn1Tag? Tag)
 		{
 			this.tag = Tag;
+		}
+
+		/// <summary>
+		/// Sets the position of the definition of the field, in the text of the document
+		/// defining it.
+		/// </summary>
+		/// <param name="Start">Start position.</param>
+		/// <param name="End">End position.</param>
+		internal void SetDefinitionPosition(int Start, int End)
+		{
+			this.definitionStart = Start;
+			this.definitionEnd = End;
+			this.definitionTokens = null;
+		}
+
+		/// <summary>
+		/// Tokens of the definition of the field (name, tag, type, constraints and
+		/// default value), as written in the document defining it, or null, if not
+		/// available. Fields of types instantiated from parameterized types, and fields
+		/// created by the parser, have no tokens.
+		/// </summary>
+		internal string[] DefinitionTokens
+		{
+			get
+			{
+				if (this.definitionTokens is null && this.definitionStart >= 0)
+				{
+					this.definitionTokens = this.Document.GetTokens(this.definitionStart,
+						this.definitionEnd);
+				}
+
+				return this.definitionTokens;
+			}
 		}
 
 		/// <summary>
@@ -461,18 +497,15 @@ namespace Waher.Content.Asn1.Model
 				// Content identified by an Object Identifier: The decoded value is encoded,
 				// if available. Otherwise, the encoded value is written.
 
-				string Raw = MemberOf + "." + Content.RawName;
 				bool EncodedBak = State.EncodedOpenTypes;
 
 				JSON.Indent(Output, Indent);
 
 				if (this.Optional ?? this.type.Optional ?? false)
 				{
-					Output.Append("if (!(");
-					Output.Append(Name);
-					Output.Append(" is null) || !(");
-					Output.Append(Raw);
-					Output.AppendLine(" is null))");
+					Output.Append("if (");
+					await this.ExportPresentCSharp(Output, State, Indent, MemberOf);
+					Output.AppendLine(")");
 
 					Indent++;
 					JSON.Indent(Output, Indent);
@@ -505,40 +538,7 @@ namespace Waher.Content.Asn1.Model
 			if ((this.Optional ?? this.type.Optional ?? false) && !NullAlternative)
 			{
 				Output.Append("if (");
-
-				if (this.type.ByReference)
-				{
-					Output.Append("!(");
-					Output.Append(ToCSharp(Name));
-					Output.Append(" is null)");
-				}
-				else
-				{
-					Output.Append(ToCSharp(Name));
-					Output.Append(".HasValue");
-				}
-
-				if (this.type.Default is Asn1Value Default)
-				{
-					// Values equal to the default value are not encoded (X.690, clause 11.5).
-
-					if (this.type.ByReference)
-					{
-						Output.Append(" && !AreEqual(");
-						Output.Append(ToCSharp(Name));
-						Output.Append(", ");
-					}
-					else
-					{
-						Output.Append(" && !");
-						Output.Append(ToCSharp(Name));
-						Output.Append(".Value.Equals(");
-					}
-
-					await Default.ExportValueCSharp(Output, State, Indent, this.type);
-					Output.Append(')');
-				}
-
+				await this.ExportPresentCSharp(Output, State, Indent, MemberOf);
 				Output.AppendLine(")");
 
 				JSON.Indent(Output, Indent + 1);
@@ -558,6 +558,66 @@ namespace Waher.Content.Asn1.Model
 				await this.type.ExportWriteCSharp(Output, State, Indent, Name, Index, Tags);
 
 			Output.AppendLine(";");
+		}
+
+		/// <summary>
+		/// Exports a C# condition checking if an optional field has a value that is encoded.
+		/// Values equal to the default value are not encoded (X.690, clause 11.5).
+		/// </summary>
+		/// <param name="Output">C# Output.</param>
+		/// <param name="State">C# export state.</param>
+		/// <param name="Indent">Indentation</param>
+		/// <param name="MemberOf">Member of statement.</param>
+		internal async Task ExportPresentCSharp(StringBuilder Output, CSharpExportState State,
+			int Indent, string MemberOf)
+		{
+			string Name = MemberOf + "." + this.fieldNameCSharp;
+
+			if (State.Settings.IdentifiableTypes.TryGetIdentifiedContent(this,
+				out IdentifiedContent Content))
+			{
+				// Decoded value, or encoded value.
+
+				Output.Append("!(");
+				Output.Append(Name);
+				Output.Append(" is null) || !(");
+				Output.Append(MemberOf);
+				Output.Append('.');
+				Output.Append(Content.RawName);
+				Output.Append(" is null)");
+				return;
+			}
+
+			if (this.type.ByReference)
+			{
+				Output.Append("!(");
+				Output.Append(ToCSharp(Name));
+				Output.Append(" is null)");
+			}
+			else
+			{
+				Output.Append(ToCSharp(Name));
+				Output.Append(".HasValue");
+			}
+
+			if (this.type.Default is Asn1Value Default)
+			{
+				if (this.type.ByReference)
+				{
+					Output.Append(" && !AreEqual(");
+					Output.Append(ToCSharp(Name));
+					Output.Append(", ");
+				}
+				else
+				{
+					Output.Append(" && !");
+					Output.Append(ToCSharp(Name));
+					Output.Append(".Value.Equals(");
+				}
+
+				await Default.ExportValueCSharp(Output, State, Indent, this.type);
+				Output.Append(')');
+			}
 		}
 	}
 }

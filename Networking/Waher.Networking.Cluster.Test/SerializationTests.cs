@@ -231,10 +231,10 @@ namespace Waher.Networking.Cluster.Test
 		{
 			Arrays Obj = new()
 			{
-				Integers = new int[] { 1, 2, 3, 4 },
-				Binary = new byte[] { 5, 6, 7, 8, 9 },
-				Objects = new Parent[]
-				{
+				Integers = [1, 2, 3, 4],
+				Binary = [5, 6, 7, 8, 9],
+				Objects =
+				[
 					new()
 					{
 						S = "ABC"
@@ -250,7 +250,7 @@ namespace Waher.Networking.Cluster.Test
 						I = 23456,
 						B = true
 					}
-				}
+				]
 			};
 
 			byte[] Bin = this.endpoint.Serialize(Obj);
@@ -259,15 +259,15 @@ namespace Waher.Networking.Cluster.Test
 
 			Assert.IsNotNull(Obj2);
 
-			Assert.AreEqual(c = Obj.Integers.Length, Obj2.Integers.Length);
+			Assert.HasCount(c = Obj.Integers.Length, Obj2.Integers);
 			for (i = 0; i < c; i++)
 				Assert.AreEqual(Obj.Integers[i], Obj2.Integers[i]);
 
-			Assert.AreEqual(c = Obj.Binary.Length, Obj2.Binary.Length);
+			Assert.HasCount(c = Obj.Binary.Length, Obj2.Binary);
 			for (i = 0; i < c; i++)
 				Assert.AreEqual(Obj.Binary[i], Obj2.Binary[i]);
 
-			Assert.AreEqual(c = Obj.Objects.Length, Obj2.Objects.Length);
+			Assert.HasCount(c = Obj.Objects.Length, Obj2.Objects);
 			for (i = 0; i < c; i++)
 				Assert.IsTrue(Obj.Objects[i].Equals(Obj2.Objects[i]));
 		}

@@ -167,7 +167,7 @@ namespace Waher.Mcp.Content
 
 			if (!(AdditionalHeaders is null))
 			{
-				foreach (KeyValuePair<string, object> Header in AdditionalHeaders)
+				foreach (KeyValuePair<string, object?> Header in AdditionalHeaders)
 				{
 					Headers.Add(new KeyValuePair<string, string>(Header.Key,
 						Header.Value?.ToString() ?? string.Empty));

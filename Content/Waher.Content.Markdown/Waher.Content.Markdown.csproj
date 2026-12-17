@@ -20,9 +20,9 @@ https://waher.se/Markdown.md</Description>
     <RepositoryType>GitHub</RepositoryType>
     <PackageTags>Markdown Parser Text HTML Difference History</PackageTags>
     <NeutralLanguage>English</NeutralLanguage>
-    <AssemblyVersion>6.4.1</AssemblyVersion>
-    <FileVersion>6.4.1</FileVersion>
-    <Version>6.4.1</Version>
+    <AssemblyVersion>6.4.2</AssemblyVersion>
+    <FileVersion>6.4.2</FileVersion>
+    <Version>6.4.2</Version>
     <PackageIconUrl />
     <FileUpgradeFlags>40</FileUpgradeFlags>
     <UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Content\Waher.Content.Markdown\</UpgradeBackupLocation>

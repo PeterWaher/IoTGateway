@@ -18,10 +18,10 @@
     <dependencies>
       <dependency id="Waher.Content" version="3.6.5"/>
       <dependency id="Waher.Content.Xml" version="3.2.1"/>
-      <dependency id="Waher.Events" version="1.4.7"/>
+      <dependency id="Waher.Events" version="1.4.8"/>
       <dependency id="Waher.Networking.UWP" version="4.7.1"/>
       <dependency id="Waher.Networking.XMPP.UWP" version="4.4.1"/>
-			<dependency id="Waher.Runtime.Collections" version="1.0.4"/>
+			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 		</dependencies>
   </metadata>
   <files>

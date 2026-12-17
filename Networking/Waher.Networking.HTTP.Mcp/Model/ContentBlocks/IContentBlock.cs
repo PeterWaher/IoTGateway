@@ -25,6 +25,6 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// </summary>
 		/// <param name="Content">Content to encode.</param>
 		/// <returns>MCP-encoded content block.</returns>
-		Task<Dictionary<string, object>> Encode(object Content);
+		Task<Dictionary<string, object?>> Encode(object Content);
 	}
 }

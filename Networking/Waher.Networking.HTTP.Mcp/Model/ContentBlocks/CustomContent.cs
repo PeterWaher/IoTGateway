@@ -24,7 +24,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// Custom Content Block
 		/// </summary>
 		public CustomContent(McpRole[]? Audience, double? Priority, DateTime? LastModified,
-			Dictionary<string, object>? MetaData)
+			Dictionary<string, object?>? MetaData)
 			: base(Audience, Priority, LastModified, MetaData)
 		{
 		}
@@ -48,9 +48,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// </summary>
 		/// <param name="Content">Content to encode.</param>
 		/// <returns>MCP-encoded content block.</returns>
-		public override Task<Dictionary<string, object>> Encode(object Content)
+		public override Task<Dictionary<string, object?>> Encode(object Content)
 		{
-			Dictionary<string, object> Result = new Dictionary<string, object>();
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 			CustomEncoding Encoded = (CustomEncoding)Content;
 
 			if (Encoded.ContentType.StartsWith("text/plain", StringComparison.InvariantCultureIgnoreCase))
@@ -73,7 +73,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 			else
 			{
 				Result["type"] = "resource";
-				Result["resource"] = new Dictionary<string, object>()
+				Result["resource"] = new Dictionary<string, object?>()
 				{
 					{ "uri", Encoded.Uri?.OriginalString ?? string.Empty },
 					{ "mimeType", Encoded.ContentType },

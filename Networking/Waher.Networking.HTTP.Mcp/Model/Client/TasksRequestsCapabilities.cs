@@ -23,23 +23,23 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out TasksRequestsCapabilities Typed)
 		{
 			TasksRequestsCapabilities Result = new TasksRequestsCapabilities();
 
 			if (Generic.TryGetValue("requests", out object? Obj) &&
-				Obj is Dictionary<string, object> Requests)
+				Obj is Dictionary<string, object?> Requests)
 			{
 				if (Requests.TryGetValue("sampling", out Obj) &&
-					Obj is Dictionary<string, object> TasksRequestsSampling &&
+					Obj is Dictionary<string, object?> TasksRequestsSampling &&
 					TasksRequestsSamplingCapabilities.TryParse(TasksRequestsSampling, out TasksRequestsSamplingCapabilities TasksRequestsSamplingParsed))
 				{
 					Result.Sampling = TasksRequestsSamplingParsed;
 				}
 
 				if (Requests.TryGetValue("elicitation", out Obj) &&
-					Obj is Dictionary<string, object> TasksRequestsElicitation &&
+					Obj is Dictionary<string, object?> TasksRequestsElicitation &&
 					TasksRequestsElicitationCapabilities.TryParse(TasksRequestsElicitation, out TasksRequestsElicitationCapabilities TasksRequestsElicitationParsed))
 				{
 					Result.Elicitation = TasksRequestsElicitationParsed;

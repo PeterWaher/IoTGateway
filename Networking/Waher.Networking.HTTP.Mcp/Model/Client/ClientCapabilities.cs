@@ -10,7 +10,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 		/// <summary>
 		/// Experimental, non-standard capabilities that the client supports.
 		/// </summary>
-		public Dictionary<string, object>? Experimental { get; internal set; }
+		public Dictionary<string, object?>? Experimental { get; internal set; }
 
 		/// <summary>
 		/// Present if the client supports listing roots.
@@ -38,40 +38,40 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out ClientCapabilities Typed)
 		{
 			ClientCapabilities Result = new ClientCapabilities();
 
 			if (Generic.TryGetValue("experimental", out object? Obj) &&
-				Obj is Dictionary<string, object> Experimental)
+				Obj is Dictionary<string, object?> Experimental)
 			{
 				Result.Experimental = Experimental;
 			}
 
 			if (Generic.TryGetValue("roots", out Obj) &&
-				Obj is Dictionary<string, object> Roots &&
+				Obj is Dictionary<string, object?> Roots &&
 				RootsCapabilities.TryParse(Roots, out RootsCapabilities RootsParsed))
 			{
 				Result.Roots = RootsParsed;
 			}
 
 			if (Generic.TryGetValue("sampling", out Obj) &&
-				Obj is Dictionary<string, object> Sampling &&
+				Obj is Dictionary<string, object?> Sampling &&
 				SamplingCapabilities.TryParse(Sampling, out SamplingCapabilities SamplingParsed))
 			{
 				Result.Sampling = SamplingParsed;
 			}
 
 			if (Generic.TryGetValue("elicitation", out Obj) &&
-				Obj is Dictionary<string, object> Elicitation &&
+				Obj is Dictionary<string, object?> Elicitation &&
 				ElicitationCapabilities.TryParse(Elicitation, out ElicitationCapabilities ElicitationParsed))
 			{
 				Result.Elicitation = ElicitationParsed;
 			}
 
 			if (Generic.TryGetValue("tasks", out Obj) &&
-				Obj is Dictionary<string, object> Tasks &&
+				Obj is Dictionary<string, object?> Tasks &&
 				TasksCapabilities.TryParse(Tasks, out TasksCapabilities TasksParsed))
 			{
 				Result.Tasks = TasksParsed;

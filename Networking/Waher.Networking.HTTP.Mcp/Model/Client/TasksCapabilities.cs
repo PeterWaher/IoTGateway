@@ -28,7 +28,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out TasksCapabilities Typed)
 		{
 			TasksCapabilities Result = new TasksCapabilities();
@@ -40,7 +40,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 				Result.Cancel = Obj;
 
 			if (Generic.TryGetValue("requests", out Obj) &&
-				Obj is Dictionary<string, object> Requests &&
+				Obj is Dictionary<string, object?> Requests &&
 				TasksRequestsCapabilities.TryParse(Requests, out TasksRequestsCapabilities RequestsParsed))
 			{
 				Result.Requests = RequestsParsed;

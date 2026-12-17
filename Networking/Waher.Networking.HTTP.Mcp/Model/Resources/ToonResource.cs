@@ -183,7 +183,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Resources
 		/// <param name="MetaData">Associated meta-data, if available.</param>
 		/// <returns>Content objects read.</returns>
 		public override async Task<IResourceContent[]> Read(
-			Dictionary<string, object>? MetaData)
+			Dictionary<string, object?>? MetaData)
 		{
 			object? Result = await this.read();
 			string s = TOON.Encode(Result, false);

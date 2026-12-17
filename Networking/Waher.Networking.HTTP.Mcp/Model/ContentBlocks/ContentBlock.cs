@@ -21,7 +21,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// Abstract base class for an MCP Content Block.
 		/// </summary>
 		public ContentBlock(McpRole[]? Audience, double? Priority, DateTime? LastModified,
-			Dictionary<string, object>? MetaData)
+			Dictionary<string, object?>? MetaData)
 			: base(Audience, Priority, LastModified)
 		{
 			this.MetaData = MetaData;
@@ -30,7 +30,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// <summary>
 		/// 
 		/// </summary>
-		public Dictionary<string, object>? MetaData { get; }
+		public Dictionary<string, object?>? MetaData { get; }
 
 		/// <summary>
 		/// What types the content block encodes.
@@ -48,13 +48,13 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// </summary>
 		/// <param name="Content">Content to encode.</param>
 		/// <returns>MCP-encoded content block.</returns>
-		public abstract Task<Dictionary<string, object>> Encode(object Content);
+		public abstract Task<Dictionary<string, object?>> Encode(object Content);
 
 		/// <summary>
 		/// Annotates an object.
 		/// </summary>
 		/// <param name="Object">Object to annotate.</param>
-		public override void Annotate(Dictionary<string, object> Object)
+		public override void Annotate(Dictionary<string, object?> Object)
 		{
 			base.Annotate(Object);
 

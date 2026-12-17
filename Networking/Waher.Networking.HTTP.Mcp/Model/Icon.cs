@@ -84,7 +84,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out Icon Typed)
 		{
 			Icon Result = new Icon();
@@ -119,9 +119,9 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// Converts object to a generic representation.
 		/// </summary>
 		/// <returns>Generic representation.</returns>
-		public Dictionary<string, object> ToJson()
+		public Dictionary<string, object?> ToJson()
 		{
-			Dictionary<string, object> Result = new Dictionary<string, object>();
+			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 
 			if (!(this.Source is null))
 				Result["src"] = this.Source.ToString();

@@ -30,7 +30,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out BaseMetadata Typed)
 		{
 			BaseMetadata Result = new BaseMetadata();

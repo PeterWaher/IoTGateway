@@ -22,7 +22,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// Text Content Block
 		/// </summary>
 		public TextContent(McpRole[]? Audience, double? Priority, DateTime? LastModified,
-			Dictionary<string, object>? MetaData)
+			Dictionary<string, object?>? MetaData)
 			: base(Audience, Priority, LastModified, MetaData)
 		{
 		}
@@ -47,9 +47,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.ContentBlocks
 		/// </summary>
 		/// <param name="Content">Content to encode.</param>
 		/// <returns>MCP-encoded content block.</returns>
-		public override Task<Dictionary<string, object>> Encode(object Content)
+		public override Task<Dictionary<string, object?>> Encode(object Content)
 		{
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "type", "text" },
 				{ "text", Content?.ToString() ?? string.Empty }

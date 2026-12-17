@@ -72,7 +72,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// Annotates an object.
 		/// </summary>
 		/// <param name="Object">Object to annotate.</param>
-		public virtual void Annotate(Dictionary<string, object> Object)
+		public virtual void Annotate(Dictionary<string, object?> Object)
 		{
 			if (!(this.Audience is null))
 			{

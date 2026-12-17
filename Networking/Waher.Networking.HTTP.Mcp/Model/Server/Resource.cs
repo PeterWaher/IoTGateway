@@ -279,9 +279,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// Converts object to a generic representation.
 		/// </summary>
 		/// <returns>Generic representation.</returns>
-		public Dictionary<string, object> ToJson()
+		public Dictionary<string, object?> ToJson()
 		{
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "name", this.Name },
 				{ "uri", this.Uri.OriginalString }
@@ -304,14 +304,14 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if (this.HasAnnotations)
 			{
-				Dictionary<string, object> Annotations = new Dictionary<string, object>();
+				Dictionary<string, object?> Annotations = new Dictionary<string, object?>();
 				this.Annotate(Annotations);
 				Result["annotations"] = Annotations;
 			}
 
 			if ((this.MetaData?.Length ?? 0) > 0)
 			{
-				Dictionary<string, object> MetaData = new Dictionary<string, object>();
+				Dictionary<string, object?> MetaData = new Dictionary<string, object?>();
 
 				foreach (KeyValuePair<string, object> P in this.MetaData!)
 					MetaData[P.Key] = P.Value;
@@ -327,6 +327,6 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// </summary>
 		/// <param name="MetaData">Associated meta-data, if available.</param>
 		/// <returns>Content objects read.</returns>
-		public abstract Task<IResourceContent[]> Read(Dictionary<string, object>? MetaData);
+		public abstract Task<IResourceContent[]> Read(Dictionary<string, object?>? MetaData);
 	}
 }

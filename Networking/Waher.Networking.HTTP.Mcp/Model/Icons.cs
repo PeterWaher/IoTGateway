@@ -49,7 +49,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out Icons Typed)
 		{
 			Icons Result = new Icons();
@@ -60,7 +60,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 
 				foreach (object Item in Icons)
 				{
-					if (Item is Dictionary<string, object> IconObj &&
+					if (Item is Dictionary<string, object?> IconObj &&
 						Icon.TryParse(IconObj, out Icon TypedIcon))
 					{
 						IconList.Add(TypedIcon);
@@ -78,12 +78,12 @@ namespace Waher.Networking.HTTP.Mcp.Model
 		/// Converts object to a generic representation.
 		/// </summary>
 		/// <returns>Generic representation.</returns>
-		public Dictionary<string, object>[] ToJson()
+		public Dictionary<string, object?>[] ToJson()
 		{
 			if (this.IconArray is null)
-				return Array.Empty<Dictionary<string, object>>();
+				return Array.Empty<Dictionary<string, object?>>();
 
-			Dictionary<string, object>[] Result = new Dictionary<string, object>[this.IconArray.Length];
+			Dictionary<string, object?>[] Result = new Dictionary<string, object?>[this.IconArray.Length];
 			for (int i = 0; i < this.IconArray.Length; i++)
 				Result[i] = this.IconArray[i].ToJson();
 

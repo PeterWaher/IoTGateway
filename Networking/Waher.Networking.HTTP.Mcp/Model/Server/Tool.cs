@@ -141,18 +141,18 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// </summary>
 		/// <param name="Resource">MCP Server reference.</param>
 		/// <returns>Generic representation.</returns>
-		public async Task<Dictionary<string, object>> ToJson(HttpMcpServerResource Resource)
+		public async Task<Dictionary<string, object?>> ToJson(HttpMcpServerResource Resource)
 		{
 			this.icons ??= await GetIcons(Resource, this.IconsMethod);
 
-			Dictionary<string, object> Annotations = new Dictionary<string, object>()
+			Dictionary<string, object?> Annotations = new Dictionary<string, object?>()
 			{
 				{ "readOnlyHint", this.CanModifyEnvironment },
 				{ "destructiveHint", this.CanDestroyEnvironment },
 				{ "idempotentHint", this.Idempotent },
 				{ "openWorldHint", this.OpenWorldAccess }
 			};
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "name", this.Method.Name },
 				{ "execution", new Dictionary<string,object>()
@@ -175,7 +175,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if (this.HasStructuredReturnValue)
 			{
-				McpParameterAttribute ReturnInfo = this.Method.ReturnParameter.GetCustomAttribute<McpParameterAttribute>();
+				McpParameterAttribute? ReturnInfo = this.Method.ReturnParameter.GetCustomAttribute<McpParameterAttribute>();
 				IEnumerable<McpEnumValueAttribute> EnumValues =
 					this.Method.ReturnParameter.GetCustomAttributes<McpEnumValueAttribute>();
 
@@ -185,7 +185,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if ((this.MetaData?.Length ?? 0) > 0)
 			{
-				Dictionary<string, object> MetaData = new Dictionary<string, object>();
+				Dictionary<string, object?> MetaData = new Dictionary<string, object?>();
 
 				foreach (KeyValuePair<string, object> P in this.MetaData!)
 					MetaData[P.Key] = P.Value;
@@ -242,11 +242,11 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// </summary>
 		/// <param name="Method">Method information.</param>
 		/// <returns>Input Schema</returns>
-		internal static async Task<Dictionary<string, object>> GenerateSchema(
+		internal static async Task<Dictionary<string, object?>> GenerateSchema(
 			IProtectedMethodInfo Method)
 		{
 			IProtectedParameterInfo[] Parameters = Method.GetParameters();
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "type", "object" }
 			};
@@ -255,7 +255,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 				Result["additionalProperties"] = false;
 			else
 			{
-				Dictionary<string, object> Properties = new Dictionary<string, object>();
+				Dictionary<string, object?> Properties = new Dictionary<string, object?>();
 				ChunkedList<string> Required = new ChunkedList<string>();
 
 				foreach (IProtectedParameterInfo Parameter in Parameters)
@@ -267,7 +267,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 					if (!Parameter.IsOptional && !Parameter.HasDefaultValue)
 						Required.Add(Parameter.Name);
 
-					McpParameterAttribute ParameterInfo = Parameter.GetCustomAttribute<McpParameterAttribute>();
+					McpParameterAttribute? ParameterInfo = Parameter.GetCustomAttribute<McpParameterAttribute>();
 					IEnumerable<McpEnumValueAttribute> EnumValues =
 						Parameter.GetCustomAttributes<McpEnumValueAttribute>();
 
@@ -283,11 +283,11 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			return Result;
 		}
 
-		internal static async Task<Dictionary<string, object>> GenerateOutputSchema(
-			Type ReturnType, McpParameterAttribute? ParameterInfo, 
+		internal static async Task<Dictionary<string, object?>> GenerateOutputSchema(
+			Type ReturnType, McpParameterAttribute? ParameterInfo,
 			IEnumerable<McpEnumValueAttribute> EnumValues)
 		{
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "type", "object" },
 				{ "result", await GenerateSchema(ReturnType, false, null, ParameterInfo, EnumValues) },
@@ -320,14 +320,14 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if (T.IsEnum)
 			{
-				ChunkedList<Dictionary<string,object>>? ValuesAndTitles = null;
+				ChunkedList<Dictionary<string, object?>>? ValuesAndTitles = null;
 
 				if (!(EnumValues is null))
 				{
 					foreach (McpEnumValueAttribute EnumValue in EnumValues)
 					{
-						ValuesAndTitles ??= new ChunkedList<Dictionary<string, object>>();
-						ValuesAndTitles.Add(new Dictionary<string, object>()
+						ValuesAndTitles ??= new ChunkedList<Dictionary<string, object?>>();
+						ValuesAndTitles.Add(new Dictionary<string, object?>()
 						{
 							{ "const", EnumValue.Value.ToString() },
 							{ "title", EnumValue.Title ?? EnumValue.Value.ToString() }
@@ -337,14 +337,14 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 				if (ValuesAndTitles is null)
 				{
-					ValuesAndTitles = new ChunkedList<Dictionary<string, object>>();
+					ValuesAndTitles = new ChunkedList<Dictionary<string, object?>>();
 
 					string[] Names = Enum.GetNames(T);
 					Array.Sort(Names);
 
 					foreach (string Name in Names)
 					{
-						ValuesAndTitles.Add(new Dictionary<string, object>()
+						ValuesAndTitles.Add(new Dictionary<string, object?>()
 						{
 							{ "const", Name },
 							{ "title", Name }
@@ -355,7 +355,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 				if (Attribute.IsDefined(T, typeof(FlagsAttribute)))
 				{
 					Result["type"] = "array";
-					Result["items"] = new Dictionary<string, object>()
+					Result["items"] = new Dictionary<string, object?>()
 					{
 						{ "anyOf", ValuesAndTitles }
 					};
@@ -388,11 +388,11 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 							Result["items"] = await GenerateSchema(T.GetElementType()!, false, null, null,
 								Array.Empty<McpEnumValueAttribute>());
 						}
-						else if (T == typeof(Dictionary<string, object>))
+						else if (T == typeof(Dictionary<string, object?>))
 						{
 							EmitDefault = false;
 							Result["type"] = "object";
-							//Result["additionalProperties"] = true;// new Dictionary<string, object>();
+							//Result["additionalProperties"] = true;// new Dictionary<string, object?>();
 						}
 						else if (T == typeof(CustomEncoding))
 						{
@@ -416,7 +416,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 								}
 							}
 
-							Dictionary<string, object> Properties = new Dictionary<string, object>();
+							Dictionary<string, object?> Properties = new Dictionary<string, object?>();
 
 							EmitDefault = false;
 							Result["type"] = "object";

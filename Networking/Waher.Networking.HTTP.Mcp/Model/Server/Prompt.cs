@@ -70,11 +70,11 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// </summary>
 		/// <param name="Resource">MCP Server reference.</param>
 		/// <returns>Generic representation.</returns>
-		public async Task<Dictionary<string, object>> ToJson(HttpMcpServerResource Resource)
+		public async Task<Dictionary<string, object?>> ToJson(HttpMcpServerResource Resource)
 		{
 			this.icons ??= await Tool.GetIcons(Resource, this.IconsMethod);
 
-			Dictionary<string, object> Result = new Dictionary<string, object>()
+			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "name", this.Method.Name }
 			};
@@ -92,7 +92,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			if ((this.MetaData?.Length ?? 0) > 0)
 			{
-				Dictionary<string, object> MetaData = new Dictionary<string, object>();
+				Dictionary<string, object?> MetaData = new Dictionary<string, object?>();
 
 				foreach (KeyValuePair<string, object> P in this.MetaData!)
 					MetaData[P.Key] = P.Value;
@@ -104,7 +104,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		}
 
 		private static void PopulateArguments(IProtectedMethodInfo Method,
-			Dictionary<string, object> Result)
+			Dictionary<string, object?> Result)
 		{
 			IProtectedParameterInfo[] Parameters = Method.GetParameters();
 

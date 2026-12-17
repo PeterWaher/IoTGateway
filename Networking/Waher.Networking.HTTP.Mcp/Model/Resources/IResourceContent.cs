@@ -11,6 +11,6 @@ namespace Waher.Networking.HTTP.Mcp.Model.Resources
 		/// Encodes a resource content.
 		/// </summary>
 		/// <returns>MCP-encoded content block.</returns>
-		public abstract Dictionary<string, object> Encode();
+		public abstract Dictionary<string, object?> Encode();
 	}
 }

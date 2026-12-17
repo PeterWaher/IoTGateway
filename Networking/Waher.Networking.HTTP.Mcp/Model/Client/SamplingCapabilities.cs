@@ -24,7 +24,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Client
 		/// <param name="Generic">Generic representation.</param>
 		/// <param name="Typed">Typed prepsentation.</param>
 		/// <returns>If successful.</returns>
-		public static bool TryParse(Dictionary<string, object> Generic,
+		public static bool TryParse(Dictionary<string, object?> Generic,
 			out SamplingCapabilities Typed)
 		{
 			SamplingCapabilities Result = new SamplingCapabilities();

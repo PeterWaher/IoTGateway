@@ -1,6 +1,7 @@
 ﻿using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -12,6 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
 using System.Xml;
 using Waher.Client.WPF.Controls;
 using Waher.Client.WPF.Controls.Chat;
@@ -294,6 +296,33 @@ namespace Waher.Client.WPF
 				databaseProvider.Flush().Wait();
 				databaseProvider.DisposeAsync().Wait();
 				databaseProvider = null;
+			}
+		}
+
+		private void Hyperlink_RequestNavigate(object Sender, RequestNavigateEventArgs e)
+		{
+			e.Handled = true;
+
+			// Links may come from remote parties. Only open web and mail links.
+			if (!e.Uri.IsAbsoluteUri ||
+				(e.Uri.Scheme != Uri.UriSchemeHttp &&
+				e.Uri.Scheme != Uri.UriSchemeHttps &&
+				e.Uri.Scheme != Uri.UriSchemeMailto))
+			{
+				return;
+			}
+
+			try
+			{
+				// AbsoluteUri keeps quotes and spaces escaped. ToString() would unescape them.
+				Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri)
+				{
+					UseShellExecute = true
+				});
+			}
+			catch (Exception ex)
+			{
+				ErrorBox(ex.Message);
 			}
 		}
 

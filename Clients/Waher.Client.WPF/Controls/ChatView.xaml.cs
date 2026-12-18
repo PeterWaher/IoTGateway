@@ -1,7 +1,6 @@
 ﻿using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -606,6 +605,9 @@ namespace Waher.Client.WPF.Controls
 
 		private void ChatListView_PreviewMouseLeftButtonUp(object Sender, MouseButtonEventArgs e)
 		{
+			if (e.OriginalSource is Hyperlink)
+				return;     // Let the hyperlink receive the button release, so it can raise RequestNavigate.
+
 			if (this.ChatListView.SelectedItem is ListViewItem ListViewItem &&
 				ListViewItem.Content is ChatItem Item)
 			{
@@ -622,15 +624,6 @@ namespace Waher.Client.WPF.Controls
 				this.Input.Text = TextBlock.Text;
 				e.Handled = true;
 			}
-		}
-
-		private void Hyperlink_Click(object Sender, RoutedEventArgs e)
-		{
-			string Uri = ((Hyperlink)Sender).NavigateUri.ToString();
-			Process.Start(new ProcessStartInfo(Uri)
-			{
-				UseShellExecute = true
-			});
 		}
 
 		public void Event(string Message, string From, string ThreadId)

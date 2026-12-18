@@ -1,10 +1,8 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
 using Waher.Client.WPF.Model;
@@ -77,9 +75,6 @@ namespace Waher.Client.WPF.Controls.Chat
 					Margin = new Thickness(Settings.ParagraphMarginLeft, Settings.ParagraphMarginTop, Settings.ParagraphMarginRight, Settings.ParagraphMarginBottom),
 					Text = Message
 				};
-
-				if (Result.formattedMessage is DependencyObject Root)
-					Result.AddEventHandlers(Root);
 
 				Result.lastIsTable = false;
 			}
@@ -168,9 +163,6 @@ namespace Waher.Client.WPF.Controls.Chat
 				{
 					string XAML = await Markdown.GenerateXAML(ChatView.GetXamlSettings());
 					this.formattedMessage = XamlReader.Parse(XAML);
-
-					if (this.formattedMessage is DependencyObject Root)
-						this.AddEventHandlers(Root);
 				}
 				else
 					this.formattedMessage = this.Message;
@@ -179,39 +171,6 @@ namespace Waher.Client.WPF.Controls.Chat
 			{
 				this.formattedMessage = this.Message;
 			}
-		}
-
-		private void AddEventHandlers(DependencyObject Element)
-		{
-			int i, c = VisualTreeHelper.GetChildrenCount(Element);
-			DependencyObject Child;
-
-			if (Element is TextBlock TextBlock)
-			{
-				foreach (Inline Inline in TextBlock.Inlines)
-				{
-					if (Inline is Hyperlink Hyperlink)
-						Hyperlink.Click += this.Hyperlink_Click;
-				}
-			}
-
-			for (i = 0; i < c; i++)
-			{
-				Child = VisualTreeHelper.GetChild(Element, i);
-				this.AddEventHandlers(Child);
-			}
-		}
-
-		private void Hyperlink_Click(object Sender, RoutedEventArgs e)
-		{
-			if (!(e.Source is Hyperlink Link))
-				return;
-
-			string Uri = Link.NavigateUri.ToString();
-            Process.Start(new ProcessStartInfo(Uri) 
-			{ 
-				UseShellExecute = true 
-			});
 		}
 
 		public Task Update(string Message, MarkdownDocument Markdown)

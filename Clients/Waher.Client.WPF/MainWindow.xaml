@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wcw="clr-namespace:Waher.Client.WPF"
         xmlns:wcwc="clr-namespace:Waher.Client.WPF.Controls"
-        Title="Simple XMPP IoT Client" Height="350" Width="800" Loaded="Window_Loaded" Closing="Window_Closing">
+        Title="Simple XMPP IoT Client" Height="350" Width="800" Loaded="Window_Loaded" Closing="Window_Closing"
+        Hyperlink.RequestNavigate="Hyperlink_RequestNavigate">
     <Window.Resources>
         <Style x:Key="ImageEnabled" TargetType="Image">
             <Style.Triggers>

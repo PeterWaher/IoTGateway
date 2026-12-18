@@ -1,13 +1,11 @@
 ﻿using Microsoft.Win32;
 using SkiaSharp;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -657,15 +655,6 @@ namespace Waher.Client.WPF.Controls
 		public void Dispose()
 		{
 			this.HistoryPanel.Children.Clear();
-		}
-
-		private void Hyperlink_Click(object Sender, RoutedEventArgs e)
-		{
-			string Uri = ((Hyperlink)Sender).NavigateUri.ToString();
-			Process.Start(new ProcessStartInfo(Uri)
-			{
-				UseShellExecute = true
-			});
 		}
 	}
 }

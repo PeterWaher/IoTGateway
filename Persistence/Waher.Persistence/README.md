@@ -38,13 +38,37 @@ Code running in the IoT Gateway does not need to initialize the inventory: `Gate
 
 ## Usage
 
-Choose a provider such as `Waher.Persistence.Files` or `Waher.Persistence.MongoDB`. Register the configured `IDatabaseProvider` once during startup before inserting or querying objects. Here `reading` is an instance of your model class.
+Choose a provider such as `Waher.Persistence.Files` or `Waher.Persistence.MongoDB`. Register the configured `IDatabaseProvider` once during startup before inserting or querying objects. Here `reading` is an instance of a persisted class, such as the `Reading` class below.
 
 ```csharp
 using Waher.Persistence;
 
 Database.Register(provider);
 await Database.Insert(reading);
+```
+
+### Persisted classes
+
+A persisted class must:
+
+- be public and defined in a namespace. Classes declared next to top-level statements have no namespace.
+- have a public constructor without parameters, unless the class is abstract.
+- have a public property marked with the `ObjectId` attribute, if its objects are stored with `Database.Insert`. The provider sets the property when the object is inserted.
+
+Otherwise, storing or loading objects of the class fails.
+
+```csharp
+namespace Station.Model
+{
+    public class Reading
+    {
+        [Waher.Persistence.Attributes.ObjectId]
+        public string ObjectId { get; set; }
+
+        public string Sensor { get; set; }
+        public double Value { get; set; }
+    }
+}
 ```
 
 ## Documentation and feedback

@@ -46,6 +46,15 @@ Use a `Waher.Persistence.Files` provider, and request a named queue after regist
 var queue = await Waher.Persistence.Database.GetQueue("readings");
 ```
 
+### Queued objects
+
+Objects are serialized using the metadata of their classes. The class of a queued object must:
+
+- be public and defined in a namespace. Classes declared next to top-level statements have no namespace.
+- have a public constructor without parameters, unless the class is abstract.
+
+Otherwise, adding or reading objects of the class fails.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Persistence/Waher.Persistence.Queues)

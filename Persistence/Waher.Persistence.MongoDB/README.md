@@ -48,6 +48,30 @@ var provider = new MongoDBProvider("localhost", "Station", "Readings");
 Waher.Persistence.Database.Register(provider);
 ```
 
+### Persisted classes
+
+A persisted class must:
+
+- be public and defined in a namespace. Classes declared next to top-level statements have no namespace.
+- have a public constructor without parameters, unless the class is abstract.
+- have a public property marked with the `ObjectId` attribute, if its objects are stored with `Database.Insert`. The provider sets the property when the object is inserted.
+
+Otherwise, storing or loading objects of the class fails.
+
+```csharp
+namespace Station.Model
+{
+    public class Reading
+    {
+        [Waher.Persistence.Attributes.ObjectId]
+        public string ObjectId { get; set; }
+
+        public string Sensor { get; set; }
+        public double Value { get; set; }
+    }
+}
+```
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Persistence/Waher.Persistence.MongoDB)

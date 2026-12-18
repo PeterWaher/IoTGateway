@@ -49,6 +49,15 @@ writer.Write("kitchen");
 byte[] bytes = writer.GetSerialization();
 ```
 
+### Serialized classes
+
+Database providers, such as `Waher.Persistence.FilesLW`, use this package to serialize objects using the metadata of their classes. Such a class must:
+
+- be public and defined in a namespace. Classes declared next to top-level statements have no namespace.
+- have a public constructor without parameters, unless the class is abstract.
+
+Otherwise, serializing objects of the class fails.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Persistence/Waher.Persistence.Serialization)

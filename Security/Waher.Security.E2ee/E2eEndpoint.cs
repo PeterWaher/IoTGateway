@@ -46,7 +46,9 @@ namespace Waher.Security.E2EE
 		};
 
 
-		private static readonly Dictionary<string, IE2eSymmetricCipher> symmetricCiphers = new Dictionary<string, IE2eSymmetricCipher>();
+		// Both dictionaries are read without locks, so they are replaced, never changed, once published.
+		private static readonly object initSynch = new object();
+		private static Dictionary<string, IE2eSymmetricCipher> symmetricCiphers = new Dictionary<string, IE2eSymmetricCipher>();
 		private static Dictionary<string, IE2eEndpoint> endpointTypes = new Dictionary<string, IE2eEndpoint>();
 		private static Type[] e2eTypes = null;
 		private static bool initialized = false;
@@ -387,7 +389,7 @@ namespace Waher.Security.E2EE
 				ChunkedList<IE2eEndpoint> Result = new ChunkedList<IE2eEndpoint>();
 				IEnumerable<IE2eEndpoint> Templates;
 
-				lock (endpointTypes)
+				lock (initSynch)
 				{
 					if (initialized)
 						Templates = endpointTypes.Values;
@@ -493,8 +495,12 @@ namespace Waher.Security.E2EE
 
 			if (symmetricCiphers.Count == 0)
 			{
+				Dictionary<string, IE2eSymmetricCipher> Ciphers = new Dictionary<string, IE2eSymmetricCipher>();
+
 				foreach (IE2eSymmetricCipher Cipher in CreateSymmetricCiphers())
-					symmetricCiphers[Cipher.Namespace + "#" + Cipher.LocalName] = Cipher;
+					Ciphers[Cipher.Namespace + "#" + Cipher.LocalName] = Cipher;
+
+				symmetricCiphers = Ciphers;
 			}
 
 			if (OnlyIfDerivedFromType is null)
@@ -611,12 +617,23 @@ namespace Waher.Security.E2EE
 
 			if (endpointTypes.TryGetValue(Key, out Endpoint))
 				return true;
-			else if (initialized || endpointTypes.Count > 0)
+			else if (initialized)
 				return false;
 
-			CreateEndpoints(128, 0, int.MaxValue);
+			// Not all endpoint types loaded yet. (A call to CreateEndpoints with a type filter
+			// loads only the filtered types, so a non-empty set does not mean all are loaded.)
+			EnsureInitialized();
 
 			return endpointTypes.TryGetValue(Key, out Endpoint);
+		}
+
+		private static void EnsureInitialized()
+		{
+			lock (initSynch)
+			{
+				if (!initialized)
+					InitializeLocked(null);
+			}
 		}
 
 		/// <summary>
@@ -654,10 +671,10 @@ namespace Waher.Security.E2EE
 
 			if (symmetricCiphers.TryGetValue(Key, out SymmetricCipher))
 				return true;
-			else if (initialized || symmetricCiphers.Count > 0)
+			else if (initialized)
 				return false;
 
-			CreateEndpoints(128, 0, int.MaxValue);
+			EnsureInitialized();
 
 			return symmetricCiphers.TryGetValue(Key, out SymmetricCipher);
 		}

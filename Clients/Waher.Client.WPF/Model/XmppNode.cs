@@ -103,7 +103,7 @@ namespace Waher.Client.WPF.Model
 					{
 						if (e2.Ok)
 						{
-							MainWindow.UpdateGui(() =>
+							MainWindow.ShowModal(() =>
 							{
 								IqResultForm ResultForm = new IqResultForm()
 								{
@@ -151,7 +151,7 @@ namespace Waher.Client.WPF.Model
 					{
 						if (e2.Ok)
 						{
-							MainWindow.UpdateGui(() =>
+							MainWindow.ShowModal(() =>
 							{
 								IqResultForm ResultForm = new IqResultForm()
 								{

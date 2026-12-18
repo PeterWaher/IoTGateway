@@ -412,16 +412,30 @@ namespace Waher.Client.WPF.Controls
 			this.RefreshTreeView();
 		}
 
+		/// <summary>
+		/// Refreshes the tree 250 ms after the last request. While requests keep coming, the tree is still refreshed
+		/// at most 1 s after the first request that is not yet handled, so a steady stream of updates cannot postpone
+		/// the refresh indefinitely.
+		/// </summary>
 		private void RefreshTreeView()
 		{
-			if (this.refreshTimer > DateTime.MinValue)
+			lock (this.refreshSynch)
 			{
-				MainWindow.Scheduler?.Remove(this.refreshTimer);
-				this.refreshTimer = DateTime.MinValue;
-			}
+				DateTime Now = DateTime.Now;
+				DateTime When = Now.AddMilliseconds(250);
 
-			this.refreshTimer = MainWindow.Scheduler!.Add(DateTime.Now.AddMilliseconds(250),
-				this.RefreshTree, null);
+				if (this.refreshTimer > DateTime.MinValue)
+				{
+					if (When > this.refreshDeadline)
+						return;     // The refresh already scheduled is the last one allowed before the deadline.
+
+					MainWindow.Scheduler?.Remove(this.refreshTimer);
+				}
+				else
+					this.refreshDeadline = Now.AddSeconds(1);
+
+				this.refreshTimer = MainWindow.Scheduler!.Add(When, this.RefreshTree, null);
+			}
 		}
 
 		public void ShowStatus(string Message)
@@ -441,15 +455,16 @@ namespace Waher.Client.WPF.Controls
 		}
 
 		private string status = string.Empty;
+		private readonly object refreshSynch = new();
 		private DateTime refreshTimer = DateTime.MinValue;
+		private DateTime refreshDeadline = DateTime.MinValue;
 		private DateTime statusTimer = DateTime.MinValue;
 
 		private void RefreshTree(object P)
 		{
-			if (this.statusTimer > DateTime.MinValue)
+			lock (this.refreshSynch)
 			{
-				MainWindow.Scheduler?.Remove(this.statusTimer);
-				this.statusTimer = DateTime.MinValue;
+				this.refreshTimer = DateTime.MinValue;
 			}
 
 			MainWindow.UpdateGui(() =>

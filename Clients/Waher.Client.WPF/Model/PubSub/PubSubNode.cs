@@ -504,7 +504,7 @@ namespace Waher.Client.WPF.Model.PubSub
 				{
 					MainWindow.MouseDefault();
 
-					MainWindow.UpdateGui(() =>
+					MainWindow.ShowModal(() =>
 					{
 						if (!e2.Ok)
 							MainWindow.ErrorBox("Unable to get the affiliations for the node: " + e2.ErrorText);

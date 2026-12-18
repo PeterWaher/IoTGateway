@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Xml;
+using Waher.Events;
 using Waher.Networking.XMPP.Concentrator;
 using Waher.Things.SourceEvents;
 
@@ -15,11 +16,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 	public class DataSource : TreeNode
 	{
 		private readonly Dictionary<string, Node> nodes = [];
+		private LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>> delayedEvents = null;
 		private DateTime timer = DateTime.MinValue;
 		private readonly string key;
 		private readonly string header;
 		private readonly bool hasChildSources;
-		private bool unsubscribed = false;
+		private bool subscribed = false;
 
 		public DataSource(TreeNode Parent, string Key, string Header, bool HasChildSources)
 			: base(Parent)
@@ -36,6 +38,8 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 		public override void Dispose()
 		{
+			this.subscribed = false;
+
 			if (this.timer > DateTime.MinValue)
 			{
 				MainWindow.Scheduler?.Remove(this.timer);
@@ -100,43 +104,76 @@ namespace Waher.Client.WPF.Model.Concentrator
 				{
 					Mouse.OverrideCursor = Cursors.Wait;
 
+					this.loadingChildren = true;
+					this.ChildrenLoading();
+
 					if (this.hasChildSources)
-					{
-						this.loadingChildren = true;
-						this.Concentrator.XmppAccountNode.ConcentratorClient.GetChildDataSources(FullJid, this.key, (Sender, e) =>
-						{
-							this.loadingChildren = false;
-							MainWindow.MouseDefault();
-
-							if (e.Ok)
-							{
-								SortedDictionary<string, TreeNode> Children = [];
-
-								foreach (DataSourceReference Ref in e.DataSources)
-								{
-									DataSource DataSource = new(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
-									Children[Ref.SourceID] = DataSource;
-
-									DataSource.SubscribeToEvents();
-								}
-
-								this.children = Children;
-
-								this.OnUpdated();
-								this.Concentrator?.NodesAdded(Children.Values, this);
-							}
-
-							return Task.CompletedTask;
-						}, null);
-					}
+						_ = this.LoadChildDataSources(FullJid);
 					else
 					{
-						this.loadingChildren = true;
-						this.Concentrator.XmppAccountNode.ConcentratorClient.GetRootNodes(FullJid, this.key, true, true,
-							"en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
+						// Events are only needed while nodes are shown. The subscription is requested before the nodes,
+						// so changes made after the nodes have been listed are not missed.
+
+						this.SubscribeToEvents();
+						_ = this.LoadRootNodes(FullJid);
+					}
+				}
+			}
+
+			base.LoadChildren();
+		}
+
+		private async Task LoadChildDataSources(string FullJid)
+		{
+			try
+			{
+				await this.Concentrator.XmppAccountNode.ConcentratorClient.GetChildDataSources(FullJid, this.key, (Sender, e) =>
+				{
+					MainWindow.UpdateGui(() =>
+					{
+						this.loadingChildren = false;
+						Mouse.OverrideCursor = null;
+
+						if (e.Ok)
+						{
+							SortedDictionary<string, TreeNode> Children = [];
+
+							foreach (DataSourceReference Ref in e.DataSources)
+								Children[Ref.SourceID] = new DataSource(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
+
+							this.children = Children;
+
+							this.OnUpdated();
+							this.Concentrator?.NodesAdded(Children.Values, this);
+						}
+						else
+							this.ChildrenNotLoaded(e.ErrorText);
+
+						return Task.CompletedTask;
+					});
+
+					return Task.CompletedTask;
+				}, null);
+			}
+			catch (Exception ex)
+			{
+				this.LoadFailed(ex);
+			}
+		}
+
+		private async Task LoadRootNodes(string FullJid)
+		{
+			try
+			{
+				// Node messages are not requested, as they are not shown.
+
+				await this.Concentrator.XmppAccountNode.ConcentratorClient.GetRootNodes(FullJid, this.key, true, false,
+					"en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
+					{
+						MainWindow.UpdateGui(() =>
 						{
 							this.loadingChildren = false;
-							MainWindow.MouseDefault();
+							Mouse.OverrideCursor = null;
 
 							if (e.Ok)
 							{
@@ -150,15 +187,61 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 								this.OnUpdated();
 								this.NodesAdded(Children.Values, this);
+
+								this.ProcessDelayedEvents();
+							}
+							else
+							{
+								this.delayedEvents = null;
+								this.UnsubscribeFromEvents();
+								this.ChildrenNotLoaded(e.ErrorText);
 							}
 
 							return Task.CompletedTask;
-						}, null);
-					}
-				}
-			}
+						});
 
-			base.LoadChildren();
+						return Task.CompletedTask;
+					}, null);
+			}
+			catch (Exception ex)
+			{
+				this.LoadFailed(ex);
+			}
+		}
+
+		private void LoadFailed(Exception ex)
+		{
+			MainWindow.UpdateGui(() =>
+			{
+				this.loadingChildren = false;
+				Mouse.OverrideCursor = null;
+
+				this.delayedEvents = null;
+				this.UnsubscribeFromEvents();
+				this.ChildrenNotLoaded(ex.Message);
+
+				return Task.CompletedTask;
+			});
+		}
+
+		private void AddRootNode(Node Node)
+		{
+			if (!this.hasChildSources && !this.loadingChildren && this.IsLoaded)
+			{
+				SortedDictionary<string, TreeNode> Children = [];
+
+				if (this.children is not null)
+				{
+					foreach (KeyValuePair<string, TreeNode> P in this.children)
+						Children[P.Key] = P.Value;
+				}
+
+				Children[Node.NodeId] = Node;
+				this.children = Children;
+
+				this.OnUpdated();
+				this.NodesAdded([Node], this);
+			}
 		}
 
 		public void NodesAdded(IEnumerable<TreeNode> Nodes, TreeNode Parent)
@@ -195,14 +278,19 @@ namespace Waher.Client.WPF.Model.Concentrator
 			this.Concentrator?.NodesRemoved(Nodes, Parent);
 		}
 
+		/// <summary>
+		/// Subscribes to events from the data source. The subscription is renewed until <see cref="UnsubscribeFromEvents"/>
+		/// is called.
+		/// </summary>
 		public void SubscribeToEvents()
 		{
+			this.subscribed = true;
 			this.SubscribeToEvents(true);
 		}
 
 		private void SubscribeToEvents(object State)
 		{
-			if (this.unsubscribed)
+			if (!this.subscribed)
 				return;
 
 			if (State is not bool)
@@ -223,9 +311,14 @@ namespace Waher.Client.WPF.Model.Concentrator
 				this.timer = DateTime.MinValue;
 			}
 
-			ConcentratorClient.Subscribe(FullJid, this.key, 600, SourceEventType.All, true, true, "en",
+			// Node parameters are included, to update the nodes shown. Node messages are not, as they are not shown.
+
+			ConcentratorClient.Subscribe(FullJid, this.key, 600, SourceEventType.All, true, false, "en",
 				string.Empty, string.Empty, string.Empty, (Sender, e) =>
 				{
+					if (!this.subscribed)
+						return Task.CompletedTask;
+
 					if (e.Ok)
 						this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(5), this.SubscribeToEvents, false);
 					else
@@ -235,9 +328,15 @@ namespace Waher.Client.WPF.Model.Concentrator
 				}, null);
 		}
 
+		/// <summary>
+		/// Ends the subscription to events from the data source, if there is one.
+		/// </summary>
 		public void UnsubscribeFromEvents()
 		{
-			this.unsubscribed = true;
+			if (!this.subscribed)
+				return;
+
+			this.subscribed = false;
 
 			if (this.timer > DateTime.MinValue)
 			{
@@ -250,15 +349,18 @@ namespace Waher.Client.WPF.Model.Concentrator
 				return;
 
 			XmppAccountNode XmppAccountNode = Concentrator.XmppAccountNode;
-			if (XmppAccountNode is null)
+			if (XmppAccountNode is null || !XmppAccountNode.IsOnline)
 				return;
 
 			string FullJid = Concentrator.FullJid;
-			ConcentratorClient ConcentratorClient = XmppAccountNode?.ConcentratorClient;
+			if (string.IsNullOrEmpty(FullJid))
+				return;
+
+			ConcentratorClient ConcentratorClient = XmppAccountNode.ConcentratorClient;
 			if (ConcentratorClient is null)
 				return;
 
-			XmppAccountNode.ConcentratorClient.Unsubscribe(FullJid, this.key, SourceEventType.All, "en",
+			ConcentratorClient.Unsubscribe(FullJid, this.key, SourceEventType.All, "en",
 				string.Empty, string.Empty, string.Empty, null, null);
 		}
 
@@ -271,6 +373,8 @@ namespace Waher.Client.WPF.Model.Concentrator
 				if (this.children is not null)
 					this.NodesRemoved(this.children.Values, this);
 
+				this.UnsubscribeFromEvents();
+
 				this.children = new SortedDictionary<string, TreeNode>()
 				{
 					{ string.Empty, new Loading(this) }
@@ -280,8 +384,40 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 		}
 
+		private void ProcessDelayedEvents()
+		{
+			LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>> Events = this.delayedEvents;
+			this.delayedEvents = null;
+
+			if (Events is null)
+				return;
+
+			foreach (KeyValuePair<object, SourceEventMessageEventArgs> P in Events)
+			{
+				try
+				{
+					this.ConcentratorClient_OnEvent(P.Key, P.Value);
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
+		}
+
 		internal Task ConcentratorClient_OnEvent(object Sender, SourceEventMessageEventArgs EventMessage)
 		{
+			if (this.loadingChildren && !this.hasChildSources)
+			{
+				// The list of nodes being loaded may have been made before the event was sent. The event is processed
+				// when the list has been received, so the change is not lost.
+
+				this.delayedEvents ??= new LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>>();
+				this.delayedEvents.AddLast(new KeyValuePair<object, SourceEventMessageEventArgs>(Sender, EventMessage));
+
+				return Task.CompletedTask;
+			}
+
 			SourceEvent Event = EventMessage.Event;
 			string Key, ParentKey;
 			Node Node;
@@ -292,28 +428,38 @@ namespace Waher.Client.WPF.Model.Concentrator
 					if (Event is NodeAdded NodeAdded)
 					{
 						Key = NodeAdded.Partition + " " + NodeAdded.NodeId;
-						ParentKey = NodeAdded.ParentPartition + " " + NodeAdded.ParentId;
-						Node Parent;
+						Node ParentNode = null;
 
 						lock (this.nodes)
 						{
 							if (this.nodes.ContainsKey(Key))
 								return Task.CompletedTask; // Already added
 
-							if (!this.nodes.TryGetValue(ParentKey, out Parent))
-								return Task.CompletedTask; // Parent not loaded.
+							if (!string.IsNullOrEmpty(NodeAdded.ParentId))
+							{
+								ParentKey = NodeAdded.ParentPartition + " " + NodeAdded.ParentId;
 
-							Node = new Node(Parent, new NodeInformation(NodeAdded.NodeId, NodeAdded.SourceId, NodeAdded.Partition,
-								NodeAdded.NodeType, NodeAdded.DisplayName, NodeAdded.State, NodeAdded.LocalId, NodeAdded.LogId,
-								NodeAdded.HasChildren, NodeAdded.ChildrenOrdered, NodeAdded.IsReadable, NodeAdded.IsControllable,
-								NodeAdded.HasCommands, NodeAdded.Sniffable, NodeAdded.ParentId, NodeAdded.ParentPartition,
-								NodeAdded.Updated, NodeAdded.Parameters, null),
-								Parent.Children?.Length ?? 0);
-
-							this.nodes[Key] = Node;
+								if (!this.nodes.TryGetValue(ParentKey, out ParentNode))
+									return Task.CompletedTask; // Parent not loaded.
+							}
 						}
 
-						Parent.Add(Node);
+						// A node without a parent is a root node of the data source. The node is recorded when it is added
+						// to the tree, which does not happen if the children of its parent are not loaded.
+
+						TreeNode Parent = (TreeNode)ParentNode ?? this;
+
+						Node = new Node(Parent, new NodeInformation(NodeAdded.NodeId, NodeAdded.SourceId, NodeAdded.Partition,
+							NodeAdded.NodeType, NodeAdded.DisplayName, NodeAdded.State, NodeAdded.LocalId, NodeAdded.LogId,
+							NodeAdded.HasChildren, NodeAdded.ChildrenOrdered, NodeAdded.IsReadable, NodeAdded.IsControllable,
+							NodeAdded.HasCommands, NodeAdded.Sniffable, NodeAdded.ParentId, NodeAdded.ParentPartition,
+							NodeAdded.Updated, NodeAdded.Parameters, null),
+							Parent.Children?.Length ?? 0);
+
+						if (ParentNode is null)
+							this.AddRootNode(Node);
+						else
+							ParentNode.Add(Node);
 					}
 					break;
 

@@ -94,6 +94,7 @@ namespace Waher.Client.WPF
 		private static FilesProvider databaseProvider = null;
 		private static Scheduler scheduler = new();
 		private static readonly LinkedList<GuiUpdateTask> guiUpdateQueue = new();
+		private static readonly LinkedList<GuiUpdateTask> dialogQueue = new();
 
 		public MainWindow()
 		{
@@ -1436,7 +1437,7 @@ namespace Waher.Client.WPF
 
 		public static void MessageBox(string Text, string Caption, MessageBoxButton Button, MessageBoxImage Icon)
 		{
-			UpdateGui(() =>
+			ShowModal(() =>
 			{
 				Mouse.OverrideCursor = null;
 				System.Windows.MessageBox.Show(currentInstance, Text, Caption, Button, Icon);
@@ -1483,7 +1484,7 @@ namespace Waher.Client.WPF
 		{
 			TaskCompletionSource<bool?> Result = new();
 
-			UpdateGui(async () =>
+			ShowModal(async () =>
 			{
 				try
 				{
@@ -1612,6 +1613,58 @@ namespace Waher.Client.WPF
 				lock (guiUpdateQueue)
 				{
 					guiUpdateQueue.Clear();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Shows a modal dialog on the GUI thread. Dialogs are shown one at a time, in the order they are requested.
+		/// They are not shown in the queue used by <see cref="UpdateGui(GuiDelegate)"/>, so the GUI continues to be
+		/// updated while a dialog is open. The method returns before the dialog is shown, also on the GUI thread.
+		/// </summary>
+		/// <param name="Method">Method that shows the dialog.</param>
+		public static void ShowModal(GuiDelegate Method)
+		{
+			bool Start;
+			GuiUpdateTask Rec = new()
+			{
+				Method = (State) => ((GuiDelegate)State)(),
+				State = Method
+			};
+
+			lock (dialogQueue)
+			{
+				Start = dialogQueue.First is null;
+				dialogQueue.AddLast(Rec);
+			}
+
+			if (Start)
+				_ = currentInstance!.Dispatcher.BeginInvoke(new GuiDelegate(DoDialogs));
+		}
+
+		private static async Task DoDialogs()
+		{
+			GuiUpdateTask Rec = null;
+
+			while (true)
+			{
+				lock (dialogQueue)
+				{
+					if (Rec is not null)
+						dialogQueue.RemoveFirst();
+
+					Rec = dialogQueue.First?.Value;
+					if (Rec is null)
+						return;
+				}
+
+				try
+				{
+					await Rec.Method!(Rec.State);
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
 				}
 			}
 		}

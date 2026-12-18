@@ -285,6 +285,40 @@ namespace Waher.Client.WPF.Model
 		}
 
 		/// <summary>
+		/// Shows that the child nodes are being loaded, if a previous attempt to load them failed.
+		/// </summary>
+		protected void ChildrenLoading()
+		{
+			if (this.TryGetChild(string.Empty, out TreeNode Child) && Child is Loading Loading && Loading.ErrorMessage is not null)
+			{
+				this.children = new SortedDictionary<string, TreeNode>()
+				{
+					{ string.Empty, new Loading(this) }
+				};
+
+				this.OnUpdated();
+			}
+		}
+
+		/// <summary>
+		/// Shows that the child nodes could not be loaded. Loading is not repeated automatically, only when the node
+		/// is expanded or selected again.
+		/// </summary>
+		/// <param name="ErrorMessage">Error message.</param>
+		protected void ChildrenNotLoaded(string ErrorMessage)
+		{
+			if (string.IsNullOrEmpty(ErrorMessage))
+				ErrorMessage = "Unknown error.";
+
+			this.children = new SortedDictionary<string, TreeNode>()
+			{
+				{ string.Empty, new Loading(this, ErrorMessage) }
+			};
+
+			this.OnUpdated();
+		}
+
+		/// <summary>
 		/// Method is called to notify children can be unloaded.
 		/// </summary>
 		protected virtual void UnloadChildren()

@@ -99,38 +99,59 @@ namespace Waher.Client.WPF.Model.Concentrator
 				{
 					Mouse.OverrideCursor = Cursors.Wait;
 
-					ConcentratorClient ConcentratorClient = this.XmppAccountNode.ConcentratorClient;
-
 					this.loadingChildren = true;
-					ConcentratorClient.GetRootDataSources(FullJid, (Sender, e) =>
+					this.ChildrenLoading();
+
+					_ = this.LoadRootDataSources(FullJid);
+				}
+			}
+
+			base.LoadChildren();
+		}
+
+		private async Task LoadRootDataSources(string FullJid)
+		{
+			try
+			{
+				await this.XmppAccountNode.ConcentratorClient.GetRootDataSources(FullJid, (Sender, e) =>
+				{
+					MainWindow.UpdateGui(() =>
 					{
 						this.loadingChildren = false;
-						MainWindow.MouseDefault();
+						Mouse.OverrideCursor = null;
 
 						if (e.Ok)
 						{
 							SortedDictionary<string, TreeNode> Children = [];
 
 							foreach (DataSourceReference Ref in e.DataSources)
-							{
-								DataSource DataSource = new(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
-								Children[Ref.SourceID] = DataSource;
-
-								DataSource.SubscribeToEvents();
-							}
+								Children[Ref.SourceID] = new DataSource(this, Ref.SourceID, Ref.SourceID, Ref.HasChildren);
 
 							this.children = Children;
 
 							this.OnUpdated();
 							this.NodesAdded(Children.Values, this);
 						}
+						else
+							this.ChildrenNotLoaded(e.ErrorText);
 
 						return Task.CompletedTask;
-					}, null);
-				}
-			}
+					});
 
-			base.LoadChildren();
+					return Task.CompletedTask;
+				}, null);
+			}
+			catch (Exception ex)
+			{
+				MainWindow.UpdateGui(() =>
+				{
+					this.loadingChildren = false;
+					Mouse.OverrideCursor = null;
+					this.ChildrenNotLoaded(ex.Message);
+
+					return Task.CompletedTask;
+				});
+			}
 		}
 
 		public void NodesAdded(IEnumerable<TreeNode> Nodes, TreeNode Parent)
@@ -177,8 +198,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 				if (Node is DataSource DataSource)
 				{
-					if (this.XmppAccountNode.IsOnline)
-						DataSource.UnsubscribeFromEvents();
+					DataSource.UnsubscribeFromEvents();
 
 					lock (this.dataSources)
 					{
@@ -192,7 +212,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 		{
 			base.UnloadChildren();
 
-			if (!this.IsLoaded)
+			if (this.IsLoaded)
 			{
 				if (this.children is not null)
 					this.NodesRemoved(this.children.Values, this);
@@ -216,7 +236,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 					return Task.CompletedTask;
 			}
 
-			return Source.ConcentratorClient_OnEvent(Sender, EventMessage);
+			// Events are processed on the GUI thread, where the tree is changed. This also releases the thread
+			// processing incoming messages.
+
+			MainWindow.UpdateGui(() => Source.ConcentratorClient_OnEvent(Sender, EventMessage));
+
+			return Task.CompletedTask;
 		}
 
 		public override void AddContexMenuItems(ref string CurrentGroup, ContextMenu Menu)
@@ -244,10 +269,6 @@ namespace Waher.Client.WPF.Model.Concentrator
 		private void Reload_Click(object Sender, RoutedEventArgs e)
 		{
 			this.UnloadChildren();
-
-			this.children.Clear();
-			this.children[string.Empty] = new Loading(this);
-
 			this.LoadChildren();
 		}
 

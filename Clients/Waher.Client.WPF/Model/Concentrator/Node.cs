@@ -244,30 +244,9 @@ namespace Waher.Client.WPF.Model.Concentrator
 						Mouse.OverrideCursor = Cursors.Wait;
 
 						this.loadingChildren = true;
-						ConcentratorClient.GetChildNodes(FullJid, this.nodeInfo, true, true, "en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
-						{
-							this.loadingChildren = false;
-							MainWindow.MouseDefault();
+						this.ChildrenLoading();
 
-							if (e.Ok)
-							{
-								SortedDictionary<string, TreeNode> Children = [];
-								int Ordinal = 0;
-
-								foreach (NodeInformation Ref in e.NodesInformation)
-									Children[Ref.NodeId] = new Node(this, Ref, Ordinal++);
-
-								this.children = Children;
-
-								this.OnUpdated();
-								this.DataSource?.NodesAdded(Children.Values, this);
-							}
-							else
-								MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get child nodes." : e.ErrorText);
-
-							return Task.CompletedTask;
-
-						}, null);
+						_ = this.LoadChildNodes(ConcentratorClient, FullJid);
 					}
 					else
 					{
@@ -282,6 +261,55 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 
 			base.LoadChildren();
+		}
+
+		private async Task LoadChildNodes(ConcentratorClient ConcentratorClient, string FullJid)
+		{
+			try
+			{
+				// Node messages are not requested, as they are not shown.
+
+				await ConcentratorClient.GetChildNodes(FullJid, this.nodeInfo, true, false, "en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
+				{
+					MainWindow.UpdateGui(() =>
+					{
+						this.loadingChildren = false;
+						Mouse.OverrideCursor = null;
+
+						if (e.Ok)
+						{
+							SortedDictionary<string, TreeNode> Children = [];
+							int Ordinal = 0;
+
+							foreach (NodeInformation Ref in e.NodesInformation)
+								Children[Ref.NodeId] = new Node(this, Ref, Ordinal++);
+
+							this.children = Children;
+
+							this.OnUpdated();
+							this.DataSource?.NodesAdded(Children.Values, this);
+						}
+						else
+							this.ChildrenNotLoaded(e.ErrorText);
+
+						return Task.CompletedTask;
+					});
+
+					return Task.CompletedTask;
+
+				}, null);
+			}
+			catch (Exception ex)
+			{
+				MainWindow.UpdateGui(() =>
+				{
+					this.loadingChildren = false;
+					Mouse.OverrideCursor = null;
+					this.ChildrenNotLoaded(ex.Message);
+
+					return Task.CompletedTask;
+				});
+			}
 		}
 
 		/// <summary>
@@ -545,7 +573,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 								break;
 
 							default:
-								MainWindow.UpdateGui(() =>
+								MainWindow.ShowModal(() =>
 								{
 									SelectItemDialog Form = new("Add node", "Select type of node to add:",
 										"Add node of selected type.", "Type", "Class", e.Result)
@@ -599,7 +627,13 @@ namespace Waher.Client.WPF.Model.Concentrator
 				}, (Sender, e) =>
 				{
 					if (e.Ok)
-						this.Add(new Node(this, e.NodeInformation, this.children?.Count ?? 0));
+					{
+						MainWindow.UpdateGui(() =>
+						{
+							this.Add(new Node(this, e.NodeInformation, this.children?.Count ?? 0));
+							return Task.CompletedTask;
+						});
+					}
 					else if (!string.IsNullOrEmpty(e.From))
 						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to set parameters." : e.ErrorText);
 
@@ -625,7 +659,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				this.children = Children;
 
 				this.OnUpdated();
-				this.DataSource?.NodesAdded(Children.Values, this);
+				this.DataSource?.NodesAdded([Node], this);
 			}
 		}
 
@@ -650,14 +684,19 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 					if (e.Ok)
 					{
-						try
+						MainWindow.UpdateGui(() =>
 						{
-							base.Delete(Parent, OnDeleted);
-						}
-						catch (Exception ex)
-						{
-							Log.Exception(ex);
-						}
+							try
+							{
+								base.Delete(Parent, OnDeleted);
+							}
+							catch (Exception ex)
+							{
+								Log.Exception(ex);
+							}
+
+							return Task.CompletedTask;
+						});
 					}
 					else
 						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to destroy node." : e.ErrorText);
@@ -696,14 +735,19 @@ namespace Waher.Client.WPF.Model.Concentrator
 				{
 					if (e.Ok)
 					{
-						this.nodeInfo = e.NodeInformation;
-						this.OnUpdated();
+						MainWindow.UpdateGui(() =>
+						{
+							this.nodeInfo = e.NodeInformation;
+							this.OnUpdated();
 
-						string NewKey = this.Key;
-						TreeNode Parent = this.Parent;
+							string NewKey = this.Key;
+							TreeNode Parent = this.Parent;
 
-						if (NewKey != OldKey && Parent is not null)
-							Parent.RenameChild(OldKey, NewKey, this);
+							if (NewKey != OldKey && Parent is not null)
+								Parent.RenameChild(OldKey, NewKey, this);
+
+							return Task.CompletedTask;
+						});
 					}
 					else if (!string.IsNullOrEmpty(e.From))
 						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to set properties." : e.ErrorText);
@@ -1345,7 +1389,13 @@ namespace Waher.Client.WPF.Model.Concentrator
 					if (e.Ok)
 					{
 						Node NewNode = new(Parent, e.NodeInformation, Parent.children?.Count ?? 0);
-						Parent.Add(NewNode);
+
+						MainWindow.UpdateGui(() =>
+						{
+							Parent.Add(NewNode);
+							return Task.CompletedTask;
+						});
+
 						Request.TrySetResult(NewNode);
 					}
 					else if (!string.IsNullOrEmpty(e.From))

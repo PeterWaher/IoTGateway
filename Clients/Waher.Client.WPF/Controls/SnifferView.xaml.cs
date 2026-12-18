@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -25,6 +26,7 @@ namespace Waher.Client.WPF.Controls
 		private readonly TreeNode node;
 		private readonly string identifier;
 		private readonly bool custom;
+		private readonly List<SniffItem> pendingItems = [];
 		private TabSniffer sniffer;
 
 		public SnifferView(TreeNode Node, string Identifier, bool Custom)
@@ -55,15 +57,40 @@ namespace Waher.Client.WPF.Controls
 			internal set => this.sniffer = value;
 		}
 
+		/// <summary>
+		/// Adds an item to the view. Items added from other threads are collected, and added together in one GUI update.
+		/// </summary>
+		/// <param name="Item">Sniff item.</param>
 		public void Add(SniffItem Item)
 		{
-			MainWindow.UpdateGui(this.AddItem, Item);
+			bool Start;
+
+			lock (this.pendingItems)
+			{
+				Start = this.pendingItems.Count == 0;
+				this.pendingItems.Add(Item);
+			}
+
+			if (Start)
+				MainWindow.UpdateGui(this.AddPendingItems);
 		}
 
-		private Task AddItem(object P)
+		private Task AddPendingItems()
 		{
-			this.SnifferListView.Items.Add((SniffItem)P);
-			this.SnifferListView.ScrollIntoView(P);
+			SniffItem[] Items;
+
+			lock (this.pendingItems)
+			{
+				Items = [.. this.pendingItems];
+				this.pendingItems.Clear();
+			}
+
+			foreach (SniffItem Item in Items)
+				this.SnifferListView.Items.Add(Item);
+
+			if (Items.Length > 0)
+				this.SnifferListView.ScrollIntoView(Items[^1]);
+
 			return Task.CompletedTask;
 		}
 

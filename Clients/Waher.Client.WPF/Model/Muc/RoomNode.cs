@@ -329,7 +329,7 @@ namespace Waher.Client.WPF.Model.Muc
 						}
 
 						MainWindow.MouseDefault();
-						MainWindow.UpdateGui(() =>
+						MainWindow.ShowModal(() =>
 						{
 							bool? Result = Form.ShowDialog();
 							InputReceived.TrySetResult(Result.HasValue && Result.Value);
@@ -796,7 +796,7 @@ namespace Waher.Client.WPF.Model.Muc
 					Owner = MainWindow.currentInstance
 				};
 
-				MainWindow.UpdateGui(() =>
+				MainWindow.ShowModal(() =>
 				{
 					bool? b = Form.ShowDialog();
 					if (b.HasValue && b.Value)

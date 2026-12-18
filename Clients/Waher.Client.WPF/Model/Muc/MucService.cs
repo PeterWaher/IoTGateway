@@ -362,7 +362,7 @@ namespace Waher.Client.WPF.Model.Muc
 					{
 						if (!e3.Ok)
 						{
-							MainWindow.UpdateGui(() =>
+							MainWindow.ShowModal(() =>
 							{
 								MessageBox.Show(MainWindow.currentInstance, 
 									string.IsNullOrEmpty(e3.ErrorText) ? "Unable to process invitation." : e3.ErrorText,

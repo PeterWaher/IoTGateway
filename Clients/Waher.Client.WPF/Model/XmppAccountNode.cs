@@ -472,7 +472,12 @@ namespace Waher.Client.WPF.Model
 			{
 				XmppClient Client = this.client;
 				this.client = null;
-				Client.OfflineAndDisposeAsync().Wait();	// TODO: Asynchronous
+
+				// Waiting on the GUI thread for a task that continues on the GUI thread would deadlock, so the client
+				// is taken offline and disposed on the thread pool. The wait is limited, so a slow network cannot
+				// keep the GUI waiting.
+
+				Task.Run(() => Client.OfflineAndDisposeAsync()).Wait(10000);
 			}
 		}
 
@@ -487,7 +492,10 @@ namespace Waher.Client.WPF.Model
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(MainWindow.currentInstance, ex.Message, "Unable to reconnect.", MessageBoxButton.OK, MessageBoxImage.Error);
+				// This method runs on a scheduler thread, once a minute. The error is shown in the status bar instead
+				// of in a message box, which would need the GUI thread and would be shown again every minute.
+
+				MainWindow.ShowStatus("Unable to reconnect: " + ex.Message);
 			}
 		}
 

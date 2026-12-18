@@ -179,10 +179,10 @@ namespace Waher.IoTGateway.ScriptExtensions.Functions
 		}
 
 		/// <summary>
-		/// If the node can be destroyed to by the caller.
+		/// If the node can be destroyed by the caller.
 		/// </summary>
 		/// <param name="Caller">Information about caller.</param>
-		/// <returns>If the node can be destroyed to by the caller.</returns>
+		/// <returns>If the node can be destroyed by the caller.</returns>
 		public Task<bool> CanDestroyAsync(RequestOrigin Caller)
 		{
 			return Task.FromResult(false);

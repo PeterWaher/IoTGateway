@@ -586,7 +586,46 @@ namespace Waher.Networking.XMPP.BOSH
 								this.outputQueue = new LinkedList<OutputRec>();
 							}
 						}
+					}
 
+					// Stanzas are reported before the request ID is assigned. Handlers may send more
+					// stanzas, and requests must reach the server in RID order, or it terminates the
+					// session (item-not-found).
+
+					StringBuilder Payload = new StringBuilder();
+
+					if (!(Queued is null))
+					{
+						foreach (OutputRec Rec in Queued)
+						{
+							await this.RaiseOnSent(Rec.Packet);
+							Payload.Append(Rec.Packet);
+
+							if (!(Rec.DeliveryCallback is null))
+								await Rec.DeliveryCallback.Raise(this, new DeliveryEventArgs(Rec.State, true));
+						}
+					}
+
+					if (!(Packet is null))
+					{
+						await this.RaiseOnSent(Packet);
+						Payload.Append(Packet);
+
+						if (!(DeliveryCallback is null))
+							await DeliveryCallback.Raise(this.xmppClient, new DeliveryEventArgs(State, true));
+
+						Packet = null;
+						DeliveryCallback = null;
+					}
+
+					if (this.disposed)
+						break;
+
+					string s;
+					Task<HttpResponseMessage> ResponseTask;
+
+					lock (this.httpClients)
+					{
 						Rid = this.rid++;
 
 						Xml = new StringBuilder();
@@ -607,63 +646,38 @@ namespace Waher.Networking.XMPP.BOSH
 							Xml.Append(this.keys.First.Value);
 							this.keys.RemoveFirst();
 						}
-					}
-
 #if ECHO
-					Xml.Append("' echo='");
-					Xml.Append(ClientIndex.ToString());
+						Xml.Append("' echo='");
+						Xml.Append(ClientIndex.ToString());
 #endif
-					Xml.Append("' xmlns='");
-					Xml.Append(HttpBindNamespace);
+						Xml.Append("' xmlns='");
+						Xml.Append(HttpBindNamespace);
 
-					if (Restart)
-					{
-						Xml.Append("' xmpp:restart='true' xmlns:xmpp='");
-						Xml.Append(BoshNamespace);
-					}
-
-					Xml.Append("'>");
-
-					if (!(Queued is null))
-					{
-						foreach (OutputRec Rec in Queued)
+						if (Restart)
 						{
-							await this.RaiseOnSent(Rec.Packet);
-							Xml.Append(Rec.Packet);
-
-							if (!(Rec.DeliveryCallback is null))
-								await Rec.DeliveryCallback.Raise(this, new DeliveryEventArgs(Rec.State, true));
+							Xml.Append("' xmpp:restart='true' xmlns:xmpp='");
+							Xml.Append(BoshNamespace);
 						}
+
+						Xml.Append("'>");
+						Xml.Append(Payload.ToString());
+						Xml.Append("</body>");
+
+						s = Xml.ToString();
+
+						HttpContent Content = new StringContent(s, System.Text.Encoding.UTF8, XmlCodec.DefaultContentType);
+
+						this.bindingInterface.NextPing = DateTime.Now.AddSeconds(this.waitSeconds + 5);
+
+						// Started under the lock, so requests are sent in RID order.
+						ResponseTask = this.httpClients[ClientIndex]?.PostAsync(this.url, Content)
+							?? Task.FromResult<HttpResponseMessage>(null);
 					}
-
-					if (!(Packet is null))
-					{
-						await this.RaiseOnSent(Packet);
-						Xml.Append(Packet);
-
-						if (!(DeliveryCallback is null))
-							await DeliveryCallback.Raise(this.xmppClient, new DeliveryEventArgs(State, true));
-
-						Packet = null;
-						DeliveryCallback = null;
-					}
-
-					Xml.Append("</body>");
-
-					string s = Xml.ToString();
-
-					if (this.disposed)
-						break;
 
 					if (HasSniffers && !(this.xmppClient is null))
 						this.xmppClient.TransmitText(s);
 
-					HttpContent Content = new StringContent(s, System.Text.Encoding.UTF8, XmlCodec.DefaultContentType);
-
-					this.bindingInterface.NextPing = DateTime.Now.AddSeconds(this.waitSeconds + 5);
-
-					HttpResponseMessage Response = await (this.httpClients[ClientIndex]?.PostAsync(this.url, Content) 
-						?? Task.FromResult<HttpResponseMessage>(null));
+					HttpResponseMessage Response = await ResponseTask;
 
 					if (Response is null)
 						return;

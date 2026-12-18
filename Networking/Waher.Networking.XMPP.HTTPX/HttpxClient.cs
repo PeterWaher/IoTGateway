@@ -393,7 +393,7 @@ namespace Waher.Networking.XMPP.HTTPX
 
 		private async Task SendIqSet(string To, string Xml, object ResponseState)
 		{
-			TaskCompletionSource<bool> StanzaSent = new TaskCompletionSource<bool>();
+			TaskCompletionSource<bool> StanzaSent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			Task FlagStanzaAsSent(object Sender, EventArgs e)
 			{
 				StanzaSent.TrySetResult(true);
@@ -420,7 +420,7 @@ namespace Waher.Networking.XMPP.HTTPX
 
 		private async Task SendChunk(string To, string Xml, object ResponseState)
 		{
-			TaskCompletionSource<bool> StanzaSent = new TaskCompletionSource<bool>();
+			TaskCompletionSource<bool> StanzaSent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			Task FlagStanzaAsSent(object Sender, EventArgs e)
 			{
 				StanzaSent.TrySetResult(true);

@@ -87,21 +87,45 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			bool Last = XML.Attribute(e.Content, "last", false);
 			byte[] Data = Convert.FromBase64String(e.Content.InnerText);
+			ChunkRecord Rec;
 
 			await chunkSynchObj.WaitAsync();
 			try
 			{
-				if (!chunkedStreams.TryGetValue(Key, out ChunkRecord Rec))
+				if (!chunkedStreams.TryGetValue(Key, out Rec))
 				{
 					Rec = new PendingChunkRecord();
 					chunkedStreams[Key] = Rec;
 				}
 
-				if (!await Rec.ChunkReceived(Nr, Last, true, Data))
+				if (Rec is PendingChunkRecord)
 				{
-					await Rec.DisposeAsync();
-					chunkedStreams.Remove(Key);
+					// Pending records only buffer chunks, and are replaced in Add(), under the same lock.
+					await Rec.ChunkReceived(Nr, Last, true, Data);
+					return;
 				}
+			}
+			finally
+			{
+				chunkSynchObj.Release();
+			}
+
+			// Records order their own chunks. Receiving the last chunk can execute a request and
+			// transmit its response, so it must not block the chunks of other streams.
+
+			if (!await Rec.ChunkReceived(Nr, Last, true, Data))
+				await Remove(Key, Rec);
+		}
+
+		private static async Task Remove(string Key, ChunkRecord Rec)
+		{
+			await Rec.DisposeAsync();
+
+			await chunkSynchObj.WaitAsync();
+			try
+			{
+				if (chunkedStreams.TryGetValue(Key, out ChunkRecord Current) && Current == Rec)
+					chunkedStreams.Remove(Key);
 			}
 			finally
 			{
@@ -179,21 +203,29 @@ namespace Waher.Networking.XMPP.HTTPX
 
 		internal static async Task<bool> Received(string Key, int Nr, bool Last, bool ConstantBuffer, byte[] Data)
 		{
+			ChunkRecord Rec;
+
+			Data ??= Array.Empty<byte>();
+
 			await chunkSynchObj.WaitAsync();
 			try
 			{
-				if (chunkedStreams.TryGetValue(Key, out ChunkRecord Rec))
+				if (!chunkedStreams.TryGetValue(Key, out Rec))
+					return false;
+
+				if (Rec is PendingChunkRecord)
 				{
-					await Rec.ChunkReceived(Nr, Last, ConstantBuffer, Data ?? Array.Empty<byte>());
+					await Rec.ChunkReceived(Nr, Last, ConstantBuffer, Data);
 					return true;
 				}
-				else
-					return false;
 			}
 			finally
 			{
 				chunkSynchObj.Release();
 			}
+
+			await Rec.ChunkReceived(Nr, Last, ConstantBuffer, Data);	// Outside of lock. See ChunkReceived(object, MessageEventArgs).
+			return true;
 		}
 
 	}

@@ -28,6 +28,7 @@ namespace Waher.Networking.XMPP.HTTPX
 		private InBandBytestreams.IbbClient ibbClient = null;
 		private P2P.SOCKS5.Socks5Proxy socks5Proxy = null;
 		private readonly int maxChunkSize;
+		private readonly HashSet<XmppClient> additionalClients = new HashSet<XmppClient>();
 		private bool requiresE2e = false;
 
 		/// <summary>
@@ -42,11 +43,64 @@ namespace Waher.Networking.XMPP.HTTPX
 			this.server = Server;
 			this.maxChunkSize = MaxChunkSize;
 
-			HttpxChunks.RegisterChunkReceiver(this.client);
+			this.RegisterHandlersLocked(this.client);
+		}
 
-			this.client.RegisterIqSetHandler("req", HttpxClient.Namespace, this.ReqReceived, true);
-			this.client.RegisterIqGetHandler("req", HttpxClient.Namespace, this.ReqReceived, false);
-			this.client.RegisterMessageHandler("cancel", HttpxClient.Namespace, this.CancelReceived, false);
+		/// <summary>
+		/// Registers HTTPX server handlers on an additional XMPP client, such as a peer-to-peer
+		/// client created by <see cref="P2P.XmppServerlessMessaging"/>. Requests received on that
+		/// client are responded to on the same client.
+		/// </summary>
+		/// <param name="Client">Additional XMPP client.</param>
+		public void RegisterHandlers(XmppClient Client)
+		{
+			if (Client is null || Client == this.client)
+				return;
+
+			lock (this.additionalClients)
+			{
+				if (!this.additionalClients.Add(Client))
+					return;
+			}
+
+			this.RegisterHandlersLocked(Client);
+		}
+
+		/// <summary>
+		/// Unregisters HTTPX server handlers from an additional XMPP client, registered using
+		/// <see cref="RegisterHandlers(XmppClient)"/>.
+		/// </summary>
+		/// <param name="Client">Additional XMPP client.</param>
+		public void UnregisterHandlers(XmppClient Client)
+		{
+			if (Client is null || Client == this.client)
+				return;
+
+			lock (this.additionalClients)
+			{
+				if (!this.additionalClients.Remove(Client))
+					return;
+			}
+
+			this.UnregisterHandlersLocked(Client);
+		}
+
+		private void RegisterHandlersLocked(XmppClient Client)
+		{
+			HttpxChunks.RegisterChunkReceiver(Client);
+
+			Client.RegisterIqSetHandler("req", HttpxClient.Namespace, this.ReqReceived, true);
+			Client.RegisterIqGetHandler("req", HttpxClient.Namespace, this.ReqReceived, false);
+			Client.RegisterMessageHandler("cancel", HttpxClient.Namespace, this.CancelReceived, false);
+		}
+
+		private void UnregisterHandlersLocked(XmppClient Client)
+		{
+			HttpxChunks.UnregisterChunkReceiver(Client);
+
+			Client.UnregisterIqSetHandler("req", HttpxClient.Namespace, this.ReqReceived, true);
+			Client.UnregisterIqGetHandler("req", HttpxClient.Namespace, this.ReqReceived, false);
+			Client.UnregisterMessageHandler("cancel", HttpxClient.Namespace, this.CancelReceived, false);
 		}
 
 		/// <summary>
@@ -92,17 +146,28 @@ namespace Waher.Networking.XMPP.HTTPX
 		/// </summary>
 		public override void Dispose()
 		{
-			HttpxChunks.UnregisterChunkReceiver(this.client);
+			this.UnregisterHandlersLocked(this.client);
 
-			this.client.UnregisterIqSetHandler("req", HttpxClient.Namespace, this.ReqReceived, true);
-			this.client.UnregisterIqGetHandler("req", HttpxClient.Namespace, this.ReqReceived, false);
-			this.client.UnregisterMessageHandler("cancel", HttpxClient.Namespace, this.CancelReceived, false);
+			XmppClient[] Additional;
+
+			lock (this.additionalClients)
+			{
+				Additional = new XmppClient[this.additionalClients.Count];
+				this.additionalClients.CopyTo(Additional);
+				this.additionalClients.Clear();
+			}
+
+			foreach (XmppClient Client in Additional)
+				this.UnregisterHandlersLocked(Client);
 
 			base.Dispose();
 		}
 
 		private async Task ReqReceived(object Sender, IqEventArgs e)
 		{
+			// Respond on the client the request was received on (for instance a peer-to-peer client).
+			XmppClient Client = Sender as XmppClient ?? this.client;
+
 			if (this.requiresE2e && !e.UsesE2eEncryption)
 			{
 				await e.IqError(new StanzaErrors.ForbiddenException("End-to-end encryption required.", e.IQ));
@@ -190,11 +255,15 @@ namespace Waher.Networking.XMPP.HTTPX
 									Header ??= new HttpRequestHeader(Method, Resource, Version, HttpxGetter.HttpxUriScheme,
 										this.server.VanityResources, HeaderFields.ToArray());
 
-									Record = new ServerChunkRecord(this, e.Id, e.From, e.To,
+									Record = new ServerChunkRecord(this, Client, e.Id, e.From, e.To,
 										new HttpRequest(this.server, Header, File, e.From, e.To, e.UsesE2eEncryption),
 										e.E2eEncryption, e.E2eReference, File, MaxChunkSize, Sipub, Ibb, Socks5, Jingle, PostResource);
 
 									PendingRecord = await HttpxChunks.Add(e.From + " " + StreamId, Record);
+
+									if (!(PendingRecord is null))
+										await PendingRecord.Replay(Record);     // Chunks received before the request.
+
 									return;
 
 								case "sipub":
@@ -221,14 +290,11 @@ namespace Waher.Networking.XMPP.HTTPX
 			Header ??= new HttpRequestHeader(Method, Resource, Version, HttpxGetter.HttpxUriScheme,
 				this.server.VanityResources, HeaderFields.ToArray());
 
-			await this.Process(e.Id, e.From, e.To, new HttpRequest(this.server, Header, DataStream, e.From, e.To, e.UsesE2eEncryption),
+			await this.Process(Client, e.Id, e.From, e.To, new HttpRequest(this.server, Header, DataStream, e.From, e.To, e.UsesE2eEncryption),
 				e.E2eEncryption, e.E2eReference, MaxChunkSize, PostResource, Ibb, Socks5);
-
-			if (!(PendingRecord is null) && !(Record is null))
-				await PendingRecord.Replay(Record);
 		}
 
-		internal async Task Process(string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
+		internal async Task Process(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
 			string EndpointReference, int MaxChunkSize, string PostResource, bool Ibb, bool Socks5)
 		{
 			HttpAuthenticationScheme[] AuthenticationSchemes;
@@ -239,7 +305,7 @@ namespace Waher.Networking.XMPP.HTTPX
 				if (NetworkingModule.Stopping)
 				{
 					this.server.RequestReceived(Request, From, null, null);
-					await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To,
+					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To,
 						ServiceUnavailableException.Code, ServiceUnavailableException.StatusMessage,
 						false, MaxChunkSize, new KeyValuePair<string, string>("Retry-After", "300"));
 					Result = false;
@@ -281,7 +347,7 @@ namespace Waher.Networking.XMPP.HTTPX
 									Challenges.Add(new KeyValuePair<string, string>("WWW-Authenticate", Challenge));
 							}
 
-							await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, 401, "Unauthorized", false, MaxChunkSize, Challenges.ToArray());
+							await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 401, "Unauthorized", false, MaxChunkSize, Challenges.ToArray());
 							Request.Dispose();
 							return;
 						}
@@ -296,45 +362,45 @@ namespace Waher.Networking.XMPP.HTTPX
 						{
 							if (!Request.HasData)
 							{
-								await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, 100, "Continue", false, MaxChunkSize);
+								await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 100, "Continue", false, MaxChunkSize);
 								return;
 							}
 						}
 						else
 						{
-							await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, 417, "Expectation Failed", true, MaxChunkSize);
+							await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 417, "Expectation Failed", true, MaxChunkSize);
 							Request.Dispose();
 							return;
 						}
 					}
 
-					await this.ExecuteRequest(E2e, EndpointReference, Id, From, To, MaxChunkSize, PostResource, Ibb, Socks5, Request, Resource);
+					await this.ExecuteRequest(Client, E2e, EndpointReference, Id, From, To, MaxChunkSize, PostResource, Ibb, Socks5, Request, Resource);
 					return;
 				}
 				else
 				{
 					this.server.RequestReceived(Request, From, null, null);
-					await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, 404, "Not Found", false, MaxChunkSize);
+					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 404, "Not Found", false, MaxChunkSize);
 					Result = true;
 				}
 			}
 			catch (Exception ex)
 			{
 				Result = (Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData);
-				await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, ex, !Result, MaxChunkSize, PostResource);
+				await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, !Result, MaxChunkSize, PostResource);
 			}
 
 			Request.Dispose();
 		}
 
-		private async Task ExecuteRequest(IEndToEndEncryption E2e, string EndpointReference, string Id, string From, string To,
+		private async Task ExecuteRequest(XmppClient Client, IEndToEndEncryption E2e, string EndpointReference, string Id, string From, string To,
 			int MaxChunkSize, string PostResource, bool Ibb, bool Socks5, HttpRequest Request, HttpResource Resource)
 		{
 			HttpResponse Response = null;
 
 			try
 			{
-				Response = new HttpResponse(new HttpxResponse(this.client, E2e, Id, From, To, MaxChunkSize, PostResource,
+				Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, From, To, MaxChunkSize, PostResource,
 					Ibb ? this.ibbClient : null, Socks5 ? this.socks5Proxy : null), this.server, Request);
 
 				await Resource.Execute(this.server, Request, Response);
@@ -342,7 +408,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			catch (Exception ex)
 			{
 				if (Response is null || !Response.HeaderSent)
-					await this.SendQuickResponse(Request, E2e, EndpointReference, Id, From, To, ex, true, MaxChunkSize, PostResource);
+					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, true, MaxChunkSize, PostResource);
 			}
 			finally
 			{
@@ -350,10 +416,10 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 		}
 
-		private Task SendQuickResponse(HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
+		private Task SendQuickResponse(XmppClient Client, HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
 			string From, int Code, string Message, bool CloseAfterTransmission, int MaxChunkSize, params KeyValuePair<string, string>[] HeaderFields)
 		{
-			HttpResponse Response = new HttpResponse(new HttpxResponse(this.client, E2e, Id, To, From, MaxChunkSize, null, null, null), this.server, Request)
+			HttpResponse Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, To, From, MaxChunkSize, null, null, null), this.server, Request)
 			{
 				StatusCode = Code,
 				StatusMessage = Message,
@@ -371,10 +437,10 @@ namespace Waher.Networking.XMPP.HTTPX
 			return Response.SendResponse();
 		}
 
-		private Task SendQuickResponse(HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
+		private Task SendQuickResponse(XmppClient Client, HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
 			string From, Exception Exception, bool CloseAfterTransmission, int MaxChunkSize, string PostResource)
 		{
-			HttpResponse Response = new HttpResponse(new HttpxResponse(this.client, E2e, Id, To, From, MaxChunkSize, PostResource, null, null), this.server, Request);
+			HttpResponse Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, To, From, MaxChunkSize, PostResource, null, null), this.server, Request);
 
 			if (CloseAfterTransmission)
 				Response.SetHeader("Connection", "close");

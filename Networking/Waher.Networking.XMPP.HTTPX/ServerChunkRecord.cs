@@ -10,6 +10,7 @@ namespace Waher.Networking.XMPP.HTTPX
 	internal class ServerChunkRecord : ChunkRecord
 	{
 		private readonly HttpxServer server;
+		private readonly XmppClient client;
 		private readonly IEndToEndEncryption e2e;
 		private readonly string id;
 		private readonly string from;
@@ -28,12 +29,13 @@ namespace Waher.Networking.XMPP.HTTPX
 		private int nextChunk = 0;
 		private bool disposed = false;
 
-		internal ServerChunkRecord(HttpxServer Server, string Id, string From, string To, HttpRequest Request,
+		internal ServerChunkRecord(HttpxServer Server, XmppClient Client, string Id, string From, string To, HttpRequest Request,
 			IEndToEndEncryption E2e, string EndpointReference, TemporaryStream File, int MaxChunkSize, bool Sipub, bool Ibb,
 			bool Socks5, bool Jingle, string PostResource)
 			: base()
 		{
 			this.server = Server;
+			this.client = Client;
 			this.id = Id;
 			this.from = From;
 			this.to = To;
@@ -114,7 +116,7 @@ namespace Waher.Networking.XMPP.HTTPX
 				this.file = null;
 			}
 
-			await this.server.Process(this.id, this.from, this.to, this.request, this.e2e, this.e2eReference, this.maxChunkSize,
+			await this.server.Process(this.client, this.id, this.from, this.to, this.request, this.e2e, this.e2eReference, this.maxChunkSize,
 				this.postResource, this.ibb, this.s5);
 		
 			this.chunks?.Clear();

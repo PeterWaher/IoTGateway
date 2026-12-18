@@ -49,6 +49,9 @@ namespace Waher.Networking.XMPP.P2P
 
 		private readonly Dictionary<string, RemoteEndPoints> contacts;
 		private XmppClient client;
+		private readonly HashSet<XmppClient> registeredClients = new HashSet<XmppClient>();
+		private readonly Dictionary<string, DateTimeOffset> lastPresence = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+		private readonly System.Threading.SemaphoreSlim presenceSynch = new System.Threading.SemaphoreSlim(1, 1);
 		private readonly XmppServerlessMessaging serverlessMessaging;
 		private Dictionary<string, IE2eEndpoint> oldKeys = null;
 		private Dictionary<string, IE2eEndpoint> keys = null;
@@ -185,11 +188,18 @@ namespace Waher.Networking.XMPP.P2P
 		/// </summary>
 		public virtual void Dispose()
 		{
-			if (!(this.client is null))
+			XmppClient[] Clients;
+
+			lock (this.registeredClients)
 			{
-				this.UnregisterHandlers(this.client);
-				this.client = null;
+				Clients = new XmppClient[this.registeredClients.Count];
+				this.registeredClients.CopyTo(Clients);
 			}
+
+			foreach (XmppClient Client in Clients)
+				this.UnregisterHandlers(Client);
+
+			this.client = null;
 
 			lock (this.synchObject)
 			{
@@ -297,19 +307,28 @@ namespace Waher.Networking.XMPP.P2P
 		}
 
 		/// <summary>
-		/// Registers XMPP stanza handlers
+		/// Registers XMPP stanza handlers on a client. The first client registered becomes the
+		/// main client (<see cref="Client"/>). Further clients, such as peer-to-peer clients created
+		/// by <see cref="XmppServerlessMessaging"/>, are registered in addition to it, so that
+		/// encrypted stanzas can be received on all of them.
 		/// </summary>
 		/// <param name="Client">XMPP Client</param>
 		public virtual void RegisterHandlers(XmppClient Client)
 		{
-			if (!(this.client is null))
+			if (Client is null)
+				return;
+
+			lock (this.registeredClients)
 			{
-				this.UnregisterHandlers(this.client);
-				this.client = null;
+				if (!this.registeredClients.Add(Client))
+					return;     // Already registered.
 			}
 
-			this.client = Client;
-			this.client.SetTag("E2E", this);
+			bool IsMain = this.client is null || this.client == Client;
+			if (IsMain)
+				this.client = Client;
+
+			Client.SetTag("E2E", this);
 
 			#region Neuro-Foundation V1
 
@@ -339,9 +358,13 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.RegisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.SynchE2eHandler, false);
 			#endregion
 
-			this.client.OnStateChanged += this.Client_OnStateChanged;
-			this.client.OnPresence += this.Client_OnPresence;
-			this.client.CustomPresenceXml += this.Client_CustomPresenceXml;
+			if (IsMain)
+			{
+				// Key rotation and presence-based key exchange follow the main client only.
+				Client.OnStateChanged += this.Client_OnStateChanged;
+				Client.OnPresence += this.Client_OnPresence;
+				Client.CustomPresenceXml += this.Client_CustomPresenceXml;
+			}
 		}
 
 		/// <summary>
@@ -350,6 +373,14 @@ namespace Waher.Networking.XMPP.P2P
 		/// <param name="Client">XMPP Client</param>
 		public virtual void UnregisterHandlers(XmppClient Client)
 		{
+			if (Client is null)
+				return;
+
+			lock (this.registeredClients)
+			{
+				this.registeredClients.Remove(Client);
+			}
+
 			Client.RemoveTag("E2E");
 			if (this.client == Client)
 				this.client = null;
@@ -2010,7 +2041,7 @@ namespace Waher.Networking.XMPP.P2P
 		/// <exception cref="XmppException">If an IQ error is returned.</exception>
 		public async Task<XmlElement> IqGetAsync(XmppClient Client, E2ETransmission E2ETransmission, string To, string Xml)
 		{
-			TaskCompletionSource<XmlElement> Result = new TaskCompletionSource<XmlElement>();
+			TaskCompletionSource<XmlElement> Result = new TaskCompletionSource<XmlElement>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			await this.SendIqGet(Client, E2ETransmission, To, Xml, (Sender, e) =>
 			{
@@ -2059,7 +2090,7 @@ namespace Waher.Networking.XMPP.P2P
 		/// <exception cref="XmppException">If an IQ error is returned.</exception>
 		public async Task<XmlElement> IqSetAsync(XmppClient Client, E2ETransmission E2ETransmission, string To, string Xml)
 		{
-			TaskCompletionSource<XmlElement> Result = new TaskCompletionSource<XmlElement>();
+			TaskCompletionSource<XmlElement> Result = new TaskCompletionSource<XmlElement>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			await this.SendIqSet(Client, E2ETransmission, To, Xml, (Sender, e) =>
 			{
@@ -2229,6 +2260,42 @@ namespace Waher.Networking.XMPP.P2P
 			await e.IqResult(this.GetE2eXml());
 		}
 
+		/// <summary>
+		/// Checks if a presence stanza is older than the latest presence already processed from
+		/// the same sender. Presence handlers may run concurrently, and servers replay stored
+		/// presence (marked with a XEP-0203 delay stamp), so an older presence can be processed
+		/// after a newer one. Its E2E keys and P2P addresses would then replace newer ones.
+		/// </summary>
+		/// <param name="e">Presence event arguments.</param>
+		/// <returns>If the presence is older than the latest presence processed.</returns>
+		private bool IsStalePresence(PresenceEventArgs e)
+		{
+			DateTimeOffset Timestamp = DateTimeOffset.UtcNow;
+
+			foreach (XmlNode N in e.Presence.ChildNodes)
+			{
+				if (N is XmlElement E && E.LocalName == "delay" && E.NamespaceURI == "urn:xmpp:delay" &&
+					XML.TryParse(XML.Attribute(E, "stamp"), out DateTimeOffset Stamp))
+				{
+					Timestamp = Stamp;
+					break;
+				}
+			}
+
+			lock (this.lastPresence)
+			{
+				if (this.lastPresence.TryGetValue(e.From, out DateTimeOffset Last) && Timestamp < Last)
+					return true;
+
+				if (e.Type == PresenceType.Unavailable)
+					this.lastPresence.Remove(e.From);
+				else
+					this.lastPresence[e.From] = Timestamp;
+
+				return false;
+			}
+		}
+
 		private async Task Client_OnPresence(object Sender, PresenceEventArgs e)
 		{
 			switch (e.Type)
@@ -2256,13 +2323,40 @@ namespace Waher.Networking.XMPP.P2P
 						}
 					}
 
-					bool HasE2E = this.AddPeerPkiInfo(e.From, E2E);
-					bool HasP2P = !(this.serverlessMessaging is null) && await this.serverlessMessaging.AddPeerAddressInfo(e.From, P2P);
+					bool HasE2E;
+					bool HasP2P;
+
+					// Presence handlers may run concurrently. Checking for staleness and applying the
+					// information must be done as one step, or an older presence may overwrite a newer.
+					await this.presenceSynch.WaitAsync();
+					try
+					{
+						if (this.IsStalePresence(e))
+							return;
+
+						HasE2E = this.AddPeerPkiInfo(e.From, E2E);
+						HasP2P = !(this.serverlessMessaging is null) && await this.serverlessMessaging.AddPeerAddressInfo(e.From, P2P);
+					}
+					finally
+					{
+						this.presenceSynch.Release();
+					}
 
 					await this.PeerAvailable.Raise(this, new AvailableEventArgs(e, HasE2E, HasP2P));
 					break;
 
 				case PresenceType.Unavailable:
+					await this.presenceSynch.WaitAsync();
+					try
+					{
+						if (this.IsStalePresence(e))
+							return;
+					}
+					finally
+					{
+						this.presenceSynch.Release();
+					}
+
 					await this.PeerUnavailable.Raise(this, e);
 					break;
 			}

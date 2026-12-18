@@ -311,7 +311,7 @@ namespace Waher.Networking.XMPP.P2P
 		/// <returns>Peer Connection event arguments containing peer-to-peer client, and corresponding JIDs, if they exist.</returns>
 		public async Task<PeerConnectionEventArgs> GetPeerConnectionAsync(string FullJID)
 		{
-			TaskCompletionSource<PeerConnectionEventArgs> Result = new TaskCompletionSource<PeerConnectionEventArgs>();
+			TaskCompletionSource<PeerConnectionEventArgs> Result = new TaskCompletionSource<PeerConnectionEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			await this.GetPeerConnection(FullJID, (Sender, e) =>
 			{
@@ -399,8 +399,10 @@ namespace Waher.Networking.XMPP.P2P
 					}
 					else if (Result.State != XmppState.Connected)
 					{
-						Result.AddCallback(Callback, State);
-						return;
+						if (Result.AddCallback(Callback, State))
+							return;     // Called when the connection is established, or fails.
+
+						// Connection was established in the meantime. Report its client below.
 					}
 				}
 

@@ -25,6 +25,7 @@ namespace Waher.Networking.XMPP.P2P
 		private XmppServerlessMessaging parent;
 		private XmppClient xmppClient;
 		private LinkedList<KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>> callbacks = null;
+		private readonly object callbackSynch = new object();
 		private DateTime lastActivity = DateTime.Now;
 		private int inputState = 0;
 		private int inputDepth = 0;
@@ -90,10 +91,22 @@ namespace Waher.Networking.XMPP.P2P
 			this.AddPeerHandlers();
 		}
 
-		internal void AddCallback(EventHandlerAsync<PeerConnectionEventArgs> Callback, object State)
+		/// <summary>
+		/// Adds a callback to call when the connection is established, or has failed.
+		/// </summary>
+		/// <returns>true, if the callback was queued; false if the connection was established
+		/// before it could be queued, in which case the caller uses <see cref="XmppClient"/> directly.</returns>
+		internal bool AddCallback(EventHandlerAsync<PeerConnectionEventArgs> Callback, object State)
 		{
-			this.callbacks ??= new LinkedList<KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>>();
-			this.callbacks.AddLast(new KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>(Callback, State));
+			lock (this.callbackSynch)
+			{
+				if (!(this.xmppClient is null) && this.state == XmppState.Connected)
+					return false;
+
+				this.callbacks ??= new LinkedList<KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>>();
+				this.callbacks.AddLast(new KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>(Callback, State));
+				return true;
+			}
 		}
 
 		private void AddPeerHandlers()
@@ -691,24 +704,37 @@ namespace Waher.Networking.XMPP.P2P
 					return;
 				}
 
+				// Register the peer before responding. Once the remote peer receives the
+				// response header, it considers the connection established, and may ask
+				// this side for it. A request arriving before registration would otherwise
+				// create a second, competing connection. Until the XMPP client is created
+				// below, such requests are queued as callbacks.
+				this.parent.PeerAuthenticated(this);
+
 				if (!this.headerSent)
 				{
 					this.headerSent = true;
 					await this.SendAsync(Header);
 				}
 
-				this.state = XmppState.Connected;
-				this.xmppClient = new XmppClient(this, this.state, Header, "</stream:stream>", this.parentFullJid,
+				XmppClient Client = new XmppClient(this, XmppState.Connected, Header, "</stream:stream>", this.parentFullJid,
 					typeof(XmppServerlessMessaging).Assembly)
 				{
 					SendFromAddress = true,
 					EnforceE2ee = true
 				};
 
-				this.parent.PeerAuthenticated(this);
-				await this.parent.NewXmppClient(this.xmppClient, this.parentFullJid, this.remoteFullJid);
+				await this.parent.NewXmppClient(Client, this.parentFullJid, this.remoteFullJid);
 
-				this.xmppClient.OnStateChanged += this.XmppClient_OnStateChanged;
+				Client.OnStateChanged += this.XmppClient_OnStateChanged;
+
+				// Publish the client, and report the connection as established, only when it is ready
+				// for use. Requests for the connection made before this point are queued as callbacks.
+				lock (this.callbackSynch)
+				{
+					this.xmppClient = Client;
+					this.state = XmppState.Connected;
+				}
 
 				await this.CallCallbacks();
 			}
@@ -795,17 +821,28 @@ namespace Waher.Networking.XMPP.P2P
 
 		internal void ClearCallbacks()
 		{
-			this.callbacks = null;
+			lock (this.callbackSynch)
+			{
+				this.callbacks = null;
+			}
 		}
 
 		internal async Task CallCallbacks()
 		{
-			if (!(this.callbacks is null))
-			{
-				foreach (KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object> P in this.callbacks)
-					await P.Key.Raise(this, new PeerConnectionEventArgs(this.xmppClient, P.Value, this.parentFullJid, this.remoteFullJid));
+			LinkedList<KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object>> Callbacks;
+			XmppClient Client;
 
+			lock (this.callbackSynch)
+			{
+				Callbacks = this.callbacks;
 				this.callbacks = null;
+				Client = this.xmppClient;
+			}
+
+			if (!(Callbacks is null))
+			{
+				foreach (KeyValuePair<EventHandlerAsync<PeerConnectionEventArgs>, object> P in Callbacks)
+					await P.Key.Raise(this, new PeerConnectionEventArgs(Client, P.Value, this.parentFullJid, this.remoteFullJid));
 			}
 		}
 

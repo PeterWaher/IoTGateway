@@ -377,10 +377,10 @@
 				Assert.IsTrue(Standalone.Standalone);
 				Assert.IsFalse(Shared.Standalone);
 
-				Assert.Contains((ICache)Standalone, Caches.GetCaches(false));
-				Assert.Contains((ICache)Shared, Caches.GetCaches(false));
-				Assert.DoesNotContain((ICache)Standalone, Caches.GetCaches());	// Standalone caches are excluded by default.
-				Assert.Contains((ICache)Shared, Caches.GetCaches());
+				Assert.Contains((ICache)Standalone,	(IEnumerable<ICache>)Caches.GetCaches(false));
+				Assert.Contains((ICache)Shared, (IEnumerable<ICache>)Caches.GetCaches(false));
+				Assert.DoesNotContain((ICache)Standalone, (IEnumerable<ICache>)Caches.GetCaches());	// Standalone caches are excluded by default.
+				Assert.Contains((ICache)Shared, (IEnumerable<ICache>)Caches.GetCaches());
 			}
 			finally
 			{
@@ -388,8 +388,8 @@
 				Shared.Dispose();
 			}
 
-			Assert.DoesNotContain((ICache)Standalone, Caches.GetCaches(false));
-			Assert.DoesNotContain((ICache)Shared, Caches.GetCaches(false));
+			Assert.DoesNotContain((ICache)Standalone, (IEnumerable<ICache>)Caches.GetCaches(false));
+			Assert.DoesNotContain((ICache)Shared, (IEnumerable<ICache>)Caches.GetCaches(false));
 		}
 	}
 }

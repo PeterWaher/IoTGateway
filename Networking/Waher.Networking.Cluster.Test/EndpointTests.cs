@@ -29,7 +29,7 @@ namespace Waher.Networking.Cluster.Test
 		}
 
 		[TestInitialize]
-		public void TestInitialize()
+		public async Task TestInitialize()
 		{
 			File.Delete("Cluster1.xml");
 			this.xmlSniffer1 = new XmlFileSniffer("Cluster1.xml",
@@ -55,6 +55,25 @@ namespace Waher.Networking.Cluster.Test
 				e.Status = 2;
 				return Task.CompletedTask;
 			};
+
+			// Acknowledged messages and commands complete at once, without responses,
+			// if the sender has not detected any other endpoints in the cluster yet.
+
+			await WaitForRemoteEndpoint(this.endpoint1);
+			await WaitForRemoteEndpoint(this.endpoint2);
+		}
+
+		private static async Task WaitForRemoteEndpoint(ClusterEndpoint Endpoint)
+		{
+			DateTime Timeout = DateTime.Now.AddSeconds(10);
+
+			while (Endpoint.GetRemoteStatuses().Length == 0)
+			{
+				if (DateTime.Now >= Timeout)
+					Assert.Fail("Remote cluster endpoint not detected.");
+
+				await Task.Delay(10);
+			}
 		}
 
 		[TestCleanup]

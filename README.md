@@ -529,6 +529,7 @@ The folder also contains the following unit test projects:
 
 | Project                            | Type     | Project description |
 |------------------------------------|----------|---------------------|
+| **Waher.Runtime.Cache.Test**       | .NET 8.0 | The [Waher.Runtime.Cache.Test](Runtime/Waher.Runtime.Cache.Test) project contains unit tests for the [Waher.Runtime.Cache](Runtime/Waher.Runtime.Cache) project. |
 | **Waher.Runtime.Collections.Test** | .NET 8.0 | The [Waher.Runtime.Collections.Test](Runtime/Waher.Runtime.Collections.Test) project contains unit tests for the [Waher.Runtime.Collections](Runtime/Waher.Runtime.Collections) project. |
 | **Waher.Runtime.Geo.Test**         | .NET 8.0 | The [Waher.Runtime.Geo.Test](Runtime/Waher.Runtime.Geo.Test) project contains unit tests for the [Waher.Runtime.Geo](Runtime/Waher.Runtime.Geo) project. |
 | **Waher.Runtime.Inventory.Test**   | .NET 8.0 | The [Waher.Runtime.Inventory.Test](Runtime/Waher.Runtime.Inventory.Test) project contains unit tests for the [Waher.Runtime.Inventory](Runtime/Waher.Runtime.Inventory) project. |

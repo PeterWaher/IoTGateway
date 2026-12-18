@@ -313,7 +313,8 @@ namespace Waher.Runtime.Cache
 		{
 			lock (this.synchObject)
 			{
-				if (this.valuesByKey.TryGetValue(Key, out CacheItem<KeyType, ValueType> Item))
+				if (this.valuesByKey.TryGetValue(Key, out CacheItem<KeyType, ValueType> Item) &&
+					!(Item.Expires.HasValue && Item.Expires.Value <= DateTime.UtcNow))	// Expired items are removed by the timer, which may run later.
 				{
 					Value = Item.Value;
 
@@ -498,7 +499,10 @@ namespace Waher.Runtime.Cache
 						this.hasExplicitExpiry = this.keysByExpiry.Count > 0;
 					}
 
-					Reason = RemovedReason.Replaced;
+					if (Prev.Expires.HasValue && Prev.Expires.Value <= DateTime.UtcNow)
+						Reason = RemovedReason.Old;
+					else
+						Reason = RemovedReason.Replaced;
 				}
 				else
 				{
@@ -575,7 +579,7 @@ namespace Waher.Runtime.Cache
 			}
 
 			if (!(Prev is null))
-				_ = this.OnRemoved(Key, Prev.Value, Reason);
+				_ = this.OnRemoved(Prev.Key, Prev.Value, Reason);	// Prev may be an evicted item with another key.
 		}
 
 		private async Task OnRemoved(KeyType Key, ValueType Value, RemovedReason Reason)

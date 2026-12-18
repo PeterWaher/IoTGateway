@@ -10,6 +10,10 @@ This package targets .NET Standard 2.1 (`netstandard2.1`). Run the following com
 dotnet add package Waher.WebService.Tesseract
 ```
 
+## Initializing the type inventory
+
+The IoT Gateway finds `TesseractApi`, a configurable module, and the implementations it uses, through `Waher.Runtime.Inventory`. `Gateway.Start` initializes the inventory implicitly when the gateway starts, using `Waher.Runtime.Inventory.Loader`. It includes the assemblies loaded into the gateway, the assemblies they reference, and the assemblies in the gateway's installation folder. Make sure the assemblies of this package are in that folder, for example by referencing the package from the project hosting the gateway. Explicit initialization is not needed.
+
 ## Usage
 
 Install Tesseract and the required language data on the gateway host. Configure the installation paths through `TesseractApi` and load the module. The API resource accepts POST requests at `/Tesseract/Api`.

@@ -10,6 +10,16 @@ This package targets .NET Standard 2.1 (`netstandard2.1`). Run the following com
 dotnet add package Waher.IoTGateway
 ```
 
+## Initializing the type inventory
+
+The gateway finds modules, web services, content encodings, system configurations and many other implementations through `Waher.Runtime.Inventory`. The first time `Gateway.Start` is called, it initializes the inventory implicitly, using `Waher.Runtime.Inventory.Loader`. It includes the assemblies loaded into the application, the assemblies they reference, and the assemblies in the folder containing `Waher.IoTGateway.dll`. Reference the packages of the modules the gateway should host from the host project, so that their assemblies are copied to that folder.
+
+The host does not need to initialize the inventory itself. If it uses libraries that need the inventory before it calls `Gateway.Start`, initialize the inventory implicitly first. The gateway adds the remaining assemblies when it starts.
+
+```csharp
+Waher.Runtime.Inventory.Loader.TypesLoader.Initialize();
+```
+
 ## Hosting the gateway
 
 Configure the host's data folder, modules and database provider before startup. Check the result of `Gateway.Start` and call `Gateway.Stop` during shutdown.

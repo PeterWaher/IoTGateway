@@ -10,6 +10,28 @@ In Visual Studio, select the Universal Windows Platform (UWP) project in the NuG
 Install-Package Waher.Networking.HTTP.UWP
 ```
 
+## Initializing the type inventory
+
+The server finds content encodings for compression (`IContentEncoding` implementations) through `Waher.Runtime.Inventory`, and uses `InternetContent` in `Waher.Content`, which finds content encoders, decoders and converters the same way. Initialize the inventory once, when the application starts, before using the library. Until then, these lookups throw an exception saying that the inventory engine is not initialized properly. Implementations in assemblies that are not part of the inventory are not found.
+
+**Explicit initialization:** list the assemblies to include. The following example includes this library and the libraries it uses that contain implementations. Add your own assemblies that contain implementations as well.
+
+```csharp
+Waher.Runtime.Inventory.Types.Initialize(
+    typeof(Waher.Networking.HTTP.HttpServer).Assembly,
+    typeof(Waher.Content.InternetContent).Assembly,
+    typeof(Waher.Content.Xml.XML).Assembly,
+    typeof(Waher.Persistence.Database).Assembly,
+    typeof(Waher.Script.Expression).Assembly,
+    typeof(Waher.Security.LoginMonitor.LoginAuditor).Assembly,
+    typeof(Waher.Security.PKCS.CertificateRequest).Assembly,
+    typeof(Waher.Security.SHA3.SHA3_256).Assembly);
+```
+
+When a database provider is registered with `Waher.Persistence`, also include its assemblies and the assemblies containing your persisted classes. For `Waher.Persistence.Files`, add `typeof(Waher.Persistence.Files.FilesProvider).Assembly` and `typeof(Waher.Persistence.Serialization.ObjectSerializer).Assembly`.
+
+**Implicit initialization:** `Waher.Runtime.Inventory.Loader` finds assemblies by enumerating the assemblies loaded into the application and reading the assembly files in the application folder, which UWP apps restrict. In a UWP app, list the assemblies explicitly, as shown above.
+
 ## Usage
 
 Choose an available port and keep the server alive while handling requests. This example registers a GET handler at `/status`. Use a certificate and an HTTPS port when configuring HTTPS.

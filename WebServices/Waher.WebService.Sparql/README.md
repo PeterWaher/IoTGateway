@@ -10,6 +10,10 @@ This package targets .NET Standard 2.1 (`netstandard2.1`). Run the following com
 dotnet add package Waher.WebService.Sparql
 ```
 
+## Initializing the type inventory
+
+The IoT Gateway finds `SparqlServiceModule`, and the implementations it uses, through `Waher.Runtime.Inventory`. `Gateway.Start` initializes the inventory implicitly when the gateway starts, using `Waher.Runtime.Inventory.Loader`. It includes the assemblies loaded into the gateway, the assemblies they reference, and the assemblies in the gateway's installation folder. Make sure the assemblies of this package are in that folder, for example by referencing the package from the project hosting the gateway. Explicit initialization is not needed.
+
 ## Usage
 
 Load `SparqlServiceModule` to register `/sparql` and `/rdf-graph-store`. Send a query to the SPARQL endpoint with the configured authentication. The example requests up to ten triples from the default graph.

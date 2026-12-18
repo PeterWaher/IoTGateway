@@ -60,5 +60,8 @@
 
 		<file src="bin\arm\Release\Waher.Content.Markdown.Web.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
 		<file src="bin\arm\Release\Waher.Content.Markdown.Web.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
+
+		<file src="bin\arm64\Release\Waher.Content.Markdown.Web.UWP.dll" target="runtimes\win10-arm64\lib\uap10.0" />
+		<file src="bin\arm64\Release\Waher.Content.Markdown.Web.UWP.pdb" target="runtimes\win10-arm64\lib\uap10.0" />
 	</files>
 </package>

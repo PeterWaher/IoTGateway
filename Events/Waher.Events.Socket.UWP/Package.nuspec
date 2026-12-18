@@ -48,5 +48,8 @@
 
     <file src="bin\arm\Release\Waher.Events.Socket.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
     <file src="bin\arm\Release\Waher.Events.Socket.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
+
+    <file src="bin\arm64\Release\Waher.Events.Socket.UWP.dll" target="runtimes\win10-arm64\lib\uap10.0" />
+    <file src="bin\arm64\Release\Waher.Events.Socket.UWP.pdb" target="runtimes\win10-arm64\lib\uap10.0" />
   </files>
 </package>

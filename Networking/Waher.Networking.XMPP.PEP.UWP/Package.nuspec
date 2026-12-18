@@ -55,5 +55,8 @@ XEP-0118: User Tune</description>
 
     <file src="bin\arm\Release\Waher.Networking.XMPP.PEP.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
     <file src="bin\arm\Release\Waher.Networking.XMPP.PEP.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
+
+    <file src="bin\arm64\Release\Waher.Networking.XMPP.PEP.UWP.dll" target="runtimes\win10-arm64\lib\uap10.0" />
+    <file src="bin\arm64\Release\Waher.Networking.XMPP.PEP.UWP.pdb" target="runtimes\win10-arm64\lib\uap10.0" />
   </files>
 </package>

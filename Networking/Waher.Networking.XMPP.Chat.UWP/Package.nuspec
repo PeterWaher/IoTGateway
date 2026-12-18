@@ -63,5 +63,8 @@
 
 		<file src="bin\arm\Release\Waher.Networking.XMPP.Chat.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
 		<file src="bin\arm\Release\Waher.Networking.XMPP.Chat.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
+
+		<file src="bin\arm64\Release\Waher.Networking.XMPP.Chat.UWP.dll" target="runtimes\win10-arm64\lib\uap10.0" />
+		<file src="bin\arm64\Release\Waher.Networking.XMPP.Chat.UWP.pdb" target="runtimes\win10-arm64\lib\uap10.0" />
 	</files>
 </package>

@@ -507,15 +507,17 @@ namespace Waher.Networking
 						try
 						{
 							this.Information("Connection accepted from " + Client.Information.RemoteAddress.ToString() + ":" + Client.Information.RemotePort + ".");
-							await this.Added(Connection);
+							await this.Added(Connection);   // Before reading, so the first data is not processed before handlers are ready.
 						}
 						catch (Exception ex2)
 						{
 							Log.Exception(ex2);
 						}
+						finally
+						{
+							BinaryTcpClient.Continue();
+						}
 					});
-
-					BinaryTcpClient.Continue();
 				}
 				else
 				{
@@ -589,8 +591,11 @@ namespace Waher.Networking
 								}
 								else
 								{
-									BinaryTcpClient.Continue();
+									// Register the connection (raising OnClientConnected) before reading,
+									// so that the first data received is not processed before handlers
+									// have prepared for the connection.
 									await this.Added(Connection);
+									BinaryTcpClient.Continue();
 								}
 							}
 							else
@@ -686,8 +691,8 @@ namespace Waher.Networking
 					}
 				}
 
+				await this.Added(Connection);   // Before reading: see ListenForIncomingConnections.
 				Connection.Client.Continue();
-				await this.Added(Connection);
 			}
 			catch (AuthenticationException ex)
 			{

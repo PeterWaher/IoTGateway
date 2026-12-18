@@ -150,12 +150,14 @@ namespace Waher.Content.Html.Test
 		}
 
 		[TestMethod]
+		[Ignore("Blocked by host.")]
 		public async Task HtmlParseTest_06_Science()
 		{
 			await LoadAndParse("https://www.science.org/content/article/astronomers-searching-planet-nine-find-possible-hints-different-planet");
 		}
 
 		[TestMethod]
+		[Ignore("Blocked by host.")]
 		public async Task HtmlParseTest_07_Telegraph()
 		{
 			await LoadAndParse("https://www.telegraph.co.uk/world-news/2026/04/04/german-men-must-apply-army-booking-holidays-conscription/");

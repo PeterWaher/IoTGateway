@@ -73,6 +73,9 @@ namespace Waher.Networking.XMPP.Concentrator
 		private readonly ProvisioningClient provisioningClient = null;
 		private readonly ThingRegistryClient thingRegistryClient = null;
 		private readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
+		private readonly Dictionary<string, IqHandlerRec> iqHandlers = new Dictionary<string, IqHandlerRec>();
+		private readonly Dictionary<string, LinkedList<QueuedRequest>> requestQueues = new Dictionary<string, LinkedList<QueuedRequest>>();
+		private readonly HashSet<string> requestsInProgress = new HashSet<string>();
 
 		/// <summary>
 		/// Implements an XMPP concentrator server interface.
@@ -106,107 +109,107 @@ namespace Waher.Networking.XMPP.Concentrator
 
 			#region Neuro-Foundation V1 handlers
 
-			this.client.RegisterIqGetHandler("getCapabilities", NamespaceConcentratorNeuroFoundationV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
+			this.RegisterIqGetHandler("getCapabilities", NamespaceConcentratorNeuroFoundationV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
 
-			this.client.RegisterIqGetHandler("getAllDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
-			this.client.RegisterIqGetHandler("getRootDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
-			this.client.RegisterIqGetHandler("getChildDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
+			this.RegisterIqGetHandler("getAllDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
+			this.RegisterIqGetHandler("getRootDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
+			this.RegisterIqGetHandler("getChildDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
 
-			this.client.RegisterIqGetHandler("containsNode", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
-			this.client.RegisterIqGetHandler("containsNodes", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
-			this.client.RegisterIqGetHandler("getNode", NamespaceConcentratorNeuroFoundationV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
-			this.client.RegisterIqGetHandler("getNodes", NamespaceConcentratorNeuroFoundationV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
-			this.client.RegisterIqGetHandler("getAllNodes", NamespaceConcentratorNeuroFoundationV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
-			this.client.RegisterIqGetHandler("getNodeInheritance", NamespaceConcentratorNeuroFoundationV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
-			this.client.RegisterIqGetHandler("getRootNodes", NamespaceConcentratorNeuroFoundationV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
-			this.client.RegisterIqGetHandler("getChildNodes", NamespaceConcentratorNeuroFoundationV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
+			this.RegisterIqGetHandler("containsNode", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
+			this.RegisterIqGetHandler("containsNodes", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
+			this.RegisterIqGetHandler("getNode", NamespaceConcentratorNeuroFoundationV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
+			this.RegisterIqGetHandler("getNodes", NamespaceConcentratorNeuroFoundationV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
+			this.RegisterIqGetHandler("getAllNodes", NamespaceConcentratorNeuroFoundationV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
+			this.RegisterIqGetHandler("getNodeInheritance", NamespaceConcentratorNeuroFoundationV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
+			this.RegisterIqGetHandler("getRootNodes", NamespaceConcentratorNeuroFoundationV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
+			this.RegisterIqGetHandler("getChildNodes", NamespaceConcentratorNeuroFoundationV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
 
-			this.client.RegisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
-			this.client.RegisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
-			this.client.RegisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
-			this.client.RegisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
+			this.RegisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
+			this.RegisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
+			this.RegisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
+			this.RegisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
 
-			this.client.RegisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorNeuroFoundationV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
-			this.client.RegisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorNeuroFoundationV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
-			this.client.RegisterIqSetHandler("createNewNode", NamespaceConcentratorNeuroFoundationV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
-			this.client.RegisterIqSetHandler("destroyNode", NamespaceConcentratorNeuroFoundationV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
+			this.RegisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorNeuroFoundationV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
+			this.RegisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorNeuroFoundationV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
+			this.RegisterIqSetHandler("createNewNode", NamespaceConcentratorNeuroFoundationV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
+			this.RegisterIqSetHandler("destroyNode", NamespaceConcentratorNeuroFoundationV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
 
-			this.client.RegisterIqGetHandler("getAncestors", NamespaceConcentratorNeuroFoundationV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
+			this.RegisterIqGetHandler("getAncestors", NamespaceConcentratorNeuroFoundationV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
 
-			this.client.RegisterIqGetHandler("getNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
-			this.client.RegisterIqGetHandler("getCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
-			this.client.RegisterIqSetHandler("executeNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
-			this.client.RegisterIqSetHandler("executeNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
-			this.client.RegisterIqSetHandler("abortNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
-			this.client.RegisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
-			this.client.RegisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommonCommandParametersHandler, false);               // TODO:
-			this.client.RegisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
-			this.client.RegisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
-			this.client.RegisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.RegisterIqGetHandler("getNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
+			this.RegisterIqGetHandler("getCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
+			this.RegisterIqSetHandler("executeNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
+			this.RegisterIqSetHandler("executeNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
+			this.RegisterIqSetHandler("abortNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.RegisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
+			this.RegisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommonCommandParametersHandler, false);               // TODO:
+			this.RegisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
+			this.RegisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
+			this.RegisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
 
-			this.client.RegisterIqSetHandler("moveNodeUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeUpHandler, false);                                               // TODO:
-			this.client.RegisterIqSetHandler("moveNodeDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeDownHandler, false);                                           // TODO:
-			this.client.RegisterIqSetHandler("moveNodesUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesUpHandler, false);                                             // TODO:
-			this.client.RegisterIqSetHandler("moveNodesDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesDownHandler, false);                                         // TODO:
+			this.RegisterIqSetHandler("moveNodeUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeUpHandler, false);                                               // TODO:
+			this.RegisterIqSetHandler("moveNodeDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeDownHandler, false);                                           // TODO:
+			this.RegisterIqSetHandler("moveNodesUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesUpHandler, false);                                             // TODO:
+			this.RegisterIqSetHandler("moveNodesDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesDownHandler, false);                                         // TODO:
 
-			this.client.RegisterIqSetHandler("subscribe", NamespaceConcentratorNeuroFoundationV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
-			this.client.RegisterIqSetHandler("unsubscribe", NamespaceConcentratorNeuroFoundationV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
+			this.RegisterIqSetHandler("subscribe", NamespaceConcentratorNeuroFoundationV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
+			this.RegisterIqSetHandler("unsubscribe", NamespaceConcentratorNeuroFoundationV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
 
-			this.client.RegisterIqSetHandler("registerSniffer", NamespaceConcentratorNeuroFoundationV1, this.RegisterSnifferHandler, false);
-			this.client.RegisterIqSetHandler("unregisterSniffer", NamespaceConcentratorNeuroFoundationV1, this.UnregisterSnifferHandler, false);
+			this.RegisterIqSetHandler("registerSniffer", NamespaceConcentratorNeuroFoundationV1, this.RegisterSnifferHandler, false);
+			this.RegisterIqSetHandler("unregisterSniffer", NamespaceConcentratorNeuroFoundationV1, this.UnregisterSnifferHandler, false);
 
 			#endregion
 
 			#region IEEE V1 handlers
 
-			this.client.RegisterIqGetHandler("getCapabilities", NamespaceConcentratorIeeeV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
+			this.RegisterIqGetHandler("getCapabilities", NamespaceConcentratorIeeeV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
 
-			this.client.RegisterIqGetHandler("getAllDataSources", NamespaceConcentratorIeeeV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
-			this.client.RegisterIqGetHandler("getRootDataSources", NamespaceConcentratorIeeeV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
-			this.client.RegisterIqGetHandler("getChildDataSources", NamespaceConcentratorIeeeV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
+			this.RegisterIqGetHandler("getAllDataSources", NamespaceConcentratorIeeeV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
+			this.RegisterIqGetHandler("getRootDataSources", NamespaceConcentratorIeeeV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
+			this.RegisterIqGetHandler("getChildDataSources", NamespaceConcentratorIeeeV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
 
-			this.client.RegisterIqGetHandler("containsNode", NamespaceConcentratorIeeeV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
-			this.client.RegisterIqGetHandler("containsNodes", NamespaceConcentratorIeeeV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
-			this.client.RegisterIqGetHandler("getNode", NamespaceConcentratorIeeeV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
-			this.client.RegisterIqGetHandler("getNodes", NamespaceConcentratorIeeeV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
-			this.client.RegisterIqGetHandler("getAllNodes", NamespaceConcentratorIeeeV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
-			this.client.RegisterIqGetHandler("getNodeInheritance", NamespaceConcentratorIeeeV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
-			this.client.RegisterIqGetHandler("getRootNodes", NamespaceConcentratorIeeeV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
-			this.client.RegisterIqGetHandler("getChildNodes", NamespaceConcentratorIeeeV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
+			this.RegisterIqGetHandler("containsNode", NamespaceConcentratorIeeeV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
+			this.RegisterIqGetHandler("containsNodes", NamespaceConcentratorIeeeV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
+			this.RegisterIqGetHandler("getNode", NamespaceConcentratorIeeeV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
+			this.RegisterIqGetHandler("getNodes", NamespaceConcentratorIeeeV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
+			this.RegisterIqGetHandler("getAllNodes", NamespaceConcentratorIeeeV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
+			this.RegisterIqGetHandler("getNodeInheritance", NamespaceConcentratorIeeeV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
+			this.RegisterIqGetHandler("getRootNodes", NamespaceConcentratorIeeeV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
+			this.RegisterIqGetHandler("getChildNodes", NamespaceConcentratorIeeeV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
 
-			this.client.RegisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
-			this.client.RegisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
-			this.client.RegisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
-			this.client.RegisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
+			this.RegisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
+			this.RegisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
+			this.RegisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
+			this.RegisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
 
-			this.client.RegisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorIeeeV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
-			this.client.RegisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorIeeeV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
-			this.client.RegisterIqSetHandler("createNewNode", NamespaceConcentratorIeeeV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
-			this.client.RegisterIqSetHandler("destroyNode", NamespaceConcentratorIeeeV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
+			this.RegisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorIeeeV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
+			this.RegisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorIeeeV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
+			this.RegisterIqSetHandler("createNewNode", NamespaceConcentratorIeeeV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
+			this.RegisterIqSetHandler("destroyNode", NamespaceConcentratorIeeeV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
 
-			this.client.RegisterIqGetHandler("getAncestors", NamespaceConcentratorIeeeV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
+			this.RegisterIqGetHandler("getAncestors", NamespaceConcentratorIeeeV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
 
-			this.client.RegisterIqGetHandler("getNodeCommands", NamespaceConcentratorIeeeV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
-			this.client.RegisterIqGetHandler("getCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
-			this.client.RegisterIqSetHandler("executeNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
-			this.client.RegisterIqSetHandler("executeNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
-			this.client.RegisterIqSetHandler("abortNodeQuery", NamespaceConcentratorIeeeV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
-			this.client.RegisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorIeeeV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
-			this.client.RegisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommonCommandParametersHandler, false);               // TODO:
-			this.client.RegisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
-			this.client.RegisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
-			this.client.RegisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorIeeeV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.RegisterIqGetHandler("getNodeCommands", NamespaceConcentratorIeeeV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
+			this.RegisterIqGetHandler("getCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
+			this.RegisterIqSetHandler("executeNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
+			this.RegisterIqSetHandler("executeNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
+			this.RegisterIqSetHandler("abortNodeQuery", NamespaceConcentratorIeeeV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.RegisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorIeeeV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
+			this.RegisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommonCommandParametersHandler, false);               // TODO:
+			this.RegisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
+			this.RegisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
+			this.RegisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorIeeeV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
 
-			this.client.RegisterIqSetHandler("moveNodeUp", NamespaceConcentratorIeeeV1, this.MoveNodeUpHandler, false);                                               // TODO:
-			this.client.RegisterIqSetHandler("moveNodeDown", NamespaceConcentratorIeeeV1, this.MoveNodeDownHandler, false);                                           // TODO:
-			this.client.RegisterIqSetHandler("moveNodesUp", NamespaceConcentratorIeeeV1, this.MoveNodesUpHandler, false);                                             // TODO:
-			this.client.RegisterIqSetHandler("moveNodesDown", NamespaceConcentratorIeeeV1, this.MoveNodesDownHandler, false);                                         // TODO:
+			this.RegisterIqSetHandler("moveNodeUp", NamespaceConcentratorIeeeV1, this.MoveNodeUpHandler, false);                                               // TODO:
+			this.RegisterIqSetHandler("moveNodeDown", NamespaceConcentratorIeeeV1, this.MoveNodeDownHandler, false);                                           // TODO:
+			this.RegisterIqSetHandler("moveNodesUp", NamespaceConcentratorIeeeV1, this.MoveNodesUpHandler, false);                                             // TODO:
+			this.RegisterIqSetHandler("moveNodesDown", NamespaceConcentratorIeeeV1, this.MoveNodesDownHandler, false);                                         // TODO:
 
-			this.client.RegisterIqSetHandler("subscribe", NamespaceConcentratorIeeeV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
-			this.client.RegisterIqSetHandler("unsubscribe", NamespaceConcentratorIeeeV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
+			this.RegisterIqSetHandler("subscribe", NamespaceConcentratorIeeeV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
+			this.RegisterIqSetHandler("unsubscribe", NamespaceConcentratorIeeeV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
 
-			this.client.RegisterIqSetHandler("registerSniffer", NamespaceConcentratorIeeeV1, this.RegisterSnifferHandler, false);
-			this.client.RegisterIqSetHandler("unregisterSniffer", NamespaceConcentratorIeeeV1, this.UnregisterSnifferHandler, false);
+			this.RegisterIqSetHandler("registerSniffer", NamespaceConcentratorIeeeV1, this.RegisterSnifferHandler, false);
+			this.RegisterIqSetHandler("unregisterSniffer", NamespaceConcentratorIeeeV1, this.UnregisterSnifferHandler, false);
 
 			#endregion
 		}
@@ -301,107 +304,107 @@ namespace Waher.Networking.XMPP.Concentrator
 		{
 			#region Neuro-Foundation V1 handlers
 
-			this.client.UnregisterIqGetHandler("getCapabilities", NamespaceConcentratorNeuroFoundationV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
+			this.UnregisterIqGetHandler("getCapabilities", NamespaceConcentratorNeuroFoundationV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
 
-			this.client.UnregisterIqGetHandler("getAllDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
-			this.client.UnregisterIqGetHandler("getRootDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
-			this.client.UnregisterIqGetHandler("getChildDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
+			this.UnregisterIqGetHandler("getAllDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
+			this.UnregisterIqGetHandler("getRootDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
+			this.UnregisterIqGetHandler("getChildDataSources", NamespaceConcentratorNeuroFoundationV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
 
-			this.client.UnregisterIqGetHandler("containsNode", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
-			this.client.UnregisterIqGetHandler("containsNodes", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
-			this.client.UnregisterIqGetHandler("getNode", NamespaceConcentratorNeuroFoundationV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
-			this.client.UnregisterIqGetHandler("getNodes", NamespaceConcentratorNeuroFoundationV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
-			this.client.UnregisterIqGetHandler("getAllNodes", NamespaceConcentratorNeuroFoundationV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
-			this.client.UnregisterIqGetHandler("getNodeInheritance", NamespaceConcentratorNeuroFoundationV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
-			this.client.UnregisterIqGetHandler("getRootNodes", NamespaceConcentratorNeuroFoundationV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
-			this.client.UnregisterIqGetHandler("getChildNodes", NamespaceConcentratorNeuroFoundationV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
+			this.UnregisterIqGetHandler("containsNode", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
+			this.UnregisterIqGetHandler("containsNodes", NamespaceConcentratorNeuroFoundationV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
+			this.UnregisterIqGetHandler("getNode", NamespaceConcentratorNeuroFoundationV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
+			this.UnregisterIqGetHandler("getNodes", NamespaceConcentratorNeuroFoundationV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
+			this.UnregisterIqGetHandler("getAllNodes", NamespaceConcentratorNeuroFoundationV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
+			this.UnregisterIqGetHandler("getNodeInheritance", NamespaceConcentratorNeuroFoundationV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
+			this.UnregisterIqGetHandler("getRootNodes", NamespaceConcentratorNeuroFoundationV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
+			this.UnregisterIqGetHandler("getChildNodes", NamespaceConcentratorNeuroFoundationV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
 
-			this.client.UnregisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
-			this.client.UnregisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
-			this.client.UnregisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
-			this.client.UnregisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
+			this.UnregisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
+			this.UnregisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
+			this.UnregisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
+			this.UnregisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorNeuroFoundationV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
 
-			this.client.UnregisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorNeuroFoundationV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
-			this.client.UnregisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorNeuroFoundationV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
-			this.client.UnregisterIqSetHandler("createNewNode", NamespaceConcentratorNeuroFoundationV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
-			this.client.UnregisterIqSetHandler("destroyNode", NamespaceConcentratorNeuroFoundationV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
+			this.UnregisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorNeuroFoundationV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
+			this.UnregisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorNeuroFoundationV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
+			this.UnregisterIqSetHandler("createNewNode", NamespaceConcentratorNeuroFoundationV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
+			this.UnregisterIqSetHandler("destroyNode", NamespaceConcentratorNeuroFoundationV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
 
-			this.client.UnregisterIqGetHandler("getAncestors", NamespaceConcentratorNeuroFoundationV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
+			this.UnregisterIqGetHandler("getAncestors", NamespaceConcentratorNeuroFoundationV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
 
-			this.client.UnregisterIqGetHandler("getNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
-			this.client.UnregisterIqGetHandler("getCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
-			this.client.UnregisterIqSetHandler("executeNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
-			this.client.UnregisterIqSetHandler("executeNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
-			this.client.UnregisterIqSetHandler("abortNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
-			this.client.UnregisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
-			this.client.UnregisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommonCommandParametersHandler, false);               // TODO:
-			this.client.UnregisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
-			this.client.UnregisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
-			this.client.UnregisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.UnregisterIqGetHandler("getNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
+			this.UnregisterIqGetHandler("getCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
+			this.UnregisterIqSetHandler("executeNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
+			this.UnregisterIqSetHandler("executeNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
+			this.UnregisterIqSetHandler("abortNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.UnregisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorNeuroFoundationV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
+			this.UnregisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorNeuroFoundationV1, this.GetCommonCommandParametersHandler, false);               // TODO:
+			this.UnregisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
+			this.UnregisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
+			this.UnregisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorNeuroFoundationV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
 
-			this.client.UnregisterIqSetHandler("moveNodeUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeUpHandler, false);                                               // TODO:
-			this.client.UnregisterIqSetHandler("moveNodeDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeDownHandler, false);                                           // TODO:
-			this.client.UnregisterIqSetHandler("moveNodesUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesUpHandler, false);                                             // TODO:
-			this.client.UnregisterIqSetHandler("moveNodesDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesDownHandler, false);                                         // TODO:
+			this.UnregisterIqSetHandler("moveNodeUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeUpHandler, false);                                               // TODO:
+			this.UnregisterIqSetHandler("moveNodeDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodeDownHandler, false);                                           // TODO:
+			this.UnregisterIqSetHandler("moveNodesUp", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesUpHandler, false);                                             // TODO:
+			this.UnregisterIqSetHandler("moveNodesDown", NamespaceConcentratorNeuroFoundationV1, this.MoveNodesDownHandler, false);                                         // TODO:
 
-			this.client.UnregisterIqSetHandler("subscribe", NamespaceConcentratorNeuroFoundationV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
-			this.client.UnregisterIqSetHandler("unsubscribe", NamespaceConcentratorNeuroFoundationV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
+			this.UnregisterIqSetHandler("subscribe", NamespaceConcentratorNeuroFoundationV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
+			this.UnregisterIqSetHandler("unsubscribe", NamespaceConcentratorNeuroFoundationV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
 
-			this.client.UnregisterIqSetHandler("registerSniffer", NamespaceConcentratorNeuroFoundationV1, this.UnregisterSnifferHandler, false);
-			this.client.UnregisterIqSetHandler("unregisterSniffer", NamespaceConcentratorNeuroFoundationV1, this.UnregisterSnifferHandler, false);
+			this.UnregisterIqSetHandler("registerSniffer", NamespaceConcentratorNeuroFoundationV1, this.RegisterSnifferHandler, false);
+			this.UnregisterIqSetHandler("unregisterSniffer", NamespaceConcentratorNeuroFoundationV1, this.UnregisterSnifferHandler, false);
 
 			#endregion
 
 			#region IEEE V1 handlers
 
-			this.client.UnregisterIqGetHandler("getCapabilities", NamespaceConcentratorIeeeV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
+			this.UnregisterIqGetHandler("getCapabilities", NamespaceConcentratorIeeeV1, this.GetCapabilitiesHandler, true);                                      // ConcentratorClient.GetCapabilities
 
-			this.client.UnregisterIqGetHandler("getAllDataSources", NamespaceConcentratorIeeeV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
-			this.client.UnregisterIqGetHandler("getRootDataSources", NamespaceConcentratorIeeeV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
-			this.client.UnregisterIqGetHandler("getChildDataSources", NamespaceConcentratorIeeeV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
+			this.UnregisterIqGetHandler("getAllDataSources", NamespaceConcentratorIeeeV1, this.GetAllDataSourcesHandler, false);                                 // ConcentratorClient.GetAllDataSources
+			this.UnregisterIqGetHandler("getRootDataSources", NamespaceConcentratorIeeeV1, this.GetRootDataSourcesHandler, false);                               // ConcentratorClient.GetRootDataSources
+			this.UnregisterIqGetHandler("getChildDataSources", NamespaceConcentratorIeeeV1, this.GetChildDataSourcesHandler, false);                             // ConcentratorClient.GetChildDataSources
 
-			this.client.UnregisterIqGetHandler("containsNode", NamespaceConcentratorIeeeV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
-			this.client.UnregisterIqGetHandler("containsNodes", NamespaceConcentratorIeeeV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
-			this.client.UnregisterIqGetHandler("getNode", NamespaceConcentratorIeeeV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
-			this.client.UnregisterIqGetHandler("getNodes", NamespaceConcentratorIeeeV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
-			this.client.UnregisterIqGetHandler("getAllNodes", NamespaceConcentratorIeeeV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
-			this.client.UnregisterIqGetHandler("getNodeInheritance", NamespaceConcentratorIeeeV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
-			this.client.UnregisterIqGetHandler("getRootNodes", NamespaceConcentratorIeeeV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
-			this.client.UnregisterIqGetHandler("getChildNodes", NamespaceConcentratorIeeeV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
+			this.UnregisterIqGetHandler("containsNode", NamespaceConcentratorIeeeV1, this.ContainsNodeHandler, false);                                           // ConcentratorClient.ContainsNode
+			this.UnregisterIqGetHandler("containsNodes", NamespaceConcentratorIeeeV1, this.ContainsNodesHandler, false);                                         // ConcentratorClient.ContainsNodes
+			this.UnregisterIqGetHandler("getNode", NamespaceConcentratorIeeeV1, this.GetNodeHandler, false);                                                     // ConcentratorClient.GetNode
+			this.UnregisterIqGetHandler("getNodes", NamespaceConcentratorIeeeV1, this.GetNodesHandler, false);                                                   // ConcentratorClient.GetNodes
+			this.UnregisterIqGetHandler("getAllNodes", NamespaceConcentratorIeeeV1, this.GetAllNodesHandler, false);                                             // ConcentratorClient.GetAllNodes
+			this.UnregisterIqGetHandler("getNodeInheritance", NamespaceConcentratorIeeeV1, this.GetNodeInheritanceHandler, false);                               // ConcentratorClient.GetNodeInheritance
+			this.UnregisterIqGetHandler("getRootNodes", NamespaceConcentratorIeeeV1, this.GetRootNodesHandler, false);                                           // ConcentratorClient.GetRootNodes
+			this.UnregisterIqGetHandler("getChildNodes", NamespaceConcentratorIeeeV1, this.GetChildNodesHandler, false);                                         // ConcentratorClient.GetChildNodes
 
-			this.client.UnregisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
-			this.client.UnregisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
-			this.client.UnregisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
-			this.client.UnregisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
+			this.UnregisterIqGetHandler("getNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetNodeParametersForEditHandler, false);                   // ConcentratorClient.GetNodeParametersForEdit
+			this.UnregisterIqSetHandler("setNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetNodeParametersAfterEditHandler, false);               // (ConcentratorClient.EditNode)
+			this.UnregisterIqGetHandler("getCommonNodeParametersForEdit", NamespaceConcentratorIeeeV1, this.GetCommonNodeParametersForEditHandler, false);       // TODO:
+			this.UnregisterIqSetHandler("setCommonNodeParametersAfterEdit", NamespaceConcentratorIeeeV1, this.SetCommonNodeParametersAfterEditHandler, false);   // TODO:
 
-			this.client.UnregisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorIeeeV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
-			this.client.UnregisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorIeeeV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
-			this.client.UnregisterIqSetHandler("createNewNode", NamespaceConcentratorIeeeV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
-			this.client.UnregisterIqSetHandler("destroyNode", NamespaceConcentratorIeeeV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
+			this.UnregisterIqGetHandler("getAddableNodeTypes", NamespaceConcentratorIeeeV1, this.GetAddableNodeTypesHandler, false);                             // ConcentratorClient.GetAddableNodeTypes
+			this.UnregisterIqGetHandler("getParametersForNewNode", NamespaceConcentratorIeeeV1, this.GetParametersForNewNodeHandler, false);                     // ConcentratorClient.GetParametersForNewNode
+			this.UnregisterIqSetHandler("createNewNode", NamespaceConcentratorIeeeV1, this.CreateNewNodeHandler, false);                                         // (ConcentratorClient.CreateNewNode, called when submitting form)
+			this.UnregisterIqSetHandler("destroyNode", NamespaceConcentratorIeeeV1, this.DestroyNodeHandler, false);                                             // ConcentratorClient.DestroyNode
 
-			this.client.UnregisterIqGetHandler("getAncestors", NamespaceConcentratorIeeeV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
+			this.UnregisterIqGetHandler("getAncestors", NamespaceConcentratorIeeeV1, this.GetAncestorsHandler, false);                                           // ConcentratorClient.GetAncestors
 
-			this.client.UnregisterIqGetHandler("getNodeCommands", NamespaceConcentratorIeeeV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
-			this.client.UnregisterIqGetHandler("getCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
-			this.client.UnregisterIqSetHandler("executeNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
-			this.client.UnregisterIqSetHandler("executeNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
-			this.client.UnregisterIqSetHandler("abortNodeQuery", NamespaceConcentratorIeeeV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
-			this.client.UnregisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorIeeeV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
-			this.client.UnregisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommonCommandParametersHandler, false);               // TODO:
-			this.client.UnregisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
-			this.client.UnregisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
-			this.client.UnregisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorIeeeV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.UnregisterIqGetHandler("getNodeCommands", NamespaceConcentratorIeeeV1, this.GetNodeCommandsHandler, false);                                     // ConcentratorClient.GetNodeCommands
+			this.UnregisterIqGetHandler("getCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommandParametersHandler, false);                           // ConcentratorClient.GetCommandParameters, ConcentratorClient.GetQueryParameters.
+			this.UnregisterIqSetHandler("executeNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteNodeCommandHandler, false);                               // ConcentratorClient.ExecuteCommand
+			this.UnregisterIqSetHandler("executeNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteNodeQueryHandler, false);                                   // ConcentratorClient.ExecuteQuery
+			this.UnregisterIqSetHandler("abortNodeQuery", NamespaceConcentratorIeeeV1, this.AbortNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
+			this.UnregisterIqGetHandler("getCommonNodeCommands", NamespaceConcentratorIeeeV1, this.GetCommonNodeCommandsHandler, false);                         // TODO:
+			this.UnregisterIqGetHandler("getCommonCommandParameters", NamespaceConcentratorIeeeV1, this.GetCommonCommandParametersHandler, false);               // TODO:
+			this.UnregisterIqGetHandler("executeCommonNodeCommand", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeCommandHandler, false);                   // TODO:
+			this.UnregisterIqGetHandler("executeCommonNodeQuery", NamespaceConcentratorIeeeV1, this.ExecuteCommonNodeQueryHandler, false);                       // TODO:
+			this.UnregisterIqSetHandler("abortCommonNodeQuery", NamespaceConcentratorIeeeV1, this.AbortCommonNodeQueryHandler, false);                                       // ConcentratorClient.AbortQuery
 
-			this.client.UnregisterIqSetHandler("moveNodeUp", NamespaceConcentratorIeeeV1, this.MoveNodeUpHandler, false);                                               // TODO:
-			this.client.UnregisterIqSetHandler("moveNodeDown", NamespaceConcentratorIeeeV1, this.MoveNodeDownHandler, false);                                           // TODO:
-			this.client.UnregisterIqSetHandler("moveNodesUp", NamespaceConcentratorIeeeV1, this.MoveNodesUpHandler, false);                                             // TODO:
-			this.client.UnregisterIqSetHandler("moveNodesDown", NamespaceConcentratorIeeeV1, this.MoveNodesDownHandler, false);                                         // TODO:
+			this.UnregisterIqSetHandler("moveNodeUp", NamespaceConcentratorIeeeV1, this.MoveNodeUpHandler, false);                                               // TODO:
+			this.UnregisterIqSetHandler("moveNodeDown", NamespaceConcentratorIeeeV1, this.MoveNodeDownHandler, false);                                           // TODO:
+			this.UnregisterIqSetHandler("moveNodesUp", NamespaceConcentratorIeeeV1, this.MoveNodesUpHandler, false);                                             // TODO:
+			this.UnregisterIqSetHandler("moveNodesDown", NamespaceConcentratorIeeeV1, this.MoveNodesDownHandler, false);                                         // TODO:
 
-			this.client.UnregisterIqSetHandler("subscribe", NamespaceConcentratorIeeeV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
-			this.client.UnregisterIqSetHandler("unsubscribe", NamespaceConcentratorIeeeV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
+			this.UnregisterIqSetHandler("subscribe", NamespaceConcentratorIeeeV1, this.SubscribeHandler, false);                                                 // ConcentratorClient.Subscribe
+			this.UnregisterIqSetHandler("unsubscribe", NamespaceConcentratorIeeeV1, this.UnsubscribeHandler, false);                                             // ConcentratorClient.Unsubscribe
 
-			this.client.UnregisterIqSetHandler("registerSniffer", NamespaceConcentratorIeeeV1, this.UnregisterSnifferHandler, false);
-			this.client.UnregisterIqSetHandler("unregisterSniffer", NamespaceConcentratorIeeeV1, this.UnregisterSnifferHandler, false);
+			this.UnregisterIqSetHandler("registerSniffer", NamespaceConcentratorIeeeV1, this.RegisterSnifferHandler, false);
+			this.UnregisterIqSetHandler("unregisterSniffer", NamespaceConcentratorIeeeV1, this.UnregisterSnifferHandler, false);
 
 			#endregion
 
@@ -436,6 +439,219 @@ namespace Waher.Networking.XMPP.Concentrator
 		
 			base.Dispose();
 		}
+
+		#region Request queues
+
+		/// <summary>
+		/// Registers an IQ-Get handler. Requests are processed outside of the receive loop of the XMPP client,
+		/// one at a time per sender, in the order they are received.
+		/// </summary>
+		/// <param name="LocalName">Local Name</param>
+		/// <param name="Namespace">Namespace</param>
+		/// <param name="Handler">Handler to process request.</param>
+		/// <param name="PublishNamespaceAsClientFeature">If the namespace should be published as a client feature.</param>
+		private void RegisterIqGetHandler(string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool PublishNamespaceAsClientFeature)
+		{
+			this.RegisterIqHandler(false, LocalName, Namespace, Handler, PublishNamespaceAsClientFeature);
+		}
+
+		/// <summary>
+		/// Registers an IQ-Set handler. Requests are processed outside of the receive loop of the XMPP client,
+		/// one at a time per sender, in the order they are received.
+		/// </summary>
+		/// <param name="LocalName">Local Name</param>
+		/// <param name="Namespace">Namespace</param>
+		/// <param name="Handler">Handler to process request.</param>
+		/// <param name="PublishNamespaceAsClientFeature">If the namespace should be published as a client feature.</param>
+		private void RegisterIqSetHandler(string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool PublishNamespaceAsClientFeature)
+		{
+			this.RegisterIqHandler(true, LocalName, Namespace, Handler, PublishNamespaceAsClientFeature);
+		}
+
+		private void RegisterIqHandler(bool Set, string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool PublishNamespaceAsClientFeature)
+		{
+			EventHandlerAsync<IqEventArgs> QueuedHandler = (Sender, e) => this.QueueRequest(Handler, Sender, e);
+
+			if (Set)
+				this.client.RegisterIqSetHandler(LocalName, Namespace, QueuedHandler, PublishNamespaceAsClientFeature);
+			else
+				this.client.RegisterIqGetHandler(LocalName, Namespace, QueuedHandler, PublishNamespaceAsClientFeature);
+
+			lock (this.iqHandlers)
+			{
+				this.iqHandlers[IqHandlerKey(Set, LocalName, Namespace)] = new IqHandlerRec(Handler, QueuedHandler);
+			}
+		}
+
+		/// <summary>
+		/// Unregisters an IQ-Get handler registered using <see cref="RegisterIqGetHandler"/>.
+		/// </summary>
+		/// <param name="LocalName">Local Name</param>
+		/// <param name="Namespace">Namespace</param>
+		/// <param name="Handler">Handler to process request.</param>
+		/// <param name="RemoveNamespaceAsClientFeature">If the namespace should be removed from the list of client features.</param>
+		/// <returns>If the handler was found and removed.</returns>
+		private bool UnregisterIqGetHandler(string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool RemoveNamespaceAsClientFeature)
+		{
+			return this.UnregisterIqHandler(false, LocalName, Namespace, Handler, RemoveNamespaceAsClientFeature);
+		}
+
+		/// <summary>
+		/// Unregisters an IQ-Set handler registered using <see cref="RegisterIqSetHandler"/>.
+		/// </summary>
+		/// <param name="LocalName">Local Name</param>
+		/// <param name="Namespace">Namespace</param>
+		/// <param name="Handler">Handler to process request.</param>
+		/// <param name="RemoveNamespaceAsClientFeature">If the namespace should be removed from the list of client features.</param>
+		/// <returns>If the handler was found and removed.</returns>
+		private bool UnregisterIqSetHandler(string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool RemoveNamespaceAsClientFeature)
+		{
+			return this.UnregisterIqHandler(true, LocalName, Namespace, Handler, RemoveNamespaceAsClientFeature);
+		}
+
+		private bool UnregisterIqHandler(bool Set, string LocalName, string Namespace, EventHandlerAsync<IqEventArgs> Handler,
+			bool RemoveNamespaceAsClientFeature)
+		{
+			string Key = IqHandlerKey(Set, LocalName, Namespace);
+			IqHandlerRec Rec;
+
+			lock (this.iqHandlers)
+			{
+				if (!this.iqHandlers.TryGetValue(Key, out Rec) || Rec.Handler != Handler)
+					return false;
+
+				this.iqHandlers.Remove(Key);
+			}
+
+			if (Set)
+				return this.client.UnregisterIqSetHandler(LocalName, Namespace, Rec.QueuedHandler, RemoveNamespaceAsClientFeature);
+			else
+				return this.client.UnregisterIqGetHandler(LocalName, Namespace, Rec.QueuedHandler, RemoveNamespaceAsClientFeature);
+		}
+
+		private static string IqHandlerKey(bool Set, string LocalName, string Namespace)
+		{
+			return (Set ? "set " : "get ") + LocalName + " " + Namespace;
+		}
+
+		/// <summary>
+		/// Queues a request for processing. The XMPP client waits for an IQ handler to finish before it reads the
+		/// next stanza from the connection, so a slow request processed directly would block all traffic on the
+		/// connection, including keep-alive pings. Requests from the same sender are processed one at a time, in
+		/// the order they were received.
+		/// </summary>
+		/// <param name="Handler">Handler that processes the request.</param>
+		/// <param name="Sender">Sender of event.</param>
+		/// <param name="e">Event arguments.</param>
+		private Task QueueRequest(EventHandlerAsync<IqEventArgs> Handler, object Sender, IqEventArgs e)
+		{
+			string Key = e.From ?? string.Empty;
+			string RequestKey = string.IsNullOrEmpty(e.Id) ? null : Key + " " + e.Id;
+			LinkedList<QueuedRequest> Queue;
+			bool Start;
+
+			lock (this.requestQueues)
+			{
+				// A request with the ID of one that is queued or being processed is a retry. It is answered by the
+				// response to the first request, so it is not processed again. Once a response has been sent, the
+				// XMPP client answers retries itself, using its cache of recent responses.
+
+				if (!(RequestKey is null) && !this.requestsInProgress.Add(RequestKey))
+					return Task.CompletedTask;
+
+				if (this.requestQueues.TryGetValue(Key, out Queue))
+					Start = false;
+				else
+				{
+					Queue = new LinkedList<QueuedRequest>();
+					this.requestQueues[Key] = Queue;
+					Start = true;
+				}
+
+				Queue.AddLast(new QueuedRequest(Handler, Sender, e, RequestKey));
+			}
+
+			if (Start)
+			{
+				Task _ = Task.Run(() => this.ProcessRequests(Key, Queue));
+			}
+
+			return Task.CompletedTask;
+		}
+
+		private async Task ProcessRequests(string Key, LinkedList<QueuedRequest> Queue)
+		{
+			while (true)
+			{
+				QueuedRequest Request;
+
+				lock (this.requestQueues)
+				{
+					if (Queue.First is null)
+					{
+						this.requestQueues.Remove(Key);
+						return;
+					}
+
+					Request = Queue.First.Value;
+					Queue.RemoveFirst();
+				}
+
+				try
+				{
+					await Request.Handler(Request.Sender, Request.e);
+				}
+				catch (Exception ex)
+				{
+					await Request.e.IqError(ex);
+				}
+				finally
+				{
+					if (!(Request.RequestKey is null))
+					{
+						lock (this.requestQueues)
+						{
+							this.requestsInProgress.Remove(Request.RequestKey);
+						}
+					}
+				}
+			}
+		}
+
+		private class IqHandlerRec
+		{
+			public readonly EventHandlerAsync<IqEventArgs> Handler;
+			public readonly EventHandlerAsync<IqEventArgs> QueuedHandler;
+
+			public IqHandlerRec(EventHandlerAsync<IqEventArgs> Handler, EventHandlerAsync<IqEventArgs> QueuedHandler)
+			{
+				this.Handler = Handler;
+				this.QueuedHandler = QueuedHandler;
+			}
+		}
+
+		private class QueuedRequest
+		{
+			public readonly EventHandlerAsync<IqEventArgs> Handler;
+			public readonly object Sender;
+			public readonly IqEventArgs e;
+			public readonly string RequestKey;
+
+			public QueuedRequest(EventHandlerAsync<IqEventArgs> Handler, object Sender, IqEventArgs e, string RequestKey)
+			{
+				this.Handler = Handler;
+				this.Sender = Sender;
+				this.e = e;
+				this.RequestKey = RequestKey;
+			}
+		}
+
+		#endregion
 
 		/// <summary>
 		/// Implemented extensions.
@@ -843,7 +1059,7 @@ namespace Waher.Networking.XMPP.Concentrator
 
 					foreach (IDataSource S in ChildSources)
 					{
-						if (await Rec.Source.CanViewAsync(Caller))
+						if (await S.CanViewAsync(Caller))
 							await this.Export(Xml, S, Language);
 					}
 
@@ -1462,8 +1678,8 @@ namespace Waher.Networking.XMPP.Concentrator
 					ThingRef = Node.Parent;
 					Node = ThingRef as INode;
 
-					if (Node is null)
-						Node = await Rec.Source.GetNodeAsync(Node.Parent);
+					if (Node is null && !(ThingRef is null))
+						Node = await Rec.Source.GetNodeAsync(ThingRef);
 				}
 
 				Xml.Append("</nodeInfos>");
@@ -2085,7 +2301,7 @@ namespace Waher.Networking.XMPP.Concentrator
 						Form.RemoveExcluded();
 
 						await e.IqError(this.GetFormErrorsXml(Result.Errors, Form));
-						break;
+						return;
 					}
 
 					Result.AddTag("Full", e.From);
@@ -2999,30 +3215,40 @@ namespace Waher.Networking.XMPP.Concentrator
 					Query.OnTableDone += this.Query_OnTableDone;
 					Query.OnTitle += this.Query_OnTitle;
 
-					try
-					{
-						await Query.Start();
-						await Command.StartQueryExecutionAsync(Query, Language);
-					}
-					catch (Exception ex)
-					{
-						lock (this.synchObject)
-						{
-							this.queries.Remove(QueryId);
-						}
+					// The request has been answered. Progress is reported using messages. Executing the query
+					// separately avoids blocking other requests from the same sender while the query runs.
 
-						ex = Log.UnnestException(ex);
-
-						await Query.LogMessage(ex);
-						await Query.Abort();
-
-						System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
-					}
-					finally
-					{
-						await DisposeObject(Command);
-					}
+					Task _ = Task.Run(() => this.ExecuteQuery(Query, Command, Language));
 				}
+			}
+		}
+
+		private async Task ExecuteQuery(Query Query, ICommand Command, Language Language)
+		{
+			try
+			{
+				await Query.Start();
+				await Command.StartQueryExecutionAsync(Query, Language);
+			}
+			catch (Exception ex)
+			{
+				this.UnregisterQuery(Query);
+
+				try
+				{
+					ex = Log.UnnestException(ex);
+
+					await Query.LogMessage(ex);
+					await Query.Abort();
+				}
+				catch (Exception ex2)
+				{
+					Log.Exception(ex2);
+				}
+			}
+			finally
+			{
+				await DisposeObject(Command);
 			}
 		}
 

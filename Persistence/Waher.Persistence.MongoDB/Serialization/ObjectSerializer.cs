@@ -79,9 +79,22 @@ namespace Waher.Persistence.MongoDB.Serialization
 		/// <param name="Provider">MongoDB Provider object.</param>
 		public ObjectSerializer(Type Type, MongoDBProvider Provider)
 		{
+			if (string.IsNullOrEmpty(Type.Namespace))
+				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: The type must be defined in a namespace.", Type);
+
+			// The generated serializer references the type, and creates instances using its default constructor.
+			if (!Type.IsVisible)
+			{
+				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: " +
+					(Type.IsNestedPublic ? "The types it is nested in must also be public." : "The type must be public."), Type);
+			}
+
+			if (Type.IsClass && !Type.IsAbstract && Types.GetDefaultConstructor(Type) is null)
+				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: The class must have a default constructor.", Type);
+
 			string TypeName = Type.Name.Split('`')[0];
 			string CodeTypeName = GenericParameterName(Type);
-			string SerializerNamespace = string.IsNullOrEmpty(Type.Namespace) ? "Bson" : Type.Namespace + ".Bson";
+			string SerializerNamespace = Type.Namespace + ".Bson";
 
 			this.type = Type;
 			this.typeInfo = Type.GetTypeInfo();

@@ -299,6 +299,11 @@ namespace Waher.Persistence.Serialization
 		{
 			string TypeName = Type.Name.Replace("`", "_GT_");
 
+			// Nested types are prefixed by the types they are nested in, so that their generated classes and files
+			// do not collide with those of other types in the same namespace.
+			for (Type DeclaringType = Type.DeclaringType; !(DeclaringType is null); DeclaringType = DeclaringType.DeclaringType)
+				TypeName = DeclaringType.Name.Replace("`", "_GT_") + "_NT_" + TypeName;
+
 			this.type = Type;
 			this.typeInfo = Type.GetTypeInfo();
 			this.context = Context;
@@ -307,6 +312,9 @@ namespace Waher.Persistence.Serialization
 #if COMPILED
 			this.compiled = Compiled;
 #endif
+			if (string.IsNullOrEmpty(Type.Namespace))
+				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: The type must be defined in a namespace.", Type);
+
 			if (Type.IsClass && !Type.IsAbstract && Types.GetDefaultConstructor(Type) is null)
 				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: The class must have a default constructor.", Type);
 
@@ -355,6 +363,18 @@ namespace Waher.Persistence.Serialization
 				this.typeNameSerialization = TypeNameSerialization.FullName;
 			else
 				this.typeNameSerialization = TypeNameAttribute.TypeNameSerialization;
+
+			// Compiled serializers reference the type, and serialized type names are resolved using the
+			// type inventory, which only contains public types.
+#if COMPILED
+			if (!Type.IsVisible && (this.compiled || this.typeNameSerialization != TypeNameSerialization.None))
+#else
+			if (!Type.IsVisible && this.typeNameSerialization != TypeNameSerialization.None)
+#endif
+			{
+				throw new SerializationException("Objects of type " + Type.FullName + " cannot be serialized: " +
+					(Type.IsNestedPublic ? "The types it is nested in must also be public." : "The type must be public."), Type);
+			}
 
 			ObsoleteMethodAttribute ObsoleteMethodAttribute = this.typeInfo.GetCustomAttribute<ObsoleteMethodAttribute>(true);
 			if (!(ObsoleteMethodAttribute is null))
@@ -903,8 +923,8 @@ namespace Waher.Persistence.Serialization
 					{
 						CSharp.AppendLine("\t\t\tif (TypeName.IndexOf('.') < 0)");
 						CSharp.Append("\t\t\t\tTypeName = \"");
-						CSharp.Append(Type.Namespace);
-						CSharp.AppendLine(".\" + TypeName;");
+						CSharp.Append(LocalNamePrefix(Type));
+						CSharp.AppendLine("\" + TypeName;");
 					}
 
 					CSharp.AppendLine();
@@ -4107,7 +4127,7 @@ namespace Waher.Persistence.Serialization
 						TypeName = FieldName;
 
 					if (this.typeNameSerialization == TypeNameSerialization.LocalName && TypeName.IndexOf('.') < 0)
-						TypeName = this.type.Namespace + "." + TypeName;
+						TypeName = LocalNamePrefix(this.type) + TypeName;
 
 					Type DesiredType = Types.GetType(TypeName) ?? typeof(GenericObject);
 
@@ -5561,32 +5581,10 @@ namespace Waher.Persistence.Serialization
 
 		private static void AppendType(Type T, StringBuilder sb)
 		{
+			int ArgumentIndex = 0;
+
 			if (T.IsConstructedGenericType)
-			{
-				Type T2 = T.GetGenericTypeDefinition();
-				string s = T2.FullName;
-				int i = s.IndexOf('`');
-
-				if (i > 0)
-					s = s[..i];
-
-				sb.Append(s);
-				sb.Append('<');
-
-				bool First = true;
-
-				foreach (Type Arg in T.GenericTypeArguments)
-				{
-					if (First)
-						First = false;
-					else
-						sb.Append(',');
-
-					AppendType(Arg, sb);
-				}
-
-				sb.Append('>');
-			}
+				AppendTypeName(T.GetGenericTypeDefinition(), T.GenericTypeArguments, ref ArgumentIndex, sb);
 			else if (T.HasElementType)
 			{
 				if (T.IsArray)
@@ -5603,7 +5601,64 @@ namespace Waher.Persistence.Serialization
 					sb.Append(T.FullName);
 			}
 			else
-				sb.Append(T.FullName);
+				AppendTypeName(T, null, ref ArgumentIndex, sb);
+		}
+
+		/// <summary>
+		/// Appends the name of a type, as it is written in C#. Nested types are separated from the types they are
+		/// nested in by periods, and the generic arguments of each type follow its name.
+		/// </summary>
+		/// <param name="T">Type, or generic type definition.</param>
+		/// <param name="GenericArguments">Generic arguments, or null if not a constructed generic type.</param>
+		/// <param name="ArgumentIndex">Index of the next generic argument to append.</param>
+		/// <param name="sb">The name is appended to this string builder.</param>
+		private static void AppendTypeName(Type T, Type[] GenericArguments, ref int ArgumentIndex, StringBuilder sb)
+		{
+			string Name;
+
+			if (T.IsNested)
+			{
+				AppendTypeName(T.DeclaringType, GenericArguments, ref ArgumentIndex, sb);
+				sb.Append('.');
+				Name = T.Name;
+			}
+			else
+				Name = T.FullName ?? T.Name;
+
+			int i = Name.IndexOf('`');
+
+			if (i < 0 || GenericArguments is null || !int.TryParse(Name.Substring(i + 1), out int NrArguments))
+			{
+				sb.Append(Name);
+				return;
+			}
+
+			sb.Append(Name, 0, i);
+			sb.Append('<');
+
+			for (int j = 0; j < NrArguments; j++)
+			{
+				if (j > 0)
+					sb.Append(',');
+
+				AppendType(GenericArguments[ArgumentIndex++], sb);
+			}
+
+			sb.Append('>');
+		}
+
+		/// <summary>
+		/// Gets the prefix that turns a local type name into a full type name, as seen from a type: Its namespace,
+		/// or the type it is nested in.
+		/// </summary>
+		/// <param name="T">Type</param>
+		/// <returns>Prefix of local type names.</returns>
+		private static string LocalNamePrefix(Type T)
+		{
+			if (T.DeclaringType is null)
+				return T.Namespace + ".";
+			else
+				return T.DeclaringType.FullName + "+";
 		}
 
 		#region Static interface

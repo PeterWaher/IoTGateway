@@ -17,9 +17,9 @@ https://waher.se/Markdown.md</Description>
     <PackageLicenseUrl />
     <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown</PackageProjectUrl>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>Markdown Parser Text HTML Difference History</PackageTags>
-    <NeutralLanguage>English</NeutralLanguage>
+    <NeutralLanguage>en</NeutralLanguage>
     <AssemblyVersion>6.4.2</AssemblyVersion>
     <FileVersion>6.4.2</FileVersion>
     <Version>6.4.2</Version>

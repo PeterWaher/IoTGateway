@@ -16,9 +16,9 @@
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Security/Waher.Security.PQC</PackageProjectUrl>
 		<PackageIconUrl></PackageIconUrl>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>Security PQC Quantum Cryptography ML-KEM ML-KEM-512 ML-KEM-768 ML-KEM-1024 ML-DSA ML-DSA-44 ML-DSA-67 ML-DSA-87</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.3.0</AssemblyVersion>
 		<FileVersion>1.3.0</FileVersion>
 		<Version>1.3.0</Version>

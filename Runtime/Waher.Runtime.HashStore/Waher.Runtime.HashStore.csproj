@@ -15,9 +15,9 @@
 		<PackageLicenseUrl />
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Runtime/Waher.Runtime.HashStore</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>geo spatial collections</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.0.4</AssemblyVersion>
 		<FileVersion>1.0.4</FileVersion>
 		<Version>1.0.4</Version>

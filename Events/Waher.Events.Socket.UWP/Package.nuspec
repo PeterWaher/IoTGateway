@@ -7,10 +7,10 @@
     <authors>Peter Waher</authors>
     <owners>Waher Data AB</owners>
     <license type="file">Meta\LICENSE.txt</license>
-    <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Events.Socket.UWP</projectUrl>
+    <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Events/Waher.Events.Socket.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
     <readme>README.md</readme>
-    <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+    <repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>Defines an event sink that sends events to a TCP listener socket, for UWP. Events are sent as XML fragments.</description>
     <copyright>Copyright © Waher Data AB 2023-2026. All rights reserved.</copyright>
@@ -35,5 +35,18 @@
 
     <!-- XML documentation file goes together with the reference library. -->
     <file src="bin\x86\Release\Waher.Events.Socket.UWP.XML" target="ref\uap10.0" />
+
+    <!-- Resource files go together with the reference library. -->
+    <file src="bin\Release\Waher.Events.Socket.UWP.pri" target="ref\uap10.0" />
+
+    <!-- The architecture-specific files go in architecture-specific directories. -->
+    <file src="bin\x86\Release\Waher.Events.Socket.UWP.dll" target="runtimes\win10-x86\lib\uap10.0" />
+    <file src="bin\x86\Release\Waher.Events.Socket.UWP.pdb" target="runtimes\win10-x86\lib\uap10.0" />
+
+    <file src="bin\x64\Release\Waher.Events.Socket.UWP.dll" target="runtimes\win10-x64\lib\uap10.0" />
+    <file src="bin\x64\Release\Waher.Events.Socket.UWP.pdb" target="runtimes\win10-x64\lib\uap10.0" />
+
+    <file src="bin\arm\Release\Waher.Events.Socket.UWP.dll" target="runtimes\win10-arm\lib\uap10.0" />
+    <file src="bin\arm\Release\Waher.Events.Socket.UWP.pdb" target="runtimes\win10-arm\lib\uap10.0" />
   </files>
 </package>

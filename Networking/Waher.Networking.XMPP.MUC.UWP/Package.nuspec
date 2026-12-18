@@ -10,7 +10,7 @@
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.XMPP.MUC.UWP</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
 		<readme>README.md</readme>
-		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+		<repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>Class library adding support for the Multi-User-Chat (MUC) extension (XEP-0045) to the XMPP Client library defined in Waher.Networking.XMPP.</description>
 		<copyright>Copyright © Waher Data AB 2020-2026. All rights reserved.</copyright>

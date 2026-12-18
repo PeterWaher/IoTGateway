@@ -15,9 +15,9 @@
 		<PackageLicenseUrl />
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Reports/Waher.Reports.Files</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>reports files script</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.2.2</AssemblyVersion>
 		<FileVersion>1.2.2</FileVersion>
 		<Version>1.2.2</Version>

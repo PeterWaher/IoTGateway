@@ -14,7 +14,7 @@
     <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Semantic</PackageProjectUrl>
     <PackageIcon>Icon_64x64.png</PackageIcon>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>Encoding Decoding Semantic Web Turtle, RDF, SPARQL</PackageTags>
     <AssemblyVersion>2.3.3</AssemblyVersion>
     <FileVersion>2.3.3</FileVersion>

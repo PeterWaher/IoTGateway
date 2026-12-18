@@ -10,7 +10,7 @@
     <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.XMPP.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
     <readme>README.md</readme>
-    <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+    <repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>Class library for communication using the XMPP protocol. Library contains both client-to-server and component-to-server communication classes. Classes can be extended freely by external modules.</description>
     <summary> XMPP Extensions supported by the library by default include:

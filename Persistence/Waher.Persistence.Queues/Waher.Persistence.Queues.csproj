@@ -14,9 +14,9 @@
 		<PackageLicenseUrl />
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Persistence/Waher.Persistence.Queues</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>persistence queue encryption file storage</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.1.0</AssemblyVersion>
 		<FileVersion>1.1.0</FileVersion>
 		<Version>1.1.0</Version>

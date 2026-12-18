@@ -14,9 +14,9 @@
 		<PackageLicenseUrl />
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Toon</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>internet content data type encoding toon</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.0.3</AssemblyVersion>
 		<FileVersion>1.0.3</FileVersion>
 		<Version>1.0.3</Version>

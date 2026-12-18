@@ -18,9 +18,9 @@ https://waher.se/Script.md#persistenceRelatedFunctionsWaherScriptPersistence</De
     <PackageLicenseUrl />
     <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Script/Waher.Script.Persistence</PackageProjectUrl>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing persistence SQL</PackageTags>
-    <NeutralLanguage>English</NeutralLanguage>
+    <NeutralLanguage>en</NeutralLanguage>
     <AssemblyVersion>2.14.1</AssemblyVersion>
     <FileVersion>2.14.1</FileVersion>
 		<Version>2.14.1</Version>

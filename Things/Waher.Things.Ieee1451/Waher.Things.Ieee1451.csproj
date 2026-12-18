@@ -12,7 +12,7 @@
     <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Ieee1451</PackageProjectUrl>
     <PackageIcon>Icon_64x64.png</PackageIcon>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>IoT MQTT XMPP IEEE1451</PackageTags>
     <AssemblyVersion>2.1.6</AssemblyVersion>
     <FileVersion>2.1.6</FileVersion>

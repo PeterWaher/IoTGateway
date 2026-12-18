@@ -13,12 +13,12 @@
     <Description>Contains metering nodes for IP-based nodes. Allows monitoring of devices in an IP network using ICMP, by pinging hosts.</Description>
     <Copyright>Copyright © Waher Data AB 2018-2026. All rights reserved.</Copyright>
     <PackageLicenseUrl></PackageLicenseUrl>
-    <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Metering</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Ip</PackageProjectUrl>
     <PackageIconUrl></PackageIconUrl>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>IoT Metering IP ICMP Ping</PackageTags>
-    <NeutralLanguage>English</NeutralLanguage>
+    <NeutralLanguage>en</NeutralLanguage>
     <AssemblyVersion>2.2.5</AssemblyVersion>
     <FileVersion>2.2.5</FileVersion>
     <Version>2.2.5</Version>

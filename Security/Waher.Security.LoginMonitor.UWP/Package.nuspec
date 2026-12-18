@@ -10,7 +10,7 @@
     <projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Security/Waher.Security.LoginMonitor.UWP</projectUrl>
     <icon>Meta\Icon_64x64.png</icon>
     <readme>README.md</readme>
-    <repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+    <repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
     <requireLicenseAcceptance>true</requireLicenseAcceptance>
     <description>Helps applications monitor login activity, and help block malicious entities from the system.</description>
     <copyright>Copyright © Waher Data AB 2020-2026. All rights reserved.</copyright>

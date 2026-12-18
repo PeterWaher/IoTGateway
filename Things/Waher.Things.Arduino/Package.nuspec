@@ -10,7 +10,7 @@
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Things/Waher.Things.Arduino</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
 		<readme>README.md</readme>
-		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+		<repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>UWP class library that publishes nodes for interaction with Arduinos and connected modules via Firmata.</description>
 		<copyright>Copyright © Waher Data AB 2017-2026. All rights reserved.</copyright>

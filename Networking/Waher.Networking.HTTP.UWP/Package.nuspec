@@ -10,7 +10,7 @@
 		<projectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.HTTP.UWP</projectUrl>
 		<icon>Meta\Icon_64x64.png</icon>
 		<readme>README.md</readme>
-		<repository type="GitHub" url="https://github.com/PeterWaher/IoTGateway"/>
+		<repository type="git" url="https://github.com/PeterWaher/IoTGateway"/>
 		<requireLicenseAcceptance>true</requireLicenseAcceptance>
 		<description>UWP class library providing a simple HTTP(S) server for publishing dynamic content and services, managing user authentication based on a customizable set of users and privileges. Supports the WebSocket protocol. Supports HTTP/1.1 and HTTP/2.</description>
 		<copyright>Copyright © Waher Data AB 2016-2026. All rights reserved.</copyright>

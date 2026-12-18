@@ -17,9 +17,9 @@ Script Syntax: https://waher.se/Script.md#networkingRelatedFunctionsWaherScriptN
     <PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Script/Waher.Script.Networking</PackageProjectUrl>
     <PackageIcon>Icon_64x64.png</PackageIcon>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-    <RepositoryType>GitHub</RepositoryType>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing networking</PackageTags>
-    <NeutralLanguage>English</NeutralLanguage>
+    <NeutralLanguage>en</NeutralLanguage>
     <AssemblyVersion>2.2.1</AssemblyVersion>
     <FileVersion>2.2.1</FileVersion>
     <Version>2.2.1</Version>

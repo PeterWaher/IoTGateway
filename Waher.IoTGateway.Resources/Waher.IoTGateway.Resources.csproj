@@ -9,11 +9,11 @@
 		<Product>Waher.IoTGateway</Product>
 		<PackageLicenseUrl />
 		<PackageProjectUrl>https://github.com/PeterWaher/IoTGateway/tree/master/Waher.IoTGateway.Resources</PackageProjectUrl>
-		<PackageIconUrl>https://github.com/PeterWaher/IoTGateway/blob/master/Images/Icon.ico?raw=true</PackageIconUrl>
+		<PackageIcon>Icon_64x64.png</PackageIcon>
 		<RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
-		<RepositoryType>GitHub</RepositoryType>
+		<RepositoryType>git</RepositoryType>
 		<PackageTags>IoT Gateway Resources</PackageTags>
-		<NeutralLanguage>English</NeutralLanguage>
+		<NeutralLanguage>en</NeutralLanguage>
 		<AssemblyVersion>1.0.0</AssemblyVersion>
 		<FileVersion>1.0.0</FileVersion>
 		<GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
@@ -217,7 +217,6 @@
 		<None Remove="Root\MarkdownLab\MarkdownLabXaml.ws" />
 		<None Remove="Root\MarkdownLab\MarkdownLabXml.ws" />
 		<None Remove="Root\Master.md" />
-		<None Remove="Root\GlobalComponents.js" />
 		<None Remove="Root\PlantUmlLab\Examples\Activity.uml" />
 		<None Remove="Root\PlantUmlLab\Examples\Archimate.uml" />
 		<None Remove="Root\PlantUmlLab\Examples\Class.uml" />
@@ -272,6 +271,10 @@
 		<None Remove="Waher.IoTGateway.Resources.manifest" />
 		<None Update="README.md" Pack="true" PackagePath="\" />
 		<None Include="..\LICENSE.txt">
+			<Pack>True</Pack>
+			<PackagePath />
+		</None>
+		<None Include="..\Images\Icon_64x64.png">
 			<Pack>True</Pack>
 			<PackagePath />
 		</None>
@@ -935,9 +938,6 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 		<Content Include="Root\Master.md">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</Content>
-		<Content Include="Root\GlobalComponents.js">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 		<Content Include="Root\robots.txt">

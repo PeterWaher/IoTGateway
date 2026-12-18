@@ -2345,8 +2345,14 @@ namespace Waher.Networking.HTTP
 
 					bool Encrypted = this.client.IsEncrypted;
 #if !WINDOWS_UWP
-					int Strength = Encrypted ? Math.Min(
-						this.client.CipherStrength, this.client.KeyExchangeStrength) : 0;
+					int Strength = Encrypted ? this.client.CipherStrength : 0;
+
+					if (Encrypted &&
+						this.client.KeyExchangeStrength > 0 &&
+						this.client.KeyExchangeStrength < Strength)
+					{
+						Strength = this.client.KeyExchangeStrength;
+					}
 #endif
 					foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
 					{

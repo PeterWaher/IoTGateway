@@ -121,6 +121,19 @@ namespace Waher.Networking.XMPP.Test
 				this.webServer.Add(Sniffer);
 		}
 
+		public override async Task ConnectClients(int SecurityStrength, bool P2p)
+		{
+			await base.ConnectClients(SecurityStrength, P2p);
+
+			if (P2p)
+			{
+				// client1 is now the peer-to-peer client. Send HTTPX requests over it,
+				// instead of over the connection to the XMPP server.
+				this.httpxClient1?.Dispose();
+				this.httpxClient1 = new HttpxClient(this.client1, this.endpointSecurity1, 8192);
+			}
+		}
+
 		public override void PrepareClient2(XmppClient Client, int SecurityStrength, bool P2p)
 		{
 			base.PrepareClient2(Client, SecurityStrength, P2p);
@@ -129,6 +142,16 @@ namespace Waher.Networking.XMPP.Test
 			{
 				RequiresE2e = true
 			};
+
+			if (P2p)
+			{
+				// Answer HTTPX requests received over the peer-to-peer connection too.
+				this.serverless2.OnNewXmppClient += (sender, e) =>
+				{
+					this.httpxServer?.RegisterHandlers(e.Client);
+					return Task.CompletedTask;
+				};
+			}
 		}
 
 		public override Task DisposeClients()
@@ -691,9 +714,15 @@ namespace Waher.Networking.XMPP.Test
 					}
 				}, Nr);
 
-			Assert.AreEqual(0, WaitHandle.WaitAny([Done1, Error1], 5000), "Response not returned.");
-			Assert.AreEqual(0, WaitHandle.WaitAny([Done2, Error2], 5000), "Data not returned.");
+			// The 1 MB payload is echoed in about 170 chunks in each direction, and every chunk is
+			// signed and verified by the endpoints. With NIST P-521 or Brainpool P-512, this takes
+			// about 18 s per direction, so the timeouts must allow for both directions.
+
+			Assert.AreEqual(0, WaitHandle.WaitAny([Done1, Error1], PostTimeoutMs), "Response not returned.");
+			Assert.AreEqual(0, WaitHandle.WaitAny([Done2, Error2], PostTimeoutMs), "Data not returned.");
 		}
+
+		private const int PostTimeoutMs = 60000;
 
 		[TestMethod]
 		[DataRow(AsymmetricCipher.BrainpoolP160, 80, SymmetricCipher.Aes256, false)]

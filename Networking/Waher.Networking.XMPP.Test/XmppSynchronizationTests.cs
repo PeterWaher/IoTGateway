@@ -113,6 +113,7 @@ namespace Waher.Networking.XMPP.Test
 			ManualResetEvent Done = new(false);
 			ManualResetEvent Error = new(false);
 			double HfToMs = 1e3 / this.synchronizationClient1.HfFrequency;
+			int TimeoutMs = RecordsLeft * IntervalMs + 30000;	// One record per interval, plus margin.
 
 			w.WriteLine("Date\tTime\tRaw Latency (ms)\tRaw Difference (ms)\tLatency Spike\tDifference Spike\tFiltered Latency (ms)\tFiltered Difference (ms)\tAvg Latency (ms)\tAvg Difference (ms)\tRaw HF Latency (ms)\tRaw HF Difference (ms)\tHF Latency Spike\tHF Difference Spike\tFiltered HF Latency (ms)\tFiltered HF Difference (ms)\tAvg HF Latency (ms)\tAvg HF Difference (ms)");
 
@@ -200,7 +201,7 @@ namespace Waher.Networking.XMPP.Test
 					return Task.CompletedTask;
 				}, null);
 
-				Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], 5000));
+				Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], TimeoutMs));
 			}
 			finally
 			{

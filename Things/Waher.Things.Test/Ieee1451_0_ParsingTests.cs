@@ -23,9 +23,9 @@ namespace Waher.Things.Test
 		}
 
 		[TestMethod]
-		[DataRow("AgECAEUAAAAwOQAwOQAwOQfoBUk2WZAAMDkAMDkAMDkH6AVJOC5QhiWKC3L2EtaHB+gFSRHc8AABMjk4LjE1AAAAZwFGxwD/sRM=", false)]   // Source: ubi.pt
-		[DataRow("MFsAHV8xNDUxLjEuNi9EMC85OUJJTkRURVNUL25jYXAwAQgCAAAAPMK/wrfDpyVzZsK8wrbDlAkAAAAAAAAAAAAAAAAAAAAAbmNhcDAAAAAAAAAAAAAAAAEKAQEB", true)]   // Source Nishisan
-		public void Test_01_ParseMessage(string Base64Encoded, bool IncludesMqttPackage)
+		[DataRow("AgECAEUAAAAwOQAwOQAwOQfoBUk2WZAAMDkAMDkAMDkH6AVJOC5QhiWKC3L2EtaHB+gFSRHc8AABMjk4LjE1AAAAZwFGxwD/sRM=", false, 0)]   // Source: ubi.pt
+		[DataRow("MFsAHV8xNDUxLjEuNi9EMC85OUJJTkRURVNUL25jYXAwAQgCAAAAPMK/wrfDpyVzZsK8wrbDlAkAAAAAAAAAAAAAAAAAAAAAbmNhcDAAAAAAAAAAAAAAAAEKAQEB", true, 55)]   // Source Nishisan. Malformed: header declares body length 0 (01 08 02 00 00), and the UUID that follows is UTF-8 encoded (C2 BF C2 B7 C3 A7 ... instead of BF B7 E7 ...), so the remaining 55 bytes are returned as the tail.
+		public void Test_01_ParseMessage(string Base64Encoded, bool IncludesMqttPackage, int ExpectedTailLength)
 		{
 			byte[] Bin = Convert.FromBase64String(Base64Encoded);
 			if (IncludesMqttPackage)
@@ -37,7 +37,7 @@ namespace Waher.Things.Test
 			Assert.IsNotNull(Message = Ieee1451Parser.TryParseMessage(Bin));
 			Assert.IsNotNull(Message.Body);
 			Assert.IsNotNull(Message.Tail);
-			Assert.IsEmpty(Message.Tail);
+			Assert.HasCount(ExpectedTailLength, Message.Tail);
 
 			Console.Out.WriteLine("NetworkServiceType: " + Message.NetworkServiceType.ToString());
 			Console.Out.WriteLine("NetworkServiceId: " + Message.NetworkServiceIdName + " (" + Message.NetworkServiceId.ToString() + ")");

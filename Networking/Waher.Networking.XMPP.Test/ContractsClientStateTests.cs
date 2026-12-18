@@ -843,9 +843,13 @@ namespace Waher.Networking.XMPP.Test
 			});
 		}
 
+		// Guards against hangs only. Key generation and database writes can take several seconds
+		// when the whole solution's tests run, so a tight limit gives false failures.
+		private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(30);
+
 		private static async Task AwaitOrTimeout(Task OperationTask, string Operation)
 		{
-			if (await Task.WhenAny(OperationTask, Task.Delay(TimeSpan.FromSeconds(5))) != OperationTask)
+			if (await Task.WhenAny(OperationTask, Task.Delay(OperationTimeout)) != OperationTask)
 				Assert.Fail(Operation + " timed out.");
 
 			await OperationTask;
@@ -853,7 +857,7 @@ namespace Waher.Networking.XMPP.Test
 
 		private static async Task<T> AwaitOrTimeout<T>(Task<T> OperationTask, string Operation)
 		{
-			if (await Task.WhenAny(OperationTask, Task.Delay(TimeSpan.FromSeconds(5))) != OperationTask)
+			if (await Task.WhenAny(OperationTask, Task.Delay(OperationTimeout)) != OperationTask)
 				Assert.Fail(Operation + " timed out.");
 
 			return await OperationTask;

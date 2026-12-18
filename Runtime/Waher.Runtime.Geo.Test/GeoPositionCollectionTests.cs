@@ -44,7 +44,7 @@
 		{
 			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
 			GeoSpatialObject Object1 = new("37.7749,-122.4194", true);
-			GeoSpatialObject DuplicateObject = new("37.7749,-122.4194", true);
+			GeoSpatialObject DuplicateObject = new("37.7749,-122.4194", false);	// Same GeoId, different object (references compare by value)
 
 			Collection.Add(Object1);
 			Assert.Throws<ArgumentException>(() => Collection.Add(DuplicateObject));
@@ -296,7 +296,7 @@
 		{
 			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
 			GeoSpatialObject Object1 = new("37.7749,-122.4194", true);
-			GeoSpatialObject Object2 = new("37.7749,-122.4194", true); // Same GeoId, different instance
+			GeoSpatialObject Object2 = new("37.7749,-122.4194", false); // Same GeoId, different object (references compare by value)
 
 			// Add the first object to the collection
 			Collection.Add(Object1);
@@ -824,7 +824,7 @@
 		{
 			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
 			GeoSpatialObject Object1 = new("37.7749,-122.4194", true);
-			GeoSpatialObject Object2 = new("37.7749,-122.4194", true); // Same GeoId, different instance
+			GeoSpatialObject Object2 = new("37.7749,-122.4194", false); // Same GeoId, different object (references compare by value)
 
 			// Add the first object to the collection
 			Collection.Add(Object1);

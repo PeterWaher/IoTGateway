@@ -271,7 +271,7 @@ namespace Waher.Runtime.Collections.Test
 				List.AddLastItem(i);
 
 			Assert.AreEqual(10000, List.Count);
-			Assert.IsEmpty(List);
+			Assert.AreEqual(0, List.FirstItem);
 			Assert.AreEqual(9999, List.LastItem);
 
 			// Remove elements from the beginning
@@ -296,7 +296,7 @@ namespace Waher.Runtime.Collections.Test
 
 			Assert.AreEqual(5000, List.Count);
 			Assert.AreEqual(-4999, List.FirstItem);
-			Assert.IsEmpty(List);
+			Assert.AreEqual(0, List.LastItem);
 		}
 
 		[TestMethod]
@@ -330,7 +330,7 @@ namespace Waher.Runtime.Collections.Test
 
 			Assert.AreEqual(5000, List.Count);
 			Assert.AreEqual(-4999, List.FirstItem);
-			Assert.IsEmpty(List);
+			Assert.AreEqual(0, List.LastItem);
 		}
 		[TestMethod]
 		public void Test_029_Indexer_Get()
@@ -1456,7 +1456,7 @@ namespace Waher.Runtime.Collections.Test
 			for (int i = 0; i < 4; i++)
 				List.Add(i);
 
-			Assert.IsEmpty(List);
+			Assert.AreEqual(0, List.FirstItem);
 
 			List.FirstItem = 10;
 			Assert.AreEqual(10, List.FirstItem);
@@ -1476,7 +1476,7 @@ namespace Waher.Runtime.Collections.Test
 			for (int i = 0; i < 8; i++)
 				List.Add(i);
 
-			Assert.IsEmpty(List);
+			Assert.AreEqual(0, List.FirstItem);
 
 			List.FirstItem = 10;
 			Assert.AreEqual(10, List.FirstItem);

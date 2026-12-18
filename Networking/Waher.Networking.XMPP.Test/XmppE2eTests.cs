@@ -872,9 +872,6 @@ namespace Waher.Networking.XMPP.Test
 			int SecurityStrength, SymmetricCipher SymmetricCipherType)
 		{
 			this.PrepareEndpoints(AsymmetricCipherType, SecurityStrength, SymmetricCipherType);
-		
-			IE2eEndpoint Endpoint1 = this.endpoints1?[0];
-			IE2eEndpoint Endpoint2 = this.endpoints2?[0];
 
 			byte[] Data = new byte[1024];
 			using (RandomNumberGenerator Rnd = RandomNumberGenerator.Create())
@@ -882,18 +879,22 @@ namespace Waher.Networking.XMPP.Test
 				Rnd.GetBytes(Data);
 			}
 
-			byte[] Encrypted = Endpoint1.DefaultSymmetricCipher.Encrypt(
-				"ID", "Type", "From", "To", 1, Data, Endpoint1, Endpoint2);
-			byte[] Decrypted = Endpoint2.DefaultSymmetricCipher.Decrypt(
-				"ID", "Type", "From", "To", Encrypted, Endpoint1, Endpoint2);
+			foreach ((IE2eEndpoint Endpoint1, IE2eEndpoint Endpoint2, IE2eSymmetricCipher Cipher) in
+				this.GetEndpointPairs(SecurityStrength, SymmetricCipherType))
+			{
+				byte[] Encrypted = Cipher.Encrypt(
+					"ID", "Type", "From", "To", 1, Data, Endpoint1, Endpoint2);
+				byte[] Decrypted = Cipher.Decrypt(
+					"ID", "Type", "From", "To", Encrypted, Endpoint1, Endpoint2);
 
-			Assert.IsNotNull(Decrypted, "Decryption failed.");
+				Assert.IsNotNull(Decrypted, "Decryption failed: " + Endpoint1.LocalName);
 
-			int i, c = Data.Length;
-			Assert.HasCount(c, Decrypted, "Length mismatch.");
+				int i, c = Data.Length;
+				Assert.HasCount(c, Decrypted, "Length mismatch: " + Endpoint1.LocalName);
 
-			for (i = 0; i < c; i++)
-				Assert.AreEqual(Data[i], Decrypted[i], "Encryption/Decryption failed.");
+				for (i = 0; i < c; i++)
+					Assert.AreEqual(Data[i], Decrypted[i], "Encryption/Decryption failed: " + Endpoint1.LocalName);
+			}
 		}
 
 		[TestMethod]
@@ -971,9 +972,6 @@ namespace Waher.Networking.XMPP.Test
 		{
 			this.PrepareEndpoints(AsymmetricCipherType, SecurityStrength, SymmetricCipherType);
 
-			IE2eEndpoint Endpoint1 = this.endpoints1?[0];
-			IE2eEndpoint Endpoint2 = this.endpoints2?[0];
-
 			MemoryStream Data = new();
 			byte[] Temp = new byte[1024];
 			byte[] Temp2 = new byte[1024];
@@ -988,37 +986,41 @@ namespace Waher.Networking.XMPP.Test
 				}
 			}
 
-			MemoryStream Encrypted = new();
-
-			Data.Position = 0;
-			await Endpoint1.DefaultSymmetricCipher.Encrypt(
-				"ID", "Type", "From", "To", 1, Data, Encrypted, Endpoint1, Endpoint2);
-
-			Encrypted.Position = 0;
-			Stream Decrypted = await Endpoint2.DefaultSymmetricCipher.Decrypt(
-				"ID", "Type", "From", "To", Encrypted, Endpoint1, Endpoint2);
-
-			Assert.IsNotNull(Decrypted, "Decryption failed.");
-
-			long c = Data.Length;
-			Assert.AreEqual(c, Decrypted.Length, "Length mismatch.");
-
-			Decrypted.Position = 0;
-			Data.Position = 0;
-
-			while (true)
+			foreach ((IE2eEndpoint Endpoint1, IE2eEndpoint Endpoint2, IE2eSymmetricCipher Cipher) in
+				this.GetEndpointPairs(SecurityStrength, SymmetricCipherType))
 			{
-				i = await Data.ReadAsync(Temp, 0, Temp.Length, CancellationToken.None);
-				Assert.AreEqual(i, await Decrypted.ReadAsync(Temp2, 0, Temp2.Length,
-					CancellationToken.None));
+				MemoryStream Encrypted = new();
 
-				if (i <= 0)
-					break;
+				Data.Position = 0;
+				await Cipher.Encrypt(
+					"ID", "Type", "From", "To", 1, Data, Encrypted, Endpoint1, Endpoint2);
 
-				while (i > 0)
+				Encrypted.Position = 0;
+				Stream Decrypted = await Cipher.Decrypt(
+					"ID", "Type", "From", "To", Encrypted, Endpoint1, Endpoint2);
+
+				Assert.IsNotNull(Decrypted, "Decryption failed: " + Endpoint1.LocalName);
+
+				long c = Data.Length;
+				Assert.AreEqual(c, Decrypted.Length, "Length mismatch: " + Endpoint1.LocalName);
+
+				Decrypted.Position = 0;
+				Data.Position = 0;
+
+				while (true)
 				{
-					i--;
-					Assert.AreEqual(Temp[i], Temp2[i], "Encryption/Decryption failed.");
+					i = await Data.ReadAsync(Temp, 0, Temp.Length, CancellationToken.None);
+					Assert.AreEqual(i, await Decrypted.ReadAsync(Temp2, 0, Temp2.Length,
+						CancellationToken.None));
+
+					if (i <= 0)
+						break;
+
+					while (i > 0)
+					{
+						i--;
+						Assert.AreEqual(Temp[i], Temp2[i], "Encryption/Decryption failed: " + Endpoint1.LocalName);
+					}
 				}
 			}
 		}

@@ -51,10 +51,16 @@ namespace Waher.Networking.XMPP.Test
 				typeof(RuntimeSettings).Assembly,
 				typeof(RuntimeCounters).Assembly,
 				typeof(CaseInsensitiveString).Assembly,
-				typeof(global::Waher.Security.E2EE.E2eEndpoint).Assembly,						// RSA endpoint, AES-256
-				typeof(global::Waher.Security.EllipticCurves.E2EE.NistP256Endpoint).Assembly,	// ECC endpoints
-				typeof(global::Waher.Security.ChaChaPoly.E2EE.ChaCha20).Assembly,				// ChaCha20, AEAD-ChaCha20-Poly1305
-				typeof(global::Waher.Security.PQC.E2EE.ModuleLattice128Endpoint).Assembly);	// ML-KEM endpoints
+				typeof(Security.E2EE.E2eEndpoint).Assembly,						// RSA endpoint, AES-256
+				typeof(Security.EllipticCurves.E2EE.NistP256Endpoint).Assembly,	// ECC endpoints
+				typeof(Security.ChaChaPoly.E2EE.ChaCha20).Assembly,				// ChaCha20, AEAD-ChaCha20-Poly1305
+				typeof(Security.PQC.E2EE.ModuleLattice128Endpoint).Assembly);	// ML-KEM endpoints
+
+			// The first E2E key lookup builds the endpoint templates, which takes 3-4 s (RSA-4096 key
+			// generation). Do it here, so the first E2E test does not time out waiting for it.
+			Security.E2EE.E2eEndpoint.TryGetEndpoint("x25519",
+				Security.E2EE.E2eEndpoint.IoTHarmonizationE2ECurrent,
+				out Security.IE2eEndpoint _);
 		}
 
 		[ClassInitialize]

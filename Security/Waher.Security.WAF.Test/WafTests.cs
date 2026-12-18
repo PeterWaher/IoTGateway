@@ -66,6 +66,8 @@ namespace Waher.Security.WAF.Test
 
 			Log.Register(auditor);
 
+			await ResetEndpoint();	// State is persisted. Start each run from a clean state.
+
 			InternetContent.SetDefaultTimeout(3000, false);
 		}
 
@@ -102,6 +104,14 @@ namespace Waher.Security.WAF.Test
 		}
 
 		public TestContext TestContext { get; set; }
+
+		/// <summary>
+		/// Unblocks the local endpoint, clears all its login counters and timestamps, and persists the result.
+		/// </summary>
+		private static Task ResetEndpoint()
+		{
+			return auditor.UnblockAndReset("[::1]");
+		}
 
 		private Task SetupServer(string FirewallFileName)
 		{
@@ -584,7 +594,7 @@ namespace Waher.Security.WAF.Test
 			}
 			finally
 			{
-				EP.Blocked = false;
+				await ResetEndpoint();
 			}
 		}
 
@@ -618,8 +628,7 @@ namespace Waher.Security.WAF.Test
 			}
 			finally
 			{
-				EP.State[0] = 0;
-				EP.Timestamps[0] = DateTime.MinValue;
+				await ResetEndpoint();
 			}
 		}
 
@@ -648,7 +657,7 @@ namespace Waher.Security.WAF.Test
 			}
 			finally
 			{
-				EP.Blocked = false;
+				await ResetEndpoint();
 			}
 		}
 
@@ -1049,15 +1058,13 @@ namespace Waher.Security.WAF.Test
 		public async Task Test_054_BlockEndpoint(string Resource, int ExpectedStatusCode,
 			bool Encrypted)
 		{
-			RemoteEndpoint EP = await auditor.GetAnnotatedStateObject("[::1]", true);
-
 			try
 			{
 				await this.Get(Resource, ExpectedStatusCode, Encrypted);
 			}
 			finally
 			{
-				EP.Blocked = false;
+				await ResetEndpoint();
 			}
 		}
 
@@ -1438,10 +1445,7 @@ namespace Waher.Security.WAF.Test
 		public async Task Test_078_AuditFailure(string Resource, int ExpectedStatusCode,
 			bool Encrypted, int NrConnections)
 		{
-			RemoteEndpoint EP = await auditor.GetAnnotatedStateObject("[::1]", true);
-			EP.Blocked = false;
-			EP.State[0] = 0;
-			EP.Timestamps[0] = DateTime.MinValue;
+			await ResetEndpoint();
 
 			try
 			{
@@ -1450,9 +1454,7 @@ namespace Waher.Security.WAF.Test
 			}
 			finally
 			{
-				EP.Blocked = false;
-				EP.State[0] = 0;
-				EP.Timestamps[0] = DateTime.MinValue;
+				await ResetEndpoint();
 			}
 		}
 
@@ -1465,10 +1467,7 @@ namespace Waher.Security.WAF.Test
 		public async Task Test_079_AuditSuccess(string Resource, int ExpectedStatusCode,
 			bool Encrypted, int NrConnections)
 		{
-			RemoteEndpoint EP = await auditor.GetAnnotatedStateObject("[::1]", true);
-			EP.Blocked = false;
-			EP.State[0] = 0;
-			EP.Timestamps[0] = DateTime.MinValue;
+			await ResetEndpoint();
 
 			try
 			{
@@ -1477,9 +1476,7 @@ namespace Waher.Security.WAF.Test
 			}
 			finally
 			{
-				EP.Blocked = false;
-				EP.State[0] = 0;
-				EP.Timestamps[0] = DateTime.MinValue;
+				await ResetEndpoint();
 			}
 		}
 

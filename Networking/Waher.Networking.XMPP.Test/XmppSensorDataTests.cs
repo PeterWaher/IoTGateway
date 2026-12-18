@@ -436,7 +436,7 @@ namespace Waher.Networking.XMPP.Test
 				await this.sensorServer.NewMomentaryValues(new QuantityField(ThingReference.Empty, DateTime.Now, "Temperature", this.temp, 1, "C",
 					FieldType.Momentary, FieldQoS.AutomaticReadout));
 
-				Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], 5000), "Subscription not performed correctly");
+				Assert.AreEqual(0, WaitHandle.WaitAny([Done, Error], 10000), "Subscription not performed correctly");	// Reported at MaxInterval (5 s).
 
 				Done.Reset();
 				await Request.Unsubscribe();
@@ -444,7 +444,7 @@ namespace Waher.Networking.XMPP.Test
 				await this.sensorServer.NewMomentaryValues(new QuantityField(ThingReference.Empty, DateTime.Now, "Temperature", this.temp, 1, "C",
 					FieldType.Momentary, FieldQoS.AutomaticReadout));
 
-				Assert.AreEqual(WaitHandle.WaitTimeout, WaitHandle.WaitAny([Done, Error], 5000), "Unsubscription not performed correctly");
+				Assert.AreEqual(WaitHandle.WaitTimeout, WaitHandle.WaitAny([Done, Error], 10000), "Unsubscription not performed correctly");	// Longer than MaxInterval.
 			}
 			finally
 			{

@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -105,17 +106,64 @@ namespace Waher.Networking.XMPP.Test.E2eTests
 			}
 		}
 
-		private static void PrepareEndpoint(AsymmetricCipher AsymmetricCipherType,
-			int SecurityStrength, SymmetricCipher SymmetricCipherType,
-			out IE2eEndpoint Endpoint)
+		/// <summary>
+		/// Gets the pairs of endpoints to test encryption with, without a network connection.
+		/// For ephemeral keys, the endpoints are created the same way <see cref="EndpointSecurity"/>
+		/// creates them, and each endpoint type is tested.
+		/// </summary>
+		protected IEnumerable<(IE2eEndpoint, IE2eEndpoint, IE2eSymmetricCipher)> GetEndpointPairs(
+			int SecurityStrength, SymmetricCipher SymmetricCipherType)
 		{
-			IE2eSymmetricCipher SymmetricCipher2 = SymmetricCipherType switch
+			if (this.endpoints1 is not null)
+			{
+				yield return (this.endpoints1[0], this.endpoints2[0], this.endpoints1[0].DefaultSymmetricCipher);
+				yield break;
+			}
+
+			IE2eEndpoint[] Local = E2eEndpoint.CreateEndpoints(SecurityStrength, 0, int.MaxValue);
+			IE2eEndpoint[] Remote = E2eEndpoint.CreateEndpoints(SecurityStrength, 0, int.MaxValue);
+			IE2eSymmetricCipher Cipher = CreateSymmetricCipher(SymmetricCipherType);
+
+			try
+			{
+				Assert.AreNotEqual(0, Local.Length, "No ephemeral endpoints created.");
+
+				foreach (IE2eEndpoint Endpoint1 in Local)
+				{
+					IE2eEndpoint Endpoint2 = Array.Find(Remote, P =>
+						P.Namespace == Endpoint1.Namespace && P.LocalName == Endpoint1.LocalName);
+
+					Assert.IsNotNull(Endpoint2, "No matching ephemeral endpoint: " + Endpoint1.LocalName);
+
+					yield return (Endpoint1, Endpoint2, Cipher);
+				}
+			}
+			finally
+			{
+				foreach (IE2eEndpoint Endpoint in Local)
+					Endpoint.Dispose();
+
+				foreach (IE2eEndpoint Endpoint in Remote)
+					Endpoint.Dispose();
+			}
+		}
+
+		private static IE2eSymmetricCipher CreateSymmetricCipher(SymmetricCipher SymmetricCipherType)
+		{
+			return SymmetricCipherType switch
 			{
 				SymmetricCipher.Aes256 => new Aes256(),
 				SymmetricCipher.ChaCha20 => new ChaCha20(),
 				SymmetricCipher.AeadChaCha20Poly1305 => new AeadChaCha20Poly1305(),
 				_ => throw new ArgumentException("Invalid symmetric cipher type.", nameof(SymmetricCipherType)),
 			};
+		}
+
+		private static void PrepareEndpoint(AsymmetricCipher AsymmetricCipherType,
+			int SecurityStrength, SymmetricCipher SymmetricCipherType,
+			out IE2eEndpoint Endpoint)
+		{
+			IE2eSymmetricCipher SymmetricCipher2 = CreateSymmetricCipher(SymmetricCipherType);
 
 			if (AsymmetricCipherType == AsymmetricCipher.Rsa)
 			{
@@ -164,6 +212,27 @@ namespace Waher.Networking.XMPP.Test.E2eTests
 
 			SubscribedTo(this.client01 ?? this.client1, this.client02 ?? this.client2);
 			SubscribedTo(this.client02 ?? this.client2, this.client01 ?? this.client1);
+
+			// E2E keys are learnt from presence. Until a client has received the other client's
+			// presence, it cannot encrypt to it, and messages are sent unencrypted (or not at all).
+			await WaitForE2eKey(this.endpointSecurity1, (this.client02 ?? this.client2).FullJID, "Client 1");
+			await WaitForE2eKey(this.endpointSecurity2, (this.client01 ?? this.client1).FullJID, "Client 2");
+		}
+
+		private static async Task WaitForE2eKey(EndpointSecurity Security, string RemoteFullJid, string Name)
+		{
+			if (Security is null)
+				return;
+
+			DateTime Timeout = DateTime.Now.AddSeconds(10);
+
+			while (!Security.ContainsKey(RemoteFullJid))
+			{
+				if (DateTime.Now >= Timeout)
+					Assert.Fail(Name + " did not receive E2E keys from " + RemoteFullJid + ".");
+
+				await Task.Delay(50);
+			}
 		}
 
 		private static void SubscribedTo(XmppClient From, XmppClient To)

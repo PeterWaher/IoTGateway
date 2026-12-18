@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -92,6 +95,23 @@ namespace Waher.Utility.Install
 	public class Program
 	{
 		public static int Main(string[] args)
+		{
+			try
+			{
+				return Run(args);
+			}
+			catch (Exception ex)
+			{
+				// Only reached if the utility cannot start, for instance if an assembly it depends on is missing,
+				// or has the wrong version. Run() handles all other errors. System.Console is used, as the
+				// libraries that failed to load may be the ones used for output.
+
+				System.Console.Error.WriteLine("Unable to start the installation utility: " + ex.Message);
+				return -1;
+			}
+		}
+
+		private static int Run(string[] args)
 		{
 			try
 			{
@@ -374,16 +394,18 @@ namespace Waher.Utility.Install
 								ConsoleOut.WriteLine("Making sure server is closed...");
 
 							GatewayRunning = new Mutex(false, "Waher.IoTGateway.Running" + Suffix);
-							if (!GatewayRunning.WaitOne(Timeout.Value))
+							if (!WaitOne(GatewayRunning, Timeout.Value))
 								throw new Exception("The IoT Gateway did not stop within the given time period.");
 
 							GatewayRunningLocked = true;
 
 							StartingServer = new Mutex(false, "Waher.IoTGateway.Starting" + Suffix);
-							if (!StartingServer.WaitOne(Timeout.Value))
+							if (!WaitOne(StartingServer, Timeout.Value))
 								throw new Exception("The IoT Gateway is starting in another process, and is unable to stop within the given time period.");
 
 							StartingServerLocked = true;
+
+							WaitForServerToExit(ServerApplication, Timeout.Value, Verbose);
 
 							if (Verbose)
 								ConsoleOut.WriteLine("Server is closed. Proceeding...");
@@ -735,6 +757,213 @@ namespace Waher.Utility.Install
 #pragma warning restore CA1416 // Validate platform compatibility
 		}
 
+		private static bool WaitOne(Mutex Mutex, int Timeout)
+		{
+			try
+			{
+				return Mutex.WaitOne(Timeout);
+			}
+			catch (AbandonedMutexException)
+			{
+				return true;    // The process owning the mutex ended without releasing it. The mutex is now owned by this thread.
+			}
+		}
+
+		/// <summary>
+		/// Waits for processes running the server application to exit. The server releases its mutexes
+		/// before its process has exited, and files the process has loaded cannot be replaced until it has.
+		/// </summary>
+		/// <param name="ServerApplication">Server application.</param>
+		/// <param name="Timeout">Maximum time to wait, in milliseconds.</param>
+		/// <param name="Verbose">If waiting should be reported on the console.</param>
+		private static void WaitForServerToExit(string ServerApplication, int Timeout, bool Verbose)
+		{
+			if (string.IsNullOrEmpty(ServerApplication))
+				return;
+
+			string FullFileName = Path.GetFullPath(ServerApplication);
+			string ProcessName = Path.GetFileNameWithoutExtension(FullFileName);
+			DateTime Start = DateTime.UtcNow;
+			DateTime Due = Start.AddMilliseconds(Timeout);
+			bool Waiting = false;
+
+			while (FindProcess(ProcessName, FullFileName) is int ProcessId)
+			{
+				if (DateTime.UtcNow >= Due)
+					throw new Exception("The IoT Gateway process (" + ProcessId.ToString() + ") did not exit within the given time period.");
+
+				if (!Waiting)
+				{
+					Waiting = true;
+
+					if (Verbose)
+						ConsoleOut.WriteLine("Waiting for server process " + ProcessId.ToString() + " to exit...");
+				}
+
+				Thread.Sleep(250);
+			}
+
+			if (Waiting && Verbose)
+			{
+				ConsoleOut.WriteLine("Server process exited after " +
+					DateTime.UtcNow.Subtract(Start).TotalSeconds.ToString("F1") + " seconds.");
+			}
+		}
+
+		/// <summary>
+		/// Finds a process, other than the current one, running a given executable file.
+		/// </summary>
+		/// <param name="ProcessName">Process name.</param>
+		/// <param name="FullFileName">Full path of the executable file.</param>
+		/// <returns>Process ID, if found, null otherwise.</returns>
+		private static int? FindProcess(string ProcessName, string FullFileName)
+		{
+			bool IsWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+			StringComparison Comparison = IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+			int CurrentProcessId = Environment.ProcessId;
+			bool? InUse = null;
+			int? Result = null;
+
+			foreach (Process P in Process.GetProcessesByName(ProcessName))
+			{
+				try
+				{
+					if (!Result.HasValue && P.Id != CurrentProcessId)
+					{
+						string FileName = GetProcessFileName(P);
+
+						if (string.IsNullOrEmpty(FileName))
+						{
+							// The file name cannot be read, for instance if the process runs under another account,
+							// and the utility is not elevated. Other instances of the server, installed in other
+							// folders, have the same process name. On Windows, the executable file of a running
+							// process is locked. Elsewhere, the process is assumed to be the server.
+
+							InUse ??= !IsWindows || FileInUse(FullFileName);
+
+							if (InUse.Value)
+								Result = P.Id;
+						}
+						else if (string.Equals(Path.GetFullPath(FileName), FullFileName, Comparison))
+							Result = P.Id;
+					}
+				}
+				finally
+				{
+					P.Dispose();
+				}
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Checks if a file is locked by another process. On Windows, the executable file of a running process
+		/// cannot be opened for writing.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		/// <returns>If the file is in use.</returns>
+		private static bool FileInUse(string FileName)
+		{
+			try
+			{
+				using FileStream f = new(FileName, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+				return false;
+			}
+			catch (IOException ex) when (ex is not FileNotFoundException && ex is not DirectoryNotFoundException)
+			{
+				return true;
+			}
+			catch (Exception)
+			{
+				return false;   // File missing, or not writable by the utility: Not possible to tell.
+			}
+		}
+
+		/// <summary>
+		/// Gets the full path of the executable file of a process.
+		/// </summary>
+		/// <param name="P">Process.</param>
+		/// <returns>File name, or null if not available.</returns>
+		private static string GetProcessFileName(Process P)
+		{
+			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+			{
+				// Unlike Process.MainModule, this requires only limited query access, and works
+				// for processes of a different bitness.
+
+				IntPtr Handle = OpenProcess(ProcessQueryLimitedInformation, false, P.Id);
+				if (Handle != IntPtr.Zero)
+				{
+					try
+					{
+						char[] Name = new char[1024];
+						int Size = Name.Length;
+
+						if (QueryFullProcessImageName(Handle, 0, Name, ref Size))
+							return new string(Name, 0, Size);
+					}
+					finally
+					{
+						CloseHandle(Handle);
+					}
+				}
+			}
+
+			try
+			{
+				return P.MainModule?.FileName;
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+		}
+
+		private const uint ProcessQueryLimitedInformation = 0x1000;
+
+		[DllImport("kernel32.dll", SetLastError = true)]
+		private static extern IntPtr OpenProcess(uint DesiredAccess, bool InheritHandle, int ProcessId);
+
+		[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static extern bool QueryFullProcessImageName(IntPtr ProcessHandle, uint Flags, [Out] char[] ExeName, ref int Size);
+
+		[DllImport("kernel32.dll", SetLastError = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static extern bool CloseHandle(IntPtr Handle);
+
+		/// <summary>
+		/// Reads the name of an assembly, and the names of the assemblies it references, without loading it.
+		/// A loaded assembly stays locked until the utility exits, and could then not be replaced or removed.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		/// <param name="References">Names of referenced assemblies, or null if the file is not an assembly.</param>
+		/// <returns>Assembly name, or null if the file is not an assembly.</returns>
+		private static AssemblyName ReadAssemblyName(string FileName, out AssemblyName[] References)
+		{
+			using PEReader Reader = new(File.OpenRead(FileName));
+
+			if (Reader.HasMetadata)
+			{
+				MetadataReader Metadata = Reader.GetMetadataReader();
+
+				if (Metadata.IsAssembly)
+				{
+					List<AssemblyName> Result = [];
+
+					foreach (AssemblyReferenceHandle Reference in Metadata.AssemblyReferences)
+						Result.Add(Metadata.GetAssemblyReference(Reference).GetAssemblyName());
+
+					References = [.. Result];
+					return Metadata.GetAssemblyDefinition().GetAssemblyName();
+				}
+			}
+
+			References = null;
+			return null;
+		}
+
 		public static AssemblyName GetAssemblyName(string ServerApplication)
 		{
 			if (ServerApplication.EndsWith(".exe", StringComparison.CurrentCultureIgnoreCase))
@@ -876,8 +1105,9 @@ namespace Waher.Utility.Install
 						if (SourceFileName.EndsWith(".exe", StringComparison.CurrentCultureIgnoreCase) ||
 							SourceFileName.EndsWith(".dll", StringComparison.CurrentCultureIgnoreCase))
 						{
-							Assembly A = Assembly.LoadFrom(SourceFileName);
-							AssemblyName AN = A.GetName();
+							AssemblyName AN = ReadAssemblyName(SourceFileName, out AssemblyName[] References);
+							if (AN is null)
+								continue;   // Not an assembly that needs to be registered in the deps.json file.
 
 							if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)
 							{
@@ -899,7 +1129,7 @@ namespace Waher.Utility.Install
 
 										Dictionary<string, object> Dependencies2 = new();
 
-										foreach (AssemblyName Dependency in A.GetReferencedAssemblies())
+										foreach (AssemblyName Dependency in References)
 											Dependencies2[Dependency.Name] = Dependency.Version.ToString();
 
 										Dictionary<string, object> Runtime = new()
@@ -1269,11 +1499,16 @@ namespace Waher.Utility.Install
 						else
 							Log.Informational("Application file: " + FileName, string.Empty, string.Empty, "FileCopy");
 
+						AssemblyName AN = null;
+
 						if (AppFileName.EndsWith(".exe", StringComparison.CurrentCultureIgnoreCase) ||
 							AppFileName.EndsWith(".dll", StringComparison.CurrentCultureIgnoreCase))
 						{
-							Assembly A = Assembly.LoadFrom(AppFileName);
-							AssemblyName AN = A.GetName();
+							AN = ReadAssemblyName(AppFileName, out _);
+						}
+
+						if (AN is not null)
+						{
 							string Key = AN.Name + "/" + AN.Version.ToString();
 
 							if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)
@@ -1847,18 +2082,21 @@ namespace Waher.Utility.Install
 
 									if (b == 2)
 									{
-										Assembly A;
+										AssemblyName AN;
+										AssemblyName[] References;
 
 										try
 										{
-											A = Assembly.LoadFrom(FileName);
+											AN = ReadAssemblyName(FileName, out References);
 										}
 										catch (Exception)
 										{
-											break;  // Ignore. Not a valid assembly that needs to be registered in the deps.json file.
+											AN = null;
+											References = null;
 										}
 
-										AssemblyName AN = A.GetName();
+										if (AN is null)
+											break;  // Ignore. Not a valid assembly that needs to be registered in the deps.json file.
 
 										if (Deps is not null &&
 											Deps.TryGetValue("targets", out object Obj) &&
@@ -1882,7 +2120,7 @@ namespace Waher.Utility.Install
 
 													Dictionary<string, object> Dependencies2 = new();
 
-													foreach (AssemblyName Dependency in A.GetReferencedAssemblies())
+													foreach (AssemblyName Dependency in References)
 														Dependencies2[Dependency.Name] = Dependency.Version.ToString();
 
 													Dictionary<string, object> Runtime = new()
@@ -1973,81 +2211,67 @@ namespace Waher.Utility.Install
 		private static void CopyFile(Stream Input, string OutputFileName, CopyOptions CopyOptions, ulong Bytes, FileAttributes Attr,
 			DateTime CreationTimeUtc, DateTime LastAccessTimeUtc, DateTime LastWriteTimeUtc, byte[] Buffer)
 		{
+			string Folder = Path.GetDirectoryName(OutputFileName);
+
+			if (!string.IsNullOrEmpty(Folder) && !Directory.Exists(Folder))
+			{
+				Log.Informational("Creating folder " + Folder + ".");
+				Directory.CreateDirectory(Folder);
+			}
+
+			bool Skip;
+
+			switch (CopyOptions)
+			{
+				case CopyOptions.Always:
+				default:
+					Skip = false;
+					break;
+
+				case CopyOptions.IfNewer:
+					Skip = false;
+					if (File.Exists(OutputFileName))
+					{
+						DateTime ExistingLastWriteTime = File.GetLastWriteTimeUtc(OutputFileName);
+						if (ExistingLastWriteTime >= LastWriteTimeUtc)
+							Skip = true;
+						break;
+					}
+					break;
+
+				case CopyOptions.IfNotExists:
+					Skip = File.Exists(OutputFileName);
+					break;
+			}
+
+			if (Skip)
+			{
+				SkipBytes(Input, Bytes, Buffer);
+				return;
+			}
+
+			// A file that cannot be written fails the installation. Skipping it would leave a mix of old
+			// and new files, which the server may not be able to start with.
+
+			using (FileStream f = CreateFileWithRetries(OutputFileName))
+			{
+				ulong c = (ulong)Buffer.Length;
+
+				while (Bytes > 0)
+				{
+					int d = (int)Math.Min(Bytes, c);
+					int e = Input.Read(Buffer, 0, d);
+
+					if (e <= 0)
+						throw new EndOfStreamException("Reading past end-of-file.");
+
+					f.Write(Buffer, 0, e);
+					Bytes -= (uint)e;
+				}
+			}
+
 			try
 			{
-				string Folder = Path.GetDirectoryName(OutputFileName);
-
-				if (!string.IsNullOrEmpty(Folder) && !Directory.Exists(Folder))
-				{
-					Log.Informational("Creating folder " + Folder + ".");
-					Directory.CreateDirectory(Folder);
-				}
-
-				bool Skip;
-
-				switch (CopyOptions)
-				{
-					case CopyOptions.Always:
-					default:
-						Skip = false;
-						break;
-
-					case CopyOptions.IfNewer:
-						Skip = false;
-						if (File.Exists(OutputFileName))
-						{
-							DateTime ExistingLastWriteTime = File.GetLastWriteTimeUtc(OutputFileName);
-							if (ExistingLastWriteTime >= LastWriteTimeUtc)
-								Skip = true;
-							break;
-						}
-						break;
-
-					case CopyOptions.IfNotExists:
-						Skip = File.Exists(OutputFileName);
-						break;
-				}
-
-				if (Skip)
-				{
-					SkipBytes(Input, Bytes, Buffer);
-					return;
-				}
-
-				FileStream f;
-
-				try
-				{
-					f = File.Create(OutputFileName);
-				}
-				catch (Exception ex)
-				{
-					Log.Error(ex);
-					SkipBytes(Input, Bytes, Buffer);
-					return;
-				}
-
-				try
-				{
-					ulong c = (ulong)Buffer.Length;
-
-					while (Bytes > 0)
-					{
-						int d = (int)Math.Min(Bytes, c);
-						int e = Input.Read(Buffer, 0, d);
-
-						if (e <= 0)
-							throw new EndOfStreamException("Reading past end-of-file.");
-
-						f.Write(Buffer, 0, e);
-						Bytes -= (uint)e;
-					}
-				}
-				finally
-				{
-					f.Dispose();
-				}
-
 				File.SetAttributes(OutputFileName, Attr);
 				File.SetCreationTimeUtc(OutputFileName, CreationTimeUtc);
 				File.SetLastAccessTimeUtc(OutputFileName, LastAccessTimeUtc);
@@ -2057,6 +2281,49 @@ namespace Waher.Utility.Install
 			{
 				Log.Error(ex);
 			}
+		}
+
+		/// <summary>
+		/// Creates a file, replacing any existing file. If the existing file is locked, for instance by a process
+		/// that has not exited yet, or by a virus scanner, creation is retried for up to 30 seconds.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		/// <returns>File stream.</returns>
+		private static FileStream CreateFileWithRetries(string FileName)
+		{
+			if (File.Exists(FileName))
+			{
+				FileAttributes Attributes = File.GetAttributes(FileName);
+
+				if (Attributes.HasFlag(FileAttributes.ReadOnly))  // Package attributes are set again once the file is written.
+					File.SetAttributes(FileName, Attributes & ~FileAttributes.ReadOnly);
+			}
+
+			DateTime Start = DateTime.Now;
+			IOException LastException = null;
+
+			do
+			{
+				if (LastException is not null)
+					Thread.Sleep(1000);
+
+				try
+				{
+					return File.Create(FileName);
+				}
+				catch (IOException ex)  // File might be temporarily locked
+				{
+					if (LastException is null)
+						Log.Warning("Unable to write file. Retrying. " + ex.Message, FileName);
+
+					LastException = ex;
+				}
+			}
+			while (DateTime.Now.Subtract(Start).TotalSeconds < 30);
+
+			ExceptionDispatchInfo.Capture(LastException).Throw();
+
+			throw new IOException("Unable to create file " + FileName);
 		}
 
 		private static void SkipBytes(Stream Input, ulong Bytes, byte[] Buffer)
@@ -2211,10 +2478,10 @@ namespace Waher.Utility.Install
 								{
 									FileName = Path.Combine(AppFolder, RelativeName);
 
-									if (b == 2)
+									AssemblyName AN = b == 2 ? ReadAssemblyName(FileName, out _) : null;
+
+									if (AN is not null)
 									{
-										Assembly A = Assembly.LoadFrom(FileName);
-										AssemblyName AN = A.GetName();
 										Key = AN.Name + "/" + AN.Version.ToString();
 
 										if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)

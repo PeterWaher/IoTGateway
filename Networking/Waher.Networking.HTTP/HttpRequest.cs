@@ -306,7 +306,19 @@ namespace Waher.Networking.HTTP
 			get
 			{
 				BinaryTcpClient Client = this.clientConnection.Client;
-				return Client is null ? 0 : Math.Min(Client.CipherStrength, Client.KeyExchangeStrength);
+				if (Client is null)
+					return 0;
+
+				int Strength = Client.CipherStrength;
+				int KeyExchangeStrength = Client.KeyExchangeStrength;
+
+				if (KeyExchangeStrength > 0 &&
+					KeyExchangeStrength < Strength)
+				{
+					Strength = KeyExchangeStrength;
+				}
+
+				return Strength;
 			}
 		}
 #endif

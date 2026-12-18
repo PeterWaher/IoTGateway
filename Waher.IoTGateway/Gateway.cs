@@ -2386,10 +2386,10 @@ namespace Waher.IoTGateway
 
 		/// <summary>
 		/// Copies the installation utility to the InstallUtility subfolder, from where it is run when the
-		/// software is updated, if any of its files in the program folder are newer. The utility is copied
-		/// as a whole, and only if its files in the program folder are consistent, as a mix of old and new
-		/// files may not run. Files the utility depends on, according to its deps.json file, are copied
-		/// even if the manifest file does not list them.
+		/// software is updated, if any of its files in the program folder are newer, or missing in the subfolder.
+		/// The utility is copied as a whole, and only if its files in the program folder are consistent, as a
+		/// mix of old and new files may not run. Files the utility depends on, according to its deps.json file,
+		/// are copied even if the manifest file does not list them.
 		/// </summary>
 		/// <param name="ManifestFileName">File name of manifest of installation utility.</param>
 		private static void CheckInstallUtilityFiles(string ManifestFileName)
@@ -2419,6 +2419,7 @@ namespace Waher.IoTGateway
 					GetRuntimeFiles(DepsFileName, FileNames, Assemblies);
 
 				string InstallUtilityFolder = Path.Combine(runtimeFolder, "InstallUtility");
+				List<string> Changed = new List<string>();
 				bool Update = false;
 
 				foreach (string Name in FileNames.Keys)
@@ -2428,11 +2429,21 @@ namespace Waher.IoTGateway
 						continue;
 
 					string s2 = Path.Combine(InstallUtilityFolder, Name);
-					if (!File.Exists(s2) || File.GetLastWriteTimeUtc(s) > File.GetLastWriteTimeUtc(s2))
+					if (File.Exists(s2))
 					{
-						Update = true;
-						break;
+						DateTime TP = File.GetLastWriteTimeUtc(s);
+						DateTime TP2 = File.GetLastWriteTimeUtc(s2);
+
+						if (TP == TP2 && new FileInfo(s).Length == new FileInfo(s2).Length)
+							continue;   // Same file.
+
+						if (TP > TP2)
+							Update = true;
 					}
+					else
+						Update = true;
+
+					Changed.Add(Name);
 				}
 
 				if (!Update)
@@ -2461,31 +2472,53 @@ namespace Waher.IoTGateway
 					}
 				}
 
+				foreach (string Name in Changed)
+				{
+					string s2 = Path.Combine(InstallUtilityFolder, Name);
+
+					if (File.Exists(s2) && !CanReplace(s2))
+					{
+						Log.Warning("Installation Utility not copied to InstallUtility subfolder, as a file there is in use. " +
+							"A new attempt will be made the next time the service starts.", s2);
+						return;
+					}
+				}
+
 				Log.Notice("Copying Installation Utility executable files to InstallUtility subfolder.");
 
 				if (!Directory.Exists(InstallUtilityFolder))
 					Directory.CreateDirectory(InstallUtilityFolder);
 
-				foreach (string Name in FileNames.Keys)
-				{
-					string s = Path.Combine(runtimeFolder, Name);
-					if (!File.Exists(s))
-						continue;
-
-					string s2 = Path.Combine(InstallUtilityFolder, Name);
-					if (File.Exists(s2) &&
-						File.GetLastWriteTimeUtc(s) == File.GetLastWriteTimeUtc(s2) &&
-						new FileInfo(s).Length == new FileInfo(s2).Length)
-					{
-						continue;   // Same file.
-					}
-
-					File.Copy(s, s2, true);
-				}
+				foreach (string Name in Changed)
+					File.Copy(Path.Combine(runtimeFolder, Name), Path.Combine(InstallUtilityFolder, Name), true);
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex, ManifestFileName);
+			}
+		}
+
+		/// <summary>
+		/// Checks if a file can be replaced, i.e. that it is not locked by a process, and not read-only.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		/// <returns>If the file can be replaced.</returns>
+		private static bool CanReplace(string FileName)
+		{
+			try
+			{
+				using (FileStream f = new FileStream(FileName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+				{
+					return true;
+				}
+			}
+			catch (IOException)
+			{
+				return false;
+			}
+			catch (UnauthorizedAccessException)
+			{
+				return false;
 			}
 		}
 

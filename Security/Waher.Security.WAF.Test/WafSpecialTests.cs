@@ -35,7 +35,7 @@ namespace Waher.Security.WAF.Test
 		private async Task SetupServer(WebApplicationFirewall Firewall)
 		{
 			this.certificate = Certificates.LoadCertificate("Waher.Security.WAF.Test.Data.certificate.pfx", "testexamplecom");  // Certificate from http://www.cert-depot.com/
-			this.server = new([8081], [8088], this.certificate, false,
+			this.server = new([8084], [8091], this.certificate, false,
 				ClientCertificates.Optional, true, [], false)
 			{
 				WebApplicationFirewall = Firewall
@@ -125,8 +125,8 @@ namespace Waher.Security.WAF.Test
 			Client.Options.SetRequestHeader("Origin", "UnitTest");
 
 			Uri Uri = Encrypted
-				? new Uri("wss://localhost:8088" + Resource)
-				: new Uri("ws://localhost:8081" + Resource);
+				? new Uri("wss://localhost:8091" + Resource)
+				: new Uri("ws://localhost:8084" + Resource);
 
 			Handler.SslOptions.RemoteCertificateValidationCallback = delegate (object obj, X509Certificate X509certificate, X509Chain chain, SslPolicyErrors errors)
 			{

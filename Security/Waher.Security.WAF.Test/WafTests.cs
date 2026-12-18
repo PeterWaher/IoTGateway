@@ -124,7 +124,7 @@ namespace Waher.Security.WAF.Test
 		private async Task SetupServer(WebApplicationFirewall Firewall)
 		{
 			this.certificate = Certificates.LoadCertificate("Waher.Security.WAF.Test.Data.certificate.pfx", "testexamplecom");  // Certificate from http://www.cert-depot.com/
-			this.server = new([8081], [8088], this.certificate, false,
+			this.server = new([8084], [8091], this.certificate, false,
 				ClientCertificates.Optional, true, [], false)
 			{
 				WebApplicationFirewall = Firewall
@@ -269,9 +269,9 @@ namespace Waher.Security.WAF.Test
 		private static Uri GetUri(string RelativeUrl, bool Encrypted)
 		{
 			if (Encrypted)
-				return new Uri("https://localhost:8088" + RelativeUrl);
+				return new Uri("https://localhost:8091" + RelativeUrl);
 			else
-				return new Uri("http://localhost:8081" + RelativeUrl);
+				return new Uri("http://localhost:8084" + RelativeUrl);
 		}
 
 		private static void CheckResponse(ContentResponse Response, int ExpectedStatusCode,

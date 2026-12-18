@@ -50,7 +50,7 @@ namespace Waher.WebService.Queue.Test
 
 			string RootFolder = Path.GetFullPath("Root");
 
-			server = new HttpServer(8081);
+			server = new HttpServer(8085);
 			Types.SetModuleParameter("HTTP", server);
 			Types.SetModuleParameter("Root", RootFolder);
 
@@ -102,7 +102,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_01_GetApiDocumentation()
 		{
 			ContentResponse Response = await InternetContent.GetAsync(
-				new Uri("http://localhost:8081/Queues"),
+				new Uri("http://localhost:8085/Queues"),
 				new KeyValuePair<string, string>("Accept", "text/html"));
 
 			Response.AssertOk();
@@ -114,7 +114,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_02_EnqueueDequeue()
 		{
 			ContentResponse Response = await InternetContent.PutAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				"Test message",
 				new KeyValuePair<string, string>("Authorization", "Basic " +
 				Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
@@ -124,7 +124,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.IsNull(Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -141,14 +141,14 @@ namespace Waher.WebService.Queue.Test
 			_ = Task.Delay(2000, CancellationToken.None).ContinueWith(async (_) =>
 			{
 				await InternetContent.PutAsync(
-					new Uri("http://localhost:8081/Queues/Test"),
+					new Uri("http://localhost:8085/Queues/Test"),
 					"Test message",
 					new KeyValuePair<string, string>("Authorization", "Basic " +
 					Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
 			}, CancellationToken.None);
 
 			ContentResponse Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -163,7 +163,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_04_Clear()
 		{
 			ContentResponse Response = await InternetContent.DeleteAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				null,
 				new KeyValuePair<string, string>("Authorization", "Basic " +
 				Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
@@ -177,7 +177,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_05_MultiEnqueueDequeue()
 		{
 			ContentResponse Response = await InternetContent.PutAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				new MixedContent(
 				[
 					await EmbeddedContent.Encode("Test message 1"),
@@ -191,7 +191,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.IsNull(Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Count=2"),
+				new Uri("http://localhost:8085/Queues/Test?Count=2"),
 				null,
 				new KeyValuePair<string, string>("Accept", "multipart/mixed"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -212,14 +212,14 @@ namespace Waher.WebService.Queue.Test
 			_ = Task.Delay(2000, CancellationToken.None).ContinueWith(async (_) =>
 			{
 				await InternetContent.PutAsync(
-					new Uri("http://localhost:8081/Queues/Test"),
+					new Uri("http://localhost:8085/Queues/Test"),
 					"Test message",
 					new KeyValuePair<string, string>("Authorization", "Basic " +
 					Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
 			}, CancellationToken.None);
 
 			ContentResponse Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Count=2&MinTimeout=2000&Timeout=30000"),
+				new Uri("http://localhost:8085/Queues/Test?Count=2&MinTimeout=2000&Timeout=30000"),
 				null,
 				new KeyValuePair<string, string>("Accept", "multipart/mixed"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -237,7 +237,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_07_Timeout()
 		{
 			ContentResponse Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Timeout=2000"),
+				new Uri("http://localhost:8085/Queues/Test?Timeout=2000"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -252,7 +252,7 @@ namespace Waher.WebService.Queue.Test
 		public async Task Test_08_Peek()
 		{
 			ContentResponse Response = await InternetContent.PutAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				"Test message",
 				new KeyValuePair<string, string>("Authorization", "Basic " +
 				Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
@@ -262,7 +262,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.IsNull(Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Peek=1&Timeout=2000"),
+				new Uri("http://localhost:8085/Queues/Test?Peek=1&Timeout=2000"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -273,7 +273,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.AreEqual("Test message", Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Timeout=2000"),
+				new Uri("http://localhost:8085/Queues/Test?Timeout=2000"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -284,7 +284,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.AreEqual("Test message", Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test?Timeout=2000"),
+				new Uri("http://localhost:8085/Queues/Test?Timeout=2000"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +
@@ -331,7 +331,7 @@ namespace Waher.WebService.Queue.Test
 			};
 
 			ContentResponse Response = await InternetContent.PutAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				Event,
 				new KeyValuePair<string, string>("Authorization", "Basic " +
 				Convert.ToBase64String(Encoding.ASCII.GetBytes("Test:Test"))));
@@ -341,7 +341,7 @@ namespace Waher.WebService.Queue.Test
 			Assert.IsNull(Response.Decoded);
 
 			Response = await InternetContent.PostAsync(
-				new Uri("http://localhost:8081/Queues/Test"),
+				new Uri("http://localhost:8085/Queues/Test"),
 				null,
 				new KeyValuePair<string, string>("Accept", "*/*"),
 				new KeyValuePair<string, string>("Authorization", "Basic " +

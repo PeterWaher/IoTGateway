@@ -41,7 +41,7 @@ namespace Waher.Networking.Test
 			if (Directory.Exists("Sniffers\\E2EE"))
 				Directory.Delete("Sniffers\\E2EE", true);
 
-			server = new BinaryTcpServer(true, 8081, TimeSpan.FromSeconds(10), false);
+			server = new BinaryTcpServer(true, 8087, TimeSpan.FromSeconds(10), false);
 
 			server.OnClientConnected += (_, e) =>
 			{
@@ -139,7 +139,7 @@ namespace Waher.Networking.Test
 			serverSniffer.DisableMask();
 
 			this.clientSniffer.Information("Connecting to server...");
-			Assert.IsTrue(await this.client.ConnectAsync("localhost", 8081, true));
+			Assert.IsTrue(await this.client.ConnectAsync("localhost", 8087, true));
 			this.clientSniffer.Information("Connection to server established...");
 		}
 

@@ -174,6 +174,7 @@ namespace Waher.Networking.HTTP.WebSockets
 			await Response.SendResponse();
 
 			await this.Connected.Raise(this, new WebSocketEventArgs(Socket));
+			await Socket.ProcessPendingData();
 		}
 
 		/// <summary>
@@ -242,6 +243,7 @@ namespace Waher.Networking.HTTP.WebSockets
 			await Response.SendResponse();
 
 			await this.Connected.Raise(this, new WebSocketEventArgs(Socket));
+			await Socket.ProcessPendingData();
 		}
 
 		/// <summary>
@@ -253,6 +255,9 @@ namespace Waher.Networking.HTTP.WebSockets
 
 		/// <summary>
 		/// Event raised after connection has been updated to a websocket connection.
+		/// Socket event handlers, such as <see cref="WebSocket.TextReceived"/>, can be
+		/// registered here. Data received from the client is processed after the event
+		/// has been raised, so event handlers should not wait for incoming data.
 		/// </summary>
 		public event EventHandlerAsync<WebSocketEventArgs> Connected = null;
 	}

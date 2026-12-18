@@ -23,11 +23,13 @@ namespace Waher.Networking.HTTP.WebSockets
 		private readonly Http2Stream http2Stream;
 		private readonly byte[] mask = new byte[4];
 		private readonly bool http2;
+		private readonly object synchObj = new object();
 		private HttpClientConnection connection;
 		private WebSocketOpcode opCode;
 		private WebSocketOpcode controlOpCode;
 		private Stream payload = null;
 		private Stream payloadBak = null;
+		private ChunkedList<byte[]> pendingData = null;
 		private int state = 0;
 		private int payloadLen;
 		private int payloadOffset;
@@ -38,6 +40,8 @@ namespace Waher.Networking.HTTP.WebSockets
 		private bool closed = false;
 		private bool writingFragments = false;
 		private bool disposed = false;
+		private bool receptionStopped = false;
+		private volatile bool connected = false;
 
 		internal WebSocket(WebSocketListener WebSocketListener, HttpRequest Request,
 			HttpResponse Response)
@@ -146,6 +150,80 @@ namespace Waher.Networking.HTTP.WebSockets
 			if (this.connection?.HasSniffers ?? false)
 				this.connection?.ReceiveBinary(ConstantBuffer, Data, Offset, NrRead);
 
+			if (!this.connected)
+			{
+				lock (this.synchObj)
+				{
+					if (!this.connected)
+					{
+						// Applications register event handlers when the listener raises its
+						// Connected event, after the response has been sent. Data received
+						// before that is processed afterwards, so that it is not lost.
+
+						byte[] Bin = new byte[NrRead];
+						Buffer.BlockCopy(Data, Offset, Bin, 0, NrRead);
+
+						if (this.pendingData is null)
+							this.pendingData = new ChunkedList<byte[]>();
+
+						this.pendingData.Add(Bin);
+
+						return true;
+					}
+				}
+			}
+
+			if (this.receptionStopped)
+				return false;
+
+			return await this.ProcessData(Data, Offset, NrRead);
+		}
+
+		/// <summary>
+		/// Processes data received before the <see cref="WebSocketListener.Connected"/> event
+		/// was raised. Data received after this call is processed directly.
+		/// </summary>
+		internal async Task ProcessPendingData()
+		{
+			byte[] Data;
+
+			while (true)
+			{
+				lock (this.synchObj)
+				{
+					if (this.disposed || !(this.pendingData?.HasFirstItem ?? false))
+					{
+						this.pendingData = null;
+						this.connected = true;
+						return;
+					}
+
+					Data = this.pendingData.RemoveFirst();
+				}
+
+				try
+				{
+					if (!await this.ProcessData(Data, 0, Data.Length))
+					{
+						lock (this.synchObj)
+						{
+							this.pendingData = null;
+							this.receptionStopped = true;
+							this.connected = true;
+						}
+
+						return;
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
+		}
+
+		private async Task<bool> ProcessData(byte[] Data, int Offset, int NrRead)
+		{
 			int End = Offset + NrRead;
 			bool Again = false;
 

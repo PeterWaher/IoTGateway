@@ -679,6 +679,9 @@ namespace Waher.Networking.XMPP
 					this.services.Clear();
 				}
 
+				// Reset before the stream header is sent, as the response is processed as soon as it is received.
+				this.ResetState(false, true);
+
 				if (this.textTransportLayer is null)
 				{
 					this.client = new TextTcpClient(this.encoding, true);
@@ -719,8 +722,6 @@ namespace Waher.Networking.XMPP
 					await this.SetState(XmppState.StreamNegotiation);
 					AlternativeTransport.CreateSession();
 				}
-
-				this.ResetState(false, true);
 			}
 			catch (Exception ex)
 			{
@@ -2006,8 +2007,8 @@ namespace Waher.Networking.XMPP
 								if (i > 0)
 								{
 									this.resource = pe.From.Substring(i + 1);
-									this.state = XmppState.Connected;
 									this.performingQuickLogin = false;
+									await this.SetState(XmppState.Connected);
 								}
 							}
 

@@ -815,13 +815,100 @@ namespace Waher.Networking.XMPP
 				this.inputDepth = 1;
 			}
 
+			PendingRequest[] LostRequests;
+
 			lock (this.synchObject)
 			{
+				LostRequests = new PendingRequest[this.pendingRequestsBySeqNr.Count];
+				this.pendingRequestsBySeqNr.Values.CopyTo(LostRequests, 0);
+
 				this.pendingRequestsBySeqNr.Clear();
 				this.pendingRequestsByTimeout.Clear();
 			}
 
 			this.responses.Clear();
+
+			if (LostRequests.Length > 0)
+			{
+				Task _ = Task.Run(() => this.ReportLostRequests(LostRequests));
+			}
+		}
+
+		/// <summary>
+		/// Reports an error to requests that were pending when the state was reset, as no response to them will be received.
+		/// Without it, their callbacks would never be called.
+		/// </summary>
+		/// <param name="Requests">Requests that were pending.</param>
+		private async Task ReportLostRequests(PendingRequest[] Requests)
+		{
+			foreach (PendingRequest Request in Requests)
+			{
+				if (this.IsConnectionRequest(Request))
+					continue;
+
+				try
+				{
+					StringBuilder Xml = new StringBuilder();
+
+					Xml.Append("<iq xmlns='");
+					Xml.Append(NamespaceClient);
+					Xml.Append("' type='error' from='");
+					Xml.Append(XML.Encode(Request.To));
+					Xml.Append("' id='");
+					Xml.Append(Request.SeqNr.ToString());
+					Xml.Append("'><error type='wait'><recipient-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>");
+					Xml.Append("<text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Connection reset.</text></error></iq>");
+
+					XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
+
+					if (!(Request.IqCallback is null))
+					{
+						IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
+							Request.State);
+
+						await Request.IqCallback.Raise(this, e);
+					}
+
+					if (!(Request.PresenceCallback is null))
+					{
+						PresenceEventArgs e = new PresenceEventArgs(this, Doc.DocumentElement);
+						await Request.PresenceCallback.Raise(this, e);
+					}
+				}
+				catch (Exception ex)
+				{
+					this.Exception(ex);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Checks if a request is one the client makes to manage the connection itself (keep-alive pings, resource binding,
+		/// session establishment, roster retrieval and in-band registration). The client makes them again when it reconnects,
+		/// and their callbacks act on the current connection, so they are not reported as lost.
+		/// </summary>
+		/// <param name="Request">Pending request.</param>
+		/// <returns>If the request is used to manage the connection.</returns>
+		private bool IsConnectionRequest(PendingRequest Request)
+		{
+			EventHandlerAsync<IqResultEventArgs> Callback = Request.IqCallback;
+
+			if (Callback is null || Callback.Target != this)
+				return false;
+
+			switch (Callback.Method.Name)
+			{
+				case nameof(PingResult):
+				case nameof(BindResult):
+				case nameof(SessionResult):
+				case nameof(RosterResult):
+				case nameof(RegistrationFormReceived):
+				case nameof(RegistrationResultReceived):
+					return true;
+
+				default:
+					return false;
+			}
 		}
 
 		internal async Task ConnectionError(Exception ex)

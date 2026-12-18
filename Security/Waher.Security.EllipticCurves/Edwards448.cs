@@ -21,7 +21,6 @@ namespace Waher.Security.EllipticCurves
         private static readonly BigInteger n0 = BigInteger.Pow(2, 446) - BigInteger.Parse("008335dc163bb124b65129c96fde933d8d723a70aadc873d6d54a7bb0d", NumberStyles.HexNumber);
         private static readonly BigInteger BasePointX = BigInteger.Parse("224580040295924300187604334099896036246789641632564134246125461686950415467406032909029192869357953282578032075146446173674602635247710");
         private static readonly BigInteger BasePointY = BigInteger.Parse("298819210078481492676017930443930673437544040154080242095928241372331506189835876003536878655418784733982303233503462500531545062832660");
-        private readonly SHAKE256 shake256_114;
         private readonly bool hashSecret;
 
         /// <summary>
@@ -55,7 +54,6 @@ namespace Waher.Security.EllipticCurves
         public Edwards448(byte[] Secret, bool HashSecret)
             : base(p0, new PointOnCurve(BasePointX, BasePointY), d0, n0, 4, Secret)
         {
-            this.shake256_114 = new SHAKE256(114 << 3);
             this.hashSecret = HashSecret;
         }
 
@@ -117,7 +115,11 @@ namespace Waher.Security.EllipticCurves
         /// <returns>Private key</returns>
         public override Tuple<byte[], byte[]> CalculatePrivateKey(byte[] Secret)
         {
-            byte[] Bin = this.shake256_114.ComputeVariable(Secret);
+            // A new SHAKE256 instance is used for each computation, as it keeps its state in the
+            // object, and curve objects can be used by multiple threads at the same time, for
+            // instance when verifying signatures.
+
+            byte[] Bin = new SHAKE256(114 << 3).ComputeVariable(Secret);
             byte[] AdditionalInfo = new byte[57];
             byte[] PrivateKey = new byte[57];
 
@@ -194,7 +196,7 @@ namespace Waher.Security.EllipticCurves
             Bin[9] = 0;                         // y=context=empty string
 			Buffer.BlockCopy(Data, 0, Bin, 10, c);
 
-            return this.shake256_114.ComputeVariable(Bin);
+            return new SHAKE256(114 << 3).ComputeVariable(Bin);
         }
 
         private byte[] H_dom4(Stream Data)
@@ -209,7 +211,7 @@ namespace Waher.Security.EllipticCurves
                 Data.CopyTo(TempFile);
 
                 TempFile.Position = 0;
-                return this.shake256_114.ComputeVariable(TempFile);
+                return new SHAKE256(114 << 3).ComputeVariable(TempFile);
             }
         }
 

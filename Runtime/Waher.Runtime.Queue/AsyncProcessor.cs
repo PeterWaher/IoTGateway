@@ -75,6 +75,7 @@ namespace Waher.Runtime.Queue
 		public async Task DisposeAsync()
 		{
 			this.terminating = true;
+			Thread.MemoryBarrier();     // Pairs with the registration of wait sources in PerformWork.
 
 			if (!(this.processorNode is null))
 			{
@@ -130,6 +131,7 @@ namespace Waher.Runtime.Queue
 			try
 			{
 				this.terminating = true;
+				Thread.MemoryBarrier();     // Pairs with the registration of wait sources in PerformWork.
 
 				for (int i = 0; i < this.nrProcessors; i++)
 					this.cancelWaitSources[i]?.Cancel();
@@ -235,9 +237,12 @@ namespace Waher.Runtime.Queue
 					{
 						using (CancellationTokenSource Cancel = new CancellationTokenSource())
 						{
-							this.cancelWaitSources[ProcessorIndex] = Cancel;
+							Interlocked.Exchange(ref this.cancelWaitSources[ProcessorIndex], Cancel);
 							try
 							{
+								if (this.terminating)
+									continue;   // Termination began before the source was registered, so nobody will cancel it.
+
 								Task = this.queue?.Wait(Cancel.Token);
 								if (Task is null)
 									break;

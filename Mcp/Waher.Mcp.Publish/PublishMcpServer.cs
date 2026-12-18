@@ -852,7 +852,7 @@ namespace Waher.Mcp.Publish
 			false)] // OpenWorldAccess
 		[RequiredPrivilege(UpdatePrivilege)]
 		[return: McpParameter("Result", "URI of updated published file resource.")]
-		public async Task<string> UpdateBinaryFile(
+		public async Task<string> UpdatePublishedBinaryFile(
 			IJsonRpcCall Call,
 
 			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
@@ -965,7 +965,7 @@ namespace Waher.Mcp.Publish
 			false)] // OpenWorldAccess
 		[RequiredPrivilege(SearchPrivilege)]
 		[return: McpParameter("Result", "Search result of published files on the web.")]
-		public SearchResult SearchFiles(
+		public SearchResult SearchPublishedFiles(
 			IJsonRpcCall Call,
 
 			[McpStringParameter("Search Pattern", "File name search pattern. Must not " +
@@ -1021,7 +1021,7 @@ namespace Waher.Mcp.Publish
 			false)] // OpenWorldAccess
 		[RequiredPrivilege(EditPrivilege)]
 		[return: McpParameter("Result", "URI of updated published file resource.")]
-		public async Task<string> EditFile(IJsonRpcCall Call,
+		public async Task<string> EditPublishedFile(IJsonRpcCall Call,
 
 			[McpStringParameter("Local File Name", "Local file name. Must not contain " +
 			"double period characters or begin with a path character, to attempt to " +

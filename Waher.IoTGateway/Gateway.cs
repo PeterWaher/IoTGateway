@@ -2384,63 +2384,163 @@ namespace Waher.IoTGateway
 			}
 		}
 
+		/// <summary>
+		/// Copies the installation utility to the InstallUtility subfolder, from where it is run when the
+		/// software is updated, if any of its files in the program folder are newer. The utility is copied
+		/// as a whole, and only if its files in the program folder are consistent, as a mix of old and new
+		/// files may not run. Files the utility depends on, according to its deps.json file, are copied
+		/// even if the manifest file does not list them.
+		/// </summary>
+		/// <param name="ManifestFileName">File name of manifest of installation utility.</param>
 		private static void CheckInstallUtilityFiles(string ManifestFileName)
 		{
 			try
 			{
 				XmlDocument Doc = XML.LoadFromFile(ManifestFileName, true);
 
-				if (!(Doc.DocumentElement is null) &&
-					Doc.DocumentElement.LocalName == "Module" &&
-					Doc.DocumentElement.NamespaceURI == "http://waher.se/Schema/ModuleManifest.xsd")
+				if (Doc.DocumentElement is null ||
+					Doc.DocumentElement.LocalName != "Module" ||
+					Doc.DocumentElement.NamespaceURI != "http://waher.se/Schema/ModuleManifest.xsd")
 				{
-					string InstallUtilityFolder = Path.Combine(runtimeFolder, "InstallUtility");
-					bool NoticeLogged = false;
+					return;
+				}
 
-					if (!Directory.Exists(InstallUtilityFolder))
-						Directory.CreateDirectory(InstallUtilityFolder);
+				Dictionary<string, bool> FileNames = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+				Dictionary<string, Version> Assemblies = new Dictionary<string, Version>(StringComparer.OrdinalIgnoreCase);
 
-					foreach (XmlNode N in Doc.DocumentElement.ChildNodes)
+				foreach (XmlNode N in Doc.DocumentElement.ChildNodes)
+				{
+					if (N is XmlElement E && E.LocalName == "Assembly")
+						FileNames[XML.Attribute(E, "fileName")] = true;
+				}
+
+				string DepsFileName = Path.ChangeExtension(ManifestFileName, "deps.json");
+				if (File.Exists(DepsFileName))
+					GetRuntimeFiles(DepsFileName, FileNames, Assemblies);
+
+				string InstallUtilityFolder = Path.Combine(runtimeFolder, "InstallUtility");
+				bool Update = false;
+
+				foreach (string Name in FileNames.Keys)
+				{
+					string s = Path.Combine(runtimeFolder, Name);
+					if (!File.Exists(s))
+						continue;
+
+					string s2 = Path.Combine(InstallUtilityFolder, Name);
+					if (!File.Exists(s2) || File.GetLastWriteTimeUtc(s) > File.GetLastWriteTimeUtc(s2))
 					{
-						if (N is XmlElement E)
+						Update = true;
+						break;
+					}
+				}
+
+				if (!Update)
+					return;
+
+				foreach (KeyValuePair<string, Version> P in Assemblies)
+				{
+					string s = Path.Combine(runtimeFolder, P.Key);
+
+					if (!File.Exists(s))
+					{
+						Log.Warning("Installation Utility not copied to InstallUtility subfolder, as a file it depends on is missing.", P.Key);
+						return;
+					}
+
+					if (!(P.Value is null))
+					{
+						Version Found = AssemblyName.GetAssemblyName(s).Version;
+
+						if (Found < P.Value)
 						{
-							switch (E.LocalName)
-							{
-								case "Assembly":
-									string Name = XML.Attribute(E, "fileName");
-									CopyOptions CopyOptions = XML.Attribute(E, "copy", CopyOptions.IfNewer);
-
-									string s = Path.Combine(runtimeFolder, Name);
-									if (!File.Exists(s))
-										break;
-
-									string s2 = Path.Combine(InstallUtilityFolder, Name);
-
-									if (CopyOptions == CopyOptions.IfNewer && File.Exists(s2))
-									{
-										DateTime TP = File.GetLastWriteTimeUtc(s);
-										DateTime TP2 = File.GetLastWriteTimeUtc(s2);
-
-										if (TP <= TP2)
-											break;
-									}
-
-									if (!NoticeLogged)
-									{
-										NoticeLogged = true;
-										Log.Notice("Copying Installation Utility executable files to InstallUtility subfolder.");
-									}
-
-									File.Copy(s, s2, true);
-									break;
-							}
+							Log.Warning("Installation Utility not copied to InstallUtility subfolder, as an assembly it depends on has version " +
+								Found.ToString() + ", while version " + P.Value.ToString() + " is required.", P.Key);
+							return;
 						}
 					}
+				}
+
+				Log.Notice("Copying Installation Utility executable files to InstallUtility subfolder.");
+
+				if (!Directory.Exists(InstallUtilityFolder))
+					Directory.CreateDirectory(InstallUtilityFolder);
+
+				foreach (string Name in FileNames.Keys)
+				{
+					string s = Path.Combine(runtimeFolder, Name);
+					if (!File.Exists(s))
+						continue;
+
+					string s2 = Path.Combine(InstallUtilityFolder, Name);
+					if (File.Exists(s2) &&
+						File.GetLastWriteTimeUtc(s) == File.GetLastWriteTimeUtc(s2) &&
+						new FileInfo(s).Length == new FileInfo(s2).Length)
+					{
+						continue;   // Same file.
+					}
+
+					File.Copy(s, s2, true);
 				}
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex, ManifestFileName);
+			}
+		}
+
+		/// <summary>
+		/// Gets the files an application needs at runtime, from its deps.json file.
+		/// </summary>
+		/// <param name="DepsFileName">File name of deps.json file.</param>
+		/// <param name="FileNames">Names of runtime files, managed and native, are added here.</param>
+		/// <param name="Assemblies">Names of managed assemblies are added here, together with the assembly version
+		/// required, if specified.</param>
+		private static void GetRuntimeFiles(string DepsFileName, Dictionary<string, bool> FileNames,
+			Dictionary<string, Version> Assemblies)
+		{
+			if (!(JSON.Parse(File.ReadAllText(DepsFileName)) is Dictionary<string, object> Deps) ||
+				!Deps.TryGetValue("runtimeTarget", out object Obj) ||
+				!(Obj is Dictionary<string, object> RuntimeTarget) ||
+				!RuntimeTarget.TryGetValue("name", out Obj) ||
+				!(Obj is string TargetName) ||
+				!Deps.TryGetValue("targets", out Obj) ||
+				!(Obj is Dictionary<string, object> Targets) ||
+				!Targets.TryGetValue(TargetName, out Obj) ||
+				!(Obj is Dictionary<string, object> Libraries))
+			{
+				return;
+			}
+
+			foreach (object Library in Libraries.Values)
+			{
+				if (!(Library is Dictionary<string, object> Assets))
+					continue;
+
+				if (Assets.TryGetValue("runtime", out Obj) && Obj is Dictionary<string, object> Runtime)
+				{
+					foreach (KeyValuePair<string, object> P in Runtime)
+					{
+						string FileName = Path.GetFileName(P.Key);
+						Version MinVersion = null;
+
+						if (P.Value is Dictionary<string, object> Properties &&
+							Properties.TryGetValue("assemblyVersion", out Obj) &&
+							Obj is string s)
+						{
+							Version.TryParse(s, out MinVersion);
+						}
+
+						FileNames[FileName] = true;
+						Assemblies[FileName] = MinVersion;
+					}
+				}
+
+				if (Assets.TryGetValue("native", out Obj) && Obj is Dictionary<string, object> Native)
+				{
+					foreach (string AssetPath in Native.Keys)
+						FileNames[Path.GetFileName(AssetPath)] = true;
+				}
 			}
 		}
 
@@ -2971,20 +3071,6 @@ namespace Waher.IoTGateway
 					}
 				}
 
-				if (!(startingServer is null))
-				{
-					await startingServer.ReleaseMutex();
-					SafeDispose(startingServer);
-					startingServer = null;
-				}
-
-				if (!(gatewayRunning is null))
-				{
-					await gatewayRunning.ReleaseMutex();
-					SafeDispose(gatewayRunning);
-					gatewayRunning = null;
-				}
-
 				if (!(configurations is null))
 				{
 					foreach (SystemConfiguration Configuration in configurations)
@@ -3124,11 +3210,42 @@ namespace Waher.IoTGateway
 			}
 			finally
 			{
-				Persistence.LifeCycle.DatabaseModule.Flush().Wait(60000);
+				try
+				{
+					Persistence.LifeCycle.DatabaseModule.Flush().Wait(60000);
 
-				if (StopInternalProvider)
-					internalProvider.Flush().Wait(60000);
+					if (StopInternalProvider)
+						internalProvider.Flush().Wait(60000);
+				}
+				finally
+				{
+					// Released last, since the installation utility starts replacing files once it can
+					// acquire them. (It also waits for the process to exit, but older versions do not.)
+
+					await ReleaseMutex(startingServer);
+					startingServer = null;
+
+					await ReleaseMutex(gatewayRunning);
+					gatewayRunning = null;
+				}
 			}
+		}
+
+		private static async Task ReleaseMutex(AsyncMutex Mutex)
+		{
+			if (Mutex is null)
+				return;
+
+			try
+			{
+				await Mutex.ReleaseMutex();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
+			SafeDispose(Mutex);
 		}
 
 		/// <summary>

@@ -184,6 +184,9 @@
 	<Assembly fileName="System.Xml.XmlSerializer.dll"/>
 	<Assembly fileName="System.Xml.XPath.dll"/>
 	<Assembly fileName="System.Xml.XPath.XDocument.dll"/>
+	<Assembly fileName="Waher.Content.Asn1.dll"/>
+	<Assembly fileName="Waher.Content.Asn1.pdb"/>
+	<Assembly fileName="Waher.Content.Asn1.xml"/>
 	<Assembly fileName="Waher.Content.dll"/>
 	<Assembly fileName="Waher.Content.pdb"/>
 	<Assembly fileName="Waher.Content.xml"/>
@@ -223,9 +226,15 @@
 	<Assembly fileName="Waher.Script.dll"/>
 	<Assembly fileName="Waher.Script.pdb"/>
 	<Assembly fileName="Waher.Script.xml"/>
+	<Assembly fileName="Waher.Security.dll"/>
+	<Assembly fileName="Waher.Security.pdb"/>
+	<Assembly fileName="Waher.Security.PKCS.dll"/>
+	<Assembly fileName="Waher.Security.PKCS.pdb"/>
+	<Assembly fileName="Waher.Security.PKCS.xml"/>
 	<Assembly fileName="Waher.Security.SHA3.dll"/>
 	<Assembly fileName="Waher.Security.SHA3.pdb"/>
 	<Assembly fileName="Waher.Security.SHA3.xml"/>
+	<Assembly fileName="Waher.Security.xml"/>
 	<Assembly fileName="Waher.Utility.Install.deps.json"/>
 	<Assembly fileName="Waher.Utility.Install.dll"/>
 	<Assembly fileName="Waher.Utility.Install.exe"/>

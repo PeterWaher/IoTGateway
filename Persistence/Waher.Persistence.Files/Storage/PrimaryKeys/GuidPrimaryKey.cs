@@ -57,8 +57,19 @@ namespace Waher.Persistence.Files.Storage.PrimaryKeys
 		/// <param name="Length">Length of primary key.</param>
 		public GuidPrimaryKey(byte[] Bin, int Offset, int Length)
 		{
-			this.guid = new Guid(Bin.AsSpan(Offset, Length));
+			this.guid = ToGuid(Bin, Offset, Length);
 			this.empty = this.guid == Guid.Empty;
+		}
+
+		private static Guid ToGuid(byte[] Bin, int Offset, int Length)
+		{
+#if WINDOWS_UWP
+			byte[] Id = new byte[Length];
+			Buffer.BlockCopy(Bin, Offset, Id, 0, Length);
+			return new Guid(Id);
+#else
+			return new Guid(Bin.AsSpan(Offset, Length));
+#endif
 		}
 
 		/// <summary>
@@ -148,7 +159,7 @@ namespace Waher.Persistence.Files.Storage.PrimaryKeys
 		{
 			try
 			{
-				this.guid = new Guid(Bin.AsSpan(Offset, Length));
+				this.guid = ToGuid(Bin, Offset, Length);
 				this.empty = this.guid == Guid.Empty;
 
 				return true;

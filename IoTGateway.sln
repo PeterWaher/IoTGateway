@@ -50,22 +50,43 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.UWP",
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Sensor.UWP", "Networking\Waher.Networking.XMPP.Sensor.UWP\Waher.Networking.XMPP.Sensor.UWP.csproj", "{E852552B-EF95-4E7C-9230-0D35F6489B59}"
+	ProjectSection(ProjectDependencies) = postProject
+		{AC5AFF6E-1D81-4142-95C5-472F615F3167} = {AC5AFF6E-1D81-4142-95C5-472F615F3167}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Control.UWP", "Networking\Waher.Networking.XMPP.Control.UWP\Waher.Networking.XMPP.Control.UWP.csproj", "{C6BA953E-A472-479F-8BA5-82BBACCC7F53}"
+	ProjectSection(ProjectDependencies) = postProject
+		{C5151B99-69E3-4BA1-9328-FBA82FACF159} = {C5151B99-69E3-4BA1-9328-FBA82FACF159}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Interoperability.UWP", "Networking\Waher.Networking.XMPP.Interoperability.UWP\Waher.Networking.XMPP.Interoperability.UWP.csproj", "{8FEBE949-D96C-4CBC-AAEE-6BEEE434D3F5}"
+	ProjectSection(ProjectDependencies) = postProject
+		{9578F172-9272-4A71-B016-630AFBBCE1D4} = {9578F172-9272-4A71-B016-630AFBBCE1D4}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Chat.UWP", "Networking\Waher.Networking.XMPP.Chat.UWP\Waher.Networking.XMPP.Chat.UWP.csproj", "{C6BB0DC0-5F14-4E2F-9F3A-C48EF91A3481}"
+	ProjectSection(ProjectDependencies) = postProject
+		{570E55D2-8182-4BD3-BC12-B346A210611A} = {570E55D2-8182-4BD3-BC12-B346A210611A}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Events.XMPP.UWP", "Events\Waher.Events.XMPP.UWP\Waher.Events.XMPP.UWP.csproj", "{1053C564-828D-4390-B497-C28ED55F4F0B}"
+	ProjectSection(ProjectDependencies) = postProject
+		{F3789E37-22A3-4103-9281-0E0CE193690E} = {F3789E37-22A3-4103-9281-0E0CE193690E}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Mock.UWP", "Mocks\Waher.Mock.UWP\Waher.Mock.UWP.csproj", "{CFB44D79-A34A-418B-AE64-AD9930D88975}"
+	ProjectSection(ProjectDependencies) = postProject
+		{3E5EF375-1080-44F9-9084-C32A0E9CBCF0} = {3E5EF375-1080-44F9-9084-C32A0E9CBCF0}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Mock.Temperature.UWP", "Mocks\Waher.Mock.Temperature.UWP\Waher.Mock.Temperature.UWP.csproj", "{D84B19DD-A73C-455C-B2D9-71C6669359BF}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Mock.Lamp.UWP", "Mocks\Waher.Mock.Lamp.UWP\Waher.Mock.Lamp.UWP.csproj", "{A7B22A0A-6A76-43A6-9F14-027B45E64155}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Provisioning.UWP", "Networking\Waher.Networking.XMPP.Provisioning.UWP\Waher.Networking.XMPP.Provisioning.UWP.csproj", "{E2232343-AB24-4C1D-9642-889F184210AF}"
+	ProjectSection(ProjectDependencies) = postProject
+		{3CD1A7C7-7CD1-418D-A6CD-BA057B04EA42} = {3CD1A7C7-7CD1-418D-A6CD-BA057B04EA42}
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Persistence", "Persistence", "{8BFA72A4-289C-4C3B-8B96-87E59612C748}"
 EndProject
@@ -129,6 +150,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Events.MQTT", "Events\Waher.Events.MQTT\Waher.Events.MQTT.csproj", "{A0C8055E-01C2-406A-AFBB-9C5A4CB82936}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Events.MQTT.UWP", "Events\Waher.Events.MQTT.UWP\Waher.Events.MQTT.UWP.csproj", "{C8CBDCA6-5A75-48F3-86D8-C02189E210B6}"
+	ProjectSection(ProjectDependencies) = postProject
+		{A0C8055E-01C2-406A-AFBB-9C5A4CB82936} = {A0C8055E-01C2-406A-AFBB-9C5A4CB82936}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security", "Security\Waher.Security\Waher.Security.csproj", "{A248DE37-D588-4A5C-B51B-B500C7CAAF68}"
 EndProject
@@ -142,20 +166,32 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Content.Markdown.Web", "Content\Waher.Content.Markdown.Web\Waher.Content.Markdown.Web.csproj", "{DAC464A1-6D99-4232-99B7-48C3129BAF92}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Content.Markdown.Web.UWP", "Content\Waher.Content.Markdown.Web.UWP\Waher.Content.Markdown.Web.UWP.csproj", "{83481DBA-4758-4F2F-872A-53214D0759C0}"
+	ProjectSection(ProjectDependencies) = postProject
+		{DAC464A1-6D99-4232-99B7-48C3129BAF92} = {DAC464A1-6D99-4232-99B7-48C3129BAF92}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.JWT", "Security\Waher.Security.JWT\Waher.Security.JWT.csproj", "{56B0EBAA-6412-490E-AA14-057A8C83A4CE}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Security.JWT.UWP", "Security\Waher.Security.JWT.UWP\Waher.Security.JWT.UWP.csproj", "{E400AE1C-8E03-4B3D-9C05-5CF9FDE3F349}"
+	ProjectSection(ProjectDependencies) = postProject
+		{56B0EBAA-6412-490E-AA14-057A8C83A4CE} = {56B0EBAA-6412-490E-AA14-057A8C83A4CE}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.CoAP", "Networking\Waher.Networking.CoAP\Waher.Networking.CoAP.csproj", "{7DC457EB-9ADE-47C0-812F-4667FC72D903}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.DTLS", "Security\Waher.Security.DTLS\Waher.Security.DTLS.csproj", "{889EB36C-E000-4AFE-B4E5-1398DB29C919}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.CoAP.UWP", "Networking\Waher.Networking.CoAP.UWP\Waher.Networking.CoAP.UWP.csproj", "{D179C961-74C2-4F9E-886D-F219F0435948}"
+	ProjectSection(ProjectDependencies) = postProject
+		{7DC457EB-9ADE-47C0-812F-4667FC72D903} = {7DC457EB-9ADE-47C0-812F-4667FC72D903}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.LWM2M", "Networking\Waher.Networking.LWM2M\Waher.Networking.LWM2M.csproj", "{F74B38E0-DAF2-4F7D-8857-9BEF97EFAE20}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.LWM2M.UWP", "Networking\Waher.Networking.LWM2M.UWP\Waher.Networking.LWM2M.UWP.csproj", "{7BE3BAA3-01FE-4EED-AD2B-8011B8ADE737}"
+	ProjectSection(ProjectDependencies) = postProject
+		{F74B38E0-DAF2-4F7D-8857-9BEF97EFAE20} = {F74B38E0-DAF2-4F7D-8857-9BEF97EFAE20}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.UPnP", "Networking\Waher.Networking.UPnP\Waher.Networking.UPnP.csproj", "{B525905F-EABC-4478-856E-CE302B52F362}"
 EndProject
@@ -206,6 +242,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Utility.AnalyzeDB", "Utilities\Waher.Utility.AnalyzeDB\Waher.Utility.AnalyzeDB.csproj", "{00D8B838-EB02-4873-B23F-72D7086F362D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Concentrator.UWP", "Networking\Waher.Networking.XMPP.Concentrator.UWP\Waher.Networking.XMPP.Concentrator.UWP.csproj", "{D4261F40-96A9-463D-903D-D38F30D42C3D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{ADF456C6-DC01-460F-9270-DFA4385B92E0} = {ADF456C6-DC01-460F-9270-DFA4385B92E0}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Runtime.Language.Test", "Runtime\Waher.Runtime.Language.Test\Waher.Runtime.Language.Test.csproj", "{E3BA0BD7-127E-4377-80EC-A10E1D8DBEE2}"
 EndProject
@@ -220,6 +259,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.PubSub", "Networking\Waher.Networking.XMPP.PubSub\Waher.Networking.XMPP.PubSub.csproj", "{E7BBCD12-29C4-4272-A972-6C28F8905C34}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.PubSub.UWP", "Networking\Waher.Networking.XMPP.PubSub.UWP\Waher.Networking.XMPP.PubSub.UWP.csproj", "{47395FB6-AD33-4C2C-95B3-8FBBBC3B183D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{E7BBCD12-29C4-4272-A972-6C28F8905C34} = {E7BBCD12-29C4-4272-A972-6C28F8905C34}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.ACME", "Security\Waher.Security.ACME\Waher.Security.ACME.csproj", "{881A8B62-E2A8-4569-B5AF-6BE3AE1A7A59}"
 EndProject
@@ -243,6 +285,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.Synchronization", "Networking\Waher.Networking.XMPP.Synchronization\Waher.Networking.XMPP.Synchronization.csproj", "{E4112366-6D17-4B03-8127-0B62C0D42370}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Synchronization.UWP", "Networking\Waher.Networking.XMPP.Synchronization.UWP\Waher.Networking.XMPP.Synchronization.UWP.csproj", "{EB9E389B-B576-47A9-9EEE-0BDC13C9630E}"
+	ProjectSection(ProjectDependencies) = postProject
+		{E4112366-6D17-4B03-8127-0B62C0D42370} = {E4112366-6D17-4B03-8127-0B62C0D42370}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Utility.AnalyzeClock", "Utilities\Waher.Utility.AnalyzeClock\Waher.Utility.AnalyzeClock.csproj", "{ED6DEE77-5DD5-4539-A123-DB2A0208E66D}"
 EndProject
@@ -253,14 +298,23 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.PEP", "Networking\Waher.Networking.XMPP.PEP\Waher.Networking.XMPP.PEP.csproj", "{2E9216FA-4E3D-4ED8-80A0-3557A7AA4481}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.PEP.UWP", "Networking\Waher.Networking.XMPP.PEP.UWP\Waher.Networking.XMPP.PEP.UWP.csproj", "{E8115045-7CFB-4FB1-AC25-2BA4EE00485E}"
+	ProjectSection(ProjectDependencies) = postProject
+		{2E9216FA-4E3D-4ED8-80A0-3557A7AA4481} = {2E9216FA-4E3D-4ED8-80A0-3557A7AA4481}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.BOSH", "Networking\Waher.Networking.XMPP.BOSH\Waher.Networking.XMPP.BOSH.csproj", "{3C8F09ED-99AE-425B-891F-74235A0BBB08}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.WebSocket", "Networking\Waher.Networking.XMPP.WebSocket\Waher.Networking.XMPP.WebSocket.csproj", "{1846AD1F-9EC3-43EA-A1CE-CE79557F3FF6}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.BOSH.UWP", "Networking\Waher.Networking.XMPP.BOSH.UWP\Waher.Networking.XMPP.BOSH.UWP.csproj", "{48B85AA4-51F4-47E9-967D-17A0D7747363}"
+	ProjectSection(ProjectDependencies) = postProject
+		{3C8F09ED-99AE-425B-891F-74235A0BBB08} = {3C8F09ED-99AE-425B-891F-74235A0BBB08}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.WebSocket.UWP", "Networking\Waher.Networking.XMPP.WebSocket.UWP\Waher.Networking.XMPP.WebSocket.UWP.csproj", "{5DC47874-C7C3-409C-A79E-3E1EB33CE087}"
+	ProjectSection(ProjectDependencies) = postProject
+		{1846AD1F-9EC3-43EA-A1CE-CE79557F3FF6} = {1846AD1F-9EC3-43EA-A1CE-CE79557F3FF6}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Security.EllipticCurves", "Security\Waher.Security.EllipticCurves\Waher.Security.EllipticCurves.csproj", "{1C6CF422-5565-43E1-842B-9FD610BD9A67}"
 EndProject
@@ -277,6 +331,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.XMPP.Avatar", "Networking\Waher.Networking.XMPP.Avatar\Waher.Networking.XMPP.Avatar.csproj", "{4002FB0A-D9B4-4BF2-A07C-B94B29101A39}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.Avatar.UWP", "Networking\Waher.Networking.XMPP.Avatar.UWP\Waher.Networking.XMPP.Avatar.UWP.csproj", "{1FED41FF-D1C1-4866-B8FA-22CCD0927ABC}"
+	ProjectSection(ProjectDependencies) = postProject
+		{4002FB0A-D9B4-4BF2-A07C-B94B29101A39} = {4002FB0A-D9B4-4BF2-A07C-B94B29101A39}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Utility.DeleteDB", "Utilities\Waher.Utility.DeleteDB\Waher.Utility.DeleteDB.csproj", "{76E74DD7-D590-4E6D-9E20-36BE607F9C4A}"
 EndProject
@@ -353,8 +410,14 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Persistence.Serialization.Compiled", "Persistence\Waher.Persistence.Serialization.Compiled\Waher.Persistence.Serialization.Compiled.csproj", "{A8820EFF-E138-471B-BB62-B1176F56F3A2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.UWP", "Networking\Waher.Networking.UWP\Waher.Networking.UWP.csproj", "{6C7ADAEB-7809-4D79-AD1B-E981B4A18B1F}"
+	ProjectSection(ProjectDependencies) = postProject
+		{9F60A3E1-EE96-4648-8970-76E67B086A63} = {9F60A3E1-EE96-4648-8970-76E67B086A63}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Security.DTLS.UWP", "Security\Waher.Security.DTLS.UWP\Waher.Security.DTLS.UWP.csproj", "{8B4C7493-0CC3-40C1-926B-00915DCD0BA2}"
+	ProjectSection(ProjectDependencies) = postProject
+		{889EB36C-E000-4AFE-B4E5-1398DB29C919} = {889EB36C-E000-4AFE-B4E5-1398DB29C919}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Runtime.Text", "Runtime\Waher.Runtime.Text\Waher.Runtime.Text.csproj", "{7289981D-1CFC-4428-80DB-64C098AD5D94}"
 EndProject
@@ -371,8 +434,14 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.WHOIS.Test", "Networking\Waher.Networking.WHOIS.Test\Waher.Networking.WHOIS.Test.csproj", "{EE4225B1-D3D5-49E9-B442-DE42B693B650}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.WHOIS.UWP", "Networking\Waher.Networking.WHOIS.UWP\Waher.Networking.WHOIS.UWP.csproj", "{DD78B926-0658-432E-854D-1AD3B68F7963}"
+	ProjectSection(ProjectDependencies) = postProject
+		{DA076BB1-9F12-4D76-9394-1FFC1EFCE250} = {DA076BB1-9F12-4D76-9394-1FFC1EFCE250}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Security.LoginMonitor.UWP", "Security\Waher.Security.LoginMonitor.UWP\Waher.Security.LoginMonitor.UWP.csproj", "{8024D9A2-2EC9-404C-8506-D34FC861E6B4}"
+	ProjectSection(ProjectDependencies) = postProject
+		{04EE401F-7038-4689-8FAC-55E215D34755} = {04EE401F-7038-4689-8FAC-55E215D34755}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.IoTGateway.Build", "Waher.IoTGateway.Build\Waher.IoTGateway.Build.csproj", "{8AA133F6-619A-43D4-ADEC-AB7156ACE775}"
 EndProject
@@ -391,6 +460,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Utility.Extract", "Utilities\Waher.Utility.Extract\Waher.Utility.Extract.csproj", "{9D6BA81D-C914-43C1-BCF9-C3BDCD3AF6B5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.XMPP.MUC.UWP", "Networking\Waher.Networking.XMPP.MUC.UWP\Waher.Networking.XMPP.MUC.UWP.csproj", "{A42CD64E-908B-4F04-8C75-B293C39A217D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{85E71D65-82A7-41CA-BAF9-D86E22B47C45} = {85E71D65-82A7-41CA-BAF9-D86E22B47C45}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Script.Networking", "Script\Waher.Script.Networking\Waher.Script.Networking.csproj", "{7101894B-D43A-46B2-948F-19A888EAB92A}"
 EndProject
@@ -475,6 +547,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.Modbus", "Networking\Waher.Networking.Modbus\Waher.Networking.Modbus.csproj", "{42141178-C4DD-4953-8BDF-A973B94BEF8B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Networking.Modbus.UWP", "Networking\Waher.Networking.Modbus.UWP\Waher.Networking.Modbus.UWP.csproj", "{8797F906-F5F8-4C85-BE61-9C7E8955D512}"
+	ProjectSection(ProjectDependencies) = postProject
+		{42141178-C4DD-4953-8BDF-A973B94BEF8B} = {42141178-C4DD-4953-8BDF-A973B94BEF8B}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Networking.Modbus.Test", "Networking\Waher.Networking.Modbus.Test\Waher.Networking.Modbus.Test.csproj", "{91280528-04B9-4FD5-8BBF-600F450068CB}"
 EndProject
@@ -521,6 +596,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Events.Socket", "Events\Waher.Events.Socket\Waher.Events.Socket.csproj", "{5DAD0A90-F5DD-4447-88A8-4FD3F72D4C1D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Events.Socket.UWP", "Events\Waher.Events.Socket.UWP\Waher.Events.Socket.UWP.csproj", "{B6E5EA3E-FB41-4B1D-BFC2-07A80A402E9A}"
+	ProjectSection(ProjectDependencies) = postProject
+		{5DAD0A90-F5DD-4447-88A8-4FD3F72D4C1D} = {5DAD0A90-F5DD-4447-88A8-4FD3F72D4C1D}
+	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Waher.Events.Socket.Test", "Events\Waher.Events.Socket.Test\Waher.Events.Socket.Test.csproj", "{335FC704-0C06-4E11-813A-6C58A0B80CE9}"
 EndProject
@@ -713,6 +791,19 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Things.Gpio", "Things\Waher.Things.Gpio\Waher.Things.Gpio.csproj", "{F074513C-4099-4438-956E-A2C9952757B5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Things.Metering.UWP", "Things\Waher.Things.Metering.UWP\Waher.Things.Metering.UWP.csproj", "{2004FC5D-B22A-4792-BA07-A0729BEAB3C6}"
+	ProjectSection(ProjectDependencies) = postProject
+		{47D09596-EB38-40A6-B233-E465E3152E44} = {47D09596-EB38-40A6-B233-E465E3152E44}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Persistence.Serialization.UWP", "Persistence\Waher.Persistence.Serialization.UWP\Waher.Persistence.Serialization.UWP.csproj", "{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}"
+	ProjectSection(ProjectDependencies) = postProject
+		{D096DF31-9837-4267-BD65-7C48F1D788D2} = {D096DF31-9837-4267-BD65-7C48F1D788D2}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Persistence.FilesLW.UWP", "Persistence\Waher.Persistence.FilesLW.UWP\Waher.Persistence.FilesLW.UWP.csproj", "{0335E765-A598-4A6A-A56A-DA6553A10BDC}"
+	ProjectSection(ProjectDependencies) = postProject
+		{8B1029CC-299F-4325-BAF7-782B06F53C94} = {8B1029CC-299F-4325-BAF7-782B06F53C94}
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -8314,6 +8405,54 @@ Global
 		{2004FC5D-B22A-4792-BA07-A0729BEAB3C6}.Release|x64.Build.0 = Release|x64
 		{2004FC5D-B22A-4792-BA07-A0729BEAB3C6}.Release|x86.ActiveCfg = Release|x86
 		{2004FC5D-B22A-4792-BA07-A0729BEAB3C6}.Release|x86.Build.0 = Release|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|ARM.ActiveCfg = Debug|ARM
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|ARM.Build.0 = Debug|ARM
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|ARM64.Build.0 = Debug|ARM64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|x64.ActiveCfg = Debug|x64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|x64.Build.0 = Debug|x64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|x86.ActiveCfg = Debug|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Debug|x86.Build.0 = Debug|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|ARM.ActiveCfg = Release|ARM
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|ARM.Build.0 = Release|ARM
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|ARM64.ActiveCfg = Release|ARM64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|ARM64.Build.0 = Release|ARM64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|Mixed Platforms.ActiveCfg = Release|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|Mixed Platforms.Build.0 = Release|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|x64.ActiveCfg = Release|x64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|x64.Build.0 = Release|x64
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|x86.ActiveCfg = Release|x86
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}.Release|x86.Build.0 = Release|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|ARM.ActiveCfg = Debug|ARM
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|ARM.Build.0 = Debug|ARM
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|ARM64.Build.0 = Debug|ARM64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|x64.ActiveCfg = Debug|x64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|x64.Build.0 = Debug|x64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|x86.ActiveCfg = Debug|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Debug|x86.Build.0 = Debug|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|ARM.ActiveCfg = Release|ARM
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|ARM.Build.0 = Release|ARM
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|ARM64.ActiveCfg = Release|ARM64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|ARM64.Build.0 = Release|ARM64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|Mixed Platforms.ActiveCfg = Release|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|Mixed Platforms.Build.0 = Release|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|x64.ActiveCfg = Release|x64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|x64.Build.0 = Release|x64
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|x86.ActiveCfg = Release|x86
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC}.Release|x86.Build.0 = Release|x86
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -8629,6 +8768,8 @@ Global
 		{99859282-A034-4014-BB69-A21728B3169F} = {F3F09E8E-51C5-4F8B-A4F4-E17F8FC204C1}
 		{F074513C-4099-4438-956E-A2C9952757B5} = {F3F09E8E-51C5-4F8B-A4F4-E17F8FC204C1}
 		{2004FC5D-B22A-4792-BA07-A0729BEAB3C6} = {F3F09E8E-51C5-4F8B-A4F4-E17F8FC204C1}
+		{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F} = {8BFA72A4-289C-4C3B-8B96-87E59612C748}
+		{0335E765-A598-4A6A-A56A-DA6553A10BDC} = {8BFA72A4-289C-4C3B-8B96-87E59612C748}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {32CF1367-B83E-4CAD-8329-0D1C73AF59F4}

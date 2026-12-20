@@ -162,7 +162,8 @@ namespace Waher.Persistence.Files.Searching
 
 						if (Range.IsPoint)
 						{
-							EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+							if (EndFilters is null)
+								EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 							SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Range.Point));
 							EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldEqualTo(Range.FieldName, Range.Point)));
@@ -175,7 +176,8 @@ namespace Waher.Persistence.Files.Searching
 
 								if (this.ascending[i])
 								{
-									StartFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (StartFilters is null)
+										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MinInclusive)
 										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
@@ -191,7 +193,8 @@ namespace Waher.Persistence.Files.Searching
 								}
 								else
 								{
-									EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (EndFilters is null)
+										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MinInclusive)
 										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
@@ -206,7 +209,8 @@ namespace Waher.Persistence.Files.Searching
 
 								if (this.ascending[i])
 								{
-									EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (EndFilters is null)
+										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MaxInclusive)
 										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
@@ -215,7 +219,8 @@ namespace Waher.Persistence.Files.Searching
 								}
 								else
 								{
-									StartFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (StartFilters is null)
+										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MaxInclusive)
 										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
@@ -404,7 +409,8 @@ namespace Waher.Persistence.Files.Searching
 
 						if (Range.IsPoint)
 						{
-							EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+							if (EndFilters is null)
+								EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 							SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Range.Point));
 							EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldEqualTo(Range.FieldName, Range.Point)));
@@ -417,7 +423,8 @@ namespace Waher.Persistence.Files.Searching
 
 								if (this.ascending[i])
 								{
-									EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (EndFilters is null)
+										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MinInclusive)
 										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
@@ -426,7 +433,8 @@ namespace Waher.Persistence.Files.Searching
 								}
 								else
 								{
-									StartFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (StartFilters is null)
+										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MinInclusive)
 										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
@@ -448,7 +456,8 @@ namespace Waher.Persistence.Files.Searching
 
 								if (this.ascending[i])
 								{
-									StartFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (StartFilters is null)
+										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MaxInclusive)
 										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
@@ -464,7 +473,8 @@ namespace Waher.Persistence.Files.Searching
 								}
 								else
 								{
-									EndFilters ??= new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
+									if (EndFilters is null)
+										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
 
 									if (Range.MaxInclusive)
 										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));

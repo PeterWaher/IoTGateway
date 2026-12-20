@@ -595,7 +595,9 @@ namespace Waher.Persistence.Files
 		{
 			get
 			{
-				this.keyCollection ??= new KeyCollection(this);
+				if (this.keyCollection is null)
+					this.keyCollection = new KeyCollection(this);
+
 				return this.keyCollection;
 			}
 		}
@@ -609,7 +611,9 @@ namespace Waher.Persistence.Files
 		{
 			get
 			{
-				this.valueCollection ??= new ValueCollection(this);
+				if (this.valueCollection is null)
+					this.valueCollection = new ValueCollection(this);
+
 				return this.valueCollection;
 			}
 		}

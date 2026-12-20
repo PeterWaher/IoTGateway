@@ -180,7 +180,8 @@ namespace Waher.Persistence.Files
 					}
 					else
 					{
-						this.currentSerializer ??= await this.provider.GetObjectSerializer(typeof(T));
+						if (this.currentSerializer is null)
+							this.currentSerializer = await this.provider.GetObjectSerializer(typeof(T));
 
 						Obj = await this.file.TryLoadObjectLocked(this.currentPrimaryKey, this.currentSerializer);
 
@@ -369,7 +370,8 @@ namespace Waher.Persistence.Files
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public async Task ContinueAfterLocked(T LastItem)
 		{
-			this.currentSerializer ??= await this.provider.GetObjectSerializer(typeof(T));
+			if (this.currentSerializer is null)
+				this.currentSerializer = await this.provider.GetObjectSerializer(typeof(T));
 
 			BinaryPrimaryKey ForeignKey = await this.recordHandler.Serialize(IndexBTreeFile.GuidMax, LastItem, this.currentSerializer, MissingFieldAction.Last);
 
@@ -382,7 +384,8 @@ namespace Waher.Persistence.Files
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public async Task ContinueBeforeLocked(T LastItem)
 		{
-			this.currentSerializer ??= await this.provider.GetObjectSerializer(typeof(T));
+			if (this.currentSerializer is null)
+				this.currentSerializer = await this.provider.GetObjectSerializer(typeof(T));
 
 			BinaryPrimaryKey ForeignKey = await this.recordHandler.Serialize(Guid.Empty, LastItem, this.currentSerializer, MissingFieldAction.First);
 

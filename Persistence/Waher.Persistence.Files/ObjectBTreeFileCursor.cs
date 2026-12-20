@@ -1114,14 +1114,14 @@ namespace Waher.Persistence.Files
 				if (s.StartsWith("-"))
 				{
 					Ascending = false;
-					s = s[1..];
+					s = s.Substring(1);
 				}
 				else
 				{
 					Ascending = true;
 
 					if (s.StartsWith("+"))
-						s = s[1..];
+						s = s.Substring(1);
 				}
 
 				while (FieldIndex < this.fieldCount)
@@ -1180,14 +1180,14 @@ namespace Waher.Persistence.Files
 				if (s.StartsWith("-"))
 				{
 					Ascending = false;
-					s = s[1..];
+					s = s.Substring(1);
 				}
 				else
 				{
 					Ascending = true;
 
 					if (s.StartsWith("+"))
-						s = s[1..];
+						s = s.Substring(1);
 				}
 
 				while (FieldIndex < this.fieldCount)

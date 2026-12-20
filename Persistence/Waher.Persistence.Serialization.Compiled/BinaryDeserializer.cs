@@ -441,7 +441,13 @@ namespace Waher.Persistence.Serialization
 			if (this.bitOffset > 0)
 				this.FlushBits();
 
+#if WINDOWS_UWP
+			byte[] Data = new byte[16];
+			Buffer.BlockCopy(this.data, this.pos, Data, 0, 16);
+			Guid Result = new Guid(Data);
+#else
 			Guid Result = new Guid(this.data.AsSpan(this.pos, 16));
+#endif
 			this.pos += 16;
 
 			return Result;

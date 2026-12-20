@@ -88,7 +88,19 @@ namespace Waher.Persistence.Files.Storage.PrimaryKeys
 		/// <summary>
 		/// Primary key value
 		/// </summary>
-		public Guid Guid => new Guid(this.bin.AsSpan(0, this.len));
+		public Guid Guid
+		{
+			get
+			{
+#if WINDOWS_UWP
+				byte[] Id = new byte[this.len];
+				Buffer.BlockCopy(this.bin, 0, Id, 0, this.len);
+				return new Guid(Id);
+#else
+				return new Guid(this.bin.AsSpan(0, this.len));
+#endif
+			}
+		}
 
 		/// <summary>
 		/// Length of key

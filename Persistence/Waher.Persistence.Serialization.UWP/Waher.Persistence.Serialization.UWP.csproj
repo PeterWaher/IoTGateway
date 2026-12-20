@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{6FE8758B-EC89-4A0F-8CE7-EFD46A26274F}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>Waher.Persistence.Serialization</RootNamespace>
+    <AssemblyName>Waher.Persistence.Serialization.UWP</AssemblyName>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <TargetPlatformIdentifier>UAP</TargetPlatformIdentifier>
+    <TargetPlatformVersion>10.0.19041.0</TargetPlatformVersion>
+    <TargetPlatformMinVersion>10.0.16299.0</TargetPlatformMinVersion>
+    <MinimumVisualStudioVersion>14</MinimumVisualStudioVersion>
+    <FileAlignment>512</FileAlignment>
+    <ProjectTypeGuids>{A5A43C5B-DE2A-4C0C-9213-0A381AF9435A};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+    <RuntimeIdentifiers>win10-arm;win10-arm-aot;win10-x86;win10-x86-aot;win10-x64;win10-x64-aot</RuntimeIdentifiers>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>portable</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
+    <PlatformTarget>x86</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\x86\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>full</DebugType>
+    <PlatformTarget>x86</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+    <DocumentationFile>bin\x86\Debug\Waher.Persistence.Serialization.UWP.XML</DocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
+    <PlatformTarget>x86</PlatformTarget>
+    <OutputPath>bin\x86\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <Optimize>true</Optimize>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>portable</DebugType>
+    <PlatformTarget>x86</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+    <DocumentationFile>bin\x86\Release\Waher.Persistence.Serialization.UWP.XML</DocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|ARM'">
+    <PlatformTarget>ARM</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\ARM\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>full</DebugType>
+    <PlatformTarget>ARM</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|ARM'">
+    <PlatformTarget>ARM</PlatformTarget>
+    <OutputPath>bin\ARM\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <Optimize>true</Optimize>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>portable</DebugType>
+    <PlatformTarget>ARM</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|ARM64'">
+    <PlatformTarget>ARM64</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\ARM64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>full</DebugType>
+    <PlatformTarget>ARM64</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|ARM64'">
+    <PlatformTarget>ARM64</PlatformTarget>
+    <OutputPath>bin\ARM64\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <Optimize>true</Optimize>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>portable</DebugType>
+    <PlatformTarget>ARM64</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>full</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <PlatformTarget>x64</PlatformTarget>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE;NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <Optimize>true</Optimize>
+    <NoWarn>;2008</NoWarn>
+    <DebugType>portable</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseVSHostingProcess>false</UseVSHostingProcess>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A reference to the entire .Net Framework and Windows SDK are automatically included -->
+    <None Include="README.md" />
+    <None Include="Package.nuspec">
+      <SubType>Designer</SubType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="BinaryDeserializer.cs" />
+    <Compile Include="BinarySerializer.cs" />
+    <Compile Include="DebugDeserializer.cs" />
+    <Compile Include="DebugSerializer.cs" />
+    <Compile Include="FullSerialization.cs" />
+    <Compile Include="GeneratedObjectSerializerBase.cs" />
+    <Compile Include="GenericObjectSerializer.cs" />
+    <Compile Include="IDeserializer.cs" />
+    <Compile Include="IObjectSerializer.cs" />
+    <Compile Include="ISerializer.cs" />
+    <Compile Include="ISerializerContext.cs" />
+    <Compile Include="KeyValueSerializer.cs" />
+    <Compile Include="Model\FieldMember.cs" />
+    <Compile Include="Model\Member.cs" />
+    <Compile Include="Model\PropertyMember.cs" />
+    <Compile Include="NullableTypes\NullableBooleanSerializer.cs" />
+    <Compile Include="NullableTypes\NullableByteSerializer.cs" />
+    <Compile Include="NullableTypes\NullableCharSerializer.cs" />
+    <Compile Include="NullableTypes\NullableDateTimeOffsetSerializer.cs" />
+    <Compile Include="NullableTypes\NullableDateTimeSerializer.cs" />
+    <Compile Include="NullableTypes\NullableDecimalSerializer.cs" />
+    <Compile Include="NullableTypes\NullableDoubleSerializer.cs" />
+    <Compile Include="NullableTypes\NullableEnumSerializer.cs" />
+    <Compile Include="NullableTypes\NullableGuidSerializer.cs" />
+    <Compile Include="NullableTypes\NullableInt16Serializer.cs" />
+    <Compile Include="NullableTypes\NullableInt32Serializer.cs" />
+    <Compile Include="NullableTypes\NullableInt64Serializer.cs" />
+    <Compile Include="NullableTypes\NullableSByteSerializer.cs" />
+    <Compile Include="NullableTypes\NullableSingleSerializer.cs" />
+    <Compile Include="NullableTypes\NullableTimeSpanSerializer.cs" />
+    <Compile Include="NullableTypes\NullableUInt16Serializer.cs" />
+    <Compile Include="NullableTypes\NullableUInt32Serializer.cs" />
+    <Compile Include="NullableTypes\NullableUInt64Serializer.cs" />
+    <Compile Include="NullableTypes\NullableValueTypeSerializer.cs" />
+    <Compile Include="ObjectSerializer.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="ReferenceTypes\ArraySerializer.cs" />
+    <Compile Include="ReferenceTypes\ByteArraySerializer.cs" />
+    <Compile Include="ReferenceTypes\CaseInsensitiveStringSerializer.cs" />
+    <Compile Include="ReferenceTypes\ObjectExNihiloObjectSerializer.cs" />
+    <Compile Include="ReferenceTypes\StringDictionaryObjectSerializer.cs" />
+    <Compile Include="ReferenceTypes\StringSerializer.cs" />
+    <Compile Include="ReferenceTypes\TagElementsObjectSerializer.cs" />
+    <Compile Include="ReferenceTypes\TagsObjectSerializer.cs" />
+    <Compile Include="SerializerCollection.cs" />
+    <Compile Include="StreamBookmark.cs" />
+    <Compile Include="ValueTypes\BooleanSerializer.cs" />
+    <Compile Include="ValueTypes\ByteSerializer.cs" />
+    <Compile Include="ValueTypes\CharSerializer.cs" />
+    <Compile Include="ValueTypes\DateTimeOffsetSerializer.cs" />
+    <Compile Include="ValueTypes\DateTimeSerializer.cs" />
+    <Compile Include="ValueTypes\DecimalSerializer.cs" />
+    <Compile Include="ValueTypes\DoubleSerializer.cs" />
+    <Compile Include="ValueTypes\EnumSerializer.cs" />
+    <Compile Include="ValueTypes\GuidSerializer.cs" />
+    <Compile Include="ValueTypes\Int16Serializer.cs" />
+    <Compile Include="ValueTypes\Int32Serializer.cs" />
+    <Compile Include="ValueTypes\Int64Serializer.cs" />
+    <Compile Include="ValueTypes\SByteSerializer.cs" />
+    <Compile Include="ValueTypes\SingleSerializer.cs" />
+    <Compile Include="ValueTypes\TimeSpanSerializer.cs" />
+    <Compile Include="ValueTypes\UInt16Serializer.cs" />
+    <Compile Include="ValueTypes\UInt32Serializer.cs" />
+    <Compile Include="ValueTypes\UInt64Serializer.cs" />
+    <Compile Include="ValueTypes\ValueTypeSerializer.cs" />
+    <EmbeddedResource Include="Properties\Waher.Persistence.Serialization.UWP.rd.xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Events\Waher.Events\Waher.Events.csproj">
+      <Project>{8ae9d52d-28cd-4f83-98de-b6a016f5c7ba}</Project>
+      <Name>Waher.Events</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Runtime\Waher.Runtime.Collections\Waher.Runtime.Collections.csproj">
+      <Project>{4e8600b1-cd70-4a68-9346-1e2b81b0d9f5}</Project>
+      <Name>Waher.Runtime.Collections</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj">
+      <Project>{7f1b0d78-aa86-445b-9e1f-7df75b9e4c04}</Project>
+      <Name>Waher.Runtime.Inventory</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Runtime\Waher.Runtime.Threading\Waher.Runtime.Threading.csproj">
+      <Project>{47f772fe-c923-4f5c-83b5-a4bef962ae15}</Project>
+      <Name>Waher.Runtime.Threading</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Script\Waher.Script\Waher.Script.csproj">
+      <Project>{c39e8f9b-1386-4cd3-bfa7-3481181d3ba1}</Project>
+      <Name>Waher.Script</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Waher.Persistence\Waher.Persistence.csproj">
+      <Project>{0286288f-4af3-4e64-a398-24c8957ceb04}</Project>
+      <Name>Waher.Persistence</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETCore.UniversalWindowsPlatform">
+      <Version>6.2.14</Version>
+    </PackageReference>
+    <PackageReference Include="System.Net.Http">
+      <Version>4.3.4</Version>
+    </PackageReference>
+    <PackageReference Include="System.Text.RegularExpressions">
+      <Version>4.3.1</Version>
+    </PackageReference>
+  </ItemGroup>
+  <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '14.0' ">
+    <VisualStudioVersion>14.0</VisualStudioVersion>
+  </PropertyGroup>
+  <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
+  <PropertyGroup>
+    <PreBuildEvent>xcopy "$(SolutionDir)Persistence\Waher.Persistence.Serialization\*.cs" "$(ProjectDir)" /Y /D
+xcopy "$(SolutionDir)Persistence\Waher.Persistence.Serialization\Model\*.cs" "$(ProjectDir)Model" /S /R /Y /D
+xcopy "$(SolutionDir)Persistence\Waher.Persistence.Serialization\NullableTypes\*.cs" "$(ProjectDir)NullableTypes" /S /R /Y /D
+xcopy "$(SolutionDir)Persistence\Waher.Persistence.Serialization\ReferenceTypes\*.cs" "$(ProjectDir)ReferenceTypes" /S /R /Y /D
+xcopy "$(SolutionDir)Persistence\Waher.Persistence.Serialization\ValueTypes\*.cs" "$(ProjectDir)ValueTypes" /S /R /Y /D
+</PreBuildEvent>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PostBuildEvent>cd "$(ProjectDir)bin"
+"$(SolutionDir)..\nuget" pack ..\Package.nuspec -Symbols -SymbolPackageFormat snupkg</PostBuildEvent>
+  </PropertyGroup>
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it.
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+</Project>

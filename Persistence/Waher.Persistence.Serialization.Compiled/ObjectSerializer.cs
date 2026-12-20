@@ -4339,7 +4339,9 @@ namespace Waher.Persistence.Serialization
 								throw new SerializationException(sb.ToString(), this.type);
 						}
 
-						Obsolete ??= new Dictionary<string, object>();
+						if (Obsolete is null)
+							Obsolete = new Dictionary<string, object>();
+
 						Obsolete[FieldName] = FieldValue;
 					}
 					else
@@ -4649,7 +4651,9 @@ namespace Waher.Persistence.Serialization
 									switch (FieldDataType)
 									{
 										case TYPE_OBJECT:
-											Member.NestedSerializer ??= await this.context.GetObjectSerializer(Member.MemberType);
+											if (Member.NestedSerializer is null)
+												Member.NestedSerializer = await this.context.GetObjectSerializer(Member.MemberType);
+
 											Member.Set(Result, await Member.NestedSerializer.Deserialize(Reader, FieldDataType, true));
 											break;
 
@@ -5193,7 +5197,8 @@ namespace Waher.Persistence.Serialization
 								}
 								else
 								{
-									Member.NestedSerializer ??= await this.context.GetObjectSerializer(Member.MemberType);
+									if (Member.NestedSerializer is null)
+										Member.NestedSerializer = await this.context.GetObjectSerializer(Member.MemberType);
 
 									await Member.NestedSerializer.Serialize(Writer, true, true, MemberValue, State);
 								}

@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
 	<metadata minClientVersion="3.2">
 		<id>Waher.Persistence.FilesLW.UWP</id>
-		<version>3.0.0</version>
+		<version>3.0.1</version>
 		<title>Waher.Persistence.FilesLW.UWP</title>
 		<authors>Peter Waher</authors>
 		<owners>Waher Data AB</owners>
@@ -18,7 +18,7 @@
 		<dependencies>
 			<dependency id="Waher.Events" version="1.4.8"/>
 			<dependency id="Waher.Persistence" version="2.1.0"/>
-			<dependency id="Waher.Persistence.Serialization.UWP" version="2.0.0"/>
+			<dependency id="Waher.Persistence.Serialization.UWP" version="2.0.1"/>
 			<dependency id="Waher.Runtime.Cache" version="2.2.2"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.1"/>

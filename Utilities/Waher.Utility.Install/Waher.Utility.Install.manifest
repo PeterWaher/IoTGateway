@@ -228,6 +228,7 @@
 	<Assembly fileName="Waher.Script.xml"/>
 	<Assembly fileName="Waher.Security.dll"/>
 	<Assembly fileName="Waher.Security.pdb"/>
+	<Assembly fileName="Waher.Security.xml"/>
 	<Assembly fileName="Waher.Security.PKCS.dll"/>
 	<Assembly fileName="Waher.Security.PKCS.pdb"/>
 	<Assembly fileName="Waher.Security.PKCS.xml"/>

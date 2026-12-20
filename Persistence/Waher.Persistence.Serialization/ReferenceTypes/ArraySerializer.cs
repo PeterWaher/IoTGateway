@@ -89,7 +89,7 @@ namespace Waher.Persistence.Serialization.ReferenceTypes
 
 				foreach (T Item in Array)
 				{
-					if (Item == null)
+					if (Item is null)
 					{
 						if (Nullable)
 							Writer.WriteBits(ObjectSerializer.TYPE_NULL, 6);

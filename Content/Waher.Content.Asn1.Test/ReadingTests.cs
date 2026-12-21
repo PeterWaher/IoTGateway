@@ -200,10 +200,9 @@ namespace Waher.Content.Asn1.Test
 				if (!string.IsNullOrEmpty(ExpectedError))
 					Assert.Fail(ExpectedError);
 			}
-			catch (AsnContentException ex)
+			catch (AsnContentException) when (!string.IsNullOrEmpty(ExpectedError))
 			{
-				if (string.IsNullOrEmpty(ExpectedError))
-					ExceptionDispatchInfo.Capture(ex).Throw();
+				// Expected error.
 			}
 			catch (Exception ex)
 			{
@@ -1559,10 +1558,9 @@ namespace Waher.Content.Asn1.Test
 				if (!string.IsNullOrEmpty(ExpectedError))
 					Assert.Fail(ExpectedError);
 			}
-			catch (AsnContentException ex)
+			catch (AsnContentException) when (!string.IsNullOrEmpty(ExpectedError))
 			{
-				if (string.IsNullOrEmpty(ExpectedError))
-					ExceptionDispatchInfo.Capture(ex).Throw();
+				// Expected error.
 			}
 			catch (Exception ex)
 			{

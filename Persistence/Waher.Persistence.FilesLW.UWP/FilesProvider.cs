@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -1561,11 +1560,8 @@ namespace Waher.Persistence.Files
 
 				await File.AddIndexLocked(IndexFile, Regenerate);
 			}
-			catch (IOException ex)
+			catch (IOException) when (CanRetry)
 			{
-				if (!CanRetry)
-					ExceptionDispatchInfo.Capture(ex).Throw();
-
 				if (Locked)
 				{
 					await File.EndWrite();

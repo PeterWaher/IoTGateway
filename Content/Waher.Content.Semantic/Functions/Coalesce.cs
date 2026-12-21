@@ -151,28 +151,9 @@ namespace Waher.Content.Semantic.Functions
 				{
 					return Argument.Evaluate(Variables);
 				}
-				catch (ScriptReturnValueException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					throw new ScriptReturnValueException(ex.ReturnValue);
-				}
-				catch (ScriptBreakLoopException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					if (ex.HasLoopValue)
-						throw new ScriptBreakLoopException(ex.LoopValue);
-					else
-						throw new ScriptBreakLoopException();
-				}
-				catch (ScriptContinueLoopException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					if (ex.HasLoopValue)
-						throw new ScriptContinueLoopException(ex.LoopValue);
-					else
-						throw new ScriptContinueLoopException();
-				}
-				catch (Exception ex)
+				catch (Exception ex) when (!(ex is ScriptReturnValueException ||
+					ex is ScriptBreakLoopException ||
+					ex is ScriptContinueLoopException))
 				{
 					LastException = ex;
 				}
@@ -199,28 +180,9 @@ namespace Waher.Content.Semantic.Functions
 				{
 					return await Argument.EvaluateAsync(Variables);
 				}
-				catch (ScriptReturnValueException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					throw new ScriptReturnValueException(ex.ReturnValue);
-				}
-				catch (ScriptBreakLoopException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					if (ex.HasLoopValue)
-						throw new ScriptBreakLoopException(ex.LoopValue);
-					else
-						throw new ScriptBreakLoopException();
-				}
-				catch (ScriptContinueLoopException ex)
-				{
-					ExceptionDispatchInfo.Capture(ex).Throw();
-					if (ex.HasLoopValue)
-						throw new ScriptContinueLoopException(ex.LoopValue);
-					else
-						throw new ScriptContinueLoopException();
-				}
-				catch (Exception ex)
+				catch (Exception ex) when (!(ex is ScriptReturnValueException ||
+					ex is ScriptBreakLoopException ||
+					ex is ScriptContinueLoopException))
 				{
 					LastException = ex;
 				}

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
@@ -160,12 +159,9 @@ namespace Waher.Script.Operators.Membership
 					{
 						Result = await WaitPossibleTask(this.property.GetValue(Instance, this.nameIndex));
 					}
-					catch (Exception ex)
+					catch (Exception) when (Instance is null)
 					{
-						if (Instance is null)
-							Result = this.property;
-						else
-							ExceptionDispatchInfo.Capture(ex).Throw();
+						Result = this.property;
 					}
 
 					return Expression.Encapsulate(Result);
@@ -176,12 +172,9 @@ namespace Waher.Script.Operators.Membership
 					{
 						Result = await WaitPossibleTask(this.field.GetValue(Instance));
 					}
-					catch (Exception ex)
+					catch (Exception) when (Instance is null)
 					{
-						if (Instance is null)
-							Result = this.field;
-						else
-							ExceptionDispatchInfo.Capture(ex).Throw();
+						Result = this.field;
 					}
 
 					return Expression.Encapsulate(Result);

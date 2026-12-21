@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Reports.Model.Attributes;
@@ -40,11 +39,8 @@ namespace Waher.Reports.Files.Model.Actions
 				foreach (ReportAction Action in this.actions)
 					await Action.Execute(State);
 			}
-			catch (Exception ex)
+			catch (Exception ex) when (!(this.@catch is null))
 			{
-				if (this.@catch is null)
-					ExceptionDispatchInfo.Capture(ex).Throw();
-
 				string VariableName = await this.variable.Evaluate(State.Variables);
 				if (string.IsNullOrEmpty(VariableName))
 					VariableName = "ex";

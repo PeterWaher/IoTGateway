@@ -419,10 +419,9 @@ namespace Waher.Networking.PeerToPeer
 						}
 					}
 				}
-				catch (AggregateException ex)
+				catch (AggregateException ex) when (ex.InnerException is UPnPException)
 				{
-					if (!(ex.InnerException is UPnPException))
-						System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
+					// No more entries.
 				}
 				catch (UPnPException)
 				{

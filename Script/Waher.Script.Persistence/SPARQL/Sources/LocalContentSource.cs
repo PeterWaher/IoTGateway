@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -121,12 +120,9 @@ namespace Waher.Script.Persistence.SPARQL.Sources
 				else
 					throw XML.AnnotateException(ex, XmlString);
 			}
-			catch (Exception ex)
+			catch (Exception) when (NullIfNotFound)
 			{
-				if (NullIfNotFound)
-					return null;
-				else
-					ExceptionDispatchInfo.Capture(ex).Throw();
+				return null;
 			}
 
 			if (NullIfNotFound)

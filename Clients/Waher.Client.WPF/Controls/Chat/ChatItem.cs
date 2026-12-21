@@ -34,8 +34,8 @@ namespace Waher.Client.WPF.Controls.Chat
 		private DateTime lastUpdated;
 		private string message;
 		private object formattedMessage;
-		private StringBuilder building = null;
 		private DateTime timer = DateTime.MinValue;
+		private int refreshNr = 0;
 
 		/// <summary>
 		/// Represents one item in a chat output.
@@ -91,63 +91,95 @@ namespace Waher.Client.WPF.Controls.Chat
 
 		internal bool LastIsTable => this.lastIsTable;
 
-		internal void Append(string Message, ListView ChatListView, MainWindow MainWindow)
+		/// <summary>
+		/// Checks if a message only contains table rows, without a header of its own, so that it continues a table
+		/// sent in an earlier message.
+		/// </summary>
+		/// <param name="Message">Message text.</param>
+		/// <param name="Markdown">Parsed message, or null if not parsed as Markdown.</param>
+		/// <returns>If the message continues a table.</returns>
+		internal static bool IsTableRows(string Message, MarkdownDocument Markdown)
 		{
-			if (this.building is null)
-			{
-				this.building = new StringBuilder(this.message);
+			bool HasRows = false;
 
-				if (!this.message.EndsWith("\n"))
-					this.building.Append(Environment.NewLine);
+			foreach (string Row in Message.Split(Content.CommonTypes.CRLF, StringSplitOptions.RemoveEmptyEntries))
+			{
+				string s = Row.Trim();
+
+				if (string.IsNullOrEmpty(s))
+					continue;
+
+				if (s[0] != '|')
+					return false;
+
+				HasRows = true;
 			}
 
-			this.building.Append(Message);
+			if (!HasRows)
+				return false;
+
+			if (Markdown is not null)
+			{
+				foreach (MarkdownElement E in Markdown)
+				{
+					if (E is Content.Markdown.Model.BlockElements.Table)
+						return false;   // Has a header, so it starts a new table.
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Appends table rows to the message. The item is redrawn one second after the last rows arrive, so that
+		/// a table sent in many messages is not parsed and drawn again for each one.
+		/// </summary>
+		/// <param name="Message">Table rows.</param>
+		/// <param name="ChatView">Chat view showing the item.</param>
+		internal void Append(string Message, ChatView ChatView)
+		{
+			StringBuilder sb = new StringBuilder(this.message);
+
+			if (!this.message.EndsWith("\n"))
+				sb.Append(Environment.NewLine);
+
+			sb.Append(Message);
 			if (!Message.EndsWith("\n"))
-				this.building.Append(Environment.NewLine);
+				sb.Append(Environment.NewLine);
+
+			this.message = sb.ToString();
+			this.lastUpdated = DateTime.Now;
 
 			if (this.timer > DateTime.MinValue)
-			{
 				MainWindow.Scheduler?.Remove(this.timer);
-				this.timer = DateTime.MinValue;
-			}
 
-			this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddSeconds(1), this.Refresh, new object[] { ChatListView, MainWindow });
+			this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddSeconds(1), this.Refresh, new object[] { ChatView, ++this.refreshNr });
 		}
 
-		private async void Refresh(object P)
+		private void Refresh(object P)
+		{
+			object[] P2 = (object[])P;
+			ChatView ChatView = (ChatView)P2[0];
+			int Nr = (int)P2[1];
+
+			MainWindow.UpdateGui(() => this.Refresh2(ChatView, Nr));
+		}
+
+		private async Task Refresh2(ChatView ChatView, int Nr)
 		{
 			try
 			{
-				if (this.timer > DateTime.MinValue)
-				{
-					WPF.MainWindow.Scheduler?.Remove(this.timer);
-					this.timer = DateTime.MinValue;
-				}
+				if (Nr != this.refreshNr)
+					return;     // More rows have arrived. The refresh scheduled for them redraws the item.
 
-				object[] P2 = (object[])P;
-				ListView ChatListView = (ListView)P2[0];
-				MainWindow MainWindow = (MainWindow)P2[1];
-				string s = this.building.ToString();
-				this.building = null;
-
+				string s = this.message;
 				MarkdownDocument Markdown = await MarkdownDocument.CreateAsync(s, ChatView.GetMarkdownSettings());
 
-				MainWindow.UpdateGui(() => this.Refresh2(ChatListView, s, Markdown));
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
-		}
+				if (Nr != this.refreshNr)
+					return;
 
-		private async Task Refresh2(ListView ChatListView, string s, MarkdownDocument Markdown)
-		{
-			try
-			{
 				await this.Update(s, Markdown);
-
-				ChatListView.Items.Refresh();
-				ChatListView.ScrollIntoView(this);
+				ChatView.RefreshItem(this);
 			}
 			catch (Exception ex)
 			{

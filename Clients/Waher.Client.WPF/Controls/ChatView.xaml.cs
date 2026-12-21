@@ -175,37 +175,6 @@ namespace Waher.Client.WPF.Controls
 		{
 			MarkdownDocument Markdown;
 
-			if (Message.Contains('|'))
-			{
-				string s;
-				int c = this.ChatListView.Items.Count;
-
-				if (c > 0 &&
-					this.ChatListView.Items[c - 1] is ChatItem Item &&
-					Item.Type == ChatItemType.Transmitted &&
-					string.IsNullOrWhiteSpace(Item.From) &&
-					(DateTime.Now - Item.LastUpdated).TotalSeconds < 10 &&
-					(s = Item.Message).Contains('|'))
-				{
-					try
-					{
-						if (!s.EndsWith('\n'))
-							s += Environment.NewLine;
-
-						s += Message;
-						Markdown = await MarkdownDocument.CreateAsync(s, GetMarkdownSettings());
-						await Item.Update(s, Markdown);
-						this.ChatListView.Items.Refresh();
-						this.ChatListView.ScrollIntoView(Item);
-						return Markdown;
-					}
-					catch (Exception)
-					{
-						// Ignore.
-					}
-				}
-			}
-
 			try
 			{
 				new Waher.Script.Expression(Message);
@@ -223,12 +192,41 @@ namespace Waher.Client.WPF.Controls
 				}
 			}
 
-			this.AddItem(ChatItemType.Transmitted, DateTime.Now, Message, string.Empty, Markdown, ThreadId, Colors.Black, Colors.Honeydew);
+			int c = this.ChatListView.Items.Count;
+
+			if (c > 0 &&
+				this.ChatListView.Items[c - 1] is ListViewItem { Content: ChatItem Item } &&
+				Item.Type == ChatItemType.Transmitted &&
+				string.IsNullOrWhiteSpace(Item.From) &&
+				(DateTime.Now - Item.LastUpdated).TotalSeconds < 10 &&
+				Item.LastIsTable &&
+				ChatItem.IsTableRows(Message, Markdown))
+			{
+				try
+				{
+					string s = Item.Message;
+
+					if (!s.EndsWith('\n'))
+						s += Environment.NewLine;
+
+					s += Message;
+					await Item.Update(s, await MarkdownDocument.CreateAsync(s, GetMarkdownSettings()));
+					this.RefreshItem(Item);
+
+					return Markdown;    // Only the new rows are sent. The merged table is only shown here.
+				}
+				catch (Exception)
+				{
+					// Ignore.
+				}
+			}
+
+			await this.AddItem(ChatItemType.Transmitted, DateTime.Now, Message, string.Empty, Markdown, ThreadId, Colors.Black, Colors.Honeydew);
 
 			return Markdown;
 		}
 
-		private async void AddItem(ChatItemType Type, DateTime Timestamp, string Message, string From, MarkdownDocument Markdown, string ThreadId, Color FgColor, Color BgColor)
+		private async Task AddItem(ChatItemType Type, DateTime Timestamp, string Message, string From, MarkdownDocument Markdown, string ThreadId, Color FgColor, Color BgColor)
 		{
 			try
 			{
@@ -348,28 +346,32 @@ namespace Waher.Client.WPF.Controls
 			};
 		}
 
+		/// <summary>
+		/// Redraws an item in the list after its message has been updated, and scrolls to the end of the list.
+		/// </summary>
+		/// <param name="Item">Chat item.</param>
+		internal void RefreshItem(ChatItem Item)
+		{
+			ItemCollection Items = this.ChatListView.Items;
+			int i = Items.Count;
+
+			while (--i >= 0)
+			{
+				if (Items[i] is ListViewItem Old && Old.Content == Item)
+				{
+					Items[i] = CreateItem(Item);    // A new container shows the new formatted message.
+					this.ChatListView.ScrollIntoView(Items[Items.Count - 1]);
+					return;
+				}
+			}
+		}
+
 		public async Task ChatMessageReceived(string Message, string From, string ThreadId, bool IsMarkdown, DateTime Timestamp, MainWindow MainWindow)
 		{
 			MarkdownDocument Markdown;
 
 			if (IsMarkdown)
 			{
-				if (Message.Contains('|'))
-				{
-					int c = this.ChatListView.Items.Count;
-
-					if (c > 0 &&
-						this.ChatListView.Items[c - 1] is ChatItem Item &&
-						Item.Type == ChatItemType.Received &&
-						Item.From == From &&
-						(DateTime.Now - Item.LastUpdated).TotalSeconds < 10 &&
-						Item.LastIsTable)
-					{
-						Item.Append(Message, this.ChatListView, MainWindow);
-						return;
-					}
-				}
-
 				try
 				{
 					Markdown = await MarkdownDocument.CreateAsync(Message, GetMarkdownSettings());
@@ -378,15 +380,25 @@ namespace Waher.Client.WPF.Controls
 				{
 					Markdown = null;
 				}
+
+				int c = this.ChatListView.Items.Count;
+
+				if (c > 0 &&
+					this.ChatListView.Items[c - 1] is ListViewItem { Content: ChatItem Item } &&
+					Item.Type == ChatItemType.Received &&
+					Item.From == From &&
+					(DateTime.Now - Item.LastUpdated).TotalSeconds < 10 &&
+					Item.LastIsTable &&
+					ChatItem.IsTableRows(Message, Markdown))
+				{
+					Item.Append(Message, this);
+					return;
+				}
 			}
 			else
 				Markdown = null;
 
-			MainWindow.UpdateGui(() =>
-			{
-				this.AddItem(ChatItemType.Received, Timestamp, Message, From, Markdown, ThreadId, Colors.Black, Colors.AliceBlue);
-				return Task.CompletedTask;
-			});
+			await this.AddItem(ChatItemType.Received, Timestamp, Message, From, Markdown, ThreadId, Colors.Black, Colors.AliceBlue);    // Awaited, so the next message sees this item.
 		}
 
 		private void UserControl_GotFocus(object Sender, RoutedEventArgs e)
@@ -587,7 +599,7 @@ namespace Waher.Client.WPF.Controls
 					Markdown = null;
 				}
 
-				this.AddItem(Type, Timestamp, E.InnerText, From, Markdown, ThreadId, ForegroundColor, BackgroundColor);
+				await this.AddItem(Type, Timestamp, E.InnerText, From, Markdown, ThreadId, ForegroundColor, BackgroundColor);
 			}
 		}
 
@@ -633,11 +645,7 @@ namespace Waher.Client.WPF.Controls
 
 		public void Event(string Message, string From, MarkdownDocument Markdown, DateTime Timestamp, string ThreadId)
 		{
-			MainWindow.UpdateGui(() =>
-			{
-				this.AddItem(ChatItemType.Event, Timestamp, Message, From, Markdown, ThreadId, EventFgColor, EventBgColor);
-				return Task.CompletedTask;
-			});
+			MainWindow.UpdateGui(() => this.AddItem(ChatItemType.Event, Timestamp, Message, From, Markdown, ThreadId, EventFgColor, EventBgColor));
 		}
 
 		public static readonly Color EventFgColor = Color.FromRgb(32, 32, 32);

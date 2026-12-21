@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -152,20 +151,15 @@ namespace Waher.Client.WPF
 				{
 					Directory.CreateDirectory(appDataFolder);
 				}
-				catch (Exception ex)
+				catch (Exception) when (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
 				{
-					if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-					{
-						appDataFolder = appDataFolder.Replace("/usr/share", "/usr/local/share");
-						Directory.CreateDirectory(appDataFolder);
-					}
-					else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-					{
-						appDataFolder = appDataFolder.Replace("/usr/share", "/var/lib");
-						Directory.CreateDirectory(appDataFolder);
-					}
-					else
-						ExceptionDispatchInfo.Capture(ex).Throw();
+					appDataFolder = appDataFolder.Replace("/usr/share", "/usr/local/share");
+					Directory.CreateDirectory(appDataFolder);
+				}
+				catch (Exception) when (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+				{
+					appDataFolder = appDataFolder.Replace("/usr/share", "/var/lib");
+					Directory.CreateDirectory(appDataFolder);
 				}
 			}
 

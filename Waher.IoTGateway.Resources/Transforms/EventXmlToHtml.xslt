@@ -33,6 +33,7 @@
 								border-width: 0;
 								border-spacing:0;
 								background-color:white;
+								font-family: inherit; /* XSLT polyfills reset it to the browser default */
 							}
 					
 							tr

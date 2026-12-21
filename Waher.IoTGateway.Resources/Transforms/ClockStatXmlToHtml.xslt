@@ -32,6 +32,7 @@
 								border-collapse: separate;
 								border-width: 0;
 								border-spacing:0;
+								font-family: inherit; /* XSLT polyfills reset it to the browser default */
 							}
 					
 							tr

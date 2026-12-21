@@ -48,7 +48,7 @@ namespace Waher.Networking
 		private readonly TcpClient tcpClient;
 		private readonly Guid id = Guid.NewGuid();
 		private Stream stream = null;
-		private CancellationTokenSource currentCancelReading;
+		private CancellationTokenSource currentCancelReading;  // Only set or cleared while synchObj is locked. Disposed only after being detached.
 #endif
 		private readonly object synchObj = new object();
 		private readonly bool sniffBinary;
@@ -427,7 +427,16 @@ namespace Waher.Networking
 		/// <summary>
 		/// Current Cancellation token for the current read operation.
 		/// </summary>
-		public CancellationToken CurrentCancellationToken => this.currentCancelReading?.Token ?? CancellationToken.None;
+		public CancellationToken CurrentCancellationToken
+		{
+			get
+			{
+				lock (this.synchObj)
+				{
+					return this.currentCancelReading?.Token ?? CancellationToken.None;
+				}
+			}
+		}
 #endif
 
 		private void PreConnect()
@@ -630,8 +639,14 @@ namespace Waher.Networking
 			this.remoteCertificate?.Dispose();
 			this.remoteCertificate = null;
 
-			CancellationTokenSource Cancel = this.currentCancelReading;
-			this.currentCancelReading = null;
+			CancellationTokenSource Cancel;
+
+			lock (this.synchObj)
+			{
+				Cancel = this.currentCancelReading;
+				this.currentCancelReading = null;
+			}
+
 			Cancel?.Dispose();
 
 			NetworkingModule.UnregisterToken(this.id);
@@ -676,6 +691,9 @@ namespace Waher.Networking
 			IInputStream InputStream;
 #else
 			Stream Stream;
+			CancellationTokenSource NewCancel;
+			CancellationTokenSource PrevCancel;
+			CancellationToken CancelToken;
 #endif
 			int NrRead;
 			bool Continue = true;
@@ -697,6 +715,11 @@ namespace Waher.Networking
 						Stream = this.stream;
 						if (Stream is null)
 							break;
+
+						PrevCancel = this.currentCancelReading;
+						NewCancel = new CancellationTokenSource();
+						CancelToken = NewCancel.Token;
+						this.currentCancelReading = NewCancel;
 #endif
 					}
 
@@ -711,12 +734,10 @@ namespace Waher.Networking
 
 					NrRead = Packet.Length;
 #else
-					CancellationTokenSource PrevCancel = this.currentCancelReading;
-					this.currentCancelReading = new CancellationTokenSource();
-					NetworkingModule.RegisterToken(this.id, this.currentCancelReading);
+					NetworkingModule.RegisterToken(this.id, NewCancel);
 					PrevCancel?.Dispose();
 
-					NrRead = await Stream.ReadAsync(this.buffer, 0, BufferSize, this.currentCancelReading?.Token ?? CancellationToken.None);
+					NrRead = await Stream.ReadAsync(this.buffer, 0, BufferSize, CancelToken);
 #endif
 					if (this.disposing || this.disposed || NetworkingModule.Stopping)
 						break;
@@ -756,8 +777,14 @@ namespace Waher.Networking
 				bool Disposing = false;
 
 #if !WINDOWS_UWP
-				CancellationTokenSource Cancel = this.currentCancelReading;
-				this.currentCancelReading = null;
+				CancellationTokenSource Cancel;
+
+				lock (this.synchObj)
+				{
+					Cancel = this.currentCancelReading;
+					this.currentCancelReading = null;
+				}
+
 				Cancel?.Cancel();
 				Cancel?.Dispose();
 
@@ -1890,12 +1917,20 @@ namespace Waher.Networking
 				SslStream SslStream = new SslStream(this.stream, true, this.ValidateCertificateRequired);
 				this.stream = SslStream;
 
-				CancellationTokenSource PrevCancel = this.currentCancelReading;
-				this.currentCancelReading = new CancellationTokenSource();
-				NetworkingModule.RegisterToken(this.id, this.currentCancelReading);
+				CancellationTokenSource Cancel = new CancellationTokenSource();
+				CancellationToken CancelToken = Cancel.Token;
+				CancellationTokenSource PrevCancel;
+
+				lock (this.synchObj)
+				{
+					PrevCancel = this.currentCancelReading;
+					this.currentCancelReading = Cancel;
+				}
+
+				NetworkingModule.RegisterToken(this.id, Cancel);
 				PrevCancel?.Dispose();
 
-				await SslStream.AuthenticateAsClientAsync(Options, this.currentCancelReading?.Token ?? CancellationToken.None);
+				await SslStream.AuthenticateAsClientAsync(Options, CancelToken);
 			}
 			finally
 			{
@@ -2332,12 +2367,20 @@ namespace Waher.Networking
 				SslStream SslStream = new SslStream(this.stream, true, Options.RemoteCertificateValidationCallback);
 				this.stream = SslStream;
 
-				CancellationTokenSource PrevCancel = this.currentCancelReading;
-				this.currentCancelReading = new CancellationTokenSource();
-				NetworkingModule.RegisterToken(this.id, this.currentCancelReading);
+				CancellationTokenSource Cancel = new CancellationTokenSource();
+				CancellationToken CancelToken = Cancel.Token;
+				CancellationTokenSource PrevCancel;
+
+				lock (this.synchObj)
+				{
+					PrevCancel = this.currentCancelReading;
+					this.currentCancelReading = Cancel;
+				}
+
+				NetworkingModule.RegisterToken(this.id, Cancel);
 				PrevCancel?.Dispose();
 
-				await SslStream.AuthenticateAsServerAsync(Options, this.currentCancelReading?.Token ?? CancellationToken.None);
+				await SslStream.AuthenticateAsServerAsync(Options, CancelToken);
 			}
 			finally
 			{

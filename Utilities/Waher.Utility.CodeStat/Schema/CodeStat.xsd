@@ -1,0 +1,271 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xs:schema id="CodeStat"
+           targetNamespace="http://waher.se/Schema/CodeStat.xsd"
+           elementFormDefault="qualified"
+           xmlns="http://waher.se/Schema/CodeStat.xsd"
+           xmlns:mstns="http://waher.se/Schema/CodeStat.xsd"
+           xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+	<xs:element name="CodeStat" type="CodeStat">
+		<xs:unique name="UniqueFileType">
+			<xs:selector xpath="mstns:FileTypes/mstns:FileType"/>
+			<xs:field xpath="@extension"/>
+		</xs:unique>
+		<xs:unique name="UniqueProject">
+			<xs:selector xpath="mstns:Projects/mstns:Project"/>
+			<xs:field xpath="@name"/>
+		</xs:unique>
+		<xs:unique name="UniqueSolution">
+			<xs:selector xpath="mstns:Solutions/mstns:Solution"/>
+			<xs:field xpath="@name"/>
+		</xs:unique>
+		<xs:unique name="UniqueUser">
+			<xs:selector xpath="mstns:Users/mstns:User"/>
+			<xs:field xpath="@name"/>
+		</xs:unique>
+	</xs:element>
+
+	<xs:complexType name="CodeStat">
+		<xs:annotation>
+			<xs:documentation>Source code statistics, computed by Waher.Utility.CodeStat.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="Folders" type="Folders" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Folders that were included in, or excluded from, the statistics.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="Total" type="FileStatistics" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Statistics for all files.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="FileTypes" type="FileTypes" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Statistics per file type (extension).</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="Projects" type="Projects" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Statistics per project (local name of project folder).</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="Solutions" type="Solutions" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Statistics per solution (local name of solution folder).</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="Users" type="Users" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Statistics per user name, as extracted from git. Empty, if git was not available.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+		</xs:sequence>
+		<xs:attribute name="timestamp" type="xs:dateTime" use="required">
+			<xs:annotation>
+				<xs:documentation>When the statistics were computed.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="previousTimestamp" type="xs:dateTime" use="optional">
+			<xs:annotation>
+				<xs:documentation>When the statistics of the previous run were computed. Only available if the statistics were compared with a previous run.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+	</xs:complexType>
+
+	<xs:complexType name="Folders">
+		<xs:annotation>
+			<xs:documentation>Contains a set of folders.</xs:documentation>
+		</xs:annotation>
+		<xs:choice minOccurs="0" maxOccurs="unbounded">
+			<xs:element name="WorkingFolder" type="Folder">
+				<xs:annotation>
+					<xs:documentation>Working folder, containing solution folders.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="SolutionFolder" type="Folder">
+				<xs:annotation>
+					<xs:documentation>Solution folder, containing project folders.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="ProjectFolder" type="Folder">
+				<xs:annotation>
+					<xs:documentation>Project folder.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="ExcludedFolder" type="Folder">
+				<xs:annotation>
+					<xs:documentation>Folder that has been excluded, together with its sub-folders.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+		</xs:choice>
+	</xs:complexType>
+
+	<xs:complexType name="Folder">
+		<xs:annotation>
+			<xs:documentation>Reference to a folder.</xs:documentation>
+		</xs:annotation>
+		<xs:attribute name="path" type="xs:string" use="required">
+			<xs:annotation>
+				<xs:documentation>Full path of folder.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+	</xs:complexType>
+
+	<xs:complexType name="FileTypes">
+		<xs:annotation>
+			<xs:documentation>Contains statistics per file type.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="FileType" type="FileType" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="FileType">
+		<xs:annotation>
+			<xs:documentation>Statistics for one file type.</xs:documentation>
+		</xs:annotation>
+		<xs:complexContent>
+			<xs:extension base="FileStatistics">
+				<xs:attribute name="extension" type="xs:string" use="required">
+					<xs:annotation>
+						<xs:documentation>File extension, including the initial period, in lower case. The empty string represents files without extension.</xs:documentation>
+					</xs:annotation>
+				</xs:attribute>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="Projects">
+		<xs:annotation>
+			<xs:documentation>Contains statistics per project.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="Project" type="NamedFileStatistics" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="Solutions">
+		<xs:annotation>
+			<xs:documentation>Contains statistics per solution.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="Solution" type="NamedFileStatistics" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="Users">
+		<xs:annotation>
+			<xs:documentation>Contains statistics per user name.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="User" type="User" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="FileStatistics">
+		<xs:annotation>
+			<xs:documentation>Statistics for a set of files.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="Size" type="Statistic" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>File sizes, in bytes, of all files (text files and binary files).</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+			<xs:element name="Rows" type="Statistic" minOccurs="1" maxOccurs="1">
+				<xs:annotation>
+					<xs:documentation>Number of rows in text files. Binary files are not included.</xs:documentation>
+				</xs:annotation>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="NamedFileStatistics">
+		<xs:annotation>
+			<xs:documentation>Statistics for a named set of files.</xs:documentation>
+		</xs:annotation>
+		<xs:complexContent>
+			<xs:extension base="FileStatistics">
+				<xs:attribute name="name" type="xs:string" use="required">
+					<xs:annotation>
+						<xs:documentation>Name of the set of files.</xs:documentation>
+					</xs:annotation>
+				</xs:attribute>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="User">
+		<xs:annotation>
+			<xs:documentation>Statistics for one user. The size and row statistics cover the files whose last change was made by the user. The remaining statistics are computed per commit made by the user, i.e. the number of values corresponds to the number of commits.</xs:documentation>
+		</xs:annotation>
+		<xs:complexContent>
+			<xs:extension base="NamedFileStatistics">
+				<xs:sequence>
+					<xs:element name="FilesChanged" type="Statistic" minOccurs="1" maxOccurs="1">
+						<xs:annotation>
+							<xs:documentation>Number of files changed, per commit.</xs:documentation>
+						</xs:annotation>
+					</xs:element>
+					<xs:element name="RowsAdded" type="Statistic" minOccurs="1" maxOccurs="1">
+						<xs:annotation>
+							<xs:documentation>Number of rows added to text files, per commit.</xs:documentation>
+						</xs:annotation>
+					</xs:element>
+					<xs:element name="RowsRemoved" type="Statistic" minOccurs="1" maxOccurs="1">
+						<xs:annotation>
+							<xs:documentation>Number of rows removed from text files, per commit.</xs:documentation>
+						</xs:annotation>
+					</xs:element>
+				</xs:sequence>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="Statistic">
+		<xs:annotation>
+			<xs:documentation>Statistics (COUNT, SUM, AVG) for a set of values, together with the differences (DIFF) from a previous run. Differences are only available if the statistics were compared with a previous run.</xs:documentation>
+		</xs:annotation>
+		<xs:attribute name="count" type="NonNegativeInteger" use="required">
+			<xs:annotation>
+				<xs:documentation>Number of values.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="sum" type="NonNegativeInteger" use="required">
+			<xs:annotation>
+				<xs:documentation>Sum of values.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="avg" type="xs:double" use="required">
+			<xs:annotation>
+				<xs:documentation>Average of values. Is zero, if there are no values.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="countDiff" type="xs:long" use="optional">
+			<xs:annotation>
+				<xs:documentation>Difference in number of values, compared to the previous run.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="sumDiff" type="xs:long" use="optional">
+			<xs:annotation>
+				<xs:documentation>Difference in sum of values, compared to the previous run.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="avgDiff" type="xs:double" use="optional">
+			<xs:annotation>
+				<xs:documentation>Difference in average of values, compared to the previous run.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+	</xs:complexType>
+
+	<xs:simpleType name="NonNegativeInteger">
+		<xs:annotation>
+			<xs:documentation>Non-negative 64-bit integer.</xs:documentation>
+		</xs:annotation>
+		<xs:restriction base="xs:long">
+			<xs:minInclusive value="0"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+</xs:schema>

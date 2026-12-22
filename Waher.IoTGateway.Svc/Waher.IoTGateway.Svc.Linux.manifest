@@ -805,6 +805,10 @@
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.dll' altFolder='IoTGateway\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutputLinux\linux-x64\'/>
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.deps.json' altFolder='IoTGateway\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutputLinux\linux-x64\'/>
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.runtimeconfig.json' altFolder='IoTGateway\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutputLinux\linux-x64\'/>
+	<Assembly fileName='Waher.Utility.CodeStat' altFolder='IoTGateway\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutputLinux\linux-x64\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.dll' altFolder='IoTGateway\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutputLinux\linux-x64\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.deps.json' altFolder='IoTGateway\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutputLinux\linux-x64\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.runtimeconfig.json' altFolder='IoTGateway\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutputLinux\linux-x64\'/>
 	<Assembly fileName='Waher.Utility.Csp' altFolder='IoTGateway\Utilities\Waher.Utility.Csp\bin\Release\PublishOutputLinux\linux-x64\'/>
 	<Assembly fileName='Waher.Utility.Csp.dll' altFolder='IoTGateway\Utilities\Waher.Utility.Csp\bin\Release\PublishOutputLinux\linux-x64\'/>
 	<Assembly fileName='Waher.Utility.Csp.deps.json' altFolder='IoTGateway\Utilities\Waher.Utility.Csp\bin\Release\PublishOutputLinux\linux-x64\'/>
@@ -1431,6 +1435,7 @@
 		<Argument>/opt/IoTGateway/Waher.Utility.AnalyzeClock</Argument>
 		<Argument>/opt/IoTGateway/Waher.Utility.AnalyzeDB</Argument>
 		<Argument>/opt/IoTGateway/Waher.Utility.Asn1ToCSharp</Argument>
+		<Argument>/opt/IoTGateway/Waher.Utility.CodeStat</Argument>
 		<Argument>/opt/IoTGateway/Waher.Utility.Csp</Argument>
 		<Argument>/opt/IoTGateway/Waher.Utility.DeleteDB</Argument>
 		<Argument>/opt/IoTGateway/Waher.Utility.ExStat</Argument>

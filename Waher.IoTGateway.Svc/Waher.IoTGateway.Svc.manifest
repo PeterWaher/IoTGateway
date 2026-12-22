@@ -809,6 +809,10 @@
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.dll' altFolder='..\..\..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutput\win-x86\'/>
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.deps.json' altFolder='..\..\..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutput\win-x86\'/>
 	<Assembly fileName='Waher.Utility.Asn1ToCSharp.runtimeconfig.json' altFolder='..\..\..\..\Utilities\Waher.Utility.Asn1ToCSharp\bin\Release\PublishOutput\win-x86\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.exe' altFolder='..\..\..\..\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutput\win-x86\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.dll' altFolder='..\..\..\..\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutput\win-x86\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.deps.json' altFolder='..\..\..\..\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutput\win-x86\'/>
+	<Assembly fileName='Waher.Utility.CodeStat.runtimeconfig.json' altFolder='..\..\..\..\Utilities\Waher.Utility.CodeStat\bin\Release\PublishOutput\win-x86\'/>
 	<Assembly fileName='Waher.Utility.Csp.exe' altFolder='..\..\..\..\Utilities\Waher.Utility.Csp\bin\Release\PublishOutput\win-x86\'/>
 	<Assembly fileName='Waher.Utility.Csp.dll' altFolder='..\..\..\..\Utilities\Waher.Utility.Csp\bin\Release\PublishOutput\win-x86\'/>
 	<Assembly fileName='Waher.Utility.Csp.deps.json' altFolder='..\..\..\..\Utilities\Waher.Utility.Csp\bin\Release\PublishOutput\win-x86\'/>

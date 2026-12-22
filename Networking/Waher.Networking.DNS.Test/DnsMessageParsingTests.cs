@@ -173,7 +173,7 @@ namespace Waher.Networking.DNS.Test
 			Assert.IsNotNull(Message.Edns);
 			Assert.AreEqual((ushort)1232, Message.Edns.UdpPayloadSize);
 			Assert.AreEqual((byte)0, Message.Edns.Version);
-			Assert.IsTrue(Message.Edns.DnssecOk);
+			Assert.IsTrue(Message.Edns.DnsSecOk);
 			Assert.AreEqual(RCode.NoError, Message.RCode);
 		}
 
@@ -186,7 +186,7 @@ namespace Waher.Networking.DNS.Test
 				"00 00 29 04 D0 01 00 00 00 00 00");
 
 			Assert.AreEqual(RCode.BADVERS, Message.RCode);
-			Assert.IsFalse(Message.Edns.DnssecOk);
+			Assert.IsFalse(Message.Edns.DnsSecOk);
 		}
 
 		[TestMethod]

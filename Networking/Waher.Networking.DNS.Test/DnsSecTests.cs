@@ -61,7 +61,7 @@ namespace Waher.Networking.DNS.Test
 			Assert.AreEqual(RCode.NoError, Message.RCode);
 			Assert.IsTrue(Message.AuthenticData);
 			Assert.IsNotNull(Message.Edns);
-			Assert.IsTrue(Message.Edns.DnssecOk);
+			Assert.IsTrue(Message.Edns.DnsSecOk);
 			Assert.IsTrue(Signatures(Message.Answer, TYPE.A).Count > 0, "No signature of the A records.");
 		}
 
@@ -117,7 +117,7 @@ namespace Waher.Networking.DNS.Test
 			Assert.IsNotNull(Response);
 			ConsoleOut.WriteLine(Response.ToString());
 
-			Assert.IsTrue(Response.DnssecOk);
+			Assert.IsTrue(Response.DnsSecOk);
 			Assert.IsTrue(Response.AuthenticData);
 		}
 
@@ -128,7 +128,7 @@ namespace Waher.Networking.DNS.Test
 			Assert.IsNotNull(Response);
 			ConsoleOut.WriteLine(Response.ToString());
 
-			Assert.IsTrue(Response.DnssecOk);
+			Assert.IsTrue(Response.DnsSecOk);
 			Assert.IsFalse(Response.AuthenticData);
 		}
 

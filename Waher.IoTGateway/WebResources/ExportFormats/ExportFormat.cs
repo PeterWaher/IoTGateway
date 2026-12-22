@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Persistence;
@@ -18,6 +19,7 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		private readonly string fileName;
 		private readonly bool onlySelectedCollections;
 		private readonly Array selectedCollections;
+		private readonly CancellationToken cancel;
 
 		/// <summary>
 		/// Abstract base class for export formats.
@@ -27,13 +29,16 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		/// <param name="File">File stream</param>
 		/// <param name="OnlySelectedCollections">If only selected collections should be exported.</param>
 		/// <param name="SelectedCollections">Array of selected collections.</param>
-		public ExportFormat(string FileName, DateTime Created, FileStream File, bool OnlySelectedCollections, Array SelectedCollections)
+		/// <param name="Cancel">Cancellation token. If cancelled, the export cannot continue.</param>
+		public ExportFormat(string FileName, DateTime Created, FileStream File, bool OnlySelectedCollections, Array SelectedCollections,
+			CancellationToken Cancel)
 		{
 			this.fileName = FileName;
 			this.created = Created;
 			this.fs = File;
 			this.onlySelectedCollections = OnlySelectedCollections;
 			this.selectedCollections = SelectedCollections;
+			this.cancel = Cancel;
 		}
 
 		/// <summary>
@@ -67,6 +72,11 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		/// When file was created
 		/// </summary>
 		public DateTime Created => this.created;
+
+		/// <summary>
+		/// Cancellation token. If cancelled, the export cannot continue.
+		/// </summary>
+		protected CancellationToken Cancel => this.cancel;
 
 		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
@@ -284,7 +294,7 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 				UpdateClientsFileUpdated(this.fileName, this.fs.Length, this.created);
 			}
 
-			return Task.FromResult(true);
+			return Task.FromResult(!this.cancel.IsCancellationRequested);
 		}
 
 		/// <summary>

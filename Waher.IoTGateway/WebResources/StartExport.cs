@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content;
@@ -131,51 +132,45 @@ namespace Waher.IoTGateway.WebResources
 					return;
 				}
 
-				ExportInfo ExportInfo = await GetExporter(TypeOfFile, OnlySelectedCollections, SelectedCollections);
-				Task T;
-
-				lock (synchObject)
+				ExportInfo ExportInfo = await BeginExport(TypeOfFile, OnlySelectedCollections, SelectedCollections, true);
+				if (ExportInfo is null)
 				{
-					if (exporting)
-					{
-						Response.StatusCode = 409;
-						Response.StatusMessage = "Conflict";
-						Response.ContentType = PlainTextCodec.DefaultContentType;
-						T = Response.Write("Export is underway.");
-					}
-					else
-					{
-						exporting = true;
-						T = null;
-					}
-				}
-
-				if (!(T is null))
-				{
-					await T;
+					Response.StatusCode = 409;
+					Response.StatusMessage = "Conflict";
+					Response.ContentType = PlainTextCodec.DefaultContentType;
+					await Response.Write("Export is underway.");
 					return;
-				}
-
-				if (!ExportOnly)
-				{
-					Export.ExportType = TypeOfFile;
-					Export.ExportDatabase = Database;
-					Export.ExportLedger = Ledger;
-					Export.ExportWebContent = WebContent;
 				}
 
 				List<string> Folders = new List<string>();
 
-				foreach (Export.FolderCategory FolderCategory in Export.GetRegisteredFolders())
+				try
 				{
-					if (RequestObj.TryGetValue(FolderCategory.CategoryId, out Obj) && Obj is bool b)
+					if (!ExportOnly)
 					{
-						if (!ExportOnly)
-							await Export.SetExportFolderAsync(FolderCategory.CategoryId, b);
-
-						if (b)
-							Folders.AddRange(FolderCategory.Folders);
+						Export.ExportType = TypeOfFile;
+						Export.ExportDatabase = Database;
+						Export.ExportLedger = Ledger;
+						Export.ExportWebContent = WebContent;
 					}
+
+					foreach (Export.FolderCategory FolderCategory in Export.GetRegisteredFolders())
+					{
+						if (RequestObj.TryGetValue(FolderCategory.CategoryId, out Obj) && Obj is bool b)
+						{
+							if (!ExportOnly)
+								await Export.SetExportFolderAsync(FolderCategory.CategoryId, b);
+
+							if (b)
+								Folders.AddRange(FolderCategory.Folders);
+						}
+					}
+				}
+				catch (Exception)
+				{
+					DeleteFiles(ExportInfo);
+					EndExport(ExportInfo, false);
+					throw;
 				}
 
 				Task _ = DoExport(ExportInfo, Database, Ledger, WebContent, Folders.ToArray());
@@ -192,22 +187,172 @@ namespace Waher.IoTGateway.WebResources
 			}
 		}
 
-		private static bool exporting = false;
+		private static readonly List<ExportInfo> exports = new List<ExportInfo>();
 		private static readonly object synchObject = new object();
 
 		internal class ExportInfo
 		{
+			public readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
+			public readonly TaskCompletionSource<bool> Ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			public string LocalBackupFileName;
 			public string LocalKeyFileName;
 			public string FullBackupFileName;
 			public string FullKeyFileName;
 			public string ContentType;
+			public FileStream BackupFile;
 			public IExportFormat Exporter;
 		}
 
-		internal static async Task<ExportInfo> GetExporter(string TypeOfFile, bool OnlySelectedCollections, Array SelectedCollections)
+		/// <summary>
+		/// If a backup (or other export) is in process, i.e. if its files have not been completed yet.
+		/// Use <see cref="AbortBackup"/> to abort it.
+		/// </summary>
+		public static bool BackupInProcess
+		{
+			get
+			{
+				lock (synchObject)
+				{
+					return exports.Count > 0;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Aborts any backup (or other export) in process, and waits for it to end. Unfinished files, including key files, are deleted,
+		/// and a warning is logged. If a collection in the database is being repaired, the repair is completed first.
+		/// </summary>
+		/// <returns>If a backup was aborted. False is returned if there was no backup in process, or if it ended before it could
+		/// be aborted.</returns>
+		public static async Task<bool> AbortBackup()
+		{
+			ExportInfo[] InProcess;
+			bool Aborted = false;
+
+			lock (synchObject)
+			{
+				InProcess = exports.ToArray();
+			}
+
+			foreach (ExportInfo ExportInfo in InProcess)
+			{
+				try
+				{
+					ExportInfo.Cancellation.Cancel();
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
+
+			foreach (ExportInfo ExportInfo in InProcess)
+			{
+				if (await ExportInfo.Ended.Task)
+					Aborted = true;
+			}
+
+			return Aborted;
+		}
+
+		/// <summary>
+		/// Begins an export, and creates the files to export to. The export ends when <see cref="DoExport"/> has been called.
+		/// </summary>
+		/// <param name="TypeOfFile">Type of file to export to.</param>
+		/// <param name="OnlySelectedCollections">If only selected collections should be exported.</param>
+		/// <param name="SelectedCollections">Array of selected collections.</param>
+		/// <param name="OnlyIfIdle">If the export should only begin if no other export is in process.</param>
+		/// <returns>Export information, or null if <paramref name="OnlyIfIdle"/> is true, and another export is in process.</returns>
+		internal static async Task<ExportInfo> BeginExport(string TypeOfFile, bool OnlySelectedCollections, Array SelectedCollections,
+			bool OnlyIfIdle)
 		{
 			ExportInfo Result = new ExportInfo();
+
+			lock (synchObject)
+			{
+				if (OnlyIfIdle && exports.Count > 0)
+					return null;
+
+				exports.Add(Result);
+			}
+
+			try
+			{
+				await GetExporter(Result, TypeOfFile, OnlySelectedCollections, SelectedCollections);
+			}
+			catch (Exception)
+			{
+				DeleteFiles(Result);
+				EndExport(Result, false);
+				throw;
+			}
+
+			return Result;
+		}
+
+		private static void EndExport(ExportInfo ExportInfo, bool Aborted)
+		{
+			lock (synchObject)
+			{
+				exports.Remove(ExportInfo);
+			}
+
+			ExportInfo.Ended.TrySetResult(Aborted);
+		}
+
+		/// <summary>
+		/// Closes and deletes the files of an unfinished export.
+		/// </summary>
+		/// <param name="ExportInfo">Export Information</param>
+		/// <returns>If all files were deleted.</returns>
+		private static bool DeleteFiles(ExportInfo ExportInfo)
+		{
+			bool Result = true;
+
+			try
+			{
+				try
+				{
+					ExportInfo.Exporter?.Dispose();
+				}
+				finally
+				{
+					ExportInfo.BackupFile?.Dispose();   // Closes the file, even if the exporter is unable to write remaining data to it.
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
+			if (!(ExportInfo.BackupFile is null) && !DeleteFile(ExportInfo.FullBackupFileName))
+				Result = false;
+
+			if (!string.IsNullOrEmpty(ExportInfo.FullKeyFileName) && !DeleteFile(ExportInfo.FullKeyFileName))
+				Result = false;
+
+			return Result;
+		}
+
+		private static bool DeleteFile(string FileName)
+		{
+			try
+			{
+				File.Delete(FileName);
+				ExportFormat.UpdateClientsFileDeleted(Path.GetFileName(FileName));
+
+				return true;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex, FileName);
+				return false;
+			}
+		}
+
+		private static async Task GetExporter(ExportInfo Result, string TypeOfFile, bool OnlySelectedCollections, Array SelectedCollections)
+		{
+			CancellationToken Cancel = Result.Cancellation.Token;
 			string BasePath = await Export.GetFullExportFolderAsync();
 
 			if (!Directory.Exists(BasePath))
@@ -223,37 +368,41 @@ namespace Waher.IoTGateway.WebResources
 					Result.FullBackupFileName = await GetUniqueFileName(Result.FullBackupFileName, ".xml");
 					Result.ContentType = XmlCodec.DefaultContentType;
 					FileStream fs = new FileStream(Result.FullBackupFileName, FileMode.Create, FileAccess.Write);
+					Result.BackupFile = fs;
 					DateTime Created = File.GetCreationTime(Result.FullBackupFileName);
 					XmlWriterSettings Settings = XML.WriterSettings(true, false);
 					Settings.Async = true;
 					XmlWriter XmlOutput = XmlWriter.Create(fs, Settings);
 					Result.LocalBackupFileName = Result.FullBackupFileName[BasePath.Length..];
-					Result.Exporter = new XmlExportFormat(Result.LocalBackupFileName, Created, XmlOutput, fs, OnlySelectedCollections, SelectedCollections);
+					Result.Exporter = new XmlExportFormat(Result.LocalBackupFileName, Created, XmlOutput, fs, OnlySelectedCollections, SelectedCollections, Cancel);
 					break;
 
 				case "Binary":
 					Result.FullBackupFileName = await GetUniqueFileName(Result.FullBackupFileName, ".bin");
 					Result.ContentType = BinaryCodec.DefaultContentType;
 					fs = new FileStream(Result.FullBackupFileName, FileMode.Create, FileAccess.Write);
+					Result.BackupFile = fs;
 					Created = File.GetCreationTime(Result.FullBackupFileName);
 					Result.LocalBackupFileName = Result.FullBackupFileName[BasePath.Length..];
-					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, fs, fs, OnlySelectedCollections, SelectedCollections);
+					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, fs, fs, OnlySelectedCollections, SelectedCollections, Cancel);
 					break;
 
 				case "Compressed":
 					Result.FullBackupFileName = await GetUniqueFileName(Result.FullBackupFileName, ".gz");
 					Result.ContentType = "application/gzip";
 					fs = new FileStream(Result.FullBackupFileName, FileMode.Create, FileAccess.Write);
+					Result.BackupFile = fs;
 					Created = File.GetCreationTime(Result.FullBackupFileName);
 					Result.LocalBackupFileName = Result.FullBackupFileName[BasePath.Length..];
 					GZipStream gz = new GZipStream(fs, CompressionLevel.Optimal, false);
-					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, gz, fs, OnlySelectedCollections, SelectedCollections);
+					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, gz, fs, OnlySelectedCollections, SelectedCollections, Cancel);
 					break;
 
 				case "Encrypted":
 					Result.FullBackupFileName = await GetUniqueFileName(Result.FullBackupFileName, ".bak");
 					Result.ContentType = BinaryCodec.DefaultContentType;
 					fs = new FileStream(Result.FullBackupFileName, FileMode.Create, FileAccess.Write);
+					Result.BackupFile = fs;
 					Created = File.GetCreationTime(Result.FullBackupFileName);
 					Result.LocalBackupFileName = Result.FullBackupFileName[BasePath.Length..];
 
@@ -264,7 +413,7 @@ namespace Waher.IoTGateway.WebResources
 					CryptoStream cs = new CryptoStream(fs, AesTransform, CryptoStreamMode.Write);
 
 					gz = new GZipStream(cs, CompressionLevel.Optimal, false);
-					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, gz, fs, cs, 32, OnlySelectedCollections, SelectedCollections);
+					Result.Exporter = new BinaryExportFormat(Result.LocalBackupFileName, Created, gz, fs, cs, 32, OnlySelectedCollections, SelectedCollections, Cancel);
 
 					string BasePath2 = await Export.GetFullKeyExportFolderAsync();
 
@@ -308,8 +457,6 @@ namespace Waher.IoTGateway.WebResources
 				default:
 					throw new NotSupportedException("Unsupported file type.");
 			}
-
-			return Result;
 		}
 
 		/// <summary>
@@ -320,7 +467,7 @@ namespace Waher.IoTGateway.WebResources
 		/// <returns>Unique file name.</returns>
 		public static async Task<string> GetUniqueFileName(string Base, string Extension)
 		{
-			using Semaphore Semaphore = await Semaphores.BeginWrite("Export." + Base);
+			using Runtime.Threading.Semaphore Semaphore = await Semaphores.BeginWrite("Export." + Base);
 			string Suffix = string.Empty;
 			string s;
 			int i = 1;
@@ -344,8 +491,12 @@ namespace Waher.IoTGateway.WebResources
 		/// <param name="Ledger">If the contents of the ledger is to be exported.</param>
 		/// <param name="WebContent">If web content is to be exported.</param>
 		/// <param name="Folders">Root subfolders to export.</param>
-		internal static async Task DoExport(ExportInfo ExportInfo, bool Database, bool Ledger, bool WebContent, string[] Folders)
+		/// <returns>true if the export has ended, false if it was aborted, and its files deleted.</returns>
+		internal static async Task<bool> DoExport(ExportInfo ExportInfo, bool Database, bool Ledger, bool WebContent, string[] Folders)
 		{
+			CancellationToken Cancel = ExportInfo.Cancellation.Token;
+			bool Aborted = false;
+
 			Profiler Profiler = new Profiler("Export", ProfilerThreadType.Sequential);
 			Profiler.Start();
 			Profiler.NewState("Start");
@@ -376,7 +527,7 @@ namespace Waher.IoTGateway.WebResources
 					{
 						RepairedCollections = await Persistence.Database.Analyze(w, Path.Combine(Gateway.AppDataFolder,
 							"Transforms", "DbStatXmlToHtml.xslt"), Path.Combine(Gateway.RootFolder, "Data"), false, true,
-							Profiler.CreateThread("Analyze", ProfilerThreadType.Sequential));
+							Profiler.CreateThread("Analyze", ProfilerThreadType.Sequential), Cancel);
 					}
 
 					if (RepairedCollections.Length > 0)
@@ -386,6 +537,8 @@ namespace Waher.IoTGateway.WebResources
 							"AutoRepair " + DateTime.Now.ToString("yyyy-MM-ddTHH.mm.ss.ffffff") + ".xml");
 						await Files.WriteAllTextAsync(ReportFileName, Xml);
 					}
+
+					Cancel.ThrowIfCancellationRequested();
 
 					SortedDictionary<string, bool> CollectionsToExport = new SortedDictionary<string, bool>();
 
@@ -408,6 +561,8 @@ namespace Waher.IoTGateway.WebResources
 
 					await Persistence.Database.Export(ExportInfo.Exporter, ToExport,
 						Profiler.CreateThread("Database", ProfilerThreadType.Sequential));
+
+					Cancel.ThrowIfCancellationRequested();
 				}
 
 				if (Ledger && Persistence.Ledger.HasProvider)
@@ -421,6 +576,8 @@ namespace Waher.IoTGateway.WebResources
 
 					await Persistence.Ledger.Export(ExportInfo.Exporter, Restricion,
 						Profiler.CreateThread("Ledger", ProfilerThreadType.Sequential));
+
+					Cancel.ThrowIfCancellationRequested();
 				}
 
 				if (WebContent || Folders.Length > 0)
@@ -437,12 +594,12 @@ namespace Waher.IoTGateway.WebResources
 						{
 							string ConfigFileName = Gateway.ConfigFilePath;
 							if (File.Exists(ConfigFileName))
-								await ExportFile(ConfigFileName, ExportInfo.Exporter);
+								await ExportFile(ConfigFileName, ExportInfo.Exporter, Cancel);
 
 							FileNames = Directory.GetFiles(Gateway.RootFolder, "*.*", SearchOption.TopDirectoryOnly);
 
 							foreach (string FileName in FileNames)
-								await ExportFile(FileName, ExportInfo.Exporter);
+								await ExportFile(FileName, ExportInfo.Exporter, Cancel);
 
 							Export.FolderCategory[] ExportFolders = Export.GetRegisteredFolders();
 
@@ -470,7 +627,7 @@ namespace Waher.IoTGateway.WebResources
 									FileNames = Directory.GetFiles(Folder, "*.*", SearchOption.AllDirectories);
 
 									foreach (string FileName in FileNames)
-										await ExportFile(FileName, ExportInfo.Exporter);
+										await ExportFile(FileName, ExportInfo.Exporter, Cancel);
 								}
 							}
 						}
@@ -482,7 +639,7 @@ namespace Waher.IoTGateway.WebResources
 								FileNames = Directory.GetFiles(Folder2, "*.*", SearchOption.AllDirectories);
 
 								foreach (string FileName in FileNames)
-									await ExportFile(FileName, ExportInfo.Exporter);
+									await ExportFile(FileName, ExportInfo.Exporter, Cancel);
 							}
 						}
 					}
@@ -492,7 +649,19 @@ namespace Waher.IoTGateway.WebResources
 					}
 				}
 
+				Cancel.ThrowIfCancellationRequested();
+
 				Log.Informational("Export successfully completed.", ExportInfo.Exporter.FileName);
+			}
+			catch (Exception ex) when (Cancel.IsCancellationRequested)
+			{
+				Aborted = true;
+
+				if (!(ex is OperationCanceledException))
+				{
+					Profiler.Exception(ex);
+					Log.Exception(ex);
+				}
 			}
 			catch (Exception ex)
 			{
@@ -508,35 +677,45 @@ namespace Waher.IoTGateway.WebResources
 			{
 				Profiler.NewState("End");
 
-				try
+				if (Aborted)
 				{
-					await ExportInfo.Exporter.End();
-					ExportInfo.Exporter.Dispose();
+					if (DeleteFiles(ExportInfo))
+						Log.Warning("Backup was aborted. Its unfinished files have been deleted.", ExportInfo.LocalBackupFileName);
+					else
+						Log.Warning("Backup was aborted, but its unfinished files could not be deleted. Do not use them.", ExportInfo.LocalBackupFileName);
 				}
-				catch (Exception ex)
+				else
 				{
-					Profiler.Exception(ex);
-					Log.Exception(ex);
+					try
+					{
+						await ExportInfo.Exporter.End();
+						ExportInfo.Exporter.Dispose();
+					}
+					catch (Exception ex)
+					{
+						Profiler.Exception(ex);
+						Log.Exception(ex);
+					}
 				}
 
-				lock (synchObject)
+				EndExport(ExportInfo, Aborted);
+
+				if (!Aborted)
 				{
-					exporting = false;
-				}
+					Profiler.NewState("Upload");
 
-				Profiler.NewState("Upload");
+					ProfilerThread Thread = Profiler.CreateThread("Upload", ProfilerThreadType.StateMachine);
 
-				ProfilerThread Thread = Profiler.CreateThread("Upload", ProfilerThreadType.StateMachine);
+					await UploadBackupFile(ExportInfo.LocalBackupFileName,
+						ExportInfo.FullBackupFileName, ExportInfo.ContentType,
+						false, Thread);
 
-				await UploadBackupFile(ExportInfo.LocalBackupFileName, 
-					ExportInfo.FullBackupFileName, ExportInfo.ContentType,
-					false, Thread);
-
-				if (!string.IsNullOrEmpty(ExportInfo.FullKeyFileName))
-				{
-					await UploadBackupFile(ExportInfo.LocalKeyFileName,
-						ExportInfo.FullKeyFileName, ExportInfo.ContentType,
-						true, Thread);
+					if (!string.IsNullOrEmpty(ExportInfo.FullKeyFileName))
+					{
+						await UploadBackupFile(ExportInfo.LocalKeyFileName,
+							ExportInfo.FullKeyFileName, ExportInfo.ContentType,
+							true, Thread);
+					}
 				}
 
 				Profiler.Stop();
@@ -554,10 +733,14 @@ namespace Waher.IoTGateway.WebResources
 				//
 				//ExportFormat.UpdateClientsFileUpdated(Path.ChangeExtension(ExportInfo.LocalBackupFileName, "uml"), UmlFileSize, DateTime.Now);
 			}
+
+			return !Aborted;
 		}
 
-		private static async Task<bool> ExportFile(string FileName, IExportFormat Output)
+		private static async Task<bool> ExportFile(string FileName, IExportFormat Output, CancellationToken Cancel)
 		{
+			Cancel.ThrowIfCancellationRequested();
+
 			using (FileStream fs = File.OpenRead(FileName))
 			{
 				if (FileName.StartsWith(Gateway.AppDataFolder))

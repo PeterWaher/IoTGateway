@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content;
@@ -30,9 +31,10 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		/// <param name="File">File stream</param>
 		/// <param name="OnlySelectedCollections">If only selected collections should be exported.</param>
 		/// <param name="SelectedCollections">Array of selected collections.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the export cannot continue.</param>
 		public XmlExportFormat(string FileName, DateTime Created, XmlWriter Output, FileStream File,
-			bool OnlySelectedCollections, Array SelectedCollections)
-			: base(FileName, Created, File, OnlySelectedCollections, SelectedCollections)
+			bool OnlySelectedCollections, Array SelectedCollections, CancellationToken Cancel)
+			: base(FileName, Created, File, OnlySelectedCollections, SelectedCollections, Cancel)
 		{
 			this.output = Output;
 		}
@@ -445,6 +447,8 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 
 			while (i < c)
 			{
+				this.Cancel.ThrowIfCancellationRequested();
+
 				d = c - i;
 				if (d > 49152)
 					j = 49152;

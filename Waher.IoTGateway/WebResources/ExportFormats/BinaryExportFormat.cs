@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Persistence;
@@ -164,8 +165,10 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		/// <param name="File">File stream</param>
 		/// <param name="OnlySelectedCollections">If only selected collections should be exported.</param>
 		/// <param name="SelectedCollections">Array of selected collections.</param>
-		public BinaryExportFormat(string FileName, DateTime Created, Stream Output, FileStream File, bool OnlySelectedCollections, Array SelectedCollections)
-			: this(FileName, Created, Output, File, null, 0, OnlySelectedCollections, SelectedCollections)
+		/// <param name="Cancel">Cancellation token. If cancelled, the export cannot continue.</param>
+		public BinaryExportFormat(string FileName, DateTime Created, Stream Output, FileStream File, bool OnlySelectedCollections, Array SelectedCollections,
+			CancellationToken Cancel)
+			: this(FileName, Created, Output, File, null, 0, OnlySelectedCollections, SelectedCollections, Cancel)
 		{
 		}
 
@@ -180,9 +183,10 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 		/// <param name="BlockSize">Cryptographic block size</param>
 		/// <param name="OnlySelectedCollections">If only selected collections should be exported.</param>
 		/// <param name="SelectedCollections">Array of selected collections.</param>
-		public BinaryExportFormat(string FileName, DateTime Created, Stream Output, FileStream File, CryptoStream CryptoStream, int BlockSize, 
-			bool OnlySelectedCollections, Array SelectedCollections)
-			: base(FileName, Created, File, OnlySelectedCollections, SelectedCollections)
+		/// <param name="Cancel">Cancellation token. If cancelled, the export cannot continue.</param>
+		public BinaryExportFormat(string FileName, DateTime Created, Stream Output, FileStream File, CryptoStream CryptoStream, int BlockSize,
+			bool OnlySelectedCollections, Array SelectedCollections, CancellationToken Cancel)
+			: base(FileName, Created, File, OnlySelectedCollections, SelectedCollections, Cancel)
 		{
 			this.output = Output;
 			this.w = new BinaryWriter(this.output, System.Text.Encoding.UTF8);
@@ -826,7 +830,7 @@ namespace Waher.IoTGateway.WebResources.ExportFormats
 			this.w.Write(File.Length);
 			this.w.Flush();
 
-			await File.CopyToAsync(this.output);
+			await File.CopyToAsync(this.output, this.Cancel);
 
 			return true;
 		}

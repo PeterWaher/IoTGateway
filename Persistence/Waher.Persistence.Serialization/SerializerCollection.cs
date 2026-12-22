@@ -137,7 +137,7 @@ namespace Waher.Persistence.Serialization
 					return Task.FromResult<IObjectSerializer>(Result);
 			}
 
-			return null;
+			return Task.FromResult<IObjectSerializer>(null);
 		}
 
 		/// <summary>

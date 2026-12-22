@@ -1204,7 +1204,11 @@ namespace Waher.Content.Markdown.Rendering
 			{
 				s = Elements[i];
 				if (s is null)
+				{
+					this.Output.Append('|');    // Spanned cell first in row: no previous cell to span from. Kept empty.
+					i++;
 					continue;
+				}
 
 				this.Output.Append(' ');
 				this.Output.Append(s);

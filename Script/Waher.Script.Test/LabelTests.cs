@@ -94,5 +94,18 @@ namespace Waher.Script.Test
 			Assert.AreEqual("-0.001", Graph.TrimLabel("-0.000999999999999999999"));
 			Assert.AreEqual("-0.0001", Graph.TrimLabel("-0.000099999999999999999"));
 		}
+
+		[TestMethod]
+		[DataRow(-10, 100, 5)]
+		[DataRow(-0.03, 0.4, 5)]
+		[DataRow(-1, 1000, 10)]
+		[DataRow(-0.0, 1, 10)]
+		public void Test_03_NoNegativeZero(double Min, double Max, int ApproxNrLabels)
+		{
+			double[] Labels = Graph.GetLabels(Min, Max, ApproxNrLabels);
+
+			Assert.AreEqual(0.0, Labels[0]);
+			Assert.IsFalse(double.IsNegative(Labels[0]), "First label is negative zero.");
+		}
 	}
 }

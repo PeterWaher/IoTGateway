@@ -1035,7 +1035,7 @@ namespace Waher.Script.Graphs
 
 			double StepSize = Num / Den;
 			ChunkedList<double> Steps = new ChunkedList<double>();
-			double i = Math.Ceiling(Min / StepSize);
+			double i = Math.Ceiling(Min / StepSize) + 0.0; // Adding 0 avoids negative zero, which is shown as "-0".
 			int j = 0;
 			double d = (i * Num) / Den;
 

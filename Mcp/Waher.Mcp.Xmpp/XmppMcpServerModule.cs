@@ -26,9 +26,9 @@ namespace Waher.Mcp.Xmpp
 			return Task.CompletedTask;
 		}
 
-		internal static readonly Regex FromSaveUnsavedRegex = new Regex(@"Waher[.]Persistence[.]Files[.]ObjectBTreeFile[.+]((<SaveUnsaved>\w*[.]\w*)|(SaveUnsavedLocked))",
+		internal static readonly Regex FromSaveUnsavedRegex = new Regex(@"Waher[.]Persistence[.]((Files[.]ObjectBTreeFile[.+]((<SaveUnsaved>\w*[.]\w*)|(SaveUnsavedLocked)))|(MongoDB[.]MongoDBProvider[+]<Insert>\w*[.]\w*))",
 			RegexOptions.Compiled | RegexOptions.Singleline);
-		internal static readonly Regex FromUpdateObjectRegex = new Regex(@"Waher[.]Persistence[.]Files[.]ObjectBTreeFile[.+]((<UpdateObject>\w*[.]\w*)|(UpdateObjectLocked))",
+		internal static readonly Regex FromUpdateObjectRegex = new Regex(@"Waher[.]Persistence[.]((Files[.]ObjectBTreeFile[.+]((<UpdateObject>\w*[.]\w*)|(UpdateObjectLocked)))|(MongoDB[.]MongoDBProvider[+]<Update>\w*[.]\w*))",
 			RegexOptions.Compiled | RegexOptions.Singleline);
 
 		private static readonly ICallStackCheck[] approvedSources = Assert.Convert(new object[]

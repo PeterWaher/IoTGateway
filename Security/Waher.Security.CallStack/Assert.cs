@@ -201,8 +201,11 @@ namespace Waher.Security.CallStack
 					{
 						if (string.IsNullOrEmpty(FrameInfo.Assembly.Location))
 						{
-							if (FrameInfo.AssemblyName.StartsWith("WPSA."))
+							if (FrameInfo.AssemblyName.StartsWith("WPSA.") ||   // Serializers generated for the file-based database.
+								FrameInfo.AssemblyName.StartsWith("WPMA."))     // Serializers generated for MongoDB.
+							{
 								WaherPersistence = true;
+							}
 							else
 								Other = true;
 						}
@@ -240,8 +243,12 @@ namespace Waher.Security.CallStack
 									WaherRuntime = true;
 								else if (FrameInfo.AssemblyName.StartsWith("WPSA."))
 									WaherPersistence = true;
-								else if (!FrameInfo.AssemblyName.StartsWith("Waher.") && !FrameInfo.AssemblyName.StartsWith("System."))
+								else if (!FrameInfo.AssemblyName.StartsWith("Waher.") &&
+									!FrameInfo.AssemblyName.StartsWith("System.") &&
+									!FrameInfo.AssemblyName.StartsWith("MongoDB."))     // Driver used by Waher.Persistence.MongoDB.
+								{
 									Other = true;
+								}
 							}
 							else if (!Path.GetFileName(FrameInfo.Assembly.Location).StartsWith("System."))
 								Other = true;

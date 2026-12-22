@@ -65,8 +65,9 @@ namespace Waher.Networking.PeerToPeer
 		}
 
 		/// <summary>
-		/// If sufficient with only local access (i.e. no search for internet gateways, 
-		/// with corresponding registration).
+		/// If sufficient with only local access (i.e. no search for internet gateways,
+		/// with corresponding registration). The address on the local network is then
+		/// also used as external address.
 		/// </summary>
 		public bool OnlyLocal => this.onlyLocal;
 
@@ -95,10 +96,97 @@ namespace Waher.Networking.PeerToPeer
 		/// </summary>
 		public virtual async Task Start()
 		{
-			if (this.OnPublicNetwork() || this.onlyLocal)
+			if (this.NoGatewayNeeded())
 				this.localAddress = this.externalAddress;
 			else
 				await this.SearchGateways();
+		}
+
+		/// <summary>
+		/// If no Internet Gateway is needed, either because the machine is on a public network, or because local access is
+		/// sufficient. If so, the address to use is updated. It is null, if the machine is not connected to a network.
+		/// </summary>
+		/// <returns>If no Internet Gateway is needed.</returns>
+		internal bool NoGatewayNeeded()
+		{
+			if (this.OnPublicNetwork())
+				return true;
+
+			if (!this.onlyLocal)
+				return false;
+
+			this.externalAddress = FindLocalAddress();
+			return true;
+		}
+
+		/// <summary>
+		/// Finds the address of the machine on the local network. Network adapters with a default gateway are preferred, as
+		/// others often belong to virtual networks inside the machine. Self-assigned addresses are used as a last resort.
+		/// </summary>
+		/// <returns>IPv4 address, or null if not connected to a network.</returns>
+		private static IPAddress FindLocalAddress()
+		{
+			IPAddress Result = null;
+			int ResultRank = 0;
+
+			foreach (NetworkInterface Interface in NetworkInterface.GetAllNetworkInterfaces())
+			{
+				if (Interface.OperationalStatus != OperationalStatus.Up ||
+					Interface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+				{
+					continue;
+				}
+
+				IPInterfaceProperties Properties = Interface.GetIPProperties();
+
+				foreach (UnicastIPAddressInformation UnicastAddress in Properties.UnicastAddresses)
+				{
+					IPAddress Address = UnicastAddress.Address;
+					int Rank;
+
+					if (Address.AddressFamily != AddressFamily.InterNetwork || !Socket.OSSupportsIPv4 || IPAddress.IsLoopback(Address))
+						continue;
+
+					if (IsSelfAssigned(Address))
+						Rank = 1;
+					else if (!HasDefaultGateway(Properties))
+						Rank = 2;
+					else
+						Rank = 3;
+
+					if (Rank > ResultRank)
+					{
+						Result = Address;
+						ResultRank = Rank;
+					}
+				}
+			}
+
+			return Result;
+		}
+
+		private static bool IsSelfAssigned(IPAddress Address)
+		{
+			byte[] Addr = Address.GetAddressBytes();
+			return Addr[0] == 169 && Addr[1] == 254;    // 169.254.X.X/16 reserved for Link Local
+		}
+
+		private static bool HasDefaultGateway(IPInterfaceProperties Properties)
+		{
+			try
+			{
+				foreach (GatewayIPAddressInformation Gateway in Properties.GatewayAddresses)
+				{
+					if (Gateway.Address.AddressFamily == AddressFamily.InterNetwork && !Gateway.Address.Equals(IPAddress.Any))
+						return true;
+				}
+			}
+			catch (Exception)
+			{
+				// Not supported on all platforms.
+			}
+
+			return false;
 		}
 
 		/// <summary>
@@ -334,12 +422,17 @@ namespace Waher.Networking.PeerToPeer
 			{
 				Dictionary<ushort, bool> TcpPortMapped = new Dictionary<ushort, bool>();
 				Dictionary<ushort, bool> UdpPortMapped = new Dictionary<ushort, bool>();
+				List<PortMapping> PortMappings = new List<PortMapping>();
+				string LocalAddress = LocalEndPoint.Address.ToString();
 				ushort PortMappingIndex;
+
+				if (this.disposed)
+					return;
 
 				this.internetGateway = Gateway;
 				await this.SetState(PeerToPeerNetworkState.RegisteringApplicationInGateway);
 
-				this.internetGateway.GetExternalIPAddress(out string NewExternalIPAddress);
+				Gateway.GetExternalIPAddress(out string NewExternalIPAddress);
 				this.externalAddress = IPAddress.Parse(NewExternalIPAddress);
 
 				Log.Informational("External IP Address: " + NewExternalIPAddress);
@@ -354,72 +447,23 @@ namespace Waher.Networking.PeerToPeer
 
 				try
 				{
-					string LocalAddress = LocalEndPoint.Address.ToString();
-
-					while (true)
+					while (!this.disposed)
 					{
-						this.internetGateway.GetGenericPortMappingEntry(PortMappingIndex, out string NewRemoteHost,
+						Gateway.GetGenericPortMappingEntry(PortMappingIndex, out string NewRemoteHost,
 							out ushort NewExternalPort, out string NewProtocol, out ushort NewInternalPort, out string NewInternalClient,
 							out bool NewEnabled, out string NewPortMappingDescription, out uint NewLeaseDuration);
 
-						if (NewInternalClient != LocalAddress)
+						PortMappings.Add(new PortMapping()
 						{
-							PortMappingIndex++;
-							continue;
-						}
+							RemoteHost = NewRemoteHost,
+							ExternalPort = NewExternalPort,
+							Protocol = NewProtocol,
+							LocalPort = NewInternalPort,
+							LocalAddress = NewInternalClient,
+							ApplicationName = NewPortMappingDescription
+						});
 
-						bool Found = false;
-
-						foreach (InternetGatewayRegistration Registration in this.ports)
-						{
-							if ((Registration.ExternalPort != 0 && NewExternalPort == Registration.ExternalPort) ||
-								(Registration.ExternalPort == 0 && NewPortMappingDescription == Registration.ApplicationName))
-							{
-								if (NewProtocol == "TCP")
-								{
-									Found = true;
-									Registration.TcpRegistered = true;
-									break;
-								}
-								else if (NewProtocol == "UDP")
-								{
-									Found = true;
-									Registration.UdpRegistered = true;
-									break;
-								}
-
-								Log.Notice("Deleting Internet Gateway port mapping.",
-									new KeyValuePair<string, object>("Host", NewRemoteHost),
-									new KeyValuePair<string, object>("External Port", NewExternalPort),
-									new KeyValuePair<string, object>("Protocol", NewProtocol),
-									new KeyValuePair<string, object>("Local Port", NewInternalPort),
-									new KeyValuePair<string, object>("Local Address", NewInternalClient),
-									new KeyValuePair<string, object>("Application", NewPortMappingDescription));
-
-								this.internetGateway.DeletePortMapping(NewRemoteHost, NewExternalPort, NewProtocol);
-							}
-						}
-
-						if (Found)
-						{
-							PortMappingIndex++;
-							continue;
-						}
-						else
-						{
-							switch (NewProtocol)
-							{
-								case "TCP":
-									TcpPortMapped[NewExternalPort] = true;
-									break;
-
-								case "UDP":
-									UdpPortMapped[NewExternalPort] = true;
-									break;
-							}
-
-							PortMappingIndex++;
-						}
+						PortMappingIndex++;
 					}
 				}
 				catch (AggregateException ex) when (ex.InnerException is UPnPException)
@@ -431,11 +475,52 @@ namespace Waher.Networking.PeerToPeer
 					// No more entries.
 				}
 
+				if (this.disposed)
+					return;
+
+				this.CheckPortMappings(Gateway, PortMappings, LocalAddress, TcpPortMapped, UdpPortMapped);
 				this.localAddress = LocalEndPoint.Address;
 
 				foreach (InternetGatewayRegistration Registration in this.ports)
 				{
-					await this.BeforeRegistration(Registration, TcpPortMapped, UdpPortMapped);
+					if (this.disposed)
+						return;
+
+					try
+					{
+						await this.BeforeRegistration(Registration, TcpPortMapped, UdpPortMapped);
+					}
+					catch (Exception ex)
+					{
+						// If another application uses the port, an existing port mapping might belong to that application.
+
+						Registration.TcpRegistered &= !IsPortUsed("TCP", Registration.RegisteredLocalPort);
+						Registration.UdpRegistered &= !IsPortUsed("UDP", Registration.RegisteredLocalPort);
+
+						if (!this.disposed)
+						{
+							Log.Error("Unable to open port for registration in Internet Gateway: " + ex.Message,
+								new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+								new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+								new KeyValuePair<string, object>("Local Address", LocalAddress),
+								new KeyValuePair<string, object>("Application", Registration.ApplicationName));
+						}
+
+						this.exception = ex;
+						await this.SetState(PeerToPeerNetworkState.Error);
+						return;
+					}
+
+					if (Registration.RegisteredLocalAddress != LocalAddress ||
+						Registration.RegisteredLocalPort != Registration.LocalPort ||
+						Registration.RegisteredExternalPort != Registration.ExternalPort)
+					{
+						DeletePortMappings(Gateway, Registration);  // Registered earlier, using another address, or other ports.
+
+						Registration.RegisteredLocalAddress = LocalAddress;
+						Registration.RegisteredLocalPort = Registration.LocalPort;
+						Registration.RegisteredExternalPort = Registration.ExternalPort;
+					}
 
 					if ((Registration.TcpRegistered || !Registration.Tcp) &&
 						(Registration.UdpRegistered || !Registration.Udp))
@@ -447,25 +532,28 @@ namespace Waher.Networking.PeerToPeer
 					{
 						Log.Notice("Adding Internet Gateway port mapping.",
 							new KeyValuePair<string, object>("Host", string.Empty),
-							new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+							new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 							new KeyValuePair<string, object>("Protocol", "TCP"),
-							new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+							new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 							new KeyValuePair<string, object>("Local Address", this.LocalAddress.ToString()),
 							new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 
 						try
 						{
-							this.internetGateway.AddPortMapping(string.Empty, Registration.ExternalPort,
-								"TCP", Registration.LocalPort, this.LocalAddress.ToString(), true, Registration.ApplicationName, 0);
+							if (TcpPortMapped.ContainsKey(Registration.RegisteredExternalPort))
+								throw new InvalidOperationException("External port already mapped to a port used by another application.");
+
+							Gateway.AddPortMapping(string.Empty, Registration.RegisteredExternalPort,
+								"TCP", Registration.RegisteredLocalPort, this.LocalAddress.ToString(), true, Registration.ApplicationName, 0);
 
 							Registration.TcpRegistered = true;
 						}
 						catch (Exception ex)
 						{
 							Log.Error("Unable to register port in Internet Gateway: " + ex.Message,
-								new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+								new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 								new KeyValuePair<string, object>("Protocol", "TCP"),
-								new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+								new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 								new KeyValuePair<string, object>("Local Address", this.LocalAddress.ToString()),
 								new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 						}
@@ -475,25 +563,28 @@ namespace Waher.Networking.PeerToPeer
 					{
 						Log.Notice("Adding Internet Gateway port mapping.",
 							new KeyValuePair<string, object>("Host", string.Empty),
-							new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+							new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 							new KeyValuePair<string, object>("Protocol", "UDP"),
-							new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+							new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 							new KeyValuePair<string, object>("Local Address", this.LocalAddress.ToString()),
 							new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 
 						try
 						{
-							this.internetGateway.AddPortMapping(string.Empty, Registration.ExternalPort,
-								"UDP", Registration.LocalPort, this.LocalAddress.ToString(), true, Registration.ApplicationName, 0);
+							if (UdpPortMapped.ContainsKey(Registration.RegisteredExternalPort))
+								throw new InvalidOperationException("External port already mapped to a port used by another application.");
+
+							Gateway.AddPortMapping(string.Empty, Registration.RegisteredExternalPort,
+								"UDP", Registration.RegisteredLocalPort, this.LocalAddress.ToString(), true, Registration.ApplicationName, 0);
 
 							Registration.UdpRegistered = true;
 						}
 						catch (Exception ex)
 						{
 							Log.Error("Unable to register port in Internet Gateway: " + ex.Message,
-								new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+								new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 								new KeyValuePair<string, object>("Protocol", "UDP"),
-								new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+								new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 								new KeyValuePair<string, object>("Local Address", this.LocalAddress.ToString()),
 								new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 						}
@@ -504,15 +595,148 @@ namespace Waher.Networking.PeerToPeer
 			}
 			catch (Exception ex)
 			{
-				Log.Exception(ex);
+				if (!this.disposed)
+					Log.Exception(ex);
 
 				this.exception = ex;
 				await this.SetState(PeerToPeerNetworkState.Error);
 			}
+			finally
+			{
+				if (this.disposed)
+					DeletePortMappings(Gateway, this.ports);    // Disposed while registering ports.
+			}
 		}
 
 		/// <summary>
-		/// is called before performing a registration.
+		/// Checks existing port mappings in the gateway. Port mappings made for the registrations are kept. Port mappings to the
+		/// local machine that are in the way of the registrations are removed, if the ports they lead to are not used. (They have
+		/// been left behind, for instance after a crash.) Remaining port mappings belong to other applications.
+		/// </summary>
+		private void CheckPortMappings(IInternetGateway Gateway, List<PortMapping> PortMappings, string LocalAddress,
+			Dictionary<ushort, bool> TcpPortMapped, Dictionary<ushort, bool> UdpPortMapped)
+		{
+			foreach (InternetGatewayRegistration Registration in this.ports)
+			{
+				bool Tcp = Registration.TcpRegistered;
+				bool Udp = Registration.UdpRegistered;
+
+				if (!Tcp && !Udp)   // Not registered by this object. Port mappings might exist from an earlier execution.
+				{
+					Registration.RegisteredLocalAddress = LocalAddress;
+					Registration.RegisteredLocalPort = Registration.LocalPort;
+					Registration.RegisteredExternalPort = Registration.ExternalPort;
+
+					Tcp = Registration.Tcp;
+					Udp = Registration.Udp;
+				}
+
+				Registration.TcpRegistered = Tcp && ExtractPortMapping(PortMappings, "TCP", Registration);
+				Registration.UdpRegistered = Udp && ExtractPortMapping(PortMappings, "UDP", Registration);
+			}
+
+			foreach (PortMapping Mapping in PortMappings)
+			{
+				if (Mapping.LocalAddress != LocalAddress)
+					continue;
+
+				if (this.IsLeftBehind(Mapping) && DeletePortMapping(Gateway, Mapping))
+					continue;
+
+				switch (Mapping.Protocol)
+				{
+					case "TCP":
+						TcpPortMapped[Mapping.ExternalPort] = true;
+						break;
+
+					case "UDP":
+						UdpPortMapped[Mapping.ExternalPort] = true;
+						break;
+				}
+			}
+		}
+
+		private static bool ExtractPortMapping(List<PortMapping> PortMappings, string Protocol, InternetGatewayRegistration Registration)
+		{
+			return PortMappings.RemoveAll((Mapping) =>
+				Mapping.Protocol == Protocol &&
+				Mapping.ExternalPort == Registration.RegisteredExternalPort &&
+				Mapping.LocalPort == Registration.RegisteredLocalPort &&
+				Mapping.LocalAddress == Registration.RegisteredLocalAddress) > 0;
+		}
+
+		private bool IsLeftBehind(PortMapping Mapping)
+		{
+			foreach (InternetGatewayRegistration Registration in this.ports)
+			{
+				if ((Mapping.Protocol == "TCP" && Registration.Tcp) || (Mapping.Protocol == "UDP" && Registration.Udp))
+				{
+					if (Registration.ExternalPort == 0 ?
+						Mapping.ApplicationName == Registration.ApplicationName :
+						Mapping.ExternalPort == Registration.ExternalPort)
+					{
+						return !IsPortUsed(Mapping.Protocol, Mapping.LocalPort);
+					}
+				}
+			}
+
+			return false;
+		}
+
+		private static bool IsPortUsed(string Protocol, ushort LocalPort)
+		{
+			try
+			{
+				IPGlobalProperties Properties = IPGlobalProperties.GetIPGlobalProperties();
+				IPEndPoint[] EndPoints = Protocol == "TCP" ? Properties.GetActiveTcpListeners() : Properties.GetActiveUdpListeners();
+
+				return Array.Exists(EndPoints, (EndPoint) => EndPoint.Port == LocalPort);
+			}
+			catch (Exception)
+			{
+				return true;    // Not supported on all platforms. Better to leave a port mapping, than to remove one in use.
+			}
+		}
+
+		private static bool DeletePortMapping(IInternetGateway Gateway, PortMapping Mapping)
+		{
+			KeyValuePair<string, object>[] Tags = new KeyValuePair<string, object>[]
+			{
+				new KeyValuePair<string, object>("Host", Mapping.RemoteHost),
+				new KeyValuePair<string, object>("External Port", Mapping.ExternalPort),
+				new KeyValuePair<string, object>("Protocol", Mapping.Protocol),
+				new KeyValuePair<string, object>("Local Port", Mapping.LocalPort),
+				new KeyValuePair<string, object>("Local Address", Mapping.LocalAddress),
+				new KeyValuePair<string, object>("Application", Mapping.ApplicationName)
+			};
+
+			Log.Notice("Deleting Internet Gateway port mapping.", Tags);
+
+			try
+			{
+				Gateway.DeletePortMapping(Mapping.RemoteHost, Mapping.ExternalPort, Mapping.Protocol);
+				return true;
+			}
+			catch (Exception ex)
+			{
+				Log.Warning("Unable to delete Internet Gateway port mapping: " + ex.Message, Tags);
+				return false;
+			}
+		}
+
+		private class PortMapping
+		{
+			public string RemoteHost;
+			public ushort ExternalPort;
+			public string Protocol;
+			public ushort LocalPort;
+			public string LocalAddress;
+			public string ApplicationName;
+		}
+
+		/// <summary>
+		/// is called before performing a registration. If an exception is thrown, ports are not registered, and
+		/// a new attempt is made later.
 		/// </summary>
 		/// <param name="Registration">Registration to be performed.</param>
 		/// <param name="TcpPortMapped">What TCP ports have already been mapped.</param>
@@ -530,6 +754,9 @@ namespace Waher.Networking.PeerToPeer
 
 		internal async Task SetState(PeerToPeerNetworkState NewState)
 		{
+			if (this.disposed && NewState != PeerToPeerNetworkState.Closed)
+				return;
+
 			if (this.state != NewState)
 			{
 				this.state = NewState;
@@ -629,7 +856,22 @@ namespace Waher.Networking.PeerToPeer
 
 			await this.UnregisterUPnPClient();
 
-			foreach (InternetGatewayRegistration Registration in this.ports)
+			DeletePortMappings(this.internetGateway, this.ports);
+			this.internetGateway = null;
+
+			this.deviceUrlsProcessed?.Clear();
+			this.deviceUrlsProcessed = null;
+
+			this.ready?.Dispose();
+			this.ready = null;
+
+			this.error?.Dispose();
+			this.error = null;
+		}
+
+		private static void DeletePortMappings(IInternetGateway Gateway, params InternetGatewayRegistration[] Registrations)
+		{
+			foreach (InternetGatewayRegistration Registration in Registrations)
 			{
 				if (Registration.TcpRegistered)
 				{
@@ -638,12 +880,12 @@ namespace Waher.Networking.PeerToPeer
 					{
 						Log.Notice("Deleting Internet Gateway port mapping.",
 							new KeyValuePair<string, object>("Host", string.Empty),
-							new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+							new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 							new KeyValuePair<string, object>("Protocol", "TCP"),
-							new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+							new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 							new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 
-						this.internetGateway.DeletePortMapping(string.Empty, Registration.LocalPort, "TCP");
+						Gateway.DeletePortMapping(string.Empty, Registration.RegisteredExternalPort, "TCP");
 					}
 					catch (Exception)
 					{
@@ -658,12 +900,12 @@ namespace Waher.Networking.PeerToPeer
 					{
 						Log.Notice("Deleting Internet Gateway port mapping.",
 							new KeyValuePair<string, object>("Host", string.Empty),
-							new KeyValuePair<string, object>("External Port", Registration.ExternalPort),
+							new KeyValuePair<string, object>("External Port", Registration.RegisteredExternalPort),
 							new KeyValuePair<string, object>("Protocol", "UDP"),
-							new KeyValuePair<string, object>("Local Port", Registration.LocalPort),
+							new KeyValuePair<string, object>("Local Port", Registration.RegisteredLocalPort),
 							new KeyValuePair<string, object>("Application", Registration.ApplicationName));
 
-						this.internetGateway.DeletePortMapping(string.Empty, Registration.LocalPort, "UDP");
+						Gateway.DeletePortMapping(string.Empty, Registration.RegisteredExternalPort, "UDP");
 					}
 					catch (Exception)
 					{
@@ -671,17 +913,6 @@ namespace Waher.Networking.PeerToPeer
 					}
 				}
 			}
-
-			this.internetGateway = null;
-
-			this.deviceUrlsProcessed?.Clear();
-			this.deviceUrlsProcessed = null;
-
-			this.ready?.Dispose();
-			this.ready = null;
-
-			this.error?.Dispose();
-			this.error = null;
 		}
 
 		/// <summary>
@@ -692,7 +923,8 @@ namespace Waher.Networking.PeerToPeer
 		/// <returns>Optimized remote endpoint.</returns>
 		public IPEndPoint CheckLocalRemoteEndpoint(IPEndPoint RemoteEndPoint)
 		{
-			if (IPAddress.Equals(RemoteEndPoint.Address, this.externalAddress))
+			if (IPAddress.Equals(RemoteEndPoint.Address, this.externalAddress) &&
+				!IPAddress.Equals(this.localAddress, this.externalAddress))     // If equal, there is no Internet Gateway in between.
 			{
 				this.internetGateway.GetSpecificPortMappingEntry(string.Empty, (ushort)RemoteEndPoint.Port, "TCP",
 					out ushort InternalPort, out string InternalClient, out bool _, out string _, out uint _);

@@ -68,10 +68,11 @@ namespace Waher.Networking.PeerToPeer
 
 			if (this.encapsulatePackets)
 			{
+				int End = Offset + Count;
 				int NrLeft;
 				byte b;
 				
-				while (Count-- > 0 && Continue && !this.disposed)
+				while (Offset < End && !this.disposed)
 				{
 					switch (this.readState)
 					{
@@ -88,25 +89,26 @@ namespace Waher.Networking.PeerToPeer
 							break;
 
 						case 1:
-							NrLeft = Math.Min(Count, this.packetSize - this.packetPos);
+							NrLeft = Math.Min(End - Offset, this.packetSize - this.packetPos);
 							System.Buffer.BlockCopy(Buffer, Offset, this.packetBuffer, this.packetPos, NrLeft);
 							Offset += NrLeft;
 							this.packetPos += NrLeft;
-
-							if (this.packetPos >= this.packetSize)
-							{
-								Continue = await this.OnPacketReceived();
-
-								this.readState = 0;
-								this.packetSize = 0;
-								this.offset = 0;
-								this.packetBuffer = null;
-							}
 							break;
 
 						default:
-							Count = 0;
+							Offset = End;
 							break;
+					}
+
+					if (this.readState == 1 && this.packetPos >= this.packetSize)   // An empty packet is complete directly after its header.
+					{
+						if (!await this.OnPacketReceived())
+							Continue = false;   // Pauses reading, when packets already received have been delivered.
+
+						this.readState = 0;
+						this.packetSize = 0;
+						this.offset = 0;
+						this.packetBuffer = null;
 					}
 				}
 			}

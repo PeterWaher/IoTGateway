@@ -25,6 +25,7 @@ namespace Waher.Networking.PeerToPeer
 		public const int DefaultBacklog = BinaryTcpServer.DefaultC2CConnectionBacklog;
 
 		private readonly LinkedList<KeyValuePair<IPEndPoint, byte[]>> writeQueue = new LinkedList<KeyValuePair<IPEndPoint, byte[]>>();
+		private readonly object socketsLock = new object();
 		private TcpListener tcpListener;
 		private UdpClient udpClient;
 		private IPEndPoint localEndpoint;
@@ -37,8 +38,8 @@ namespace Waher.Networking.PeerToPeer
 		/// Manages a peer-to-peer network that can receive connections from outside of a NAT-enabled firewall.
 		/// </summary>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="Sniffers">Sniffers</param>
 		public PeerToPeerNetwork(string ApplicationName, params ISniffer[] Sniffers)
 			: this(false, ApplicationName, DefaultPort, DefaultPort, DefaultBacklog, Sniffers)
@@ -49,8 +50,8 @@ namespace Waher.Networking.PeerToPeer
 		/// Manages a peer-to-peer network that can receive connections from outside of a NAT-enabled firewall.
 		/// </summary>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="LocalPort">Desired local port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="ExternalPort">Desired external port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="Sniffers">Sniffers</param>
@@ -64,8 +65,8 @@ namespace Waher.Networking.PeerToPeer
 		/// Manages a peer-to-peer network that can receive connections from outside of a NAT-enabled firewall.
 		/// </summary>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="LocalPort">Desired local port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="ExternalPort">Desired external port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="Backlog">Connection backlog.</param>
@@ -82,8 +83,8 @@ namespace Waher.Networking.PeerToPeer
 		/// <param name="OnlyLocal">If sufficient with only local access (i.e. no
 		/// search for internet gateways, with corresponding registration).</param>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="Sniffers">Sniffers</param>
 		public PeerToPeerNetwork(bool OnlyLocal, string ApplicationName, params ISniffer[] Sniffers)
 			: this(OnlyLocal, ApplicationName, DefaultPort, DefaultPort, DefaultBacklog, Sniffers)
@@ -96,8 +97,8 @@ namespace Waher.Networking.PeerToPeer
 		/// <param name="OnlyLocal">If sufficient with only local access (i.e. no
 		/// search for internet gateways, with corresponding registration).</param>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="LocalPort">Desired local port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="ExternalPort">Desired external port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="Sniffers">Sniffers</param>
@@ -113,8 +114,8 @@ namespace Waher.Networking.PeerToPeer
 		/// <param name="OnlyLocal">If sufficient with only local access (i.e. no
 		/// search for internet gateways, with corresponding registration).</param>
 		/// <param name="ApplicationName">Name of Peer-to-Peer application. Any NAT port mappings in the firewall
-		/// having the same name and pointing to the same machine will be removed. To allow multiple port mappings on
-		/// the same machine, each mapping needs a unique name.</param>
+		/// having the same name and pointing to a port on the same machine that is not in use, will be removed. To
+		/// allow multiple port mappings on the same machine, each mapping needs a unique name.</param>
 		/// <param name="LocalPort">Desired local port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="ExternalPort">Desired external port number. If 0, a dynamic port number will be assigned.</param>
 		/// <param name="Backlog">Connection backlog.</param>
@@ -157,49 +158,124 @@ namespace Waher.Networking.PeerToPeer
 		/// </summary>
 		public override async Task Start()
 		{
-			if (this.OnPublicNetwork() || this.OnlyLocal)
+			if (this.NoGatewayNeeded())
 			{
+				ushort Port = this.ports[0].ExternalPort;
+
+				if (this.OnlyLocal && this.ports[0].LocalPort != 0)
+					Port = this.ports[0].LocalPort;
+
 				try
 				{
-					ushort PublicPort;
+					TcpListener Listener;
+					UdpClient Client;
 
-					this.tcpListener = new TcpListener(this.localAddress, this.ports[0].ExternalPort);
-					this.tcpListener.Start(this.backlog);
+					lock (this.socketsLock)
+					{
+						this.localAddress = this.externalAddress ?? throw new IOException("Not connected to a network.");
 
-					PublicPort = (ushort)((IPEndPoint)this.tcpListener.LocalEndpoint).Port;
+						ushort PublicPort = this.OpenSockets(Port, out Listener, out Client);
 
-					this.localEndpoint = new IPEndPoint(this.localAddress, PublicPort);
-					this.externalEndpoint = new IPEndPoint(this.externalAddress, PublicPort);
-
-					this.udpClient = new UdpClient(this.localEndpoint.AddressFamily);
-					this.udpClient.Client.Bind(this.localEndpoint);
+						this.localEndpoint = new IPEndPoint(this.localAddress, PublicPort);
+						this.externalEndpoint = new IPEndPoint(this.externalAddress, PublicPort);
+					}
 
 					await this.SetState(PeerToPeerNetworkState.Ready);
 
-					this.AcceptTcpClients();
-					this.BeginReceiveUdp();
+					this.StartReceiving(Listener, Client);
 				}
 				catch (Exception ex)
 				{
+					if (!this.disposed && !(this.externalAddress is null))  // Not an error to be without network.
+					{
+						Log.Error("Unable to open port for peer-to-peer network: " + ex.Message,
+							new KeyValuePair<string, object>("Port", Port),
+							new KeyValuePair<string, object>("Local Address", this.localAddress?.ToString() ?? string.Empty),
+							new KeyValuePair<string, object>("Application", this.ApplicationName));
+					}
+
 					this.exception = ex;
 					await this.SetState(PeerToPeerNetworkState.Error);
 
-					this.tcpListener?.Stop();
-					this.tcpListener = null;
-
-					this.udpClient?.Dispose();
-					this.udpClient = null;
+					this.CloseSockets();
 				}
 			}
 
 			await base.Start();
 		}
 
-		private async void AcceptTcpClients()
+		/// <summary>
+		/// Opens a TCP port, and the UDP port with the same number.
+		/// </summary>
+		/// <param name="Port">Port number. If 0, a dynamic port number will be assigned.</param>
+		/// <param name="Listener">TCP socket opened.</param>
+		/// <param name="Client">UDP socket opened.</param>
+		/// <returns>Port number opened.</returns>
+		private ushort OpenSockets(ushort Port, out TcpListener Listener, out UdpClient Client)
+		{
+			lock (this.socketsLock)
+			{
+				this.CloseSockets();    // When registering again, sockets opened earlier would occupy the port.
+
+				for (int NrAttempts = 1; ; NrAttempts++)
+				{
+					try
+					{
+						Listener = new TcpListener(this.localAddress, Port);
+						this.tcpListener = Listener;
+						Listener.Start(this.backlog);
+
+						Client = new UdpClient(Listener.LocalEndpoint.AddressFamily);
+						this.udpClient = Client;
+						Client.Client.Bind(Listener.LocalEndpoint);
+
+						return (ushort)((IPEndPoint)Listener.LocalEndpoint).Port;
+					}
+					catch (SocketException) when (Port == 0 && NrAttempts < 10000)
+					{
+						this.CloseSockets();    // UDP port used, or reserved (can be hundreds in a row). Try next dynamic port number.
+					}
+					catch (Exception)
+					{
+						this.CloseSockets();
+						throw;
+					}
+				}
+			}
+		}
+
+		private void StartReceiving(TcpListener Listener, UdpClient Client)
+		{
+			if (this.disposed)
+				this.CloseSockets();    // Disposed while the sockets were being opened.
+			else
+			{
+				this.AcceptTcpClients(Listener);
+				this.BeginReceiveUdp(Client);
+			}
+		}
+
+		private void CloseSockets()
+		{
+			lock (this.socketsLock)
+			{
+				TcpListener Listener = this.tcpListener;
+				UdpClient Client = this.udpClient;
+
+				// Must be cleared before the sockets are closed. Pending operations would otherwise be treated as errors.
+				this.tcpListener = null;
+				this.udpClient = null;
+
+				Listener?.Stop();
+				Client?.Dispose();
+			}
+		}
+
+		private async void AcceptTcpClients(TcpListener Listener)
 		{
 			try
 			{
-				while (!this.disposed && !(this.tcpListener is null))
+				while (!this.disposed && this.tcpListener == Listener)  // Replaced when registering again.
 				{
 					try
 					{
@@ -207,19 +283,18 @@ namespace Waher.Networking.PeerToPeer
 
 						try
 						{
-							TcpClient = await this.tcpListener.AcceptTcpClientAsync();
+							TcpClient = await Listener.AcceptTcpClientAsync();
 							if (this.disposed)
 								return;
 						}
 						catch (InvalidOperationException)
 						{
-							await this.SetState(PeerToPeerNetworkState.Error);
+							if (this.tcpListener == Listener)   // Otherwise closed on purpose.
+							{
+								await this.SetState(PeerToPeerNetworkState.Error);
 
-							this.tcpListener?.Stop();
-							this.tcpListener = null;
-
-							this.udpClient?.Dispose();
-							this.udpClient = null;
+								this.CloseSockets();
+							}
 
 							return;
 						}
@@ -327,60 +402,30 @@ namespace Waher.Networking.PeerToPeer
 		/// <param name="Registration">Registration to be performed.</param>
 		/// <param name="TcpPortMapped">What TCP Ports are already mapped.</param>
 		/// <param name="UdpPortMapped">What UDP Ports are already mapped.</param>
-		protected override async Task BeforeRegistration(InternetGatewayRegistration Registration,
+		protected override Task BeforeRegistration(InternetGatewayRegistration Registration,
 			Dictionary<ushort, bool> TcpPortMapped, Dictionary<ushort, bool> UdpPortMapped)
 		{
-			try
+			bool IsOccupied(ushort Port) => Port == 0 || TcpPortMapped.ContainsKey(Port) || UdpPortMapped.ContainsKey(Port);
+			TcpListener Listener;
+			UdpClient Client;
+
+			lock (this.socketsLock)
 			{
-				do
-				{
-					this.tcpListener = new TcpListener(this.localAddress, Registration.LocalPort);
-					this.tcpListener.Start(this.backlog);
+				Registration.LocalPort = this.OpenSockets(Registration.LocalPort, out Listener, out Client);
 
-					int i = ((IPEndPoint)this.tcpListener.LocalEndpoint).Port;
+				if (IsOccupied(Registration.ExternalPort))
+					Registration.ExternalPort = Registration.LocalPort;
 
-					if (i < 0 || i > ushort.MaxValue ||
-						TcpPortMapped.ContainsKey((ushort)i) ||
-						UdpPortMapped.ContainsKey((ushort)i))
-					{
-						this.tcpListener.Stop();
-						this.tcpListener = null;
-					}
-					else
-					{
-						try
-						{
-							this.udpClient = new UdpClient(this.tcpListener.LocalEndpoint.AddressFamily);
-							this.udpClient.Client.Bind((IPEndPoint)this.tcpListener.LocalEndpoint);
-
-							Registration.LocalPort = (ushort)i;
-							if (Registration.ExternalPort == 0 ||
-								TcpPortMapped.ContainsKey((ushort)Registration.ExternalPort) ||
-								UdpPortMapped.ContainsKey((ushort)Registration.ExternalPort))
-							{
-								Registration.ExternalPort = Registration.LocalPort;
-							}
-						}
-						catch (Exception)
-						{
-							this.tcpListener.Stop();
-							this.tcpListener = null;
-						}
-					}
-				}
-				while (this.tcpListener is null);
+				while (IsOccupied(Registration.ExternalPort))
+					Registration.ExternalPort++;
 
 				this.localEndpoint = new IPEndPoint(this.localAddress, Registration.LocalPort);
 				this.externalEndpoint = new IPEndPoint(this.externalAddress, Registration.ExternalPort);
+			}
 
-				this.AcceptTcpClients();
-				this.BeginReceiveUdp();
-			}
-			catch (Exception ex)
-			{
-				this.exception = ex;
-				await this.SetState(PeerToPeerNetworkState.Error);
-			}
+			this.StartReceiving(Listener, Client);
+
+			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -402,11 +447,10 @@ namespace Waher.Networking.PeerToPeer
 		/// </summary>
 		public override Task DisposeAsync()
 		{
-			this.tcpListener?.Stop();
-			this.tcpListener = null;
+			// Must be set before the sockets are closed. Pending operations would otherwise be logged as errors.
+			this.disposed = true;
 
-			this.udpClient?.Dispose();
-			this.udpClient = null;
+			this.CloseSockets();
 
 			return base.DisposeAsync();
 		}
@@ -443,20 +487,33 @@ namespace Waher.Networking.PeerToPeer
 			return Result;
 		}
 
-		private async void BeginReceiveUdp()    // Starts parallel task
+		private async void BeginReceiveUdp(UdpClient Client)    // Starts parallel task
 		{
 			try
 			{
-				while (!this.disposed)
+				while (!this.disposed && this.udpClient == Client)  // Replaced when registering again.
 				{
-					UdpReceiveResult Data = await this.udpClient.ReceiveAsync();
+					UdpReceiveResult Data;
+
+					try
+					{
+						Data = await Client.ReceiveAsync();
+					}
+					catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset ||
+						ex.SocketErrorCode == SocketError.NetworkReset ||
+						ex.SocketErrorCode == SocketError.HostUnreachable ||
+						ex.SocketErrorCode == SocketError.NetworkUnreachable)
+					{
+						continue;   // ICMP errors reported on UDP sockets, for datagrams sent earlier.
+					}
+
 					if (!this.disposed)
 						await this.OnUdpDatagramReceived.Raise(this, new UdpDatagramEventArgs(Data.RemoteEndPoint, Data.Buffer));
 				}
 			}
 			catch (Exception ex)
 			{
-				if (!this.disposed)
+				if (!this.disposed && this.udpClient == Client)     // Otherwise closed on purpose.
 					Log.Exception(ex);
 			}
 		}

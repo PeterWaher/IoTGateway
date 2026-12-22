@@ -42,6 +42,21 @@ namespace Waher.Networking.PeerToPeer
 		/// </summary>
 		internal bool UdpRegistered = false;
 
+		/// <summary>
+		/// Local address used when registering TCP and UDP.
+		/// </summary>
+		internal string RegisteredLocalAddress = string.Empty;
+
+		/// <summary>
+		/// Local port used when registering TCP and UDP. (<see cref="LocalPort"/> can be changed after registration.)
+		/// </summary>
+		internal ushort RegisteredLocalPort = 0;
+
+		/// <summary>
+		/// External port used when registering TCP and UDP. (<see cref="ExternalPort"/> can be changed after registration.)
+		/// </summary>
+		internal ushort RegisteredExternalPort = 0;
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{

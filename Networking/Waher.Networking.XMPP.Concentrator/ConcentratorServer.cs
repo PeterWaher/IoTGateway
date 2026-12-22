@@ -2850,7 +2850,7 @@ namespace Waher.Networking.XMPP.Concentrator
 					new KeyValuePair<string, object>("Partition", Node.Partition)
 			};
 
-			if (Node is ILifeCycleManagement LifeCycleManagement)
+			if (!(this.thingRegistryClient is null) && Node is ILifeCycleManagement LifeCycleManagement)
 				await this.UnregisterNode(LifeCycleManagement);
 
 			if (!(Parent is null))

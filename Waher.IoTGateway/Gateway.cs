@@ -246,6 +246,7 @@ namespace Waher.IoTGateway
 		private static bool consoleOutput;
 		private static bool loopbackIntefaceAvailable;
 		private static bool configuring = false;
+		private static bool simplifiedSetup = false;
 		private static bool exportExceptions = false;
 		private static bool stopped = false;
 
@@ -1002,6 +1003,29 @@ namespace Waher.IoTGateway
 
 				await RepairIfInproperShutdown();
 
+				// The selection of database is stored in the internal database.
+
+				Dictionary<string, SystemConfiguration> SystemConfigurations = new Dictionary<string, SystemConfiguration>();
+
+				await LoadConfigurations(internalProvider, SystemConfigurations);
+
+				if (SystemConfigurations.TryGetValue(typeof(DatabaseConfiguration).FullName, out SystemConfiguration SelectedDatabase) &&
+					SelectedDatabase.Complete)
+				{
+					await SelectedDatabase.ConfigureSystem();
+
+					if (Database.Provider != internalProvider)
+					{
+						foreach (SystemConfiguration SystemConfiguration in new List<SystemConfiguration>(SystemConfigurations.Values))
+						{
+							if (SystemConfiguration.Priority > 0)
+								SystemConfigurations.Remove(SystemConfiguration.GetType().FullName);    // Belongs to the internal database.
+						}
+
+						await LoadConfigurations(Database.Provider, SystemConfigurations);
+					}
+				}
+
 				PersistedEventLog PersistedEventLog = new PersistedEventLog(90, CleanupTime);
 				CleanupTime = CleanupTime.Add(TimeSpan.FromMinutes(2));
 
@@ -1049,98 +1073,94 @@ namespace Waher.IoTGateway
 				ObjectToZipConverter.ProtectContentType(WsCodec.ContentType);
 
 				LinkedList<SystemConfiguration> NewConfigurations = null;
-				Dictionary<string, Type> SystemConfigurationTypes = new Dictionary<string, Type>();
-				Dictionary<string, SystemConfiguration> SystemConfigurations = new Dictionary<string, SystemConfiguration>();
+				List<SystemConfiguration> ToProcess = new List<SystemConfiguration>(SystemConfigurations.Values);
 				bool Configured = true;
 				bool CheckDeferredConfigurations = false;
 				bool Simplify = (await ServiceRegistrationClient.GetRegistrationTime()).HasValue;
 
 				foreach (Type SystemConfigurationType in Types.GetTypesImplementingInterface(typeof(ISystemConfiguration)))
 				{
-					if (SystemConfigurationType.IsAbstract || SystemConfigurationType.IsInterface || SystemConfigurationType.IsGenericTypeDefinition)
+					if (SystemConfigurationType.IsAbstract || SystemConfigurationType.IsInterface || SystemConfigurationType.IsGenericTypeDefinition ||
+						SystemConfigurations.ContainsKey(SystemConfigurationType.FullName))
+					{
 						continue;
+					}
 
-					SystemConfigurationTypes[SystemConfigurationType.FullName] = SystemConfigurationType;
+					try
+					{
+						ToProcess.Add((SystemConfiguration)Types.Instantiate(SystemConfigurationType));
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
 				}
 
-				foreach (SystemConfiguration SystemConfiguration in await Database.Find<SystemConfiguration>())
-				{
-					string s = SystemConfiguration.GetType().FullName;
+				// Configurations are processed in order, since the selection of database determines where the following configurations are stored.
 
-					if (SystemConfigurations.ContainsKey(s))
-						await Database.Delete(SystemConfiguration);     // No duplicates allowed by mistake
-					else
+				ToProcess.Sort((c1, c2) => c1.Priority - c2.Priority);
+
+				foreach (SystemConfiguration ConfigurationToProcess in ToProcess)
+				{
+					string s = ConfigurationToProcess.GetType().FullName;
+					bool IsNew = !SystemConfigurations.TryGetValue(s, out SystemConfiguration SystemConfiguration);
+
+					try
 					{
-						SystemConfigurations[s] = SystemConfiguration;
-						SystemConfigurationTypes.Remove(s);
+						if (IsNew)
+						{
+							SystemConfiguration = ConfigurationToProcess;
+							SystemConfiguration.Complete = false;
+							SystemConfiguration.Created = DateTime.Now;
+
+							if (SystemConfiguration.Priority <= 0)
+								await internalProvider.Insert(SystemConfiguration);
+							else
+								await Database.Insert(SystemConfiguration);
+
+							SystemConfigurations[s] = SystemConfiguration;
+						}
 
 						if (!SystemConfiguration.Complete)
 						{
 							if (await SystemConfiguration.EnvironmentConfiguration())
 							{
-								await SystemConfiguration.MakeCompleted();
-								await Database.Update(SystemConfiguration);
-
-								NewConfigurations ??= new LinkedList<SystemConfiguration>();
-								NewConfigurations.AddLast(SystemConfiguration);
-								continue;
+								if (IsNew)
+									CheckDeferredConfigurations = true;
 							}
-
-							if (Simplify && await SystemConfiguration.SimplifiedConfiguration())
+							else if (!(Simplify || simplifiedSetup) || !await SystemConfiguration.SimplifiedConfiguration())
 							{
-								await SystemConfiguration.MakeCompleted();
-								await Database.Update(SystemConfiguration);
-
-								NewConfigurations ??= new LinkedList<SystemConfiguration>();
-								NewConfigurations.AddLast(SystemConfiguration);
+								Configured = false;
 								continue;
 							}
 
-							Configured = false;
+							await SystemConfiguration.MakeCompleted();
+							await SystemConfiguration.UpdateInDatabase();
+
+							if (!simplifiedSetup)
+							{
+								NewConfigurations ??= new LinkedList<SystemConfiguration>();
+								NewConfigurations.AddLast(SystemConfiguration);
+							}
 						}
 					}
-				}
-
-				foreach (KeyValuePair<string, Type> P in SystemConfigurationTypes)
-				{
-					try
-					{
-						SystemConfiguration SystemConfiguration = (SystemConfiguration)Types.Instantiate(P.Value);
-						SystemConfiguration.Complete = false;
-						SystemConfiguration.Created = DateTime.Now;
-
-						await Database.Insert(SystemConfiguration);
-
-						SystemConfigurations[P.Key] = SystemConfiguration;
-
-						if (await SystemConfiguration.EnvironmentConfiguration())
-						{
-							await SystemConfiguration.MakeCompleted();
-							await Database.Update(SystemConfiguration);
-
-							NewConfigurations ??= new LinkedList<SystemConfiguration>();
-							NewConfigurations.AddLast(SystemConfiguration);
-
-							CheckDeferredConfigurations = true;
-							continue;
-						}
-
-						if (Simplify && await SystemConfiguration.SimplifiedConfiguration())
-						{
-							await SystemConfiguration.MakeCompleted();
-							await Database.Update(SystemConfiguration);
-
-							NewConfigurations ??= new LinkedList<SystemConfiguration>();
-							NewConfigurations.AddLast(SystemConfiguration);
-							continue;
-						}
-
-						Configured = false;
-					}
-					catch (Exception ex)
+					catch (Exception ex) when (IsNew)
 					{
 						Log.Exception(ex);
 						continue;
+					}
+
+					if (SystemConfiguration is DatabaseConfiguration && !Database.Locked)
+					{
+						await SystemConfiguration.ConfigureSystem();
+
+						if (Database.Provider != internalProvider)
+						{
+							await ClearDatabaseCaches();
+							await LoadConfigurations(Database.Provider, SystemConfigurations);
+
+							Simplify = (await ServiceRegistrationClient.GetRegistrationTime()).HasValue;
+						}
 					}
 				}
 
@@ -1251,6 +1271,7 @@ namespace Waher.IoTGateway
 							NeedsCleanup = true;
 						}
 
+						IDatabaseProvider PreviousDatabase = Database.Provider;
 						DateTime StartConfig = DateTime.UtcNow;
 
 						try
@@ -1271,6 +1292,12 @@ namespace Waher.IoTGateway
 							}
 						}
 
+						if (Database.Provider != PreviousDatabase)
+						{
+							await ClearDatabaseCaches();
+							ReloadConfigurations = true;
+						}
+
 						if (NeedsCleanup && !(webServer is null))
 							await Configuration.CleanupAfterConfiguration(webServer);
 
@@ -1278,19 +1305,7 @@ namespace Waher.IoTGateway
 						{
 							Configured = true;
 
-							foreach (SystemConfiguration SystemConfiguration in await Database.Find<SystemConfiguration>())
-							{
-								string s = SystemConfiguration.GetType().FullName;
-
-								if (!(webServer is null) && SystemConfigurations.TryGetValue(s, out SystemConfiguration OldConfiguration))
-									await OldConfiguration.UnregisterSetup(webServer);
-
-								SystemConfigurations[s] = SystemConfiguration;
-								SystemConfiguration.SetStaticInstance(SystemConfiguration);
-
-								if (!(webServer is null))
-									await SystemConfiguration.InitSetup(webServer);
-							}
+							await LoadConfigurations(Database.Provider, SystemConfigurations);
 
 							foreach (SystemConfiguration SystemConfiguration in SystemConfigurations.Values)
 							{
@@ -2237,6 +2252,67 @@ namespace Waher.IoTGateway
 				else if (!(T is null))
 					await T;
 			}
+		}
+
+		/// <summary>
+		/// Loads system configurations from a database. Configurations that precede, or perform, the selection of database are stored in
+		/// the internal database. All others are stored in the selected database.
+		/// </summary>
+		/// <param name="Provider">Database to load configurations from.</param>
+		/// <param name="Configurations">Configurations, ordered by type name. Configurations found in the database replace
+		/// configurations in this collection. Configurations missing in the database, for instance because another database has been
+		/// selected during setup, or a backup has been restored, are added to it.</param>
+		private static async Task LoadConfigurations(IDatabaseProvider Provider, Dictionary<string, SystemConfiguration> Configurations)
+		{
+			bool IsInternal = Provider == internalProvider;
+			Dictionary<string, bool> Loaded = new Dictionary<string, bool>();
+
+			foreach (SystemConfiguration Configuration in await Provider.Find<SystemConfiguration>(0, int.MaxValue))
+			{
+				if (Configuration.Priority <= 0 && !IsInternal)
+					continue;    // Originates from a restored backup of an internal database.
+
+				string s = Configuration.GetType().FullName;
+
+				if (Loaded.ContainsKey(s))
+				{
+					await Provider.Delete(Configuration);     // No duplicates allowed by mistake
+					continue;
+				}
+
+				Loaded[s] = true;
+
+				if (!(webServer is null) && Configurations.TryGetValue(s, out SystemConfiguration OldConfiguration))
+					await OldConfiguration.UnregisterSetup(webServer);
+
+				Configurations[s] = Configuration;
+				Configuration.SetStaticInstance(Configuration);
+
+				if (!(webServer is null))
+					await Configuration.InitSetup(webServer);
+			}
+
+			foreach (KeyValuePair<string, SystemConfiguration> P in Configurations)
+			{
+				if (Loaded.ContainsKey(P.Key) || (P.Value.Priority <= 0 && !IsInternal))
+					continue;
+
+				P.Value.ObjectId = Guid.Empty;    // Object IDs are assigned by the database.
+				await Provider.Insert(P.Value);
+			}
+		}
+
+		/// <summary>
+		/// Clears caches containing objects loaded from the database. Called when another database has been selected.
+		/// </summary>
+		private static async Task ClearDatabaseCaches()
+		{
+			loginAuditor.ClearCache();
+			Translator.ClearCache();
+			Users.ClearCache();
+			Roles.ClearCache();
+
+			nonceValues = await Database.GetDictionary("Nonces");
 		}
 
 		private static async Task WriteWebServerOpenPorts()
@@ -5510,6 +5586,12 @@ namespace Waher.IoTGateway
 		/// </summary>
 		internal static async Task SimplifiedConfiguration()
 		{
+			if (configurations is null)
+			{
+				simplifiedSetup = true;    // Called during startup. The configurations are simplified when they are loaded.
+				return;
+			}
+
 			foreach (SystemConfiguration Configuration in configurations)
 			{
 				if (!Configuration.Complete)
@@ -5522,7 +5604,7 @@ namespace Waher.IoTGateway
 					if (Updated)
 					{
 						await Configuration.MakeCompleted();
-						await Database.Update(Configuration);
+						await Configuration.UpdateInDatabase();
 					}
 				}
 			}

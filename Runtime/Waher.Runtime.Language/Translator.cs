@@ -66,6 +66,20 @@ namespace Waher.Runtime.Language
 		}
 
 		/// <summary>
+		/// Clears the cache of languages. Languages will be loaded from the database again, when needed.
+		/// </summary>
+		public static void ClearCache()
+		{
+			lock (synchObject)
+			{
+				languagesByCode.Clear();
+				languagesByName.Clear();
+				langaugesLoaded = false;
+				defaultLanguageCode = null;
+			}
+		}
+
+		/// <summary>
 		/// Gets available languages.
 		/// </summary>
 		/// <returns>Languages.</returns>

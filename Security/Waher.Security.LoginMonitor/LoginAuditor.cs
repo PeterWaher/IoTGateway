@@ -298,6 +298,17 @@ namespace Waher.Security.LoginMonitor
 		}
 
 		/// <summary>
+		/// Clears the cache of remote endpoint states. States will be loaded from the database again, when needed.
+		/// </summary>
+		public void ClearCache()
+		{
+			lock (this.states)
+			{
+				this.states.Clear();
+			}
+		}
+
+		/// <summary>
 		/// Processes a successful login attempt.
 		/// 
 		/// NOTE: Typically, logins are audited by listening on logged events.

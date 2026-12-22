@@ -266,7 +266,13 @@ namespace Waher.Networking.PeerToPeer
 		public Task SendTcp(bool ConstantBuffer, byte[] Packet, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
 			if (this.disposed)
-				return Task.CompletedTask;
+			{
+				// Report the packet as not sent, so that a sender waiting for the callback is not left waiting.
+				if (Callback is null)
+					return Task.CompletedTask;
+				else
+					return Callback.Raise(this, new DeliveryEventArgs(State, false));
+			}
 
 			byte[] EncodedPacket = this.EncodePacket(Packet, false, out bool ConstantBuffer2);
 			return this.tcpConnection.SendAsync(ConstantBuffer || ConstantBuffer2, EncodedPacket, Callback, State);

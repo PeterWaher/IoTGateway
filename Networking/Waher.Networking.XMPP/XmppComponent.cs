@@ -76,7 +76,9 @@ namespace Waher.Networking.XMPP
 		private bool defaultDropOff = true;
 		private bool supportsPing = true;
 		private bool pingResponse = true;
+		private bool notConnectedAtLastCheck = false;
 		private bool openBracketReceived = false;
+		private bool disposed = false;
 
 		/// <summary>
 		/// Manages an XMPP component connection, as defined in XEP-0114:
@@ -112,26 +114,37 @@ namespace Waher.Networking.XMPP
 
 		private async void Connect()
 		{
+			TextTcpClient Client = null;
+
 			this.State = XmppState.Connecting;
 			this.pingResponse = true;
+			this.notConnectedAtLastCheck = false;
 			this.openBracketReceived = false;
 
 			try
 			{
-				this.client = new TextTcpClient(this.encoding, true);
-				this.client.OnTextReceived += this.OnReceived;
-				this.client.OnTextSent += this.OnSent;
-				this.client.OnError += this.Error;
-				this.client.OnDisconnected += this.Client_OnDisconnected;
+				// Reset before the stream header is sent, as the response is processed as soon as it is received.
+				this.ResetState();
 
-				if (await this.client.ConnectAsync(this.host, this.port))
+				this.client = Client = new TextTcpClient(this.encoding, true);
+				Client.OnTextReceived += this.OnReceived;
+				Client.OnTextSent += this.OnSent;
+				Client.OnError += this.Error;
+				Client.OnDisconnected += this.Client_OnDisconnected;
+
+				bool Connected = await Client.ConnectAsync(this.host, this.port);
+
+				// If the component reconnected, or was disposed, while connecting, the client has been replaced. The
+				// outcome of this attempt must then affect neither the component nor its new connection.
+				if (Client != this.client)
+					return;
+
+				if (Connected)
 				{
 					this.State = XmppState.StreamNegotiation;
 
 					await this.BeginWrite("<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.componentSubDomain) +
 						"' xmlns='jabber:component:accept' xmlns:stream='" + XmppClient.NamespaceStream + "'>", null, null);
-
-					this.ResetState();
 				}
 				else
 				{
@@ -141,7 +154,8 @@ namespace Waher.Networking.XMPP
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				if (Client is null || Client == this.client)
+					await this.ConnectionError(ex);
 			}
 		}
 
@@ -172,10 +186,100 @@ namespace Waher.Networking.XMPP
 			this.inputState = 0;
 			this.inputDepth = 0;
 
-			this.pendingRequestsBySeqNr.Clear();
-			this.pendingRequestsByTimeout.Clear();
+			PendingRequest[] LostRequests;
+
+			lock (this.synchObject)
+			{
+				LostRequests = new PendingRequest[this.pendingRequestsBySeqNr.Count];
+				this.pendingRequestsBySeqNr.Values.CopyTo(LostRequests, 0);
+
+				this.pendingRequestsBySeqNr.Clear();
+				this.pendingRequestsByTimeout.Clear();
+			}
 
 			this.responses.Clear();
+
+			if (LostRequests.Length > 0)
+			{
+				Task _ = Task.Run(() => this.ReportLostRequests(LostRequests));
+			}
+		}
+
+		private async Task ReportLostRequests(PendingRequest[] Requests)
+		{
+			foreach (PendingRequest Request in Requests)
+			{
+				if (!this.IsConnectionRequest(Request))
+					await this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Connection reset.");
+			}
+		}
+
+		/// <summary>
+		/// Checks if a request is one the component makes to check the connection itself (keep-alive pings). Its
+		/// callback acts on the current connection, so it is not reported as lost.
+		/// </summary>
+		/// <param name="Request">Pending request.</param>
+		/// <returns>If the request is used to check the connection.</returns>
+		private bool IsConnectionRequest(PendingRequest Request)
+		{
+			EventHandlerAsync<IqResultEventArgs> Callback = Request.IqCallback;
+
+			return !(Callback is null) && Callback.Target == this && Callback.Method.Name == nameof(PingResult);
+		}
+
+		/// <summary>
+		/// Reports a request as failed to its sender, without a response from the server.
+		/// </summary>
+		/// <param name="Request">Pending request.</param>
+		/// <param name="ErrorType">Error type, as defined in RFC 6120.</param>
+		/// <param name="ErrorCondition">Stanza error condition, as defined in RFC 6120.</param>
+		/// <param name="ErrorText">Error text.</param>
+		private async Task ReportRequestFailed(PendingRequest Request, string ErrorType, string ErrorCondition, string ErrorText)
+		{
+			if (Request.IqCallback is null && Request.PresenceCallback is null)
+				return;
+
+			try
+			{
+				StringBuilder Xml = new StringBuilder();
+				string StanzaName = Request.PresenceCallback is null ? "iq" : "presence";
+
+				Xml.Append('<');
+				Xml.Append(StanzaName);
+				Xml.Append(" xmlns='jabber:component:accept' type='error' from='");
+				Xml.Append(XML.Encode(Request.To));
+				Xml.Append("' id='");
+				Xml.Append(Request.SeqNr.ToString());
+				Xml.Append("'><error type='");
+				Xml.Append(ErrorType);
+				Xml.Append("'><");
+				Xml.Append(ErrorCondition);
+				Xml.Append(" xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/><text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>");
+				Xml.Append(XML.Encode(ErrorText));
+				Xml.Append("</text></error></");
+				Xml.Append(StanzaName);
+				Xml.Append('>');
+
+				XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
+
+				if (!(Request.IqCallback is null))
+				{
+					IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
+						Request.State);
+
+					await Request.IqCallback.Raise(this, e);
+				}
+
+				if (!(Request.PresenceCallback is null))
+				{
+					PresenceEventArgs e = new PresenceEventArgs(this, Doc.DocumentElement);
+					await Request.PresenceCallback.Raise(this, e);
+				}
+			}
+			catch (Exception ex)
+			{
+				this.Exception(ex);
+			}
 		}
 
 		private async Task ConnectionError(Exception ex)
@@ -188,8 +292,23 @@ namespace Waher.Networking.XMPP
 			this.State = XmppState.Error;
 		}
 
+		/// <summary>
+		/// Checks if an event comes from a TCP client the component no longer uses, as it has been disposed, or replaced by
+		/// a new connection. Such events, such as the error of a cancelled read, or text received late, must affect neither
+		/// the component nor its current connection.
+		/// </summary>
+		/// <param name="Sender">Sender of event.</param>
+		/// <returns>If the sender is a TCP client no longer used.</returns>
+		private bool FromOldClient(object Sender)
+		{
+			return Sender is TextTcpClient Client && Client != this.client;
+		}
+
 		private Task Client_OnDisconnected(object Sender, EventArgs e)
 		{
+			if (this.FromOldClient(Sender))
+				return Task.CompletedTask;
+
 			if (this.HasSniffers)
 			{
 				try
@@ -208,8 +327,11 @@ namespace Waher.Networking.XMPP
 			return Task.CompletedTask;
 		}
 
-		private async Task Error(object _, Exception ex)
+		private async Task Error(object Sender, Exception ex)
 		{
+			if (this.FromOldClient(Sender))
+				return;
+
 			this.State = XmppState.Error;
 
 			this.Exception(ex);
@@ -222,8 +344,11 @@ namespace Waher.Networking.XMPP
 			return Task.FromResult(true);
 		}
 
-		private async Task<bool> OnReceived(object _, string Text)
+		private async Task<bool> OnReceived(object Sender, string Text)
 		{
+			if (this.FromOldClient(Sender))
+				return false;
+
 			if (this.openBracketReceived)
 			{
 				this.openBracketReceived = false;
@@ -309,6 +434,11 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public async Task DisposeAsync()
 		{
+			if (this.disposed)
+				return;
+
+			this.disposed = true;
+
 			if (this.state == XmppState.Connected || this.state == XmppState.FetchingRoster || this.state == XmppState.SettingPresence)
 				await this.BeginWrite(this.streamFooter, this.CleanUp, null);
 			else
@@ -323,15 +453,22 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public Task HardOffline()
 		{
-			return this.CleanUp(this, EventArgs.Empty);
+			return this.CleanUp(false);
 		}
 
-		private async Task CleanUp(object Sender, EventArgs e)
+		private Task CleanUp(object Sender, EventArgs e)
+		{
+			return this.CleanUp(true);
+		}
+
+		/// <summary>
+		/// Closes the connection, and reports pending requests as failed.
+		/// </summary>
+		/// <param name="Disposing">If the component is being disposed. If not, only the connection is closed, as in
+		/// <see cref="HardOffline"/>, and the component keeps what it needs to reconnect.</param>
+		private async Task CleanUp(bool Disposing)
 		{
 			this.State = XmppState.Offline;
-
-			this.pendingPresenceRequests?.Dispose();
-			this.pendingPresenceRequests = null;
 
 			if (!(this.outputQueue is null))
 			{
@@ -343,27 +480,60 @@ namespace Waher.Networking.XMPP
 
 			if (!(this.pendingRequestsBySeqNr is null))
 			{
+				PendingRequest[] PendingRequests;
+
 				lock (this.synchObject)
 				{
+					PendingRequests = new PendingRequest[this.pendingRequestsBySeqNr.Count];
+					this.pendingRequestsBySeqNr.Values.CopyTo(PendingRequests, 0);
+
 					this.pendingRequestsBySeqNr.Clear();
 					this.pendingRequestsByTimeout.Clear();
 				}
+
+				// The component's own keep-alive pings are not reported: an error makes it stop using pings.
+				foreach (PendingRequest Request in PendingRequests)
+				{
+					if (this.IsConnectionRequest(Request))
+						continue;
+
+					if (Disposing)
+						await this.ReportRequestFailed(Request, "cancel", "service-unavailable", "Component disposed.");
+					else
+						await this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Connection closed.");
+				}
 			}
+
+			// Emptied after the pending requests have been collected: removing an item from the cache removes its
+			// request without reporting it. After a hard offline, the cache is kept, as presence requests and
+			// incoming presence use it after the component has reconnected.
+			if (Disposing)
+			{
+				this.pendingPresenceRequests?.Dispose();
+				this.pendingPresenceRequests = null;
+			}
+			else
+				this.pendingPresenceRequests?.Clear();
 
 			this.secondTimer?.Dispose();
 			this.secondTimer = null;
 
 			await this.DisposeClient();
 
-			this.responses.Dispose();
+			if (Disposing)
+				this.responses.Dispose();
+			else
+				this.responses.Clear();
 		}
 
 		private async Task DisposeClient()
 		{
-			if (!(this.client is null))
+			TextTcpClient Client = this.client;
+
+			if (!(Client is null))
 			{
-				await this.client.DisposeAsync();
-				this.client = null;
+				this.client = null;     // Events it raises from now on are ignored.
+				await Client.DisposeAsync();
 			}
 		}
 
@@ -373,6 +543,9 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public async Task Reconnect()
 		{
+			if (this.disposed)
+				throw new ObjectDisposedException(nameof(XmppComponent), "XMPP Component has already been disposed.");
+
 			await this.DisposeClient();
 			this.Connect();
 		}
@@ -386,8 +559,20 @@ namespace Waher.Networking.XMPP
 			}
 			else
 			{
-				await this.client.SendAsync(Xml, Callback, State);
-				this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
+				TextTcpClient Client = this.client;
+
+				if (Client is null)
+				{
+					// The component is disposed, or not connected. The callback is still called, so
+					// that a sender waiting for it is not left waiting.
+					if (!(Callback is null))
+						await Callback.Raise(this, new DeliveryEventArgs(State, false));
+				}
+				else
+				{
+					await Client.SendAsync(Xml, Callback, State);
+					this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
+				}
 			}
 		}
 
@@ -856,13 +1041,7 @@ namespace Waher.Networking.XMPP
 		private async Task ToError()
 		{
 			this.inputState = -1;
-
-			if (!(this.client is null))
-			{
-				await this.client.DisposeAsync();
-				this.client = null;
-			}
-
+			await this.DisposeClient();
 			this.State = XmppState.Error;
 		}
 
@@ -1018,6 +1197,11 @@ namespace Waher.Networking.XMPP
 
 						case "handshake":
 							this.State = XmppState.Connected;
+							this.notConnectedAtLastCheck = false;
+
+							// Each reconnection ends with a handshake. The timer of an earlier connection is
+							// disposed, so that only one timer runs, and none is left running after disposal.
+							this.secondTimer?.Dispose();
 							this.secondTimer = new Timer(this.SecondTimerCallback, null, 1000, 1000);
 							break;
 
@@ -1653,10 +1837,32 @@ namespace Waher.Networking.XMPP
 			}
 		}
 
+		/// <summary>
+		/// If new requests cannot be sent. Such requests are reported as failed at once, instead of being left pending. A
+		/// disposed component no longer times out requests. Before the server has accepted the handshake, a request is not
+		/// sent: it would be written in the middle of the stream negotiation, or without a connection, and would only be
+		/// answered when it timed out, or when it was reported as lost as the component reconnected. Before the component
+		/// has connected for the first time, no timer times requests out.
+		/// </summary>
+		private bool CannotSendRequests => this.disposed || this.client is null || this.state != XmppState.Connected;
+
+		/// <summary>
+		/// Reports a request as failed, as it cannot be sent.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		private Task ReportRequestNotSent(PendingRequest Request)
+		{
+			if (this.disposed)
+				return this.ReportRequestFailed(Request, "cancel", "service-unavailable", "Component disposed.");
+			else
+				return this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Not connected.");
+		}
+
 		private async Task<uint> SendIq(string Id, string From, string To, string Xml, string Type, EventHandlerAsync<IqResultEventArgs> Callback, object State,
 			int RetryTimeout, int NrRetries, bool DropOff, int MaxRetryTimeout)
 		{
 			PendingRequest PendingRequest = null;
+			bool NotSent = false;
 			DateTime TP;
 			uint SeqNr;
 
@@ -1671,17 +1877,28 @@ namespace Waher.Networking.XMPP
 					while (this.pendingRequestsBySeqNr.ContainsKey(SeqNr));
 
 					PendingRequest = new PendingRequest(SeqNr, Callback, State, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout, To);
-					TP = PendingRequest.Timeout;
+					NotSent = this.CannotSendRequests;
 
-					while (this.pendingRequestsByTimeout.ContainsKey(TP))
-						TP = TP.AddTicks(this.gen.Next(1, 10));
+					if (!NotSent)
+					{
+						TP = PendingRequest.Timeout;
 
-					PendingRequest.Timeout = TP;
+						while (this.pendingRequestsByTimeout.ContainsKey(TP))
+							TP = TP.AddTicks(this.gen.Next(1, 10));
 
-					this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
-					this.pendingRequestsByTimeout[TP] = PendingRequest;
+						PendingRequest.Timeout = TP;
+
+						this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
+						this.pendingRequestsByTimeout[TP] = PendingRequest;
+					}
 
 					Id = SeqNr.ToString();
+				}
+
+				if (NotSent)
+				{
+					await this.ReportRequestNotSent(PendingRequest);
+					return SeqNr;
 				}
 			}
 			else
@@ -1948,14 +2165,26 @@ namespace Waher.Networking.XMPP
 
 			if (!(Callback is null))
 			{
-				uint SeqNr = this.GetSeqNr(BareJid, Callback, State, out PendingRequest, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout);
+				uint SeqNr = this.GetSeqNr(BareJid, Callback, State, out PendingRequest, out bool NotSent, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout);
+
+				if (NotSent)
+				{
+					await this.ReportRequestNotSent(PendingRequest);
+					return;
+				}
+
 				Id = SeqNr.ToString();
 
 				if (IdMightBeRemoved)
-					this.pendingPresenceRequests.Add(BareJid, SeqNr);
+					this.pendingPresenceRequests?.Add(BareJid, SeqNr);    // null if disposed since the request was registered.
 			}
 			else
 			{
+				// Before the handshake has been accepted, the request would be written in the middle of the stream
+				// negotiation.
+				if (this.CannotSendRequests)
+					return;
+
 				PendingRequest = null;
 				Id = string.Empty;
 			}
@@ -2001,27 +2230,7 @@ namespace Waher.Networking.XMPP
 			if (e.Reason == RemovedReason.Manual)
 				return;
 
-			try
-			{
-				StringBuilder Xml = new StringBuilder();
-
-				Xml.Append("<presence xmlns='jabber:component:accept' type='error' from='");
-				Xml.Append(PendingRequest.To);
-				Xml.Append("' id='");
-				Xml.Append(PendingRequest.SeqNr.ToString());
-				Xml.Append("'><error type='wait'><recipient-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>");
-				Xml.Append("<text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Timeout.</text></error></iq>");
-
-				XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
-
-				PresenceEventArgs e2 = new PresenceEventArgs(this, Doc.DocumentElement);
-
-				await PendingRequest.PresenceCallback.Raise(this, e2);
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			await this.ReportRequestFailed(PendingRequest, "wait", "recipient-unavailable", "Timeout.");
 		}
 
 		/// <summary>
@@ -2332,7 +2541,12 @@ namespace Waher.Networking.XMPP
 			switch (QoS)
 			{
 				case QoSLevel.Unacknowledged:
-					await this.BeginWrite(MessageXml, async (Sender, e) => await this.DeliveryCallback(DeliveryCallback, State, true), State);
+					// Before the handshake has been accepted, the message would be written in the middle of the stream
+					// negotiation.
+					if (this.CannotSendRequests)
+						await this.DeliveryCallback(DeliveryCallback, State, false);
+					else
+						await this.BeginWrite(MessageXml, async (Sender, e) => await this.DeliveryCallback(DeliveryCallback, State, e.Ok), State);
 					break;
 
 				case QoSLevel.Acknowledged:
@@ -2662,12 +2876,54 @@ namespace Waher.Networking.XMPP
 		{
 			try
 			{
-				if (DateTime.Now >= this.nextPing)
+				// A disposed component neither checks nor reestablishes its connection. Pending requests still
+				// time out, until the component has been cleaned up.
+				if (!this.disposed && DateTime.Now >= this.nextPing)
 				{
 					this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 					try
 					{
-						if (this.supportsPing)
+						if (this.client is null)
+						{
+							// The connection was lost after an error. A new connection is made.
+							if (!NetworkingModule.Stopping)
+							{
+								try
+								{
+									if (this.HasSniffers)
+										this.Warning("Reconnecting.");
+
+									await this.Reconnect();
+								}
+								catch (Exception ex)
+								{
+									Log.Exception(ex);
+								}
+							}
+						}
+						else if (this.state != XmppState.Connected)
+						{
+							// No ping is sent before the handshake has been accepted, as it would be written in the
+							// middle of the stream negotiation. If the component is still not connected at the next
+							// check, as when a ping is not answered, a new connection is made.
+							if (!this.notConnectedAtLastCheck)
+								this.notConnectedAtLastCheck = true;
+							else if (!NetworkingModule.Stopping)
+							{
+								try
+								{
+									if (this.HasSniffers)
+										this.Warning("Reconnecting.");
+
+									await this.Reconnect();
+								}
+								catch (Exception ex)
+								{
+									Log.Exception(ex);
+								}
+							}
+						}
+						else if (this.supportsPing)
 						{
 							if (this.pingResponse)
 							{
@@ -2729,7 +2985,11 @@ namespace Waher.Networking.XMPP
 					{
 						lock (this.synchObject)
 						{
-							this.pendingRequestsByTimeout.Remove(Request.Timeout);
+							if (!this.pendingRequestsByTimeout.Remove(Request.Timeout))
+							{
+								this.pendingRequestsBySeqNr.Remove(Request.SeqNr);
+								continue;   // Already processed
+							}
 
 							if (Retry = Request.CanRetry())
 							{
@@ -2749,25 +3009,14 @@ namespace Waher.Networking.XMPP
 						try
 						{
 							if (Retry)
-								await this.BeginWrite(Request.Xml, null, null);
-							else if (!(Request.IqCallback is null))
 							{
-								StringBuilder Xml = new StringBuilder();
-
-								Xml.Append("<iq xmlns='jabber:component:accept' type='error' from='");
-								Xml.Append(Request.To);
-								Xml.Append("' id='");
-								Xml.Append(Request.SeqNr.ToString());
-								Xml.Append("'><error type='wait'><recipient-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>");
-								Xml.Append("<text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Timeout.</text></error></iq>");
-
-								XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
-
-								IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
-									Request.State);
-
-								await Request.IqCallback.Raise(this, e);
+								// A retry is written only when the stream can carry it. Otherwise it is used up, and the
+								// request times out, or is reported lost when the component reconnects.
+								if (this.state == XmppState.Connected)
+									await this.BeginWrite(Request.Xml, null, null);
 							}
+							else
+								await this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Timeout.");
 						}
 						catch (Exception ex)
 						{
@@ -2891,7 +3140,7 @@ namespace Waher.Networking.XMPP
 		}
 
 		private uint GetSeqNr(string BareJID, EventHandlerAsync<PresenceEventArgs> Callback, object State, out PendingRequest PendingRequest,
-			int RetryTimeout, int NrRetries, bool DropOff, int MaxRetryTimeout)
+			out bool NotSent, int RetryTimeout, int NrRetries, bool DropOff, int MaxRetryTimeout)
 		{
 			DateTime TP;
 			uint SeqNr;
@@ -2905,16 +3154,20 @@ namespace Waher.Networking.XMPP
 				while (this.pendingRequestsBySeqNr.ContainsKey(SeqNr));
 
 				PendingRequest = new PendingRequest(SeqNr, Callback, State, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout, BareJID);
+				NotSent = this.CannotSendRequests;
 
-				TP = PendingRequest.Timeout;
+				if (!NotSent)
+				{
+					TP = PendingRequest.Timeout;
 
-				while (this.pendingRequestsByTimeout.ContainsKey(TP))
-					TP = TP.AddTicks(this.gen.Next(1, 10));
+					while (this.pendingRequestsByTimeout.ContainsKey(TP))
+						TP = TP.AddTicks(this.gen.Next(1, 10));
 
-				PendingRequest.Timeout = TP;
+					PendingRequest.Timeout = TP;
 
-				this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
-				this.pendingRequestsByTimeout[TP] = PendingRequest;
+					this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
+					this.pendingRequestsByTimeout[TP] = PendingRequest;
+				}
 			}
 
 			return SeqNr;

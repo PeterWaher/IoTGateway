@@ -69,7 +69,8 @@ namespace Waher.Networking.XMPP.P2P
 		private class RemoteEndPoints
 		{
 			public Dictionary<string, IE2eEndpoint> ByFqn;
-			public IE2eEndpoint Default;
+			public Dictionary<int, IE2eEndpoint> DefaultByMinStrength;
+			public Dictionary<int, IE2eEndpoint> PqcDefaultByMinStrength;
 			public bool Aes;
 			public bool Cha;
 			public bool Acp;
@@ -738,11 +739,11 @@ namespace Waher.Networking.XMPP.P2P
 		{
 			IE2eEndpoint RemoteEndpoint = this.FindRemoteEndpoint(From, EndpointReference);
 			if (RemoteEndpoint is null)
-				return null;
+				return Task.FromResult<byte[]>(null);
 
 			IE2eEndpoint LocalEndpoint = this.FindLocalEndpoint(RemoteEndpoint);
 			if (LocalEndpoint is null)
-				return null;
+				return Task.FromResult<byte[]>(null);
 
 			IE2eSymmetricCipher Cipher = LocalEndpoint.DefaultSymmetricCipher;
 			if (!(SymmetricCipher is null) && Cipher.GetType() != SymmetricCipher.GetType())
@@ -773,7 +774,15 @@ namespace Waher.Networking.XMPP.P2P
 
 				if (EndpointReference is null)
 				{
-					if (Endpoints.Default is null)
+					// The choice depends on Pqc and MinSecurityStrength, so it is cached per
+					// combination, also when no key meets them (as null). The keys of a contact
+					// never change: new keys come in a new RemoteEndPoints object.
+
+					Dictionary<int, IE2eEndpoint> Defaults = Pqc ?
+						(Endpoints.PqcDefaultByMinStrength ??= new Dictionary<int, IE2eEndpoint>()) :
+						(Endpoints.DefaultByMinStrength ??= new Dictionary<int, IE2eEndpoint>());
+
+					if (!Defaults.TryGetValue(MinSecurityStrength, out IE2eEndpoint Default))
 					{
 						IE2eEndpoint[] Ordered = SortedArray(Endpoints.ByFqn);
 						IE2eEndpoint LastSafeAndFastAndSignaturesAndPqcAndSharedSecrets = null;
@@ -781,9 +790,7 @@ namespace Waher.Networking.XMPP.P2P
 						IE2eEndpoint LastSafeAndFastAndSignatures = null;
 						IE2eEndpoint LastSafeAndFast = null;
 						IE2eEndpoint LastSafe = null;
-
-						if (Ordered.Length == 0)
-							return null;
+						IE2eEndpoint First = null;
 
 						foreach (IE2eEndpoint Endpoint in Ordered)
 						{
@@ -792,6 +799,8 @@ namespace Waher.Networking.XMPP.P2P
 
 							if (Endpoint.SecurityStrength < MinSecurityStrength)
 								continue;
+
+							First ??= Endpoint;
 
 							if (Endpoint.Safe)
 							{
@@ -817,15 +826,20 @@ namespace Waher.Networking.XMPP.P2P
 							}
 						}
 
-						Endpoints.Default =
+						// A key that does not meet the requirements is never used, not even as a
+						// last resort: if no key meets them, nothing is encrypted.
+
+						Default =
 							LastSafeAndFastAndSignaturesAndPqcAndSharedSecrets ??
 							LastSafeAndFastAndSignaturesAndPqc ??
 							LastSafeAndFastAndSignatures ??
 							LastSafeAndFast ?? LastSafe ??
-							Ordered[0];
+							First;
+
+						Defaults[MinSecurityStrength] = Default;
 					}
 
-					return Endpoints.Default;
+					return Default;
 				}
 
 				if (EndpointReference.IndexOf('#') < 0)
@@ -1535,7 +1549,7 @@ namespace Waher.Networking.XMPP.P2P
 
 			// TODO: Custom signal strength
 			if (await this.Encrypt(Client, Id, string.Empty, this.client.FullJID, To,
-				E2ETransmission == E2ETransmission.AssertE2EPQC, 128, MessageXml, Encrypted))
+				E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
 			{
 				MessageXml = Encrypted.ToString();
 
@@ -1556,7 +1570,7 @@ namespace Waher.Networking.XMPP.P2P
 						Encrypted.Clear();
 
 						if (await this.Encrypt(Client, Id, string.Empty, this.client.FullJID, e.From,
-							E2ETransmission == E2ETransmission.AssertE2EPQC, 128, MessageXml, Encrypted))
+							E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
 						{
 							await Client.SendMessage(QoS, MessageType.Normal, Id, e.From, Encrypted.ToString(), string.Empty,
 								string.Empty, string.Empty, string.Empty, string.Empty, DeliveryCallback, State);
@@ -1951,7 +1965,7 @@ namespace Waher.Networking.XMPP.P2P
 			StringBuilder Encrypted = new StringBuilder();
 
 			if (await this.Encrypt(Client, Id, Type, this.client.FullJID, To,
-				E2ETransmission == E2ETransmission.AssertE2EPQC, 128, Xml, Encrypted))
+				E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, Xml, Encrypted))
 			{
 				string XmlEnc = Encrypted.ToString();
 
@@ -2143,55 +2157,160 @@ namespace Waher.Networking.XMPP.P2P
 		/// <param name="State">State object to pass on to callback method.</param>
 		public async Task SynchronizeE2e(string FullJID, EventHandlerAsync<IqResultEventArgs> Callback, object State)
 		{
-			LinkedList<SynchRec> CallbackList;
+			SynchRec Rec = new SynchRec()
+			{
+				Callback = Callback,
+				State = State
+			};
+			PendingSynchronization Pending;
 
 			lock (this.synchronizationTasks)
 			{
-				SynchRec Rec = new SynchRec()
+				if (this.synchronizationTasks.TryGetValue(FullJID, out Pending))
 				{
-					Callback = Callback,
-					State = State
-				};
-
-				if (this.synchronizationTasks.TryGetValue(FullJID, out CallbackList))
-				{
-					CallbackList.AddLast(Rec);
+					Pending.Callbacks.AddLast(Rec);
 					return;
 				}
 
-				CallbackList = new LinkedList<SynchRec>();
-				CallbackList.AddLast(Rec);
+				Pending = new PendingSynchronization();
+				Pending.Callbacks.AddLast(Rec);
 
-				this.synchronizationTasks[FullJID] = CallbackList;
+				this.synchronizationTasks[FullJID] = Pending;
 			}
 
-			await this.client.SendIqSet(FullJID, this.GetE2eXml(), async (Sender, e) =>
+			// Later synchronizations with the same entity wait for this one. If it is never
+			// answered, they must not wait forever, so it has a timeout of its own.
+			_ = this.SynchronizationTimeout(FullJID, Pending);
+
+			XmppClient Client = this.client;
+
+			if (Client is null)
 			{
-				lock (this.synchronizationTasks)
+				await this.SynchronizationFailed(null, FullJID, Pending, "No XMPP client available.");
+				return;
+			}
+
+			try
+			{
+				await Client.SendIqSet(FullJID, this.GetE2eXml(), async (Sender, e) =>
 				{
-					if (!this.synchronizationTasks.TryGetValue(FullJID, out CallbackList))
-						return;
+					bool Removed = this.RemoveSynchronization(FullJID, Pending);
 
-					this.synchronizationTasks.Remove(FullJID);
-				}
+					if (e.Ok && !(e.FirstElement is null))
+						await this.ParseE2e(e.FirstElement, FullJID);
 
-				if (e.Ok && !(e.FirstElement is null))
-					await this.ParseE2e(e.FirstElement, FullJID);
-
-				foreach (SynchRec Rec in CallbackList)
-				{
-					e.State = Rec.State;
-					await Rec.Callback.Raise(Sender, e);
-				}
-			}, State);
+					if (Removed)
+						await Pending.Completed(Sender, e);
+				}, State);
+			}
+			catch (Exception ex)
+			{
+				await this.SynchronizationFailed(Client, FullJID, Pending, ex.Message);
+			}
 		}
 
-		private readonly Dictionary<string, LinkedList<SynchRec>> synchronizationTasks = new Dictionary<string, LinkedList<SynchRec>>();
+		/// <summary>
+		/// Time, in seconds, a synchronization request can remain unanswered, before it is
+		/// considered lost. Normally, the client reports a timeout well before this.
+		/// </summary>
+		private const int SynchronizationTimeoutSeconds = 60;
+
+		private async Task SynchronizationTimeout(string FullJID, PendingSynchronization Pending)
+		{
+			try
+			{
+				await Task.Delay(SynchronizationTimeoutSeconds * 1000);
+				await this.SynchronizationFailed(this.client, FullJID, Pending, "Timeout.");
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Removes a pending synchronization, if it is still the one registered for the remote entity.
+		/// </summary>
+		/// <param name="FullJID">Full JID of remote entity.</param>
+		/// <param name="Pending">Pending synchronization.</param>
+		/// <returns>If the synchronization was removed. If not, it has already been completed.</returns>
+		private bool RemoveSynchronization(string FullJID, PendingSynchronization Pending)
+		{
+			lock (this.synchronizationTasks)
+			{
+				if (!this.synchronizationTasks.TryGetValue(FullJID, out PendingSynchronization Registered) ||
+					Registered != Pending)
+				{
+					return false;
+				}
+
+				this.synchronizationTasks.Remove(FullJID);
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Reports a synchronization as failed to everyone waiting for it, unless it has
+		/// already been completed.
+		/// </summary>
+		/// <param name="Client">XMPP client used for the synchronization, if any.</param>
+		/// <param name="FullJID">Full JID of remote entity.</param>
+		/// <param name="Pending">Pending synchronization.</param>
+		/// <param name="Reason">Reason for the failure.</param>
+		private async Task SynchronizationFailed(XmppClient Client, string FullJID, PendingSynchronization Pending,
+			string Reason)
+		{
+			if (!this.RemoveSynchronization(FullJID, Pending))
+				return;
+
+			StringBuilder Xml = new StringBuilder();
+
+			Xml.Append("<iq xmlns='");
+			Xml.Append(XmppClient.NamespaceClient);
+			Xml.Append("' type='error' from='");
+			Xml.Append(XML.Encode(FullJID));
+			Xml.Append("'><error type='wait'><recipient-unavailable xmlns='");
+			Xml.Append(XmppClient.NamespaceXmppStanzas);
+			Xml.Append("'/><text xmlns='");
+			Xml.Append(XmppClient.NamespaceXmppStanzas);
+			Xml.Append("'>");
+			Xml.Append(XML.Encode(Reason));
+			Xml.Append("</text></error></iq>");
+
+			XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
+			IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, string.Empty, string.Empty, FullJID, false, null);
+
+			await Pending.Completed(Client, e);
+		}
+
+		private readonly Dictionary<string, PendingSynchronization> synchronizationTasks = new Dictionary<string, PendingSynchronization>();
 
 		private class SynchRec
 		{
 			public EventHandlerAsync<IqResultEventArgs> Callback;
 			public object State;
+		}
+
+		/// <summary>
+		/// A synchronization request that has not been answered yet, and the callers waiting for it.
+		/// </summary>
+		private class PendingSynchronization
+		{
+			public readonly LinkedList<SynchRec> Callbacks = new LinkedList<SynchRec>();
+
+			/// <summary>
+			/// Reports the result of the synchronization to everyone waiting for it.
+			/// </summary>
+			/// <param name="Sender">Sender of the result.</param>
+			/// <param name="e">Result.</param>
+			public async Task Completed(object Sender, IqResultEventArgs e)
+			{
+				foreach (SynchRec Rec in this.Callbacks)
+				{
+					e.State = Rec.State;
+					await Rec.Callback.Raise(Sender, e);
+				}
+			}
 		}
 
 		private string GetE2eXml()

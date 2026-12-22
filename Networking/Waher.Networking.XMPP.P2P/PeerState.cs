@@ -36,6 +36,7 @@ namespace Waher.Networking.XMPP.P2P
 		private double version;
 		private string remoteFullJid;
 		private bool headerSent = false;
+		private bool closed = false;
 
 		/// <summary>
 		/// Event raised when a text packet has been sent.
@@ -730,11 +731,23 @@ namespace Waher.Networking.XMPP.P2P
 
 				// Publish the client, and report the connection as established, only when it is ready
 				// for use. Requests for the connection made before this point are queued as callbacks.
+				// If the peer connection closed while the client was being created, the client is
+				// disposed instead, as nothing can be sent or received through it.
+				bool Closed;
+
 				lock (this.callbackSynch)
 				{
-					this.xmppClient = Client;
-					this.state = XmppState.Connected;
+					Closed = this.closed;
+
+					if (!Closed)
+					{
+						this.xmppClient = Client;
+						this.state = XmppState.Connected;
+					}
 				}
+
+				if (Closed)
+					await DisposeClosedClient(Client);
 
 				await this.CallCallbacks();
 			}
@@ -872,16 +885,46 @@ namespace Waher.Networking.XMPP.P2P
 			return Result;
 		}
 
-		private Task Peer_OnClosed(object Sender, EventArgs e)
+		private async Task Peer_OnClosed(object Sender, EventArgs e)
 		{
-			this.parent.PeerClosed(this);
+			XmppClient Client;
+
+			this.parent?.PeerClosed(this);
 			this.parent = null;
 			this.peer = null;
 
+			lock (this.callbackSynch)
+			{
+				this.closed = true;
+				Client = this.xmppClient;
+				this.xmppClient = null;
+			}
+
+			if (!(Client is null))
+				await DisposeClosedClient(Client);
+
 			if (!(this.callbacks is null))
-				return this.CallCallbacks();
-			else
-				return Task.CompletedTask;
+				await this.CallCallbacks();
+		}
+
+		/// <summary>
+		/// Disposes of an XMPP client whose peer connection has closed. Nothing can be sent or
+		/// received through the client anymore. Disposing it reports it offline, fails its pending
+		/// requests, and raises its <see cref="XmppClient.OnDisposed"/> event, so its owner can
+		/// release it. Otherwise it would remain connected, and silently drop everything sent
+		/// through it.
+		/// </summary>
+		/// <param name="Client">XMPP client.</param>
+		private static async Task DisposeClosedClient(XmppClient Client)
+		{
+			try
+			{
+				await Client.OfflineAndDisposeAsync(true);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		/// <summary>
@@ -952,15 +995,32 @@ namespace Waher.Networking.XMPP.P2P
 		/// <param name="State">State object to pass on to callback method.</param>
 		public Task<bool> SendAsync(string Packet, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
+			PeerConnection Peer = this.peer;
+
+			if (Peer is null)
+				return this.NotSent(Callback, State);
+
 			byte[] Data = this.encoding.GetBytes(Packet);
 
-			if (!(this.peer is null))
-			{
-				this.peer.SendTcp(true, Data, Callback, State);
-				this.lastActivity = DateTime.Now;
-			}
+			Peer.SendTcp(true, Data, Callback, State);
+			this.lastActivity = DateTime.Now;
 
 			return Task.FromResult(true);
+		}
+
+		/// <summary>
+		/// Reports a packet as not sent, as there is no peer connection to send it on. The
+		/// callback is still called, so that a sender waiting for it is not left waiting.
+		/// </summary>
+		/// <param name="Callback">Optional method to call when packet has been sent.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		/// <returns>false, as the packet was not sent.</returns>
+		private async Task<bool> NotSent(EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			if (!(Callback is null))
+				await Callback.Raise(this, new DeliveryEventArgs(State, false));
+
+			return false;
 		}
 
 		/// <summary>

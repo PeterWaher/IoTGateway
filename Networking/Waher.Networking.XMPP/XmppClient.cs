@@ -295,6 +295,7 @@ namespace Waher.Networking.XMPP
 		private bool legacyTls = false;
 		private bool performingQuickLogin = false;
 		private bool disposed = false;
+		private bool loggedIn = false;
 
 #if WINDOWS_UWP
 		/// <summary>
@@ -601,6 +602,10 @@ namespace Waher.Networking.XMPP
 
 			this.textTransportLayer.OnTextReceived += this.TextTransportLayer_OnReceived;
 			this.textTransportLayer.OnTextSent += this.TextTransportLayer_OnSent;
+
+			// The client is not connected using Connect(), where the timer is otherwise started.
+			// Without the timer, pending requests would never time out.
+			this.secondTimer = new Timer(this.SecondTimerCallback, null, 1000, 1000);
 		}
 
 		private Task<bool> TextTransportLayer_OnSent(object _, string Packet)
@@ -681,6 +686,11 @@ namespace Waher.Networking.XMPP
 
 				// Reset before the stream header is sent, as the response is processed as soon as it is received.
 				this.ResetState(false, true);
+
+				// The timer runs from the first connection attempt, so that the requests made during the login also time
+				// out. It checks and reestablishes the connection only after the client has logged in.
+				if (this.secondTimer is null && !this.disposed)
+					this.secondTimer = new Timer(this.SecondTimerCallback, null, 1000, 1000);
 
 				if (this.textTransportLayer is null)
 				{
@@ -891,8 +901,17 @@ namespace Waher.Networking.XMPP
 		/// <returns>If the request is used to manage the connection.</returns>
 		private bool IsConnectionRequest(PendingRequest Request)
 		{
-			EventHandlerAsync<IqResultEventArgs> Callback = Request.IqCallback;
+			return this.IsConnectionCallback(Request.IqCallback);
+		}
 
+		/// <summary>
+		/// Checks if a callback belongs to a request the client makes to manage the connection itself. Such requests are
+		/// also sent during the login, before <see cref="CanSendStanzas"/> is true.
+		/// </summary>
+		/// <param name="Callback">Callback method of request.</param>
+		/// <returns>If the callback belongs to a request used to manage the connection.</returns>
+		private bool IsConnectionCallback(EventHandlerAsync<IqResultEventArgs> Callback)
+		{
 			if (Callback is null || Callback.Target != this)
 				return false;
 
@@ -904,10 +923,27 @@ namespace Waher.Networking.XMPP
 				case nameof(RosterResult):
 				case nameof(RegistrationFormReceived):
 				case nameof(RegistrationResultReceived):
+				case nameof(RegistrationFormCancelled):
 					return true;
 
 				default:
 					return false;
+			}
+		}
+
+		/// <summary>
+		/// If stanzas from the application can be sent: the client has bound a resource and established its session,
+		/// and is logged in, or in the last steps of the login (fetching the roster or setting its presence), where
+		/// stanzas such as offline messages can arrive and be answered. Before that, a stanza would be written in the
+		/// middle of the stream negotiation, which a server answers with a stream error. Requests and messages are
+		/// therefore refused at once until then, except the requests the client makes to log in.
+		/// </summary>
+		private bool CanSendStanzas
+		{
+			get
+			{
+				XmppState State = this.state;
+				return State == XmppState.Connected || State == XmppState.SettingPresence || State == XmppState.FetchingRoster;
 			}
 		}
 
@@ -1299,49 +1335,13 @@ namespace Waher.Networking.XMPP
 					this.pendingRequestsByTimeout.Clear();
 				}
 
-				if (PendingRequests.Length > 0)
-				{
-					foreach (PendingRequest Request in PendingRequests)
-					{
-						try
-						{
-							StringBuilder Xml = new StringBuilder();
-
-							Xml.Append("<iq xmlns='");
-							Xml.Append(NamespaceClient);
-							Xml.Append("' type='error' from='");
-							Xml.Append(Request.To);
-							Xml.Append("' id='");
-							Xml.Append(Request.SeqNr.ToString());
-							Xml.Append("'><error type='cancel'><service-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>");
-							Xml.Append("<text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Client disposed.</text></error></iq>");
-
-							XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
-
-							if (!(Request.IqCallback is null))
-							{
-								IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
-									Request.State);
-
-								await Request.IqCallback.Raise(this, e);
-							}
-
-							if (!(Request.PresenceCallback is null))
-							{
-								PresenceEventArgs e = new PresenceEventArgs(this, Doc.DocumentElement);
-								await Request.PresenceCallback.Raise(this, e);
-							}
-						}
-						catch (Exception ex)
-						{
-							this.Exception(ex);
-						}
-					}
-				}
+				foreach (PendingRequest Request in PendingRequests)
+					await this.ReportClientDisposed(Request);
 			}
 
 			this.secondTimer?.Dispose();
 			this.secondTimer = null;
+			this.loggedIn = false;
 
 			await this.DisposeClient(RaiseEvent);
 
@@ -1353,6 +1353,73 @@ namespace Waher.Networking.XMPP
 			{
 				this.textTransportLayer = null;
 				await TTL.DisposeAsync();
+			}
+		}
+
+		/// <summary>
+		/// Reports a request as failed, as the client has been disposed, or turned offline.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		private Task ReportClientDisposed(PendingRequest Request)
+		{
+			return this.ReportRequestFailed(Request, "cancel", "service-unavailable", "Client disposed.");
+		}
+
+		/// <summary>
+		/// Reports a request as failed, as it cannot be sent before the client has logged in.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		private Task ReportNotConnected(PendingRequest Request)
+		{
+			return this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Not connected.");
+		}
+
+		/// <summary>
+		/// Reports a request as failed to its sender, without a response from the server.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		/// <param name="ErrorType">Error type, as defined in RFC 6120.</param>
+		/// <param name="ErrorCondition">Stanza error condition, as defined in RFC 6120.</param>
+		/// <param name="ErrorText">Error text.</param>
+		private async Task ReportRequestFailed(PendingRequest Request, string ErrorType, string ErrorCondition, string ErrorText)
+		{
+			try
+			{
+				StringBuilder Xml = new StringBuilder();
+
+				Xml.Append("<iq xmlns='");
+				Xml.Append(NamespaceClient);
+				Xml.Append("' type='error' from='");
+				Xml.Append(XML.Encode(Request.To));
+				Xml.Append("' id='");
+				Xml.Append(Request.SeqNr.ToString());
+				Xml.Append("'><error type='");
+				Xml.Append(ErrorType);
+				Xml.Append("'><");
+				Xml.Append(ErrorCondition);
+				Xml.Append(" xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/><text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>");
+				Xml.Append(XML.Encode(ErrorText));
+				Xml.Append("</text></error></iq>");
+
+				XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
+
+				if (!(Request.IqCallback is null))
+				{
+					IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
+						Request.State);
+
+					await Request.IqCallback.Raise(this, e);
+				}
+
+				if (!(Request.PresenceCallback is null))
+				{
+					PresenceEventArgs e = new PresenceEventArgs(this, Doc.DocumentElement);
+					await Request.PresenceCallback.Raise(this, e);
+				}
+			}
+			catch (Exception ex)
+			{
+				this.Exception(ex);
 			}
 		}
 
@@ -1446,10 +1513,22 @@ namespace Waher.Networking.XMPP
 				await Callback.Raise(this, new DeliveryEventArgs(State, true));
 			else
 			{
-				if (this.textTransportLayer is null)
-					await (this.client?.SendAsync(Xml, Callback, State) ?? Task.FromResult(false));
+				ITextTransportLayer TextTransportLayer = this.textTransportLayer;
+				TextTcpClient Client;
+
+				if (!(TextTransportLayer is null))
+					await TextTransportLayer.SendAsync(Xml, Callback, State);
+				else if (!((Client = this.client) is null))
+					await Client.SendAsync(Xml, Callback, State);
 				else
-					await this.textTransportLayer.SendAsync(Xml, Callback, State);
+				{
+					// The client is disposed, or not connected. The callback is still called, so
+					// that a sender waiting for it is not left waiting.
+					if (!(Callback is null))
+						await Callback.Raise(this, new DeliveryEventArgs(State, false));
+
+					return;
+				}
 
 				this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 			}
@@ -4044,6 +4123,8 @@ namespace Waher.Networking.XMPP
 			PendingRequest PendingRequest = null;
 			DateTime TP;
 			uint SeqNr;
+			bool Disposed = false;
+			bool NotConnected = false;
 
 			if (Type == "get" || Type == "set")
 			{
@@ -4068,15 +4149,37 @@ namespace Waher.Networking.XMPP
 					}
 
 					PendingRequest = new PendingRequest(SeqNr, Callback, State, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout, To);
-					TP = PendingRequest.Timeout;
 
-					while (this.pendingRequestsByTimeout.ContainsKey(TP))
-						TP = TP.AddTicks(this.gen.Next(1, 10));
+					// A disposed client cannot send the request, and no longer times out requests.
+					if (this.disposed)
+						Disposed = true;
+					else if (!this.CanSendStanzas && !this.IsConnectionCallback(Callback))
+						NotConnected = true;
+					else
+					{
+						TP = PendingRequest.Timeout;
 
-					PendingRequest.Timeout = TP;
+						while (this.pendingRequestsByTimeout.ContainsKey(TP))
+							TP = TP.AddTicks(this.gen.Next(1, 10));
 
-					this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
-					this.pendingRequestsByTimeout[TP] = PendingRequest;
+						PendingRequest.Timeout = TP;
+
+						this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
+						this.pendingRequestsByTimeout[TP] = PendingRequest;
+					}
+				}
+
+				if (Disposed || NotConnected)
+				{
+					if (!(DeliveryCallback is null))
+						await DeliveryCallback.Raise(this, new DeliveryEventArgs(State, false));
+
+					if (Disposed)
+						await this.ReportClientDisposed(PendingRequest);
+					else
+						await this.ReportNotConnected(PendingRequest);
+
+					return SeqNr;
 				}
 			}
 			else if (!uint.TryParse(Id, out SeqNr))
@@ -4321,7 +4424,16 @@ namespace Waher.Networking.XMPP
 			RegistrationForm.SerializeCancel(Xml);
 			Xml.Append("</query>");
 
-			return this.SendIqSet(e.From, Xml.ToString(), null, null);
+			return this.SendIqSet(e.From, Xml.ToString(), this.RegistrationFormCancelled, null);
+		}
+
+		/// <summary>
+		/// Called when the server has answered a cancelled registration form. Nothing waits for the answer, but the
+		/// callback marks the request as part of the login, so that it is sent before the client has logged in.
+		/// </summary>
+		private Task RegistrationFormCancelled(object Sender, IqResultEventArgs e)
+		{
+			return Task.CompletedTask;
 		}
 
 		private Task RegistrationResultReceived(object Sender, IqResultEventArgs e)
@@ -4572,6 +4684,7 @@ namespace Waher.Networking.XMPP
 			{
 				await this.SetState(XmppState.Connected);
 				this.supportsPing = true;
+				this.loggedIn = true;
 
 				this.secondTimer?.Dispose();
 				this.secondTimer = null;
@@ -5082,6 +5195,10 @@ namespace Waher.Networking.XMPP
 		/// include a nickname in the presence subscription.</param>
 		public Task RequestPresenceSubscription(string BareJid, string CustomXml)
 		{
+			// Before the login, the request would be written in the middle of the stream negotiation.
+			if (!this.CanSendStanzas)
+				return Task.CompletedTask;
+
 			RosterItem Item = this.GetRosterItem(BareJid);
 			if (!(Item is null))
 				Item.PendingSubscription = PendingSubscription.Subscribe;
@@ -5125,6 +5242,10 @@ namespace Waher.Networking.XMPP
 		/// <param name="BareJid">Bare JID of contact.</param>
 		public Task RequestPresenceUnsubscription(string BareJid)
 		{
+			// Before the login, the request would be written in the middle of the stream negotiation.
+			if (!this.CanSendStanzas)
+				return Task.CompletedTask;
+
 			RosterItem Item = this.GetRosterItem(BareJid);
 			if (!(Item is null))
 				Item.PendingSubscription = PendingSubscription.Unsubscribe;
@@ -5152,6 +5273,10 @@ namespace Waher.Networking.XMPP
 		/// <param name="BareJid">Bare JID of contact.</param>
 		public Task RequestRevokePresenceSubscription(string BareJid)
 		{
+			// Before the login, the request would be written in the middle of the stream negotiation.
+			if (!this.CanSendStanzas)
+				return Task.CompletedTask;
+
 			StringBuilder Xml = new StringBuilder();
 			uint SeqNr;
 
@@ -5308,9 +5433,11 @@ namespace Waher.Networking.XMPP
 		public Task SendDirectedPresence(string Type, string To, string CustomXml, EventHandlerAsync<PresenceEventArgs> Callback, object State,
 			int RetryTimeout, int NrRetries, bool DropOff, int MaxRetryTimeout)
 		{
-			PendingRequest PendingRequest;
+			PendingRequest PendingRequest = null;
 			DateTime TP;
 			uint SeqNr;
+			bool Disposed = false;
+			bool NotConnected = !this.CanSendStanzas;
 
 			lock (this.synchObject)
 			{
@@ -5323,16 +5450,35 @@ namespace Waher.Networking.XMPP
 				if (!(Callback is null))
 				{
 					PendingRequest = new PendingRequest(SeqNr, Callback, State, RetryTimeout, NrRetries, DropOff, MaxRetryTimeout, To);
-					TP = PendingRequest.Timeout;
 
-					while (this.pendingRequestsByTimeout.ContainsKey(TP))
-						TP = TP.AddTicks(this.gen.Next(1, 10));
+					// A disposed client cannot send the presence, and no longer times out requests.
+					if (this.disposed)
+						Disposed = true;
+					else if (!NotConnected)
+					{
+						TP = PendingRequest.Timeout;
 
-					PendingRequest.Timeout = TP;
+						while (this.pendingRequestsByTimeout.ContainsKey(TP))
+							TP = TP.AddTicks(this.gen.Next(1, 10));
 
-					this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
-					this.pendingRequestsByTimeout[TP] = PendingRequest;
+						PendingRequest.Timeout = TP;
+
+						this.pendingRequestsBySeqNr[SeqNr] = PendingRequest;
+						this.pendingRequestsByTimeout[TP] = PendingRequest;
+					}
 				}
+			}
+
+			if (Disposed)
+				return this.ReportClientDisposed(PendingRequest);
+
+			if (NotConnected)
+			{
+				// Before the login, the presence would be written in the middle of the stream negotiation.
+				if (PendingRequest is null)
+					return Task.CompletedTask;
+				else
+					return this.ReportNotConnected(PendingRequest);
 			}
 
 			StringBuilder Xml = new StringBuilder();
@@ -5682,7 +5828,11 @@ namespace Waher.Networking.XMPP
 			switch (QoS)
 			{
 				case QoSLevel.Unacknowledged:
-					await this.BeginWrite(MessageXml, async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, true), State);
+					// Before the login, the message would be written in the middle of the stream negotiation.
+					if (this.CanSendStanzas)
+						await this.BeginWrite(MessageXml, async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, e.Ok), State);
+					else
+						await this.CallDeliveryCallback(DeliveryCallback, State, false);
 					break;
 
 				case QoSLevel.Acknowledged:
@@ -7150,15 +7300,15 @@ namespace Waher.Networking.XMPP
 		{
 			try
 			{
-				if (!this.checkConnection.HasValue ||
-					!this.checkConnection.Value ||
-					this.disposed ||
-					NetworkingModule.Stopping)
-				{
+				if (this.disposed || NetworkingModule.Stopping)
 					return;
-				}
 
-				if (DateTime.Now >= this.nextPing)
+				// The connection is checked only if CheckConnection is true, and only after the client has
+				// logged in (since it was created, or turned hard-offline), so that a failed first login is
+				// not retried automatically. Pending requests time out regardless, also during the first
+				// login, if connection checks have been turned off, and for clients on a provided transport
+				// layer, such as peer-to-peer connections, that are not connected using Connect().
+				if (this.loggedIn && this.checkConnection.HasValue && this.checkConnection.Value && DateTime.Now >= this.nextPing)
 				{
 					this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 
@@ -7266,7 +7416,12 @@ namespace Waher.Networking.XMPP
 						try
 						{
 							if (Retry)
-								await this.BeginWrite(Request.Xml, null, null);
+							{
+								// A retry is written only when the stream can carry it. Otherwise it is used up, and the
+								// request times out, or is reported lost when the client reconnects.
+								if (this.CanSendStanzas || this.IsConnectionRequest(Request))
+									await this.BeginWrite(Request.Xml, null, null);
+							}
 							else
 							{
 								StringBuilder Xml = new StringBuilder();

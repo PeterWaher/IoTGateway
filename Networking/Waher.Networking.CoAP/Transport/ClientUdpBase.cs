@@ -95,35 +95,36 @@ namespace Waher.Networking.CoAP.Transport
 					this.isWriting = true;
 			}
 
-			try
+			while (!(Message is null))
 			{
-				while (!(Message is null))
+				try
 				{
 					this.Endpoint.TransmitBinary(true, Message.encoded);
 
 					await this.Client.SendAsync(Message.encoded, Message.encoded.Length, Message.destination);
+				}
+				catch (Exception ex)
+				{
+					// The messages after it are still sent.
+					this.Endpoint.Exception(ex);
+				}
 
-					if (this.disposed)
-						return;
+				if (this.disposed)
+					return;
 
-					lock (this.outputQueue)
+				lock (this.outputQueue)
+				{
+					if (this.outputQueue.First is null)
 					{
-						if (this.outputQueue.First is null)
-						{
-							this.isWriting = false;
-							Message = null;
-						}
-						else
-						{
-							Message = this.outputQueue.First.Value;
-							this.outputQueue.RemoveFirst();
-						}
+						this.isWriting = false;
+						Message = null;
+					}
+					else
+					{
+						Message = this.outputQueue.First.Value;
+						this.outputQueue.RemoveFirst();
 					}
 				}
-			}
-			catch (Exception ex)
-			{
-				this.Endpoint.Exception(ex);
 			}
 		}
 

@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Threading.Tasks;
 using Waher.Runtime.Collections;
 
 namespace Waher.Content.Markdown.Consolidation
@@ -9,10 +10,9 @@ namespace Waher.Content.Markdown.Consolidation
 	public class SourceState
 	{
 		private readonly ChunkedList<DocumentInformation> documents = new ChunkedList<DocumentInformation>();
+		private readonly DocumentInformation[] defaults;
 		private readonly string source;
-		private DocumentType type = DocumentType.Empty;
-		private string firstText = null;
-		private int nrDocuments = 0;
+		private Tuple<DocumentInformation, string> firstText = null;
 		private readonly bool isDefault;
 
 		/// <summary>
@@ -21,9 +21,22 @@ namespace Waher.Content.Markdown.Consolidation
 		/// <param name="Source">Source</param>
 		/// <param name="IsDefault">If the content is default content (true), or reported content (false).</param>
 		public SourceState(string Source, bool IsDefault)
+			: this(Source, IsDefault, null)
+		{
+		}
+
+		/// <summary>
+		/// Maintains the state of one source.
+		/// </summary>
+		/// <param name="Source">Source</param>
+		/// <param name="IsDefault">If the content is default content (true), or reported content (false).</param>
+		/// <param name="Defaults">Default content to present, as long as the source has only reported error messages,
+		/// or null if no default content has been added for the source.</param>
+		public SourceState(string Source, bool IsDefault, DocumentInformation[] Defaults)
 		{
 			this.source = Source;
 			this.isDefault = IsDefault;
+			this.defaults = Defaults;
 		}
 
 		/// <summary>
@@ -37,20 +50,23 @@ namespace Waher.Content.Markdown.Consolidation
 		public bool IsDefault => this.isDefault;
 
 		/// <summary>
-		/// First document text.
+		/// Markdown text of the first document that is not an error message (see <see cref="FirstContentDocument"/>).
 		/// </summary>
 		public async Task<string> GetFirstText()
 		{
-			if (!(this.firstText is null))
-				return this.firstText;
-
-			MarkdownDocument Doc = this.FirstDocument?.Markdown;
+			DocumentInformation First = this.FirstContentDocument;
+			MarkdownDocument Doc = First?.Markdown;
 			if (Doc is null)
 				return string.Empty;
 
-			this.firstText = await Doc.GenerateMarkdown(false);
+			Tuple<DocumentInformation, string> Cached = this.firstText;
+			if (!(Cached is null) && Cached.Item1 == First)
+				return Cached.Item2;
 
-			return this.firstText;
+			string Text = await Doc.GenerateMarkdown(false);
+			this.firstText = new Tuple<DocumentInformation, string>(First, Text);
+
+			return Text;
 		}
 
 		/// <summary>
@@ -85,6 +101,141 @@ namespace Waher.Content.Markdown.Consolidation
 		}
 
 		/// <summary>
+		/// First document that is not an error message. If the source has only reported error messages, the first
+		/// default document is returned, if any.
+		/// </summary>
+		public DocumentInformation FirstContentDocument
+		{
+			get
+			{
+				lock (this.documents)
+				{
+					foreach (DocumentInformation Doc in this.documents)
+					{
+						if (!this.IsError(Doc))
+							return Doc;
+					}
+
+					if (this.defaults is null || this.defaults.Length == 0)
+						return null;
+					else
+						return this.defaults[0];
+				}
+			}
+		}
+
+		/// <summary>
+		/// If the source has only reported error messages, and no default content has been added for the source.
+		/// Such sources are only presented in the table of error messages.
+		/// </summary>
+		public bool OnlyErrors
+		{
+			get
+			{
+				if (this.isDefault || !(this.defaults is null))
+					return false;
+
+				lock (this.documents)
+				{
+					if (this.documents.Count == 0)
+						return false;
+
+					foreach (DocumentInformation Doc in this.documents)
+					{
+						if (!Doc.IsError)
+							return false;
+					}
+
+					return true;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Documents that are not error messages. If the source has only reported error messages, any default
+		/// documents are returned.
+		/// </summary>
+		public DocumentInformation[] ContentDocuments
+		{
+			get
+			{
+				lock (this.documents)
+				{
+					return this.GetContentDocumentsLocked();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Error messages reported by the source.
+		/// </summary>
+		public DocumentInformation[] ErrorDocuments
+		{
+			get
+			{
+				lock (this.documents)
+				{
+					ChunkedList<DocumentInformation> Result = new ChunkedList<DocumentInformation>();
+
+					foreach (DocumentInformation Doc in this.documents)
+					{
+						if (this.IsError(Doc))
+							Result.Add(Doc);
+					}
+
+					return Result.ToArray();
+				}
+			}
+		}
+
+		private bool IsError(DocumentInformation Doc)
+		{
+			return !this.isDefault && Doc.IsError;
+		}
+
+		private DocumentInformation[] GetContentDocumentsLocked()
+		{
+			ChunkedList<DocumentInformation> Result = null;
+
+			foreach (DocumentInformation Doc in this.documents)
+			{
+				if (this.IsError(Doc))
+					continue;
+
+				Result ??= new ChunkedList<DocumentInformation>();
+				Result.Add(Doc);
+			}
+
+			if (!(Result is null))
+				return Result.ToArray();
+			else if (this.defaults is null)
+				return Array.Empty<DocumentInformation>();
+			else
+				return (DocumentInformation[])this.defaults.Clone();
+		}
+
+		/// <summary>
+		/// Gets the type of the content of the source. Error messages do not affect the type.
+		/// </summary>
+		/// <returns>Content type.</returns>
+		private DocumentType GetTypeLocked()
+		{
+			DocumentInformation[] Content = this.GetContentDocumentsLocked();
+
+			switch (Content.Length)
+			{
+				case 0:
+					return DocumentType.Empty;
+
+				case 1:
+					return Content[0].Type;
+
+				default:
+					return DocumentType.Complex;
+			}
+		}
+
+		/// <summary>
 		/// Adds a markdown document from the source.
 		/// </summary>
 		/// <param name="Markdown">Markdown document.</param>
@@ -97,14 +248,8 @@ namespace Waher.Content.Markdown.Consolidation
 			lock (this.documents)
 			{
 				this.documents.Add(Info);
-				this.nrDocuments++;
 
-				if (this.nrDocuments == 1)
-					this.type = Info.Type;
-				else
-					this.type = DocumentType.Complex;
-
-				return this.type;
+				return this.GetTypeLocked();
 			}
 		}
 
@@ -133,22 +278,13 @@ namespace Waher.Content.Markdown.Consolidation
 					{
 						this.documents[i] = Info;
 
-						if (this.nrDocuments == 1)
-							this.type = Info.Type;
-
-						return this.type;
+						return this.GetTypeLocked();
 					}
 				}
 
 				this.documents.Add(Info);
-				this.nrDocuments++;
 
-				if (this.nrDocuments == 1)
-					this.type = Info.Type;
-				else
-					this.type = DocumentType.Complex;
-
-				return this.type;
+				return this.GetTypeLocked();
 			}
 		}
 	}

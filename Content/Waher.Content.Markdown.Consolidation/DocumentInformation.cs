@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Markdown.Model;
@@ -75,6 +76,7 @@ namespace Waher.Content.Markdown.Consolidation
 		private Graph graph;
 		private Table table;
 		private string id;
+		private bool isError;
 
 		private DocumentInformation()
 		{
@@ -118,6 +120,7 @@ namespace Waher.Content.Markdown.Consolidation
 			string s = await Markdown.GenerateMarkdown(false);
 			s = s.Trim().Replace("\r\n", "\n").Replace('\r', '\n');
 			Result.rows = s.Split('\n');
+			Result.isError = IsErrorMessage(Result.rows);
 
 			if (i == 0)
 				Result.type = DocumentType.Empty;
@@ -196,6 +199,56 @@ namespace Waher.Content.Markdown.Consolidation
 			return Result;
 		}
 
+		private static readonly Regex errorStartTag = new Regex("^<font\\s[^>]*\\bclass\\s*=\\s*[\"'][^\"']*\\berror\\b[^\"']*[\"'][^>]*>",
+			RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+
+		/// <summary>
+		/// Checks if Markdown rows contain an error message, i.e. content ending with a font element with class
+		/// <c>error</c>, which is how errors are returned in chat sessions.
+		/// </summary>
+		/// <param name="Rows">Markdown rows.</param>
+		/// <returns>If the rows contain an error message.</returns>
+		private static bool IsErrorMessage(string[] Rows)
+		{
+			string Fence = null;
+			string Last = null;
+			bool HasStartTag = false;
+
+			foreach (string Row in Rows)
+			{
+				if (!(Fence is null))
+				{
+					if (Row.TrimEnd() == Fence)
+						Fence = null;
+				}
+				else if (Row.StartsWith("```"))
+					Fence = GetCodeFence(Row);
+				else if (!HasStartTag && errorStartTag.IsMatch(Row))
+					HasStartTag = true;
+
+				if (!string.IsNullOrWhiteSpace(Row))
+					Last = Row;
+			}
+
+			return HasStartTag && !(Last is null) && Last.TrimEnd().EndsWith("</font>", StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// Gets the code fence (sequence of back-ticks) that starts a code block row.
+		/// </summary>
+		/// <param name="Row">Row starting a code block.</param>
+		/// <returns>Code fence.</returns>
+		internal static string GetCodeFence(string Row)
+		{
+			int i = 0;
+			int c = Row.Length;
+
+			while (i < c && Row[i] == '`')
+				i++;
+
+			return Row.Substring(0, i);
+		}
+
 		private static bool IsNumeric(string s)
 		{
 			if (s.StartsWith("<") && s.EndsWith(">"))
@@ -240,5 +293,12 @@ namespace Waher.Content.Markdown.Consolidation
 		/// Rows
 		/// </summary>
 		public string[] Rows => this.rows;
+
+		/// <summary>
+		/// If the document is an error message, i.e. its content ends with a font element with class <c>error</c>,
+		/// which is how errors are returned in chat sessions. Error messages are presented separately when consolidating
+		/// content, and do not affect the consolidated document type.
+		/// </summary>
+		public bool IsError => this.isError;
 	}
 }

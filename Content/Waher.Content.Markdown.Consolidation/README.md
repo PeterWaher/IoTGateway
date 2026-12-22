@@ -55,6 +55,23 @@ await reports.Add("Porch", await MarkdownDocument.CreateAsync("12 °C"));
 string combined = await reports.GenerateMarkdownAsync();
 ```
 
+## Error messages
+
+A report whose content ends with a `font` element of class `error`, which is how errors are returned in chat sessions, is an error message. Error messages do not change how the other reports are consolidated. The consolidated Markdown presents them in a separate table after the consolidated content, and after the legend of a consolidated graph. The first column contains the source, and the second the formatted error message. A source that has only reported error messages keeps any default content added with `AddDefault`. Otherwise, it only appears in the table of error messages.
+
+```csharp
+await reports.Add("Attic", "<font class=\"error\">\n\nSensor not found.\n\n</font>");
+string combined = await reports.GenerateMarkdownAsync();
+```
+
+The combined Markdown now ends with the following table:
+
+```markdown
+| Source | Error |
+|:-------|:------|
+| `Attic` | <font class="error">Sensor not found\.</font> |
+```
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Consolidation)

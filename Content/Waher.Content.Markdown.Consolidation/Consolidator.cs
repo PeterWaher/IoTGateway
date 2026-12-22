@@ -236,7 +236,9 @@ namespace Waher.Content.Markdown.Consolidation
 					if (Result && this.filterSources)
 						return false;
 
-					State = new SourceState(Source, IsDefault);
+					// Default content remains as long as the source only reports error messages.
+
+					State = new SourceState(Source, IsDefault, Result || IsDefault ? null : State.Documents);
 					this.sources[Source] = State;
 				}
 
@@ -266,7 +268,11 @@ namespace Waher.Content.Markdown.Consolidation
 
 						foreach (SourceState Info in this.sources.Values)
 						{
-							Rows = Info.FirstDocument.Rows;
+							DocumentInformation Doc = Info.FirstContentDocument;
+							if (Doc is null)
+								continue;
+
+							Rows = Doc.Rows;
 							d = Rows.Length;
 
 							if (First)
@@ -305,7 +311,7 @@ namespace Waher.Content.Markdown.Consolidation
 						break;
 
 					case DocumentType.SingleXml:
-						if (this.sources.Count >= 2)
+						if (this.GetNrContentSourcesLocked() >= 2)
 							this.type = DocumentType.Complex;
 						break;
 				}
@@ -319,6 +325,19 @@ namespace Waher.Content.Markdown.Consolidation
 				await this.Raise(this.Updated, Source);
 			else
 				await this.Raise(this.Added, Source);
+
+			return Result;
+		}
+
+		private int GetNrContentSourcesLocked()
+		{
+			int Result = 0;
+
+			foreach (SourceState State in this.sources.Values)
+			{
+				if (!(State.FirstContentDocument is null))
+					Result++;
+			}
 
 			return Result;
 		}
@@ -349,7 +368,8 @@ namespace Waher.Content.Markdown.Consolidation
 		}
 
 		/// <summary>
-		/// Generates consolidated markdown from all sources.
+		/// Generates consolidated markdown from all sources. Error messages reported by sources do not affect the
+		/// consolidated content. They are presented in a separate table, after the consolidated content.
 		/// </summary>
 		/// <returns>Consolidated markdown.</returns>
 		public async Task<string> GenerateMarkdownAsync()
@@ -362,7 +382,7 @@ namespace Waher.Content.Markdown.Consolidation
 				switch (this.type)
 				{
 					case DocumentType.Empty:
-						return string.Empty;
+						break;
 
 					case DocumentType.SingleNumber:
 					case DocumentType.SingleLine:
@@ -378,6 +398,9 @@ namespace Waher.Content.Markdown.Consolidation
 
 						foreach (KeyValuePair<string, SourceState> P in this.sources)
 						{
+							if (P.Value.OnlyErrors)
+								continue;
+
 							Markdown.Append("| ");
 							Markdown.Append((++Nr).ToString());
 							Markdown.Append(" | `");
@@ -397,16 +420,24 @@ namespace Waher.Content.Markdown.Consolidation
 
 						foreach (KeyValuePair<string, SourceState> P in this.sources)
 						{
+							if (P.Value.OnlyErrors)
+								continue;
+
 							Markdown.Append("| ");
 							Markdown.Append((++Nr).ToString());
 							Markdown.Append(" | `");
 							Markdown.Append(P.Key);
 							Markdown.Append("` | ");
 
-							foreach (string Row in P.Value.FirstDocument.Rows)
+							DocumentInformation First = P.Value.FirstContentDocument;
+
+							if (!(First is null))
 							{
-								Markdown.Append(Row);
-								Markdown.Append("<br/>");
+								foreach (string Row in First.Rows)
+								{
+									Markdown.Append(Row);
+									Markdown.Append("<br/>");
+								}
 							}
 
 							Markdown.AppendLine("|");
@@ -417,12 +448,21 @@ namespace Waher.Content.Markdown.Consolidation
 					case DocumentType.SingleXml:
 
 						ChunkedList<string> ConsolidatedRows = new ChunkedList<string>();
-						int j = 0;
-						int d = this.sources.Count;
+						ChunkedList<string[]> SourceRows = new ChunkedList<string[]>();
 
-						foreach (KeyValuePair<string, SourceState> P in this.sources)
+						foreach (SourceState State in this.sources.Values)
 						{
-							string[] Rows = P.Value.FirstDocument.Rows;
+							DocumentInformation First = State.FirstContentDocument;
+
+							if (!(First is null))
+								SourceRows.Add(First.Rows);
+						}
+
+						int j = 0;
+						int d = SourceRows.Count;
+
+						foreach (string[] Rows in SourceRows)
+						{
 							int i = 0;
 							int c = Rows.Length;
 
@@ -437,8 +477,11 @@ namespace Waher.Content.Markdown.Consolidation
 								ConsolidatedRows.Add(Rows[i]);
 						}
 
-						if (ConsolidatedRows[0].StartsWith("```dot", StringComparison.OrdinalIgnoreCase))
+						if (ConsolidatedRows.Count > 0 &&
+							ConsolidatedRows[0].StartsWith("```dot", StringComparison.OrdinalIgnoreCase))
+						{
 							OptimizeDotEdges(ConsolidatedRows);
+						}
 
 						foreach (string Row in ConsolidatedRows)
 							Markdown.AppendLine(Row);
@@ -452,7 +495,7 @@ namespace Waher.Content.Markdown.Consolidation
 						{
 							foreach (KeyValuePair<string, SourceState> P in this.sources)
 							{
-								foreach (DocumentInformation Doc in P.Value.Documents)
+								foreach (DocumentInformation Doc in P.Value.ContentDocuments)
 								{
 									if (!(Doc?.Table is null))
 									{
@@ -464,7 +507,8 @@ namespace Waher.Content.Markdown.Consolidation
 								}
 							}
 
-							Table?.Export(Markdown);
+							if (!(Table is null))
+								await Table.Export(Markdown);
 						}
 						catch (Exception ex)
 						{
@@ -485,7 +529,7 @@ namespace Waher.Content.Markdown.Consolidation
 
 							foreach (KeyValuePair<string, SourceState> P in this.sources)
 							{
-								foreach (DocumentInformation Doc in P.Value.Documents)
+								foreach (DocumentInformation Doc in P.Value.ContentDocuments)
 								{
 									if (!(Doc?.Graph is null))
 									{
@@ -543,6 +587,8 @@ namespace Waher.Content.Markdown.Consolidation
 						this.GenerateComplexLocked(Markdown);
 						break;
 				}
+
+				this.GenerateErrorTableLocked(Markdown);
 			}
 			finally
 			{
@@ -550,6 +596,206 @@ namespace Waher.Content.Markdown.Consolidation
 			}
 
 			return Markdown.ToString();
+		}
+
+		/// <summary>
+		/// Presents error messages from sources in a separate table, after the consolidated content.
+		/// </summary>
+		/// <param name="Markdown">Markdown output.</param>
+		private void GenerateErrorTableLocked(StringBuilder Markdown)
+		{
+			bool First = true;
+
+			foreach (KeyValuePair<string, SourceState> P in this.sources)
+			{
+				foreach (DocumentInformation Doc in P.Value.ErrorDocuments)
+				{
+					if (First)
+					{
+						First = false;
+
+						if (Markdown.Length > 0)
+							Markdown.AppendLine();
+
+						Markdown.AppendLine("| Source | Error |");
+						Markdown.AppendLine("|:-------|:------|");
+					}
+
+					Markdown.Append("| `");
+					Markdown.Append(P.Key);
+					Markdown.Append("` | ");
+					AppendTableCell(Markdown, Doc.Rows);
+					Markdown.AppendLine(" |");
+				}
+			}
+		}
+
+		private static readonly Regex startTagRow = new Regex(@"^<[A-Za-z][A-Za-z0-9]*(\s[^<>]*)?(?<!/)>$", RegexOptions.Singleline | RegexOptions.Compiled);
+		private static readonly Regex endTagRow = new Regex(@"^</[A-Za-z][A-Za-z0-9]*\s*>$", RegexOptions.Singleline | RegexOptions.Compiled);
+
+		/// <summary>
+		/// Formats Markdown rows so they fit in one table cell. Rows are separated by line breaks, except after rows that
+		/// only open an HTML element or before rows that only close one. Rows in code blocks are presented as code.
+		/// </summary>
+		/// <param name="Markdown">Markdown output.</param>
+		/// <param name="Rows">Markdown rows.</param>
+		private static void AppendTableCell(StringBuilder Markdown, string[] Rows)
+		{
+			string Fence = null;
+			bool LineBreak = false;
+			bool StartTag;
+			bool EndTag;
+			string s;
+
+			foreach (string Row in Rows)
+			{
+				if (Fence is null)
+				{
+					if (Row.StartsWith("```"))
+					{
+						Fence = DocumentInformation.GetCodeFence(Row);
+						continue;
+					}
+
+					s = Row.Trim();
+					if (string.IsNullOrEmpty(s))
+						continue;
+
+					s = EscapeVerticalBars(s);
+					StartTag = startTagRow.IsMatch(s);
+					EndTag = endTagRow.IsMatch(s);
+				}
+				else if (Row.TrimEnd() == Fence)
+				{
+					Fence = null;
+					continue;
+				}
+				else
+				{
+					if (string.IsNullOrWhiteSpace(Row))
+						continue;
+
+					s = "<code>" + MarkdownDocument.Encode(Row) + "</code>";
+					StartTag = false;
+					EndTag = false;
+				}
+
+				if (LineBreak && !EndTag)
+					Markdown.Append("<br/>");
+
+				Markdown.Append(s);
+				LineBreak = !StartTag;
+			}
+		}
+
+		/// <summary>
+		/// Escapes vertical bars in a Markdown row, so that the row can be placed in a table cell. Inline code containing
+		/// vertical bars is converted to HTML, since characters cannot be escaped in inline code.
+		/// </summary>
+		/// <param name="Row">Markdown row.</param>
+		/// <returns>Escaped row.</returns>
+		private static string EscapeVerticalBars(string Row)
+		{
+			if (Row.IndexOf('|') < 0)
+				return Row;
+
+			StringBuilder sb = new StringBuilder();
+			int i = 0;
+			int c = Row.Length;
+			int j, k, n;
+			char ch;
+
+			while (i < c)
+			{
+				ch = Row[i];
+
+				if (ch == '\\' && i + 1 < c)
+				{
+					if (Row[i + 1] == '|')
+						sb.Append("&#124;");
+					else
+					{
+						sb.Append(ch);
+						sb.Append(Row[i + 1]);
+					}
+
+					i += 2;
+				}
+				else if (ch == '`')
+				{
+					j = i;
+					while (j < c && Row[j] == '`')
+						j++;
+
+					n = j - i;
+					k = FindBacktickRun(Row, j, n);
+
+					if (k < 0)
+						sb.Append(Row, i, n);
+					else
+					{
+						string Code = Row.Substring(j, k - j);
+
+						if (Code.IndexOf('|') < 0)
+							sb.Append(Row, i, k + n - i);
+						else
+						{
+							sb.Append("<code>");
+							sb.Append(MarkdownDocument.Encode(Code));
+							sb.Append("</code>");
+						}
+
+						j = k + n;
+					}
+
+					i = j;
+				}
+				else
+				{
+					if (ch == '|')
+						sb.Append("&#124;");
+					else
+						sb.Append(ch);
+
+					i++;
+				}
+			}
+
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Finds a sequence of back-ticks of a given length.
+		/// </summary>
+		/// <param name="Row">Markdown row.</param>
+		/// <param name="Start">Index where to start the search.</param>
+		/// <param name="Length">Length of back-tick sequence.</param>
+		/// <returns>Index of the sequence, or -1 if not found.</returns>
+		private static int FindBacktickRun(string Row, int Start, int Length)
+		{
+			int c = Row.Length;
+			int i = Start;
+			int j;
+
+			while (i < c)
+			{
+				if (Row[i] != '`')
+				{
+					i++;
+					continue;
+				}
+
+				j = i;
+				while (j < c && Row[j] == '`')
+					j++;
+
+				if (j - i == Length)
+					return i;
+
+				i = j;
+			}
+
+			return -1;
 		}
 
 		private static readonly Regex dotEdge = new Regex("^(?'A'(\"[^\"]*\"|'[^']*'|[^\\s]*))\\s*->\\s*(?'B'(\"[^\"]*\"|'[^']*'|[^\\s]*))\\s*([\\[](?'Note'[^\\]]*)[\\]]\\s*)?;\\s*$", RegexOptions.Singleline | RegexOptions.Compiled);
@@ -657,12 +903,15 @@ namespace Waher.Content.Markdown.Consolidation
 		{
 			foreach (KeyValuePair<string, SourceState> P in this.sources)
 			{
+				if (P.Value.OnlyErrors)
+					continue;
+
 				Markdown.Append('`');
 				Markdown.Append(P.Key);
 				Markdown.AppendLine("`");
 				Markdown.AppendLine();
 
-				DocumentInformation[] Info = P.Value.Documents;
+				DocumentInformation[] Info = P.Value.ContentDocuments;
 
 				if (Info.Length == 0)
 					Markdown.AppendLine(":\t");
@@ -670,7 +919,7 @@ namespace Waher.Content.Markdown.Consolidation
 				{
 					bool First = true;
 
-					foreach (DocumentInformation Doc in P.Value.Documents)
+					foreach (DocumentInformation Doc in Info)
 					{
 						if (First)
 							First = false;

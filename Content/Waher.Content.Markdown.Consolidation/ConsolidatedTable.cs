@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Waher.Content.Markdown.Model;
 using Waher.Content.Markdown.Model.BlockElements;
 using Waher.Content.Markdown.Rendering;
+using Waher.Runtime.Collections;
 
 namespace Waher.Content.Markdown.Consolidation
 {
@@ -19,7 +20,7 @@ namespace Waher.Content.Markdown.Consolidation
 		private int nrColumns;
 		private int nrHeaderRows;
 		private int nrCellRows;
-		private readonly Dictionary<string, int> columnIndices = new Dictionary<string, int>();
+		private readonly Dictionary<string, ChunkedList<int>> columnIndices = new Dictionary<string, ChunkedList<int>>();
 		private readonly Dictionary<long, MarkdownElement> headers = new Dictionary<long, MarkdownElement>();
 		private readonly Dictionary<long, MarkdownElement> cells = new Dictionary<long, MarkdownElement>();
 		private readonly Dictionary<long, TextAlignment?> headerAlignments = new Dictionary<long, TextAlignment?>();
@@ -34,9 +35,6 @@ namespace Waher.Content.Markdown.Consolidation
 		/// <param name="MarkdownTable">Markdown table.</param>
 		private ConsolidatedTable(Table MarkdownTable)
 		{
-			this.nrColumns = MarkdownTable.Columns;
-			this.nrHeaderRows = MarkdownTable.Headers.Length;
-			this.nrCellRows = MarkdownTable.Rows.Length;
 			this.caption = MarkdownTable.Caption;
 			this.id = MarkdownTable.Id;
 		}
@@ -50,52 +48,14 @@ namespace Waher.Content.Markdown.Consolidation
 		public static async Task<ConsolidatedTable> CreateAsync(string Source, Table MarkdownTable)
 		{
 			ConsolidatedTable Result = new ConsolidatedTable(MarkdownTable);
-			MarkdownElement[] Row;
-			TextAlignment?[] CellAlignments;
-			int RowIndex, NrRows;
-			int ColumnIndex, NrColumns = MarkdownTable.Columns;
-			long l;
-
-			for (ColumnIndex = 0; ColumnIndex < NrColumns; ColumnIndex++)
-			{
-				Result.columnIndices[await Result.GetHeaderKey(MarkdownTable.Headers, ColumnIndex)] = ColumnIndex;
-				Result.columnAlignments[ColumnIndex] = MarkdownTable.ColumnAlignments[ColumnIndex];
-			}
-
-			for (RowIndex = 0, NrRows = MarkdownTable.Headers.Length; RowIndex < NrRows; RowIndex++)
-			{
-				Row = MarkdownTable.Headers[RowIndex];
-				CellAlignments = MarkdownTable.HeaderCellAlignments[RowIndex];
-
-				for (ColumnIndex = 0; ColumnIndex < NrColumns; ColumnIndex++)
-				{
-					l = (((long)RowIndex) << 32) + ColumnIndex;
-					Result.headers[l] = Row[ColumnIndex];
-					Result.headerAlignments[l] = CellAlignments[ColumnIndex];
-				}
-			}
-
-			for (RowIndex = 0, NrRows = MarkdownTable.Headers.Length; RowIndex < NrRows; RowIndex++)
-			{
-				Row = MarkdownTable.Rows[RowIndex];
-				CellAlignments = MarkdownTable.RowCellAlignments[RowIndex];
-
-				for (ColumnIndex = 0; ColumnIndex < NrColumns; ColumnIndex++)
-				{
-					l = (((long)RowIndex) << 32) + ColumnIndex;
-					Result.cells[l] = Row[ColumnIndex];
-					Result.cellAlignments[l] = CellAlignments[ColumnIndex];
-				}
-
-				Result.sources[ColumnIndex] = Source;
-			}
-
+			await Result.AddLocked(Source, MarkdownTable);
 			return Result;
 		}
 
-		private async Task<string> GetHeaderKey(MarkdownElement[][] Headers, int ColumnIndex)
+		private static async Task<string> GetHeaderKey(MarkdownElement[][] Headers, int ColumnIndex)
 		{
 			StringBuilder sb = new StringBuilder();
+			MarkdownElement E;
 			bool First = true;
 
 			foreach (MarkdownElement[] Row in Headers)
@@ -105,8 +65,8 @@ namespace Waher.Content.Markdown.Consolidation
 				else
 					sb.AppendLine();
 
-				if (ColumnIndex < Row.Length)
-					await Row[ColumnIndex].GenerateMarkdown(sb);
+				if (ColumnIndex < Row.Length && !((E = Row[ColumnIndex]) is null))	// null = spanned cell
+					await E.GenerateMarkdown(sb);
 			}
 
 			return sb.ToString();
@@ -188,8 +148,8 @@ namespace Waher.Content.Markdown.Consolidation
 			await this.synchObj.WaitAsync();
 			try
 			{
-				if (Column < 0 || Column > this.nrColumns)
-					throw new ArgumentOutOfRangeException("Invalid column.", nameof(Column));
+				if (Column < 0 || Column >= this.nrColumns)
+					throw new ArgumentOutOfRangeException(nameof(Column), "Invalid column.");
 
 				return this.columnAlignments.TryGetValue(Column, out TextAlignment Alignment) ? Alignment : TextAlignment.Left;
 			}
@@ -209,75 +169,95 @@ namespace Waher.Content.Markdown.Consolidation
 			await this.synchObj.WaitAsync();
 			try
 			{
-				if (this.caption != MarkdownTable.Caption)
-					this.caption = string.Empty;
-
-				if (this.id != MarkdownTable.Id)
-					this.id = string.Empty;
-
-				if (MarkdownTable.Headers.Length > this.nrHeaderRows)
-					this.nrHeaderRows = MarkdownTable.Headers.Length;
-
-				MarkdownElement[] Row;
-				TextAlignment?[] CellAlignments;
-				int[] Indices = new int[MarkdownTable.Columns];
-				int i, i2, j, j2;
-				int RowIndex, NrRows;
-				long l;
-				string Key;
-
-				i = 0;
-				foreach (TextAlignment Alignment in MarkdownTable.ColumnAlignments)
-				{
-					Key = await this.GetHeaderKey(MarkdownTable.Headers, i);
-
-					if (!this.columnIndices.TryGetValue(Key, out i2))
-					{
-						i2 = this.nrColumns++;
-						this.columnIndices[Key] = i2;
-						this.columnAlignments[i2] = Alignment;
-
-						for (RowIndex = 0, NrRows = MarkdownTable.Headers.Length; RowIndex < NrRows; RowIndex++)
-						{
-							Row = MarkdownTable.Headers[RowIndex];
-							CellAlignments = MarkdownTable.HeaderCellAlignments[RowIndex];
-
-							l = (((long)RowIndex) << 32) + i2;
-							this.headers[l] = Row[i];
-							this.headerAlignments[l] = CellAlignments[i];
-						}
-					}
-
-					Indices[i++] = i2;
-				}
-
-				i = 0;
-				i2 = this.nrCellRows;
-
-				this.nrCellRows += MarkdownTable.Rows.Length;
-
-				for (RowIndex = 0, NrRows = MarkdownTable.Rows.Length; RowIndex < NrRows; RowIndex++)
-				{
-					Row = MarkdownTable.Rows[RowIndex];
-					CellAlignments = MarkdownTable.RowCellAlignments[RowIndex];
-
-					j = 0;
-					foreach (MarkdownElement Element in Row)
-					{
-						j2 = Indices[j];
-						l = (((long)i2) << 32) + j2;
-						this.cells[l] = Element;
-						this.cellAlignments[l] = CellAlignments[j];
-						j++;
-					}
-
-					i++;
-					this.sources[i2++] = Source;
-				}
+				await this.AddLocked(Source, MarkdownTable);
 			}
 			finally
 			{
 				this.synchObj.Release();
+			}
+		}
+
+		/// <summary>
+		/// Adds data from a Markdown table to the consolidated table. Columns are matched by header. Columns with the same
+		/// header, for instance empty headers or tables without headers, are matched in order.
+		/// </summary>
+		/// <param name="Source">Source of table.</param>
+		/// <param name="MarkdownTable">Table to add</param>
+		private async Task AddLocked(string Source, Table MarkdownTable)
+		{
+			if (this.caption != MarkdownTable.Caption)
+				this.caption = string.Empty;
+
+			if (this.id != MarkdownTable.Id)
+				this.id = string.Empty;
+
+			if (MarkdownTable.Headers.Length > this.nrHeaderRows)
+				this.nrHeaderRows = MarkdownTable.Headers.Length;
+
+			Dictionary<string, int> NrOccurrences = new Dictionary<string, int>();
+			ChunkedList<int> KeyColumns;
+			MarkdownElement[] Row;
+			TextAlignment?[] CellAlignments;
+			int NrColumns = MarkdownTable.Columns;
+			int[] Indices = new int[NrColumns];
+			int i, i2, n;
+			int RowIndex, NrRows;
+			long l;
+			string Key;
+
+			for (i = 0; i < NrColumns; i++)
+			{
+				Key = await GetHeaderKey(MarkdownTable.Headers, i);
+
+				if (!NrOccurrences.TryGetValue(Key, out n))
+					n = 0;
+
+				NrOccurrences[Key] = n + 1;
+
+				if (!this.columnIndices.TryGetValue(Key, out KeyColumns))
+				{
+					KeyColumns = new ChunkedList<int>();
+					this.columnIndices[Key] = KeyColumns;
+				}
+
+				if (n < KeyColumns.Count)
+					i2 = KeyColumns[n];
+				else
+				{
+					i2 = this.nrColumns++;
+					KeyColumns.Add(i2);
+					this.columnAlignments[i2] = MarkdownTable.ColumnAlignments[i];
+
+					for (RowIndex = 0, NrRows = MarkdownTable.Headers.Length; RowIndex < NrRows; RowIndex++)
+					{
+						Row = MarkdownTable.Headers[RowIndex];
+						CellAlignments = MarkdownTable.HeaderCellAlignments[RowIndex];
+
+						l = (((long)RowIndex) << 32) + i2;
+						this.headers[l] = Row[i];
+						this.headerAlignments[l] = CellAlignments[i];
+					}
+				}
+
+				Indices[i] = i2;
+			}
+
+			i2 = this.nrCellRows;
+			this.nrCellRows += MarkdownTable.Rows.Length;
+
+			for (RowIndex = 0, NrRows = MarkdownTable.Rows.Length; RowIndex < NrRows; RowIndex++)
+			{
+				Row = MarkdownTable.Rows[RowIndex];
+				CellAlignments = MarkdownTable.RowCellAlignments[RowIndex];
+
+				for (i = 0; i < NrColumns; i++)
+				{
+					l = (((long)i2) << 32) + Indices[i];
+					this.cells[l] = Row[i];
+					this.cellAlignments[l] = CellAlignments[i];
+				}
+
+				this.sources[i2++] = Source;
 			}
 		}
 
@@ -443,6 +423,27 @@ namespace Waher.Content.Markdown.Consolidation
 
 					Markdown.AppendLine();
 				}
+
+				bool NewLine = false;
+
+				if (!string.IsNullOrEmpty(this.caption))
+				{
+					Markdown.Append('[');
+					Markdown.Append(this.caption);
+					Markdown.Append(']');
+					NewLine = true;
+				}
+
+				if (!string.IsNullOrEmpty(this.id))
+				{
+					Markdown.Append('[');
+					Markdown.Append(this.id);
+					Markdown.Append(']');
+					NewLine = true;
+				}
+
+				if (NewLine)
+					Markdown.AppendLine();
 			}
 			finally
 			{

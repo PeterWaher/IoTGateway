@@ -14,6 +14,7 @@ using Waher.Persistence.Attributes;
 using Waher.Persistence.Filters;
 using Waher.Persistence.MongoDB.Serialization;
 using Waher.Persistence.Serialization;
+using Waher.Test.MongoDB.Classes;
 
 namespace Waher.Persistence.MongoDB.Test
 {
@@ -648,6 +649,193 @@ namespace Waher.Persistence.MongoDB.Test
 				await Unkeyed.Stop();
 				Unkeyed.Client.Dispose();
 			}
+		}
+
+		[TestMethod]
+		public void Test_15_ObjectIdsAreExtendedWithZeroesAndGuidsTruncated()
+		{
+			ObjectId Id = ObjectId.Parse("0102030405060708090a0b0c");
+			Guid Guid = new([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 0]);
+
+			Assert.AreEqual(Guid, GeneratedObjectSerializerBase.ObjectIdToGuid(Id));
+			Assert.AreEqual(Id, GeneratedObjectSerializerBase.GuidToObjectId(Guid));
+			Assert.IsTrue(GeneratedObjectSerializerBase.TryConvertToObjectId(Guid, out ObjectId Converted));
+			Assert.AreEqual(Id, Converted);
+			Assert.AreEqual(Guid.Empty, GeneratedObjectSerializerBase.ObjectIdToGuid(ObjectId.Empty));
+			Assert.AreEqual(ObjectId.Empty, GeneratedObjectSerializerBase.GuidToObjectId(Guid.Empty));
+
+			object[] Values = [Id, Id.ToString(), Id.ToString().ToUpper(), Id.ToByteArray(), Guid, Guid.ToString(), Guid.ToString().ToUpper(),
+				Guid.ToString("N"), Guid.ToString("B"), Guid.ToByteArray()];
+			foreach (object Value in Values)
+				Assert.AreEqual(Id, GeneratedObjectSerializerBase.ToObjectId(Value));
+
+			for (int i = 12; i < 16; i++)
+			{
+				byte[] Bin = Guid.ToByteArray();
+				Bin[i] = 1;
+				Guid TooLong = new(Bin);
+
+				Assert.IsFalse(GeneratedObjectSerializerBase.TryConvertToObjectId(TooLong, out Converted));
+				Assert.AreEqual(ObjectId.Empty, Converted);
+				Assert.Contains(TooLong.ToString(),
+					Assert.ThrowsExactly<ArgumentException>(() => GeneratedObjectSerializerBase.GuidToObjectId(TooLong)).Message);
+
+				foreach (object Value in new object[] { TooLong, TooLong.ToString(), Bin })
+				{
+					Assert.Contains(TooLong.ToString(),
+						Assert.ThrowsExactly<ArgumentException>(() => GeneratedObjectSerializerBase.ToObjectId(Value)).Message);
+				}
+			}
+
+			foreach (object Value in new object[] { string.Empty, "Hello", "0102030405060708090a0b", "0102030405060708090a0b0g", Array.Empty<byte>(), new byte[11], new byte[13], new byte[17] })
+				Assert.Contains("Not a valid Object ID", Assert.ThrowsExactly<ArgumentException>(() => GeneratedObjectSerializerBase.ToObjectId(Value)).Message);
+
+			Assert.ThrowsExactly<ArgumentNullException>(() => GeneratedObjectSerializerBase.ToObjectId(null));
+			Assert.ThrowsExactly<NotSupportedException>(() => GeneratedObjectSerializerBase.ToObjectId(12));
+		}
+
+		[TestMethod]
+		public async Task Test_16_CaseInsensitiveDefaultsInOtherNamespaces()
+		{
+			DefaultsInOtherNamespace Default = new();
+			DefaultsInOtherNamespace Changed = new() { Empty = "Changed", Text = CaseInsensitiveString.Empty };
+			await this.provider.Insert(Default, Changed);
+
+			BsonDocument Stored = await this.provider.DefaultCollection.Find(new BsonDocument("_id",
+				GeneratedObjectSerializerBase.GuidToObjectId(Default.ObjectId))).SingleAsync();
+			Assert.IsFalse(Stored.Contains(nameof(Default.Empty)));
+			Assert.IsFalse(Stored.Contains(nameof(Default.Text)));
+
+			Default = await this.provider.TryLoadObject<DefaultsInOtherNamespace>(Default.ObjectId);
+			Assert.AreEqual(string.Empty, Default.Empty.Value);
+			Assert.AreEqual("Default \"Text\"", Default.Text.Value);
+
+			Changed = await this.provider.TryLoadObject<DefaultsInOtherNamespace>(Changed.ObjectId);
+			Assert.AreEqual("Changed", Changed.Empty.Value);
+			Assert.AreEqual(string.Empty, Changed.Text.Value);
+		}
+
+		[CollectionName("Untyped"), TypeName(TypeNameSerialization.None)]
+		public class UntypedSecretRecord : IEncryptedProperties
+		{
+			[ObjectId]
+			public string Id;
+			public string Name;
+			[Encrypted]
+			public string Secret;
+			public string[] EncryptedProperties => [nameof(this.Secret)];
+		}
+
+		[TestMethod]
+		public async Task Test_17_EncryptedPropertiesCanBeExportedAndImported()
+		{
+			EncryptedPropertyRecord Typed = new() { Message = "Message", Password = "PassWord", Bytes = [1, 2, 3] };
+			UntypedSecretRecord Untyped = new() { Name = "Name", Secret = "Secret" };
+			await this.provider.Insert(Typed);
+			await this.provider.Insert(Untyped);
+
+			ObjectExport Export = new();
+			Assert.IsTrue(await this.provider.Export(Export, null));
+			Assert.HasCount(2, Export.Objects);
+
+			// Exports and ledgers do not depend on MongoDB. Encrypted values are not decrypted.
+			foreach (GenericObject Exported in Export.Objects)
+			{
+				object Original = string.IsNullOrEmpty(Exported.TypeName) ? Untyped : Typed;
+				string[] Encrypted = Original == Untyped ? [nameof(Untyped.Secret)] : ["note", nameof(Typed.Password), nameof(Typed.Bytes)];
+				GenericObject Generalized = await this.provider.Generalize(Original);
+
+				foreach (string Name in Encrypted)
+				{
+					Assert.IsTrue(Assert.IsInstanceOfType<byte[]>(Exported[Name]).Length > 29, Name);
+					Assert.IsTrue(Assert.IsInstanceOfType<byte[]>(Generalized[Name]).Length > 29, Name);
+				}
+			}
+
+			string TypedCollection = await this.provider.GetCollection(Typed);
+			await this.provider.Clear(TypedCollection);
+			await this.provider.Clear("Untyped");
+
+			// Encrypted values can only be imported to a database with the same name, using the same key.
+			MongoDBProvider OtherKey = new(this.settings, this.databaseName, "Default",
+				new MongoDBProviderOptions { EncryptionKey = RandomNumberGenerator.GetBytes(32) });
+			MongoDBProvider OtherName = new(this.settings, this.databaseName + "B", "Default", this.options);
+			try
+			{
+				foreach (MongoDBProvider Other in new[] { OtherKey, OtherName })
+				{
+					foreach (GenericObject Exported in Export.Objects)
+					{
+						string Message = (await Assert.ThrowsExactlyAsync<CryptographicException>(() => Other.Insert((IEnumerable<object>)[Exported]))).Message;
+						Assert.Contains("cannot be decrypted", Message);
+						Assert.IsNull(await Other.TryLoadObject<GenericObject>(Exported.CollectionName, Exported.ObjectId));
+					}
+				}
+			}
+			finally
+			{
+				await OtherKey.Stop();
+				OtherKey.Client.Dispose();
+				await OtherName.Stop();
+				await OtherName.Client.DropDatabaseAsync(this.databaseName + "B");
+				OtherName.Client.Dispose();
+			}
+
+			foreach (GenericObject Exported in Export.Objects)
+				await this.provider.Insert((IEnumerable<object>)[Exported]);
+
+			EncryptedPropertyRecord Typed2 = await this.provider.TryLoadObject<EncryptedPropertyRecord>(TypedCollection, Typed.Id);
+			Assert.AreEqual(Typed.Message, Typed2.Message);
+			Assert.AreEqual(Typed.Password.Value, Typed2.Password.Value);
+			CollectionAssert.AreEqual(Typed.Bytes, Typed2.Bytes);
+
+			UntypedSecretRecord Untyped2 = await this.provider.TryLoadObject<UntypedSecretRecord>(Untyped.Id);
+			Assert.AreEqual(Untyped.Name, Untyped2.Name);
+			Assert.AreEqual(Untyped.Secret, Untyped2.Secret);
+		}
+
+		private sealed class ObjectExport : IDatabaseExport
+		{
+			private readonly List<KeyValuePair<string, object>> properties = [];
+			private string collection;
+			private string typeName;
+			private Guid id;
+
+			public List<GenericObject> Objects { get; } = [];
+			public Task<bool> StartDatabase(IDatabaseProvider Provider) => Task.FromResult(true);
+			public Task<bool> EndDatabase() => Task.FromResult(true);
+			public Task<bool> StartCollection(string CollectionName)
+			{
+				this.collection = CollectionName;
+				return Task.FromResult(true);
+			}
+
+			public Task<bool> EndCollection() => Task.FromResult(true);
+			public Task<bool> StartIndex() => Task.FromResult(true);
+			public Task<bool> EndIndex() => Task.FromResult(true);
+			public Task<bool> ReportIndexField(string FieldName, bool Ascending) => Task.FromResult(true);
+			public Task<string> StartObject(string ObjectId, string TypeName)
+			{
+				this.id = Guid.Parse(ObjectId);
+				this.typeName = TypeName;
+				this.properties.Clear();
+				return Task.FromResult(ObjectId);
+			}
+
+			public Task<bool> EndObject()
+			{
+				this.Objects.Add(new GenericObject(this.collection, this.typeName, this.id, this.properties.ToArray()));
+				return Task.FromResult(true);
+			}
+
+			public Task<bool> ReportProperty(string PropertyName, object PropertyValue)
+			{
+				this.properties.Add(new KeyValuePair<string, object>(PropertyName, PropertyValue));
+				return Task.FromResult(true);
+			}
+
+			public Task<bool> ReportError(string Message) => throw new AssertFailedException(Message);
+			public Task<bool> ReportException(Exception Exception) => throw new AssertFailedException(Exception.Message);
 		}
 	}
 }

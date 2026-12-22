@@ -72,6 +72,41 @@ namespace Station.Model
 }
 ```
 
+### Object IDs
+
+MongoDB identifies objects using Object IDs, which contain 12 bytes. The property marked with the `ObjectId` attribute can be of type `MongoDB.Bson.ObjectId`, `string`, `byte[]` or `System.Guid`. GUIDs contain 16 bytes. The provider converts between the two as follows:
+
+- An Object ID is converted to a GUID by appending 4 bytes, which are zero.
+- A GUID is converted to an Object ID by truncating its last 4 bytes. If any of these bytes is not zero, an `ArgumentException` is thrown, as information would otherwise be lost. You can therefore use GUIDs created by the provider, but not GUIDs from `Guid.NewGuid()` or from another type of database.
+
+When you load or search for an object, you can identify it with any of these types, regardless of the type of its property. Strings can contain the 24 hexadecimal digits of an Object ID, or a GUID. Arrays can contain the 12 bytes of an Object ID, or the 16 bytes of a GUID.
+
+By default, the provider sets properties of type `string` and `byte[]` to the 24 hexadecimal digits or 12 bytes of the Object ID. If your application expects GUIDs, set the `GuidObjectIds` option. Such properties then get GUIDs, containing 36 characters or 16 bytes.
+
+```csharp
+using MongoDB.Driver;
+using Waher.Persistence.MongoDB;
+
+var provider = new MongoDBProvider(
+    MongoClientSettings.FromConnectionString("mongodb://localhost:27017"),
+    "Station", "Readings",
+    new MongoDBProviderOptions { GuidObjectIds = true });
+```
+
+### Operations on the same object
+
+You can insert, update or delete the same object instance several times, without waiting for each operation to complete. The provider performs the operations in the order you call them. Each operation stores the state the object has when the operation is performed.
+
+### Searching for byte arrays
+
+You can search for objects by comparing properties of type `byte[]` using the filters `FilterFieldEqualTo` and `FilterFieldNotEqualTo`. Filters that compare the order of values throw a `NotSupportedException` for byte arrays, as MongoDB orders byte arrays by length first.
+
+### Encrypted properties
+
+Properties marked with the `Encrypted` attribute are encrypted before they are stored. This requires an encryption key of 32 bytes, which you provide using the `EncryptionKey` option. Create the key once, using a cryptographic random number generator, and store it in a secure location outside of the database. Provide the same key every time you open the database. Without the key, storing objects with encrypted properties, and loading encrypted values, fails with an `InvalidOperationException`. If you lose the key, the encrypted values are lost.
+
+Encrypted values are not decrypted when you export the database. They can only be imported to a database with the same name, using the same key. If you try to import them to another database, a `CryptographicException` is thrown.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Persistence/Waher.Persistence.MongoDB)

@@ -4,9 +4,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
 using Waher.Persistence.Attributes;
 using Waher.Persistence.Filters;
+using Waher.Persistence.MongoDB.Serialization;
 using Waher.Persistence.Processors;
 using Waher.Persistence.Serialization;
 
@@ -29,7 +31,7 @@ namespace Waher.Persistence.MongoDB.Test
 			Assert.AreEqual("Default", await this.provider.GetCollection(typeof(DefaultRecord)));
 			Assert.AreEqual(Records, await this.provider.GetCollection(A));
 			ObjectId Id = (ObjectId)await this.provider.TryGetObjectId(A);
-			foreach (object Key in new object[] { Id, Id.ToString(), Id.ToByteArray(), A.Id })
+			foreach (object Key in new object[] { Id, Id.ToString(), Id.ToByteArray(), A.Id, A.Id.ToString(), A.Id.ToByteArray() })
 				Assert.AreEqual(1, (await this.provider.TryLoadObject<Record>(Records, Key)).Rank);
 			Assert.IsInstanceOfType<Derived>(await this.provider.TryLoadObject(Records, C.Id));
 			Assert.IsNull(await this.provider.TryGetObjectId(new Record()));
@@ -343,6 +345,265 @@ namespace Waher.Persistence.MongoDB.Test
 			await this.provider.Insert(new PlainSortRecord { Name = "Z", Name_L = "z" }, new PlainSortRecord { Name = "a" });
 			IEnumerable<object> Sorted = await this.provider.Find("Default", 0, 2, "Name");
 			CollectionAssert.AreEqual(new[] { "Z", "a" }, Sorted.Cast<PlainSortRecord>().Select(Item => Item.Name).ToArray());
+		}
+
+		[TestMethod]
+		public async Task Test_13_GuidsIdentifyObjectsRegardlessOfTypeOfObjectIdMember()
+		{
+			Record A = Row(1);
+			RefRecord B = new();
+			DefaultRecord C = new() { Name = "initial" };
+			await this.provider.Insert(A, B, C);
+
+			foreach (object Object in new object[] { A, B, C })
+			{
+				ObjectId Id = (ObjectId)await this.provider.TryGetObjectId(Object);
+				Guid Guid = GeneratedObjectSerializerBase.ObjectIdToGuid(Id);
+				string Collection = await this.provider.GetCollection(Object);
+
+				foreach (object Key in new object[] { Id, Id.ToString(), Id.ToByteArray(), Guid, Guid.ToString(), Guid.ToByteArray() })
+				{
+					object Loaded = await this.provider.TryLoadObject(Collection, Key);
+					Assert.AreEqual(Object.GetType(), Loaded.GetType());
+					Assert.AreEqual(Id, await this.provider.TryGetObjectId(Loaded));
+					Assert.AreEqual(Guid, (await this.provider.TryLoadObject<GenericObject>(Collection, Key)).ObjectId);
+					Assert.HasCount(1, await this.provider.Find<GenericObject>(Collection, 0, 10, new FilterFieldEqualTo("ObjectId", Key)));
+				}
+
+				Assert.HasCount(1, await this.provider.Find<Record>(0, 10, new FilterFieldEqualTo(nameof(Record.Id), A.Id.ToString())));
+			}
+
+			C.Id = GeneratedObjectSerializerBase.ObjectIdToGuid(new ObjectId(C.Id)).ToByteArray();
+			C.Name = "updated";
+			await this.provider.Update(C);
+			C = await this.provider.TryLoadObject<DefaultRecord>(C.Id);
+			Assert.AreEqual("updated", C.Name);
+			Assert.HasCount(12, C.Id);
+
+			B.Id = GeneratedObjectSerializerBase.ObjectIdToGuid(ObjectId.Parse(B.Id)).ToString();
+			await this.provider.Delete(B);
+			Assert.IsEmpty(await this.provider.Find<RefRecord>(0, 10));
+		}
+
+		[TestMethod]
+		public async Task Test_14_GuidsThatDoNotFitAnObjectIdAreRejected()
+		{
+			Guid Foreign = Guid.Parse("f38cf86a-6f14-4236-b216-d4c27305ed19");
+			Record Item = Row(1);
+			RefRecord Ref = new();
+			await this.provider.Insert(Item, Ref);
+
+			async Task CheckRejected(Func<Task> Operation)
+			{
+				ArgumentException ex = await Assert.ThrowsExactlyAsync<ArgumentException>(Operation);
+				Assert.Contains(Foreign.ToString(), ex.Message);
+				Assert.Contains("The last 4 bytes of the GUID are truncated, and must therefore be zero.", ex.Message);
+			}
+
+			foreach (object Key in new object[] { Foreign, Foreign.ToString(), Foreign.ToString("N"), Foreign.ToByteArray() })
+			{
+				await CheckRejected(() => this.provider.TryLoadObject<Record>(Key));
+				await CheckRejected(() => this.provider.TryLoadObject<Record>(Records, Key));
+				await CheckRejected(() => this.provider.TryLoadObject(Records, Key));
+				await CheckRejected(() => this.provider.Find<Record>(0, 10, new FilterFieldEqualTo(nameof(Record.Id), Key)));
+			}
+
+			Record Changed = Row(2);
+			Changed.Id = Foreign;
+			await CheckRejected(() => this.provider.Update(Changed));
+			await CheckRejected(() => this.provider.Delete(Changed));
+			await CheckRejected(() => this.provider.Insert((IEnumerable<object>)[Changed]));
+			await CheckRejected(() => this.provider.Insert((IEnumerable<object>)[new GenericObject(Records, string.Empty, Foreign)]));
+
+			Ref.Id = Foreign.ToString();
+			await CheckRejected(() => this.provider.Update(Ref));
+			await CheckRejected(() => this.provider.Delete(Ref));
+			await CheckRejected(() => this.provider.Insert((IEnumerable<object>)[Ref]));
+
+			Assert.AreEqual(1, (await this.provider.Find<Record>(0, 10)).Single().Rank);
+			Assert.HasCount(1, await this.provider.Find<RefRecord>(0, 10));
+		}
+
+		[TestMethod]
+		public async Task Test_15_ObjectIdsCanBeRepresentedAsGuids()
+		{
+			MongoDBProvider GuidProvider = new(this.settings, this.databaseName, "Default", new MongoDBProviderOptions { GuidObjectIds = true });
+			try
+			{
+				Assert.IsFalse(this.provider.GuidObjectIds);
+				Assert.IsTrue(GuidProvider.GuidObjectIds);
+				Assert.AreEqual(12, GuidProvider.ObjectIdByteCount);
+
+				async Task Check(MongoDBProvider Provider, Record A, RefRecord B, DefaultRecord C)
+				{
+					ObjectId IdA = (ObjectId)await Provider.TryGetObjectId(A);
+					ObjectId IdB = (ObjectId)await Provider.TryGetObjectId(B);
+					ObjectId IdC = (ObjectId)await Provider.TryGetObjectId(C);
+					Assert.AreEqual(GeneratedObjectSerializerBase.ObjectIdToGuid(IdA), A.Id);
+
+					if (Provider.GuidObjectIds)
+					{
+						Assert.AreEqual(GeneratedObjectSerializerBase.ObjectIdToGuid(IdB).ToString(), B.Id);
+						Assert.EndsWith("00000000", B.Id);
+						Assert.HasCount(16, C.Id);
+						Assert.AreEqual(GeneratedObjectSerializerBase.ObjectIdToGuid(IdC), new Guid(C.Id));
+					}
+					else
+					{
+						Assert.AreEqual(IdB.ToString(), B.Id);
+						CollectionAssert.AreEqual(IdC.ToByteArray(), C.Id);
+					}
+				}
+
+				foreach (MongoDBProvider Writer in new[] { this.provider, GuidProvider })
+				{
+					Record Target = Row(1);
+					RefRecord Reference = new() { Target = Target };
+					DefaultRecord Default = new() { Name = "single" };
+					await Writer.Insert(Reference);
+					await Writer.Insert(Default);
+					await Check(Writer, Target, Reference, Default);
+
+					Record Target2 = Row(2);
+					RefRecord Reference2 = new();
+					DefaultRecord Default2 = new() { Name = "batch" };
+					await Writer.Insert(Target2, Reference2, Default2);
+					await Check(Writer, Target2, Reference2, Default2);
+
+					foreach (MongoDBProvider Reader in new[] { this.provider, GuidProvider })
+					{
+						// IDs from one provider can be used in the other.
+						RefRecord Loaded = await Reader.TryLoadObject<RefRecord>(Reference.Id);
+						DefaultRecord Loaded2 = await Reader.TryLoadObject<DefaultRecord>(Default.Id);
+						await Check(Reader, Loaded.Target, Loaded, Loaded2);
+						Assert.AreEqual(1, Loaded.Target.Rank);
+
+						Loaded = (await Reader.Find<RefRecord>(0, 10, new FilterFieldEqualTo(nameof(RefRecord.Id), Reference2.Id))).Single();
+						Loaded2 = Assert.IsInstanceOfType<DefaultRecord>(await Reader.TryLoadObject("Default", Default2.Id));
+						await Check(Reader, Target2, Loaded, Loaded2);
+						Assert.AreEqual("batch", Loaded2.Name);
+
+						GenericObject Generic = await Reader.Generalize(Loaded);
+						Assert.AreEqual(GeneratedObjectSerializerBase.ObjectIdToGuid((ObjectId)await Reader.TryGetObjectId(Loaded)), Generic.ObjectId);
+						Loaded = Assert.IsInstanceOfType<RefRecord>(await Reader.Specialize(Generic));
+						await Check(Reader, Target2, Loaded, Loaded2);
+
+						Loaded2.Name = "updated";
+						await Reader.Update(Loaded2);
+						Assert.AreEqual("updated", (await Reader.TryLoadObject<DefaultRecord>(Default2.Id)).Name);
+						Loaded2.Name = "batch";
+						await Reader.Update(Loaded2);
+
+						// Interface used by the MongoDB driver
+						Assert.IsTrue(Reader.GetObjectSerializerEx(typeof(RefRecord)).TryGetMemberSerializationInfo(nameof(RefRecord.Id), out BsonSerializationInfo Info));
+						BsonValue Stored = Info.SerializeValue(Reference.Id);
+						Assert.AreEqual(await Reader.TryGetObjectId(Reference), Stored.AsObjectId);
+						Assert.AreEqual((await Reader.TryLoadObject<RefRecord>(Reference.Id)).Id, Info.DeserializeValue(Stored));
+					}
+
+					await Writer.Delete(Target, Target2, Reference, Reference2, Default, Default2);
+				}
+
+				Assert.IsEmpty(await this.provider.Find<object>(Records, 0, 10, null));
+				Assert.IsEmpty(await this.provider.Find<object>("Default", 0, 10, null));
+			}
+			finally
+			{
+				await GuidProvider.Stop();
+				GuidProvider.Client.Dispose();
+			}
+		}
+
+		public class HashRecord
+		{
+			[ObjectId]
+			public string Id;
+			public string Realm;
+			public byte[] Hash;
+		}
+
+		[TestMethod]
+		public async Task Test_16_ByteArraysCanBeUsedInFilters()
+		{
+			byte[][] Hashes = [[1, 2, 3], [1, 2, 4], [], [1, 2, 3, 0]];
+			HashRecord[] Items = Hashes.Select((Hash, i) => new HashRecord() { Realm = "R" + (i % 2).ToString(), Hash = Hash }).ToArray();
+			await this.provider.Insert(Items);
+
+			async Task Check(Filter Filter, params int[] Expected)
+			{
+				string[] Found = (await this.provider.Find<HashRecord>(0, 10, Filter)).Select(Item => Item.Id).ToArray();
+				CollectionAssert.AreEquivalent(Expected.Select(i => Items[i].Id).ToArray(), Found);
+			}
+
+			for (int i = 0; i < Hashes.Length; i++)
+			{
+				byte[] Hash = Hashes[i].ToArray();
+				int[] Others = Enumerable.Range(0, Hashes.Length).Where(j => j != i).ToArray();
+				Filter Equal = new FilterFieldEqualTo(nameof(HashRecord.Hash), Hash);
+				Filter Custom = new FilterCustom<HashRecord>(_ => true);
+
+				await Check(Equal, i);
+				await Check(new FilterFieldNotEqualTo(nameof(HashRecord.Hash), Hash), Others);
+				await Check(new FilterAnd(new FilterFieldEqualTo(nameof(HashRecord.Realm), "R" + (i % 2).ToString()), Equal), i);
+				await Check(new FilterAnd(new FilterFieldEqualTo(nameof(HashRecord.Realm), "Other"), Equal));
+
+				// Evaluated by the provider, not MongoDB.
+				await Check(new FilterNot(new FilterAnd(Custom, Equal)), Others);
+			}
+
+			await Assert.ThrowsExactlyAsync<NotSupportedException>(() => this.provider.Find<HashRecord>(0, 10,
+				new FilterFieldGreaterThan(nameof(HashRecord.Hash), Hashes[0])));
+		}
+
+		[TestMethod]
+		public async Task Test_17_OperationsOnTheSameObjectAreProcessedInOrder()
+		{
+			Record[] Items = Enumerable.Range(0, 50).Select(_ => Row(0)).ToArray();
+			Record[] Batch = Enumerable.Range(0, 50).Select(_ => Row(0)).ToArray();
+			List<Task> Operations = [this.provider.Insert(Batch)];
+
+			foreach (Record Item in Items)
+				Operations.Add(this.provider.Insert(Item));
+
+			for (int i = 1; i <= 10; i++)
+			{
+				foreach (Record Item in Items.Concat(Batch))
+				{
+					Item.Rank = i;
+					Operations.Add(this.provider.Update(Item));
+				}
+			}
+
+			await Task.WhenAll(Operations);
+
+			Record[] Stored = (await this.provider.Find<Record>(0, 1000)).ToArray();
+			CollectionAssert.AreEquivalent(Items.Concat(Batch).Select(Item => Item.Id).ToArray(), Stored.Select(Item => Item.Id).ToArray());
+			Assert.IsTrue(Stored.All(Item => Item.Rank == 10));
+
+			Operations.Clear();
+
+			foreach (Record Item in Stored)
+			{
+				Item.Rank++;
+				Operations.Add(this.provider.Update(Item));
+				Operations.Add(this.provider.Delete(Item));
+			}
+
+			await Task.WhenAll(Operations);
+			Assert.IsEmpty(await this.provider.Find<Record>(0, 1000));
+
+			// Failed operations do not block following operations.
+			Record Failing = Row(1);
+			Task Update = this.provider.Update(Failing);
+			Task Insert = this.provider.Insert(Failing);
+			await Assert.ThrowsExactlyAsync<Exception>(() => Update);
+			await Insert;
+			Assert.AreEqual(1, (await this.provider.TryLoadObject<Record>(Failing.Id)).Rank);
+
+			// The same object can occur more than once in a batch.
+			await this.provider.Update(Failing, Failing);
+			await this.provider.Delete(Failing, Failing);
+			Assert.IsEmpty(await this.provider.Find<Record>(0, 1000));
 		}
 	}
 }

@@ -30,11 +30,12 @@ namespace Waher.Persistence.MongoDB
 	/// <summary>
 	/// MongoDB database provider.
 	/// </summary>
-	public class MongoDBProvider : IDatabaseProvider
+	public class MongoDBProvider : IDatabaseProvider, IDisposable
 	{
 		private readonly Dictionary<string, IMongoCollection<BsonDocument>> collections = [];
 		private readonly Dictionary<Type, IObjectSerializer> serializers = [];
 		private readonly Dictionary<string, MongoQueue> queues = [];
+		private readonly Dictionary<object, Task> operations = new(ReferenceEqualityComparer.Instance);
 		private MongoDBProviderOptions options;
 		private byte[] encryptionKey;
 		private MongoClientSettings settings;
@@ -140,12 +141,12 @@ namespace Waher.Persistence.MongoDB
 		}
 
 		/// <summary>
-		/// MongoDB database provider with configurable reference caching and field encryption.
+		/// MongoDB database provider with configurable reference caching, representation of Object IDs and field encryption.
 		/// </summary>
 		/// <param name="Settings">Connection settings.</param>
 		/// <param name="DatabaseName">Name of database.</param>
 		/// <param name="DefaultCollectionName">Name of default collection.</param>
-		/// <param name="Options">Reference cache settings and an optional encryption key.</param>
+		/// <param name="Options">Reference cache settings, representation of Object IDs and an optional encryption key.</param>
 		public MongoDBProvider(MongoClientSettings Settings, string DatabaseName, string DefaultCollectionName, MongoDBProviderOptions Options)
 		{
 			this.Init(Settings, DatabaseName, DefaultCollectionName, Options);
@@ -216,6 +217,11 @@ namespace Waher.Persistence.MongoDB
 		/// Number of bytes used by an Object ID.
 		/// </summary>
 		public int ObjectIdByteCount => 12;
+
+		/// <summary>
+		/// If Object IDs in members of type <see cref="string"/> and <see cref="byte"/> array are represented as GUIDs.
+		/// </summary>
+		public bool GuidObjectIds => this.options.GuidObjectIds;
 
 		/// <summary>
 		/// Gets a collection.
@@ -369,11 +375,74 @@ namespace Waher.Persistence.MongoDB
 		}
 
 		/// <summary>
+		/// Begins an operation on one or more objects. MongoDB processes operations on different connections concurrently. Operations on
+		/// the same object instance are therefore performed one at a time, in the order they are requested, and use the state the object
+		/// has when it is their turn. Otherwise, an update could reach the database before the insertion of the object, or an older state
+		/// of the object could be stored last.
+		/// </summary>
+		/// <param name="Objects">Objects affected by the operation.</param>
+		/// <returns>Operation, that must be disposed when it has completed.</returns>
+		private async Task<ObjectOperation> BeginOperation(params object[] Objects)
+		{
+			ObjectOperation Operation = new(this.operations, Objects);
+			await Operation.WaitForPrevious();
+			return Operation;
+		}
+
+		private sealed class ObjectOperation : IDisposable
+		{
+			private readonly TaskCompletionSource<bool> completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			private readonly List<Task> previous = [];
+			private readonly Dictionary<object, Task> operations;
+			private readonly object[] objects;
+
+			public ObjectOperation(Dictionary<object, Task> Operations, object[] Objects)
+			{
+				this.operations = Operations;
+				this.objects = Objects;
+
+				lock (Operations)
+				{
+					foreach (object Object in Objects)
+					{
+						if (Object is null)
+							continue;
+
+						if (Operations.TryGetValue(Object, out Task Previous) && Previous != this.completed.Task)
+							this.previous.Add(Previous);
+
+						Operations[Object] = this.completed.Task;
+					}
+				}
+			}
+
+			public Task WaitForPrevious()
+			{
+				return Task.WhenAll(this.previous);
+			}
+
+			public void Dispose()
+			{
+				lock (this.operations)
+				{
+					foreach (object Object in this.objects)
+					{
+						if (Object is not null && this.operations.TryGetValue(Object, out Task Last) && Last == this.completed.Task)
+							this.operations.Remove(Object);
+					}
+				}
+
+				this.completed.TrySetResult(true);
+			}
+		}
+
+		/// <summary>
 		/// Inserts an object into the database.
 		/// </summary>
 		/// <param name="Object">Object to insert.</param>
 		public async Task Insert(object Object)
 		{
+			using ObjectOperation Operation = await this.BeginOperation(Object);
 			ObjectSerializer Serializer = this.GetObjectSerializerEx(Object);
 			string CollectionName = Serializer.CollectionName(Object);
 			IMongoCollection<BsonDocument> Collection;
@@ -424,8 +493,10 @@ namespace Waher.Persistence.MongoDB
 			LinkedList<BsonDocument> Documents = null;
 			BsonDocument Document;
 			Dictionary<BsonDocument, KeyValuePair<ObjectSerializer, object>> AssignedIds = new(ReferenceEqualityComparer.Instance);
+			object[] Items = Objects.ToArray();
+			using ObjectOperation Operation = await this.BeginOperation(Items);
 
-			foreach (object Object in Objects)
+			foreach (object Object in Items)
 			{
 				Type = Object.GetType();
 
@@ -947,6 +1018,8 @@ namespace Waher.Persistence.MongoDB
 				return Compare(Field, BsonUtils.ToMillisecondsSinceEpoch(Time).CompareTo(BsonUtils.ToMillisecondsSinceEpoch(OtherTime)));
 			else if (IsExactNumber(Value) && IsExactNumber(Field.Value))
 				return Compare(Field, decimal.Compare(System.Convert.ToDecimal(Value), System.Convert.ToDecimal(Field.Value)));
+			else if (Value is byte[] Bytes && Field.Value is byte[] OtherBytes)
+				return Compare(Field, Bytes.AsSpan().SequenceCompareTo(OtherBytes));
 
 			return Field.Compare(Value);
 		}
@@ -1033,6 +1106,8 @@ namespace Waher.Persistence.MongoDB
 						return Builders<BsonDocument>.Filter.Eq<string>(FieldName, Guid.ToString());
 					else if (Value is ObjectId ObjectId)
 						return Builders<BsonDocument>.Filter.Eq<ObjectId>(FieldName, ObjectId);
+					else if (Value is byte[] Bin)
+						return Builders<BsonDocument>.Filter.Eq<byte[]>(FieldName, Bin);
 					else if (Value is null)
 						return Builders<BsonDocument>.Filter.Eq<BsonValue>(FieldName, BsonNull.Value);
 					else if (Value is char Character)
@@ -1085,6 +1160,8 @@ namespace Waher.Persistence.MongoDB
 						return Builders<BsonDocument>.Filter.Ne<string>(FieldName, Guid.ToString());
 					else if (Value is ObjectId ObjectId)
 						return Builders<BsonDocument>.Filter.Ne<ObjectId>(FieldName, ObjectId);
+					else if (Value is byte[] Bin)
+						return Builders<BsonDocument>.Filter.Ne<byte[]>(FieldName, Bin);
 					else if (Value is null)
 						return Builders<BsonDocument>.Filter.Ne<BsonValue>(FieldName, BsonNull.Value);
 					else if (Value is char Character)
@@ -1452,20 +1529,7 @@ namespace Waher.Persistence.MongoDB
 		public Task<T> TryLoadObject<T>(object ObjectId)
 			where T : class
 		{
-			ObjectId OID;
-
-			if (ObjectId is ObjectId ObjId)
-				OID = ObjId;
-			else if (ObjectId is string s)
-				OID = new ObjectId(s);
-			else if (ObjectId is byte[] A)
-				OID = new ObjectId(A);
-			else if (ObjectId is Guid Guid)
-				OID = GeneratedObjectSerializerBase.GuidToObjectId(Guid);
-			else
-				throw new NotSupportedException("Unsupported type for Object ID: " + ObjectId.GetType().FullName);
-
-			return this.TryLoadObject<T>(OID);
+			return this.TryLoadObject<T>(GeneratedObjectSerializerBase.ToObjectId(ObjectId));
 		}
 
 		/// <summary>
@@ -1491,20 +1555,7 @@ namespace Waher.Persistence.MongoDB
 		public Task<T> TryLoadObject<T>(string CollectionName, object ObjectId)
 			where T : class
 		{
-			ObjectId OID;
-
-			if (ObjectId is ObjectId ObjId)
-				OID = ObjId;
-			else if (ObjectId is string s)
-				OID = new ObjectId(s);
-			else if (ObjectId is byte[] A)
-				OID = new ObjectId(A);
-			else if (ObjectId is Guid Guid)
-				OID = GeneratedObjectSerializerBase.GuidToObjectId(Guid);
-			else
-				throw new NotSupportedException("Unsupported type for Object ID: " + ObjectId.GetType().FullName);
-
-			return this.TryLoadObject<T>(CollectionName, OID);
+			return this.TryLoadObject<T>(CollectionName, GeneratedObjectSerializerBase.ToObjectId(ObjectId));
 		}
 
 		/// <summary>
@@ -1547,19 +1598,7 @@ namespace Waher.Persistence.MongoDB
 		/// <returns>Loaded object, or null if not found.</returns>
 		public async Task<object> TryLoadObject(string CollectionName, object ObjectId)
 		{
-			ObjectId OID;
-
-			if (ObjectId is ObjectId ObjId)
-				OID = ObjId;
-			else if (ObjectId is string s)
-				OID = new ObjectId(s);
-			else if (ObjectId is byte[] A)
-				OID = new ObjectId(A);
-			else if (ObjectId is Guid Guid)
-				OID = GeneratedObjectSerializerBase.GuidToObjectId(Guid);
-			else
-				throw new NotSupportedException("Unsupported type for Object ID: " + ObjectId.GetType().FullName);
-
+			ObjectId OID = GeneratedObjectSerializerBase.ToObjectId(ObjectId);
 			ObjectSerializer S = this.GetObjectSerializerEx(typeof(object));
 			IEnumerable<object> ReferencedObjects = await this.Find(CollectionName, 0, 2, new FilterFieldEqualTo("_id", OID));
 			object First = null;
@@ -1859,6 +1898,7 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="Object">Object to insert.</param>
 		public async Task Update(object Object)
 		{
+			using ObjectOperation Operation = await this.BeginOperation(Object);
 			ObjectSerializer Serializer = this.GetObjectSerializerEx(Object);
 			ObjectId ObjectId = await Serializer.GetObjectId(Object, false);
 			string CollectionName = Serializer.CollectionName(Object);
@@ -1929,6 +1969,7 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="Object">Object to insert.</param>
 		public async Task Delete(object Object)
 		{
+			using ObjectOperation Operation = await this.BeginOperation(Object);
 			ObjectSerializer Serializer = this.GetObjectSerializerEx(Object);
 			ObjectId ObjectId = await Serializer.GetObjectId(Object, false);
 			string CollectionName = Serializer.CollectionName(Object);
@@ -2637,16 +2678,8 @@ namespace Waher.Persistence.MongoDB
 								{
 									foreach (KeyValuePair<string, object> P in Obj)
 									{
-										if (P.Value is ObjectId ObjectId)
-										{
-											if (!await Output.ReportProperty(P.Key, GeneratedObjectSerializerBase.ObjectIdToGuid(ObjectId)))
-												return false;
-										}
-										else
-										{
-											if (!await Output.ReportProperty(P.Key, P.Value))
-												return false;
-										}
+										if (!await Output.ReportProperty(P.Key, GetPortableValue(P.Value)))
+											return false;
 									}
 								}
 								catch (Exception ex)
@@ -2699,6 +2732,44 @@ namespace Waher.Persistence.MongoDB
 			}
 
 			return Continue;
+		}
+
+		/// <summary>
+		/// Gets a representation of a value that can be used outside of the provider, for instance in exports and ledgers. Value types
+		/// specific to MongoDB are replaced: Object IDs by GUIDs, and encrypted values by byte arrays. Encrypted values are not
+		/// decrypted.
+		/// </summary>
+		/// <param name="Value">Value, as read from the database.</param>
+		/// <returns>Value that does not depend on MongoDB.</returns>
+		private static object GetPortableValue(object Value)
+		{
+			if (Value is ObjectId ObjectId)
+				return GeneratedObjectSerializerBase.ObjectIdToGuid(ObjectId);
+			else if (Value is BsonBinaryData Binary)
+				return Binary.Bytes;
+			else if (Value is object[] Items)
+			{
+				object[] Result = new object[Items.Length];
+
+				for (int i = 0; i < Items.Length; i++)
+					Result[i] = GetPortableValue(Items[i]);
+
+				return Result;
+			}
+			else if (Value is GenericObject Obj)
+				return GetPortableObject(Obj);
+			else
+				return Value;
+		}
+
+		private static GenericObject GetPortableObject(GenericObject Object)
+		{
+			LinkedList<KeyValuePair<string, object>> Properties = new();
+
+			foreach (KeyValuePair<string, object> P in Object)
+				Properties.AddLast(new KeyValuePair<string, object>(P.Key, GetPortableValue(P.Value)));
+
+			return new GenericObject(Object.CollectionName, Object.TypeName, Object.ObjectId, Properties);
 		}
 
 		private static async Task<bool> ReportException(Exception ex, IDatabaseExport Output)
@@ -2853,6 +2924,15 @@ namespace Waher.Persistence.MongoDB
 			foreach (MongoQueue Queue in Queues)
 				await Queue.DisposeAsync();
 			this.loadCache?.Clear();
+		}
+
+		/// <summary>
+		/// Closes the connection to the database. The provider cannot be used after it has been disposed.
+		/// </summary>
+		public void Dispose()
+		{
+			this.loadCache?.Dispose();
+			this.client.Dispose();
 		}
 
 		/// <summary>
@@ -3102,6 +3182,7 @@ namespace Waher.Persistence.MongoDB
 
 			if (Deserializer.Deserialize(Context, Args) is GenericObject Obj)
 			{
+				Obj = GetPortableObject(Obj);
 				Obj.CollectionName = CollectionName ?? this.defaultCollectionName;
 				Obj.TypeName = Object is GenericObject Generic ? Generic.TypeName : Object.GetType().FullName;
 				Obj.ArchivingTime = Serializer.GetArchivingTimeDays(Object);
@@ -3299,6 +3380,32 @@ namespace Waher.Persistence.MongoDB
 			{
 				CryptographicOperations.ZeroMemory(Plain);
 			}
+		}
+
+		/// <summary>
+		/// Converts the binary representation of an encrypted field, as it is exported by the provider, to its stored representation.
+		/// </summary>
+		/// <param name="Value">Binary representation of the encrypted value.</param>
+		/// <param name="Type">Class containing the encrypted member.</param>
+		/// <param name="Member">Name of member, as stored in the database.</param>
+		/// <param name="Id">Object ID of the object containing the member.</param>
+		/// <returns>Encrypted value.</returns>
+		/// <exception cref="CryptographicException">If the value cannot be decrypted by the provider.</exception>
+		internal BsonBinaryData ImportEncryptedField(byte[] Value, Type Type, string Member, BsonValue Id)
+		{
+			BsonBinaryData Result = new(Value, BsonBinarySubType.UserDefined);
+
+			try
+			{
+				this.DecryptField(Result, Type, Member, Id);
+			}
+			catch (CryptographicException ex)
+			{
+				throw new CryptographicException("Unable to store the encrypted property " + Member + " of the object " + Id.ToString() +
+					" (" + Type.FullName + "). The value was encrypted using another key, or for another database, and cannot be decrypted.", ex);
+			}
+
+			return Result;
 		}
 
 		/// <summary>

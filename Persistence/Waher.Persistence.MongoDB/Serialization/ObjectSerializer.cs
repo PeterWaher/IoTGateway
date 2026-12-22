@@ -363,10 +363,10 @@ namespace Waher.Persistence.MongoDB.Serialization
 						else if (DefaultValue is CaseInsensitiveString cis)
 						{
 							if (CaseInsensitiveString.IsNullOrEmpty(cis))
-								CSharp.Append("CaseInsensitiveString.Empty");
+								CSharp.Append(GenericParameterName(typeof(CaseInsensitiveString)) + ".Empty");
 							else
 							{
-								CSharp.Append("new CaseInsensitiveString(\"");
+								CSharp.Append("new " + GenericParameterName(typeof(CaseInsensitiveString)) + "(\"");
 								CSharp.Append(Escape(cis.Value));
 								CSharp.Append("\")");
 							}
@@ -697,9 +697,9 @@ namespace Waher.Persistence.MongoDB.Serialization
 						if (MemberType == typeof(ObjectId))
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = ObjectId;");
 						else if (MemberType == typeof(string))
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = ObjectId.ToString();");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = this.provider.GuidObjectIds ? ObjectIdToGuid(ObjectId).ToString() : ObjectId.ToString();");
 						else if (MemberType == typeof(byte[]))
-							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = ObjectId.ToByteArray();");
+							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = this.provider.GuidObjectIds ? ObjectIdToGuid(ObjectId).ToByteArray() : ObjectId.ToByteArray();");
 						else if (MemberType == typeof(Guid))
 							CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + Member.Name + " = ObjectIdToGuid(ObjectId);");
 
@@ -1799,7 +1799,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 					else if (MemberType == typeof(string) || MemberType == typeof(byte[]))
 					{
 						CSharp.Append(Indent);
-						CSharp.AppendLine("\tWriter.WriteObjectId(new ObjectId(ObjectId));");
+						CSharp.AppendLine("\tWriter.WriteObjectId(ToObjectId(ObjectId));");
 					}
 					else if (MemberType == typeof(Guid))
 					{
@@ -2664,7 +2664,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 			else if (Name == this.ObjectIdMemberName || Name == "_id")
 			{
 				if (Value is not null)
-					Value = ToObjectId(Value);
+					Value = GeneratedObjectSerializerBase.ToObjectId(Value);
 
 				Result = "_id";
 			}
@@ -2776,6 +2776,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 			if (Obj is null ||
 				(Obj is string s && string.IsNullOrEmpty(s)) ||
+				(Obj is byte[] Bin && Bin.Length == 0) ||
 				(Obj is Guid id && id == Guid.Empty) ||
 				(Obj is ObjectId ObjId && ObjId == ObjectId.Empty))
 			{
@@ -2800,16 +2801,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 				else
 					MemberType = this.objectIdPropertyInfo.PropertyType;
 
-				if (MemberType == typeof(ObjectId))
-					Obj = ObjectId;
-				else if (MemberType == typeof(string))
-					Obj = ObjectId.ToString();
-				else if (MemberType == typeof(byte[]))
-					Obj = ObjectId.ToByteArray();
-				else if (MemberType == typeof(Guid))
-					Obj = GeneratedObjectSerializerBase.ObjectIdToGuid(ObjectId);
-				else
-					throw new NotSupportedException("Unsupported type for Object ID members: " + MemberType.FullName);
+				Obj = IdValue(MemberType, ObjectId, this.provider);
 
 				if (this.objectIdFieldInfo is not null)
 					this.objectIdFieldInfo.SetValue(Value, Obj);
@@ -2830,16 +2822,8 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				return ObjectId;
 			}
-			else if (Obj is ObjectId ObjectId)
-				return ObjectId;
-			else if (Obj is string s2)
-				return new ObjectId(s2);
-			else if (Obj is byte[] A)
-				return new ObjectId(A);
-			else if (Obj is Guid Guid)
-				return GeneratedObjectSerializerBase.GuidToObjectId(Guid);
 			else
-				throw new NotSupportedException("Unsupported type for Object ID members: " + Obj.GetType().FullName);
+				return GeneratedObjectSerializerBase.ToObjectId(Obj);
 		}
 
 		/// <summary>
@@ -3002,29 +2986,22 @@ namespace Waher.Persistence.MongoDB.Serialization
 		{
 			MemberInfo Member = this.objectIdFieldInfo ?? (MemberInfo)this.objectIdPropertyInfo;
 			if (Member is not null)
-				SetMember(Member, Value, IdValue(this.memberTypes[Member.Name], Id));
+				SetMember(Member, Value, IdValue(this.memberTypes[Member.Name], Id, this.provider));
 		}
 
-		internal static object IdValue(Type T, ObjectId Id)
+		internal static object IdValue(Type T, ObjectId Id, MongoDBProvider Provider)
 		{
-			if (T == typeof(string))
-				return Id.ToString();
+			if (T == typeof(ObjectId))
+				return Id;
 			else if (T == typeof(Guid))
 				return GeneratedObjectSerializerBase.ObjectIdToGuid(Id);
+			else if (T == typeof(string))
+				return Provider.GuidObjectIds ? GeneratedObjectSerializerBase.ObjectIdToGuid(Id).ToString() : Id.ToString();
 			else if (T == typeof(byte[]))
-				return Id.ToByteArray();
+				return Provider.GuidObjectIds ? GeneratedObjectSerializerBase.ObjectIdToGuid(Id).ToByteArray() : Id.ToByteArray();
 			else
-				return Id;
+				throw new NotSupportedException("Unsupported type for Object ID members: " + T.FullName);
 		}
-
-		internal static ObjectId ToObjectId(object Value) => Value switch
-		{
-			ObjectId Id => Id,
-			Guid Guid => GeneratedObjectSerializerBase.GuidToObjectId(Guid),
-			string Text => ObjectId.Parse(Text),
-			byte[] Bytes => new ObjectId(Bytes),
-			_ => throw new ArgumentException("Expected an ObjectId, GUID, string or byte array.", nameof(Value))
-		};
 
 		internal bool TryGetDefault(string Field, out object Value) => this.defaultValues.TryGetValue(Field, out Value);
 

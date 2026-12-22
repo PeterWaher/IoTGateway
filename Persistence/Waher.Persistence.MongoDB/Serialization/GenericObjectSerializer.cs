@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
+using Waher.Persistence.Attributes;
 using Waher.Persistence.Serialization;
 using Waher.Runtime.Inventory;
 using MongoDB.Bson;
@@ -288,14 +290,21 @@ namespace Waher.Persistence.MongoDB.Serialization
 			else if (Value is GenericObject TypedValue)
 			{
 				IObjectSerializer Serializer;
+				ObjectSerializer ClassSerializer = null;
+				BsonValue Id = BsonNull.Value;
+				string FieldName;
 				object Obj;
 
 				Writer.WriteStartDocument();
 
 				if (TypedValue.ObjectId != Guid.Empty)
 				{
+					ObjectId ObjectId = GeneratedObjectSerializerBase.GuidToObjectId(TypedValue.ObjectId);
+
 					Writer.WriteName("_id");
-					Writer.WriteObjectId(GeneratedObjectSerializerBase.GuidToObjectId(TypedValue.ObjectId));
+					Writer.WriteObjectId(ObjectId);
+
+					Id = ObjectId;
 				}
 
 				if (!string.IsNullOrEmpty(TypedValue.TypeName))
@@ -312,9 +321,23 @@ namespace Waher.Persistence.MongoDB.Serialization
 
 				foreach (KeyValuePair<string, object> Field in TypedValue)
 				{
-					Writer.WriteName(Field.Key);
-
+					FieldName = Field.Key;
 					Obj = Field.Value;
+
+					if (Obj is byte[] Bin)
+					{
+						ClassSerializer ??= this.GetEncryptedClassSerializer(TypedValue);
+
+						if (ClassSerializer?.IsEncryptedField(FieldName) ?? false)
+						{
+							FieldName = ClassSerializer.ToShortName(FieldName);
+							Obj = this.provider.ImportEncryptedField(Bin, ClassSerializer.ValueType, FieldName,
+								ClassSerializer.HasObjectIdField ? Id : BsonNull.Value);
+						}
+					}
+
+					Writer.WriteName(FieldName);
+
 					if (Obj is null)
 						Writer.WriteNull();
 					else
@@ -344,6 +367,43 @@ namespace Waher.Persistence.MongoDB.Serialization
 				IObjectSerializer Serializer = this.Provider.GetObjectSerializer(Value.GetType());
 				Serializer.Serialize(Writer, WriteTypeCode, Embedded, Value);
 			}
+		}
+
+		/// <summary>
+		/// Gets the serializer of the class a generic object represents, if the class contains encrypted members.
+		/// </summary>
+		/// <param name="Object">Generic object.</param>
+		/// <returns>Serializer, or null if the class is not known, or if it does not contain encrypted members.</returns>
+		private ObjectSerializer GetEncryptedClassSerializer(GenericObject Object)
+		{
+			Type T = null;
+
+			if (!string.IsNullOrEmpty(Object.TypeName))
+				T = GeneratedObjectSerializerBase.ResolveType(Object.TypeName);
+			else if (!string.IsNullOrEmpty(Object.CollectionName))
+			{
+				// The type name is not stored in the object. The class is found using the name of the collection.
+				foreach (Type T2 in Types.GetTypesImplementingInterface(typeof(IEncryptedProperties)))
+				{
+					if (T2.GetCustomAttribute<CollectionNameAttribute>(true)?.Name == Object.CollectionName &&
+						T2.GetCustomAttribute<TypeNameAttribute>(true)?.TypeNameSerialization == TypeNameSerialization.None)
+					{
+						T = T2;
+						break;
+					}
+				}
+			}
+
+			if (T is null)
+				return null;
+
+			foreach (MemberInfo Member in T.GetMembers(BindingFlags.Public | BindingFlags.Instance))
+			{
+				if (Member.IsDefined(typeof(EncryptedAttribute), true))
+					return this.provider.GetObjectSerializer(T) as ObjectSerializer;
+			}
+
+			return null;
 		}
 
 		private void WriteArray(IBsonWriter Writer, object[] Values)

@@ -1151,29 +1151,77 @@ namespace Waher.Persistence.MongoDB.Serialization
 		}
 
 		/// <summary>
-		/// Converts a GUID to a MongoDB Object ID
+		/// Converts a value identifying an object to a MongoDB Object ID. The following values can be converted:
+		///
+		/// * MongoDB Object IDs, strings containing their 24 hexadecimal digits, and arrays containing their 12 bytes.
+		/// * GUIDs, strings containing GUIDs, and arrays containing their 16 bytes. These are truncated using
+		/// <see cref="GuidToObjectId(Guid)"/>.
 		/// </summary>
-		/// <param name="Guid">GUID</param>
+		/// <param name="Value">Value identifying an object.</param>
 		/// <returns>Object ID</returns>
-		/// <exception cref="Exception">If GUID contains more than 12 bytes of information.</exception>
-		public static ObjectId GuidToObjectId(Guid Guid)
+		/// <exception cref="ArgumentException">If the value is neither an Object ID nor a GUID, or if it is a GUID that cannot be
+		/// truncated without losing information.</exception>
+		/// <exception cref="NotSupportedException">If values of the given type cannot be converted.</exception>
+		public static ObjectId ToObjectId(object Value)
 		{
-			byte[] A = Guid.ToByteArray();
-			int i;
-
-			for (i = 12; i < 16; i++)
+			if (Value is ObjectId ObjectId)
+				return ObjectId;
+			else if (Value is Guid Guid)
+				return GuidToObjectId(Guid);
+			else if (Value is string s)
 			{
-				if (A[i] != 0)
-					throw new Exception("MongoDB only supports 12-byte object IDs.");
+				if (ObjectId.TryParse(s, out ObjectId Id))
+					return Id;
+				else if (Guid.TryParse(s, out Guid Id2))
+					return GuidToObjectId(Id2);
+				else
+				{
+					throw new ArgumentException("Not a valid Object ID: \"" + s +
+						"\". Expected a MongoDB Object ID (24 hexadecimal digits) or a GUID.", nameof(Value));
+				}
 			}
-
-			Array.Resize(ref A, 12);
-
-			return new ObjectId(A);
+			else if (Value is byte[] Bin)
+			{
+				if (Bin.Length == 12)
+					return new ObjectId(Bin);
+				else if (Bin.Length == 16)
+					return GuidToObjectId(new Guid(Bin));
+				else
+				{
+					throw new ArgumentException("Not a valid Object ID: Array contains " + Bin.Length.ToString() +
+						" bytes. Expected a MongoDB Object ID (12 bytes) or a GUID (16 bytes).", nameof(Value));
+				}
+			}
+			else if (Value is null)
+				throw new ArgumentNullException(nameof(Value));
+			else
+				throw new NotSupportedException("Unsupported type for Object ID: " + Value.GetType().FullName);
 		}
 
 		/// <summary>
-		/// Tries to convert a GUID to a MongoDB Object ID.
+		/// Converts a GUID to a MongoDB Object ID, by truncating it. MongoDB Object IDs contain 12 bytes, while GUIDs contain 16.
+		/// For this reason, the last 4 bytes of the GUID (i.e. its last 8 hexadecimal digits) must be zero, as they are in GUIDs
+		/// created by <see cref="ObjectIdToGuid(ObjectId)"/>.
+		/// </summary>
+		/// <param name="Guid">GUID</param>
+		/// <returns>Object ID</returns>
+		/// <exception cref="ArgumentException">If any of the truncated bytes is not zero.</exception>
+		public static ObjectId GuidToObjectId(Guid Guid)
+		{
+			if (!TryConvertToObjectId(Guid, out ObjectId ObjectId))
+			{
+				throw new ArgumentException("The GUID " + Guid.ToString() + " cannot be converted to a MongoDB Object ID. " +
+					"MongoDB Object IDs contain 12 bytes, while GUIDs contain 16 bytes. The last 4 bytes of the GUID are truncated, " +
+					"and must therefore be zero. They are in GUIDs created from MongoDB Object IDs, but not in GUIDs created in other " +
+					"ways, for example by another type of database.", nameof(Guid));
+			}
+
+			return ObjectId;
+		}
+
+		/// <summary>
+		/// Tries to convert a GUID to a MongoDB Object ID, by truncating it. The conversion can only be made if the truncated bytes
+		/// (i.e. the last 4 bytes of the GUID) are zero.
 		/// </summary>
 		/// <param name="Guid">GUID</param>
 		/// <param name="ObjectId">Resulting Object ID</param>
@@ -1199,10 +1247,11 @@ namespace Waher.Persistence.MongoDB.Serialization
 		}
 
 		/// <summary>
-		/// Converts a MongoDB Object ID to a GUID
+		/// Converts a MongoDB Object ID to a GUID, by appending zeroes. MongoDB Object IDs contain 12 bytes, while GUIDs contain 16.
+		/// The GUID can be converted back to the same Object ID using <see cref="GuidToObjectId(Guid)"/>.
 		/// </summary>
 		/// <param name="ObjectId">Object ID</param>
-		/// <returns>Object ID</returns>
+		/// <returns>GUID</returns>
 		public static Guid ObjectIdToGuid(ObjectId ObjectId)
 		{
 			byte[] A = new byte[16];

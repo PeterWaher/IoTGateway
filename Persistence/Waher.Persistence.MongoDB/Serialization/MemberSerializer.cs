@@ -23,7 +23,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 		public override T Deserialize(BsonDeserializationContext Context, BsonDeserializationArgs Args)
 		{
 			if (this.objectId)
-				return (T)ObjectSerializer.IdValue(typeof(T), Context.Reader.ReadObjectId());
+				return (T)ObjectSerializer.IdValue(typeof(T), Context.Reader.ReadObjectId(), this.provider);
 			else
 				return (T)this.provider.GetObjectSerializer(typeof(T)).Deserialize(Context.Reader, Context.Reader.GetCurrentBsonType(), true);
 		}
@@ -34,7 +34,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 			if (Value is null)
 				Context.Writer.WriteNull();
 			else if (this.objectId)
-				Context.Writer.WriteObjectId(ObjectSerializer.ToObjectId(Value));
+				Context.Writer.WriteObjectId(GeneratedObjectSerializerBase.ToObjectId(Value));
 			else
 				this.provider.GetObjectSerializer(typeof(T)).Serialize(Context.Writer, true, true, Value);
 		}

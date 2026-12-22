@@ -45,6 +45,8 @@ using Waher.Groups;
 using Waher.IoTGateway.Cssx;
 using Waher.IoTGateway.Events;
 using Waher.IoTGateway.Exceptions;
+using Waher.IoTGateway.Htmlx;
+using Waher.IoTGateway.Jsx;
 using Waher.IoTGateway.Setup;
 using Waher.IoTGateway.Setup.Legal;
 using Waher.IoTGateway.WebResources;
@@ -1033,8 +1035,12 @@ namespace Waher.IoTGateway
 					MarkdownCodec.AllowRawEncoding(false, true);
 				HttpFolderResource.ProtectContentType(MarkdownCodec.ContentType);
 				HttpFolderResource.ProtectContentType(CssxDecoder.DefaultContentType);
+				HttpFolderResource.ProtectContentType(JsxDecoder.DefaultContentType);
+				HttpFolderResource.ProtectContentType(HtmlxDecoder.DefaultContentType);
 				ObjectToZipConverter.ProtectContentType(MarkdownCodec.ContentType);
 				ObjectToZipConverter.ProtectContentType(CssxDecoder.DefaultContentType);
+				ObjectToZipConverter.ProtectContentType(JsxDecoder.DefaultContentType);
+				ObjectToZipConverter.ProtectContentType(HtmlxDecoder.DefaultContentType);
 
 				// Protecting web-script resources:
 				if (!WsCodec.IsRawEncodingAllowedLocked)
@@ -3056,6 +3062,17 @@ namespace Waher.IoTGateway
 
 				try
 				{
+					// A backup locks collections in the database, which prevents the database from being stopped.
+
+					await Task.WhenAny(StartExport.AbortBackup(), Task.Delay(10000));
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+
+				try
+				{
 					await PlantUml.Terminate();
 				}
 				catch (Exception ex)
@@ -4795,6 +4812,10 @@ namespace Waher.IoTGateway
 					}
 				}
 			}
+			catch (OperationCanceledException)
+			{
+				// Backup aborted. Already logged.
+			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
@@ -4804,24 +4825,29 @@ namespace Waher.IoTGateway
 		}
 
 		/// <summary>
-		/// Performs a backup of the system.
+		/// Performs a backup of the system. A running backup can be aborted using <see cref="StartExport.AbortBackup"/>.
 		/// </summary>
+		/// <exception cref="OperationCanceledException">If the backup was aborted.</exception>
 		public static async Task DoBackup()
 		{
 			DateTime Now = DateTime.Now;
 
 			await Export.SetLastBackupAsync(Now);
 
-			StartExport.ExportInfo ExportInfo = await StartExport.GetExporter("Encrypted", false, Array.Empty<string>());
-
-			ExportFormat.UpdateClientsFileUpdated(ExportInfo.LocalBackupFileName, -1, Now);
-
 			List<string> Folders = new List<string>();
 
 			foreach (Export.FolderCategory FolderCategory in Export.GetRegisteredFolders())
 				Folders.AddRange(FolderCategory.Folders);
 
-			await StartExport.DoExport(ExportInfo, true, false, true, Folders.ToArray());
+			StartExport.ExportInfo ExportInfo = await StartExport.BeginExport("Encrypted", false, Array.Empty<string>(), false);
+
+			ExportFormat.UpdateClientsFileUpdated(ExportInfo.LocalBackupFileName, -1, Now);
+
+			if (stopped)
+				ExportInfo.Cancellation.Cancel();   // Gateway is being stopped, and may already have aborted running backups.
+
+			if (!await StartExport.DoExport(ExportInfo, true, false, true, Folders.ToArray()))
+				throw new OperationCanceledException("Backup was aborted.");
 
 			long KeepDays = await Export.GetKeepDaysAsync();
 			long KeepMonths = await Export.GetKeepMonthsAsync();

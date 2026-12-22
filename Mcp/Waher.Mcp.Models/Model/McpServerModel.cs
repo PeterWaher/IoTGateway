@@ -42,7 +42,6 @@ namespace Waher.Mcp.Models.Model
 			ISnifferSet? SnifferSet)
 		{
 			string CommonScript = string.Empty;
-
 			string s = await File.ReadAllTextAsync(FileName);
 
 			XmlDocument Xml = XML.ParseXml(s, false);
@@ -54,7 +53,6 @@ namespace Waher.Mcp.Models.Model
 
 			string ResourceName = XML.Attribute(Xml.DocumentElement, "resourceName");
 			string ScopeRoot = XML.Attribute(Xml.DocumentElement, "scopeRoot");
-
 			string Name = string.Empty;
 			string Title = string.Empty;
 			string Version = string.Empty;

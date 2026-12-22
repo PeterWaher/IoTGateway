@@ -524,10 +524,11 @@ namespace Waher.Networking.XMPP.Contracts
 
 				return RsaEndpoint.Verify(Data, Signature, KeySize, this.clientPubKey);
 			}
-			else if (E2eEndpoint.TryCreateEndpoint(this.clientKeyName,
+			else if (E2eEndpoint.TryGetEndpoint(this.clientKeyName,
 				this.@namespace.Replace(":iot:leg:id:", ":iot:e2e:").Replace("urn:ieee:","urn:nf:"), out IE2eEndpoint Endpoint) &&
                 Endpoint is EllipticCurveEndpoint LocalEc)
 			{
+				// The shared endpoint suffices: verification uses the curve parameters, not the endpoint's own keys.
 				return LocalEc.Verify(Data, this.clientPubKey, Signature);
 			}
 			else

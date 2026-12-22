@@ -820,9 +820,8 @@ namespace Waher.Networking.XMPP.Contracts
 				{
 					byte[] RuntimePrivateKey = Convert.FromBase64String(RuntimeValue);
 
-					if (E2eEndpoint.TryCreateEndpoint(KeyName, KeyNamespace, out IE2eEndpoint Template))
+					if (E2eEndpoint.TryGetEndpoint(KeyName, KeyNamespace, out IE2eEndpoint Template))   // Shared: not disposed.
 					{
-						using (Template)
 						using (IE2eEndpoint RuntimeEndpoint = Template.CreatePrivate(RuntimePrivateKey))
 						{
 							if (AreEqual(RuntimeEndpoint.PublicKey, Endpoint.PublicKey))
@@ -856,7 +855,7 @@ namespace Waher.Networking.XMPP.Contracts
 
 			byte[] PrivateKey = State.PrivateKey;
 
-			if (PrivateKey is null || !E2eEndpoint.TryCreateEndpoint(State.KeyName,
+			if (PrivateKey is null || !E2eEndpoint.TryGetEndpoint(State.KeyName,
 				KeyNamespace, out IE2eEndpoint Template))
 			{
 				return null;

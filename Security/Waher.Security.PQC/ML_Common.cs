@@ -49,31 +49,36 @@ namespace Waher.Security.PQC
 		/// <summary>
 		/// Clears a byte array.
 		/// </summary>
-		/// <param name="Bin">Byte array</param>
+		/// <param name="Bin">Byte array. Can be null.</param>
 		protected static void Clear(byte[] Bin)
 		{
-			Array.Clear(Bin, 0, Bin.Length);
+			if (!(Bin is null))
+				Array.Clear(Bin, 0, Bin.Length);
 		}
 
 		/// <summary>
 		/// Clears a polynomial coefficient vector.
 		/// </summary>
-		/// <param name="f">Polynomial</param>
+		/// <param name="f">Polynomial. Can be null.</param>
 		protected static void Clear<T>(T[] f)
 		{
-			Array.Clear(f, 0, f.Length);
+			if (!(f is null))
+				Array.Clear(f, 0, f.Length);
 		}
 
 		/// <summary>
 		/// Clears a vector of polynomials.
 		/// </summary>
-		/// <param name="v">Vector of polynomials.</param>
+		/// <param name="v">Vector of polynomials. Can be null.</param>
 		protected static void Clear<T>(T[][] v)
 		{
-			int i, c = v.Length;
+			if (!(v is null))
+			{
+				int i, c = v.Length;
 
-			for (i = 0; i < c; i++)
-				Clear(v[i]);
+				for (i = 0; i < c; i++)
+					Clear(v[i]);
+			}
 		}
 
 		/// <summary>

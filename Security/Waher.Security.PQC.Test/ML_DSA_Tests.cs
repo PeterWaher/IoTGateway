@@ -7206,6 +7206,164 @@ namespace Waher.Security.PQC.Test
 			Console.Out.WriteLine(Benchmarker!.GetResultScriptMilliseconds());
 		}
 
+		/// <summary>
+		/// Private keys with coefficients in s1 or s2 outside of [-η,η] are malformed (FIPS
+		/// 204, §7.2, Algorithm 25), and must not be used for signing. Corresponds to the
+		/// Wycheproof test vectors "private key with s1 vector out of range" and "private key
+		/// with s2 vector out of range".
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-DSA-44", 4, 4, 2, 3)]
+		[DataRow("ML-DSA-65", 6, 5, 4, 4)]
+		[DataRow("ML-DSA-87", 8, 7, 2, 3)]
+		public void Test_16_PrivateKeyCheck(string ModelName, int k, int l, int η, int NrBits)
+		{
+			ML_DSA Model = ML_DSA.GetModel(ModelName);
+			ML_DSA_Keys Keys = Model.KeyGen();
+			byte[] Message = new byte[100];
+			int Polynomial;
+			int Value;
 
+			rnd.NextBytes(Message);
+
+			// s1 (l polynomials) is followed by s2 (k polynomials) in private keys. The first
+			// and last coefficients of each polynomial are tested. Coefficients are encoded as
+			// η minus the coefficient.
+
+			for (Polynomial = 0; Polynomial < l + k; Polynomial++)
+			{
+				foreach (int Coefficient in new int[] { 0, 255 })
+				{
+					int Index = (Polynomial << 8) + Coefficient;
+
+					// Coefficients at the limits of the interval are valid.
+
+					Model.Sign(EncodeCoefficient(Keys.PrivateKey, Index, NrBits, 0), Message, out _);
+					Model.Sign(EncodeCoefficient(Keys.PrivateKey, Index, NrBits, η << 1), Message, out _);
+
+					for (Value = (η << 1) + 1; Value < 1 << NrBits; Value++)
+					{
+						byte[] PrivateKey = EncodeCoefficient(Keys.PrivateKey, Index, NrBits, Value);
+
+						Assert.Throws<ArgumentException>(() => Model.Sign(PrivateKey, Message, out _));
+						Assert.Throws<ArgumentException>(() => Model.Sign(PrivateKey, Message, "SHA2-512", out _));
+						Assert.Throws<ArgumentException>(() => Model.Sign_Internal(PrivateKey, Message, false, null, out _));
+					}
+				}
+			}
+		}
+
+		private static byte[] EncodeCoefficient(byte[] PrivateKey, int Index, int NrBits, int Value)
+		{
+			byte[] Result = (byte[])PrivateKey.Clone();
+			int BitPos = (128 << 3) + Index * NrBits;   // s1 is preceded by ρ, K and tr.
+			int i;
+
+			for (i = 0; i < NrBits; i++, BitPos++)
+			{
+				if ((Value & (1 << i)) != 0)
+					Result[BitPos >> 3] |= (byte)(1 << (BitPos & 7));
+				else
+					Result[BitPos >> 3] &= (byte)~(1 << (BitPos & 7));
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// The seed returned with the keys is a copy: Callers can clear their own seed, without
+		/// affecting the keys.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-DSA-44")]
+		[DataRow("ML-DSA-65")]
+		[DataRow("ML-DSA-87")]
+		public void Test_17_ReturnedSeed(string ModelName)
+		{
+			ML_DSA Model = ML_DSA.GetModel(ModelName);
+			byte[] Seed = new byte[32];
+
+			rnd.NextBytes(Seed);
+
+			byte[] Copy = (byte[])Seed.Clone();
+			ML_DSA_Keys Keys = Model.KeyGen_Internal(Seed, true);
+
+			CollectionAssert.AreEqual(Copy, Seed);
+			Array.Clear(Seed);
+			CollectionAssert.AreEqual(Copy, Keys.Seed);
+
+			Assert.IsNull(Model.KeyGen_Internal(Copy, false).Seed);
+
+			Keys = Model.KeyGen(true);
+			ML_DSA_Keys Keys2 = Model.KeyGen_Internal(Keys.Seed, false);
+
+			CollectionAssert.AreEqual(Keys.PublicKey, Keys2.PublicKey);
+			CollectionAssert.AreEqual(Keys.PrivateKey, Keys2.PrivateKey);
+		}
+
+		/// <summary>
+		/// Sensitive intermediate values are cleared when signing and verifying (FIPS 204,
+		/// §3.6.3). Arrays that belong to the caller must not be cleared.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-DSA-44")]
+		[DataRow("ML-DSA-65")]
+		[DataRow("ML-DSA-87")]
+		public void Test_18_UnalteredArguments(string ModelName)
+		{
+			ML_DSA Model = ML_DSA.GetModel(ModelName);
+			ML_DSA_Keys Keys = Model.KeyGen(true);
+			byte[] Message = new byte[64];      // Can also be used as a precomputed μ.
+			byte[] Context = new byte[20];
+			byte[] Seed = new byte[32];
+
+			rnd.NextBytes(Message);
+			rnd.NextBytes(Context);
+			rnd.NextBytes(Seed);
+
+			byte[][] Arguments = [Keys.PublicKey, Keys.PrivateKey, Keys.Seed, Message, Context, Seed];
+			byte[][] Copies = [.. Arguments.Select(Argument => (byte[])Argument.Clone())];
+
+			AssertRepeatable(
+				() => Model.Sign(Keys, Message, Context, Seed, out _),
+				Signature => Model.Verify(Keys, Message, Signature, Context));
+
+			AssertRepeatable(
+				() => Model.Sign(Keys, Message, Context, Seed, "SHAKE-256", out _),
+				Signature => Model.Verify(Keys, Message, Signature, Context, "SHAKE-256"));
+
+			AssertRepeatable(
+				() => Model.Sign(Keys, new MemoryStream(Message), Context, Seed, "SHAKE-256", out _),
+				Signature => Model.Verify(Keys, new MemoryStream(Message), Signature, Context, "SHAKE-256"));
+
+			AssertRepeatable(
+				() => Model.Sign_Internal(Keys, Message, false, Seed, out _),
+				Signature => Model.Verify_Internal(Keys, Message, false, Signature));
+
+			AssertRepeatable(
+				() => Model.Sign_Internal(Keys, Message, true, Seed, out _),
+				Signature => Model.Verify_Internal(Keys, Message, true, Signature));
+
+			// Intermediate values are also cleared if no signature is calculated.
+
+			Assert.Throws<ArgumentException>(() => Model.Sign_Internal(Keys, Message, true, new byte[31], out _));
+
+			for (int i = 0; i < Arguments.Length; i++)
+				CollectionAssert.AreEqual(Copies[i], Arguments[i]);
+		}
+
+		private static void AssertRepeatable(Func<byte[]> Sign, Func<byte[], bool> Verify)
+		{
+			byte[] Signature = Sign();
+			byte[] Copy = (byte[])Signature.Clone();
+
+			Assert.IsTrue(Verify(Signature));
+			Assert.IsTrue(Verify(Signature));
+			CollectionAssert.AreEqual(Copy, Signature);
+			CollectionAssert.AreEqual(Copy, Sign());
+
+			Copy[0] ^= 1;
+			Assert.IsFalse(Verify(Copy));
+		}
 	}
 }

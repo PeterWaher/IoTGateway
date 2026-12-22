@@ -506,7 +506,28 @@ namespace Waher.Security.PQC
 			if (η < 2 || η > 3)
 				throw new ArgumentOutOfRangeException(nameof(η), "η must be either 2 or 3.");
 
-			return SamplePolyCBD(CreateSeed(η << 6));
+			byte[] Seed = CreateSeed(η << 6);
+			ushort[] Result = SamplePolyCBD(Seed);
+			Clear(Seed);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Samples the coefficient array of a polynomial 𝑓 ∈ 𝑅𝑞, using the output of the
+		/// pseudorandom function (PRF) as seed. The output is cleared afterwards.
+		/// </summary>
+		/// <param name="Seed">32-byte input to the pseudorandom function.</param>
+		/// <param name="Data">1-byte input to the pseudorandom function.</param>
+		/// <param name="η">Can be 2 or 3.</param>
+		/// <returns>Sample polynomial</returns>
+		private static ushort[] SamplePolyCBD(byte[] Seed, byte Data, int η)
+		{
+			byte[] Bin = PRF(Seed, Data, η);
+			ushort[] Result = SamplePolyCBD(Bin);
+			Clear(Bin);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -820,10 +841,10 @@ namespace Waher.Security.PQC
 			Clear(B);
 
 			for (i = 0; i < this.k; i++)
-				s[i] = SamplePolyCBD(PRF(σ, N++, this.η1));
+				s[i] = SamplePolyCBD(σ, N++, this.η1);
 
 			for (i = 0; i < this.k; i++)
-				e[i] = SamplePolyCBD(PRF(σ, N++, this.η1));
+				e[i] = SamplePolyCBD(σ, N++, this.η1);
 
 			NTT(s);
 			NTT(e);
@@ -944,7 +965,7 @@ namespace Waher.Security.PQC
 
 			if (Â is null)
 			{
-				Keys.Â = Â = new ushort[this.k, this.k][];
+				Â = new ushort[this.k, this.k][];
 
 				byte[] B = new byte[34];
 				Buffer.BlockCopy(ρ, 0, B, 0, 32);
@@ -961,17 +982,21 @@ namespace Waher.Security.PQC
 				}
 
 				Clear(B);
+
+				// Stored when complete, as other threads can use the same keys.
+
+				Keys.Â = Â;
 			}
 			else if (Â.GetLength(0) != this.k || Â.GetLength(1) != this.k)
 				throw new ArgumentException("Matrix Â must be " + this.k + "x" + this.k + ".", nameof(Â));
 
 			for (i = 0; i < this.k; i++)
-				y[i] = SamplePolyCBD(PRF(Seed, N++, this.η1));
+				y[i] = SamplePolyCBD(Seed, N++, this.η1);
 
 			for (i = 0; i < this.k; i++)
-				e1[i] = SamplePolyCBD(PRF(Seed, N++, this.η2));
+				e1[i] = SamplePolyCBD(Seed, N++, this.η2);
 
-			e2 = SamplePolyCBD(PRF(Seed, N++, this.η2));
+			e2 = SamplePolyCBD(Seed, N++, this.η2);
 
 			NTT(y);
 
@@ -1019,6 +1044,17 @@ namespace Waher.Security.PQC
 
 			Compress(v, this.dᵥ);
 			ByteEncode(v, this.dᵥ, CipherText, dᵤk32);
+
+			// Only the cipher text can remain in memory. (§3.3)
+
+			Clear(t);
+			Clear(ρ);
+			Clear(y);
+			Clear(e1);
+			Clear(e2);
+			Clear(μ);
+			Clear(u);
+			Clear(v);
 
 			return CipherText;
 		}
@@ -1077,7 +1113,14 @@ namespace Waher.Security.PQC
 			AddTo(w, v);
 
 			Compress(w, 1);
-			return ByteEncode(w, 1);
+			byte[] Result = ByteEncode(w, 1);
+
+			Clear(s);
+			Clear(u);
+			Clear(v);
+			Clear(w);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -1104,11 +1147,8 @@ namespace Waher.Security.PQC
 
 			ML_KEM_Keys Result = this.KeyGen_Internal(d, z, ReturnSeed);
 
-			if (!ReturnSeed)
-			{
-				Clear(d);
-				Clear(z);
-			}
+			Clear(d);
+			Clear(z);
 
 			return Result;
 		}
@@ -1148,8 +1188,11 @@ namespace Waher.Security.PQC
 			Buffer.BlockCopy(Keys.EncryptionKey, 0, DecryptionKey, Pos, Pos + 32);
 			Pos += Pos + 32;
 
+			Clear(Keys.DecryptionKey);
+
 			byte[] Bin = H(Keys.EncryptionKey);
 			Buffer.BlockCopy(Bin, 0, DecryptionKey, Pos, 32);
+			Clear(Bin);
 			Pos += 32;
 
 			Buffer.BlockCopy(z, 0, DecryptionKey, Pos, 32);
@@ -1185,7 +1228,12 @@ namespace Waher.Security.PQC
 			Buffer.BlockCopy(Seed, 0, d, 0, 32);
 			Buffer.BlockCopy(Seed, 32, z, 0, 32);
 
-			return this.KeyGen_Internal(d, z, ReturnSeed);
+			ML_KEM_Keys Result = this.KeyGen_Internal(d, z, ReturnSeed);
+
+			Clear(d);
+			Clear(z);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -1335,12 +1383,15 @@ namespace Waher.Security.PQC
 			Buffer.BlockCopy(DecapsulationKey, Pos, h, 0, 32);
 
 			byte[] m = this.K_PKE_Decrypt(DecryptionKey, c);
+			Clear(DecryptionKey);
 
 			byte[] Bin = new byte[64];
 			Buffer.BlockCopy(m, 0, Bin, 0, 32);
 			Buffer.BlockCopy(h, 0, Bin, 32, 32);
+			Clear(h);
 
 			byte[] Bin2 = G(Bin);
+			Clear(Bin);
 
 			byte[] K = new byte[32];
 			Buffer.BlockCopy(Bin2, 0, K, 0, 32);
@@ -1363,6 +1414,7 @@ namespace Waher.Security.PQC
             byte[] c2 = this.K_PKE_Encrypt(EncryptionKey, m, r);
 			Clear(m);
 			Clear(r);
+			Clear(EncryptionKey);
 
             int diff = 0;
 

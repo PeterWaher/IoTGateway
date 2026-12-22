@@ -1,4 +1,5 @@
-﻿using Waher.Runtime.Inventory;
+﻿using System.Security.Cryptography;
+using Waher.Runtime.Inventory;
 using Waher.Runtime.Profiling;
 using Waher.Script;
 
@@ -1770,5 +1771,126 @@ namespace Waher.Security.PQC.Test
 			Console.Out.WriteLine(Benchmarker!.GetResultScriptMilliseconds());
 		}
 
+		/// <summary>
+		/// The seed returned with the keys is a copy: Callers can clear their own seed, without
+		/// affecting the keys.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-KEM-512")]
+		[DataRow("ML-KEM-768")]
+		[DataRow("ML-KEM-1024")]
+		public void Test_10_ReturnedSeed(string ModelName)
+		{
+			ML_KEM Model = ML_KEM.GetModel(ModelName);
+			byte[] Seed = RandomNumberGenerator.GetBytes(64);
+			byte[] Copy = (byte[])Seed.Clone();
+			ML_KEM_Keys Keys = Model.KeyGen_FromSeed(Seed, true);
+
+			CollectionAssert.AreEqual(Copy, Seed);
+			Array.Clear(Seed);
+			CollectionAssert.AreEqual(Copy, Keys.Seed);
+
+			Assert.IsNull(Model.KeyGen_FromSeed(Copy, false).Seed);
+
+			Keys = Model.KeyGen(true);
+			ML_KEM_Keys Keys2 = Model.KeyGen_FromSeed(Keys.Seed, false);
+
+			CollectionAssert.AreEqual(Keys.EncapsulationKey, Keys2.EncapsulationKey);
+			CollectionAssert.AreEqual(Keys.DecapsulationKey, Keys2.DecapsulationKey);
+		}
+
+		/// <summary>
+		/// Intermediate values are cleared (FIPS 203, §3.3). Arrays that belong to the caller
+		/// must not be cleared.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-KEM-512")]
+		[DataRow("ML-KEM-768")]
+		[DataRow("ML-KEM-1024")]
+		public void Test_11_UnalteredArguments(string ModelName)
+		{
+			ML_KEM Model = ML_KEM.GetModel(ModelName);
+			byte[] d = RandomNumberGenerator.GetBytes(32);
+			byte[] z = RandomNumberGenerator.GetBytes(32);
+			byte[] m = RandomNumberGenerator.GetBytes(32);
+			byte[] r = RandomNumberGenerator.GetBytes(32);
+			ML_KEM_Keys Keys = Model.KeyGen_Internal(d, z, true);
+			ML_KEM_Encapsulation Encapsulation = Model.Encapsulate_Internal(Keys, m);
+			byte[] Modified = (byte[])Encapsulation.CipherText.Clone();
+			int i;
+
+			Modified[0] ^= 1;
+
+			// Modified cipher texts are implicitly rejected.
+
+			byte[] Rejected = Model.Decapsulate(Keys.DecapsulationKey, Modified);
+			CollectionAssert.AreNotEqual(Encapsulation.SharedSecret, Rejected);
+
+			K_PKE_Keys PkeKeys = Model.K_PKE_KeyGen(d);
+			byte[] CipherText = Model.K_PKE_Encrypt(PkeKeys.EncryptionKey, m, r);
+
+			byte[][] Arguments = [d, z, m, r, Keys.EncapsulationKey, Keys.DecapsulationKey, Keys.Seed,
+				Encapsulation.CipherText, Encapsulation.SharedSecret, Modified, Rejected,
+				PkeKeys.EncryptionKey, PkeKeys.DecryptionKey, CipherText];
+			byte[][] Copies = [.. Arguments.Select(Argument => (byte[])Argument.Clone())];
+
+			for (i = 0; i < 2; i++)
+			{
+				ML_KEM_Keys Keys2 = Model.KeyGen_Internal(d, z, true);
+				CollectionAssert.AreEqual(Keys.EncapsulationKey, Keys2.EncapsulationKey);
+				CollectionAssert.AreEqual(Keys.DecapsulationKey, Keys2.DecapsulationKey);
+
+				ML_KEM_Encapsulation Encapsulation2 = i == 0 ?
+					Model.Encapsulate_Internal(Keys, m) :
+					Model.Encapsulate_Internal(Keys.EncapsulationKey, m);
+				CollectionAssert.AreEqual(Encapsulation.CipherText, Encapsulation2.CipherText);
+				CollectionAssert.AreEqual(Encapsulation.SharedSecret, Encapsulation2.SharedSecret);
+
+				CollectionAssert.AreEqual(Encapsulation.SharedSecret, Model.Decapsulate(Keys.DecapsulationKey, Encapsulation.CipherText));
+				CollectionAssert.AreEqual(Rejected, Model.Decapsulate(Keys.DecapsulationKey, Modified));
+
+				CollectionAssert.AreEqual(CipherText, Model.K_PKE_Encrypt(PkeKeys.EncryptionKey, m, r));
+				CollectionAssert.AreEqual(m, Model.K_PKE_Decrypt(PkeKeys.DecryptionKey, CipherText));
+			}
+
+			for (i = 0; i < Arguments.Length; i++)
+				CollectionAssert.AreEqual(Copies[i], Arguments[i]);
+		}
+
+		/// <summary>
+		/// Threads can share keys. The matrix is calculated when an encapsulation key is first
+		/// used, and must not be seen by other threads before it is complete.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ML-KEM-512")]
+		[DataRow("ML-KEM-768")]
+		[DataRow("ML-KEM-1024")]
+		public void Test_12_SharedKeys(string ModelName)
+		{
+			ML_KEM Model = ML_KEM.GetModel(ModelName);
+			ML_KEM_Keys Keys = Model.KeyGen();
+			Task<ML_KEM_Encapsulation>[] Tasks = new Task<ML_KEM_Encapsulation>[4];
+			int i, j;
+
+			for (i = 0; i < 100; i++)
+			{
+				ML_KEM_Keys SharedKeys = ML_KEM_Keys.FromEncapsulationKey(Keys.EncapsulationKey);
+
+				for (j = 0; j < Tasks.Length; j++)
+					Tasks[j] = Task.Run(() => Model.Encapsulate(SharedKeys));
+
+				while (SharedKeys.Â is null && !Tasks[0].IsCompleted)
+					Thread.SpinWait(1);
+
+				foreach (ushort[] Polynomial in SharedKeys.Â!)
+					Assert.IsNotNull(Polynomial);
+
+				foreach (Task<ML_KEM_Encapsulation> T in Tasks)
+				{
+					CollectionAssert.AreEqual(T.Result.SharedSecret,
+						Model.Decapsulate(Keys.DecapsulationKey, T.Result.CipherText));
+				}
+			}
+		}
 	}
 }

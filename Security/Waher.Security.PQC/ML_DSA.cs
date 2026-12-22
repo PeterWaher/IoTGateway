@@ -156,9 +156,7 @@ namespace Waher.Security.PQC
 			byte[] ξ = CreateSeed();
 
 			ML_DSA_Keys Result = this.KeyGen_Internal(ξ, ReturnSeed);
-
-			if (!ReturnSeed)
-				Clear(ξ);
+			Clear(ξ);
 
 			return Result;
 		}
@@ -223,10 +221,15 @@ namespace Waher.Security.PQC
 			out int RejectionCount)
 		{
 			byte[] ξ = CreateSeed();
-			byte[] Result = this.Sign(Keys, Message, Context, ξ, out RejectionCount);
-			Clear(ξ);
 
-			return Result;
+			try
+			{
+				return this.Sign(Keys, Message, Context, ξ, out RejectionCount);
+			}
+			finally
+			{
+				Clear(ξ);
+			}
 		}
 
 		/// <summary>
@@ -286,7 +289,14 @@ namespace Waher.Security.PQC
 
 			Buffer.BlockCopy(Message, 0, Bin, 2 + ContextLen, MessageLen);
 
-			return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			try
+			{
+				return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		/// <summary>
@@ -361,7 +371,14 @@ namespace Waher.Security.PQC
 
 			Buffer.BlockCopy(Message, 0, Bin, 2 + ContextLen, MessageLen);
 
-			return this.Verify_Internal(Keys, Bin, false, Signature);
+			try
+			{
+				return this.Verify_Internal(Keys, Bin, false, Signature);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		/// <summary>
@@ -430,12 +447,16 @@ namespace Waher.Security.PQC
 			string HashAlgorithm, out int RejectionCount)
 		{
 			byte[] ξ = CreateSeed();
-			byte[] Result = this.Sign(Keys, Message, Context, ξ, HashAlgorithm,
-				out RejectionCount);
 
-			Clear(ξ);
-
-			return Result;
+			try
+			{
+				return this.Sign(Keys, Message, Context, ξ, HashAlgorithm,
+					out RejectionCount);
+			}
+			finally
+			{
+				Clear(ξ);
+			}
 		}
 
 		/// <summary>
@@ -507,8 +528,16 @@ namespace Waher.Security.PQC
 			Pos += OidLen;
 
 			Buffer.BlockCopy(Message, 0, Bin, Pos, MessageLen);
+			Clear(Message);     // Hash digest
 
-			return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			try
+			{
+				return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		/// <summary>
@@ -544,12 +573,16 @@ namespace Waher.Security.PQC
 			string HashAlgorithm, out int RejectionCount)
 		{
 			byte[] ξ = CreateSeed();
-			byte[] Result = this.Sign(Keys, Message, Context, ξ, HashAlgorithm,
-				out RejectionCount);
 
-			Clear(ξ);
-
-			return Result;
+			try
+			{
+				return this.Sign(Keys, Message, Context, ξ, HashAlgorithm,
+					out RejectionCount);
+			}
+			finally
+			{
+				Clear(ξ);
+			}
 		}
 
 		/// <summary>
@@ -622,8 +655,16 @@ namespace Waher.Security.PQC
 			Pos += OidLen;
 
 			Buffer.BlockCopy(Message2, 0, Bin, Pos, Message2Len);
+			Clear(Message2);
 
-			return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			try
+			{
+				return this.Sign_Internal(Keys, Bin, false, Seed, out RejectionCount);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		private static bool TryGetHashFunction(string Name, out HashFunctionArray H, out byte[] Oid)
@@ -858,8 +899,16 @@ namespace Waher.Security.PQC
 			Pos += OidLen;
 
 			Buffer.BlockCopy(Message, 0, Bin, Pos, MessageLen);
+			Clear(Message);     // Hash digest
 
-			return this.Verify_Internal(Keys, Bin, false, Signature);
+			try
+			{
+				return this.Verify_Internal(Keys, Bin, false, Signature);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		/// <summary>
@@ -923,8 +972,16 @@ namespace Waher.Security.PQC
 			Pos += OidLen;
 
 			Buffer.BlockCopy(Message2, 0, Bin, Pos, Message2Len);
+			Clear(Message2);
 
-			return this.Verify_Internal(Keys, Bin, false, Signature);
+			try
+			{
+				return this.Verify_Internal(Keys, Bin, false, Signature);
+			}
+			finally
+			{
+				Clear(Bin);
+			}
 		}
 
 		/// <summary>
@@ -1029,6 +1086,7 @@ namespace Waher.Security.PQC
 			byte[] PrivateKey = this.PrivateKeyEncode(ρ, K, tr, s1, s2, t0);
 
 			Clear(Bin2);
+			Clear(NTTs1);
 			Clear(t);
 			Clear(ρ);
 			Clear(K);
@@ -1036,7 +1094,10 @@ namespace Waher.Security.PQC
 			Clear(s2);
 			Clear(t0);
 
-			return new ML_DSA_Keys(Â, PublicKey, PrivateKey, ReturnSeed ? ξ : null);
+			// A copy of the seed is returned, to allow the caller to clear its own seed.
+
+			return new ML_DSA_Keys(Â, PublicKey, PrivateKey,
+				ReturnSeed ? (byte[])ξ.Clone() : null);
 		}
 
 		/// <summary>
@@ -1184,7 +1245,8 @@ namespace Waher.Security.PQC
 		/// <param name="s2">Polynomials</param>
 		/// <param name="tr">Polynomials</param>
 		/// <param name="t0">Polynomials to encode.</param>
-		/// <returns>If private key could be decoded.</returns>
+		/// <returns>If private key could be decoded. Malformed private keys, with coefficients
+		/// in s1 or s2 outside of [-η,η], are rejected.</returns>
 		private bool TryDecodePrivateKey(byte[] PrivateKey, out byte[] ρ, out byte[] K,
 			out byte[] tr, out short[][] s1, out short[][] s2, out short[][] t0)
 		{
@@ -1235,7 +1297,48 @@ namespace Waher.Security.PQC
 				Pos += BitUnpack(t0[i], PrivateKey, Pos, a, b);
 			}
 
-			return Pos == this.privateKeySize;
+			// Malformed private keys can contain coefficients in s1 and s2 that lie outside of
+			// [-η,η]. (t0 is always in the correct range.) Such keys must not be used: The bound
+			// β=τ*η, used when signing to reject signatures that would reveal information about
+			// the private key, does not hold for them.
+
+			if (Pos != this.privateKeySize ||
+				!this.InPrivateKeyRange(s1) ||
+				!this.InPrivateKeyRange(s2))
+			{
+				Clear(K);
+				Clear(s1);
+				Clear(s2);
+				Clear(t0);
+
+				return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Checks that the coefficients of a vector of polynomials in a private key (s1 or
+		/// s2) lie in the interval [-η,η]. All coefficients are checked, regardless of
+		/// result, to avoid revealing the position of an invalid coefficient.
+		/// </summary>
+		/// <param name="s">Vector of polynomials.</param>
+		/// <returns>If all coefficients lie in the interval.</returns>
+		private bool InPrivateKeyRange(short[][] s)
+		{
+			int i, j, c = s.Length;
+			int Check = 0;
+			short[] f;
+
+			for (i = 0; i < c; i++)
+			{
+				f = s[i];
+
+				for (j = 0; j < n; j++)
+					Check |= (this.η - f[j]) | (this.η + f[j]);   // Negative if outside of interval.
+			}
+
+			return Check >= 0;
 		}
 
 		/// <summary>
@@ -1319,6 +1422,8 @@ namespace Waher.Security.PQC
 			}
 			else
 				throw new InvalidOperationException("Invalid η.");
+
+			Context.Clear();
 
 			return Result;
 		}
@@ -2228,55 +2333,98 @@ namespace Waher.Security.PQC
 				throw new ArgumentException("Invalid private key.", nameof(Keys));
 			}
 
-			if (Seed is null)
-				Seed = new byte[32];
-			else if (Seed.Length != 32)
-				throw new ArgumentException("Seed must be 32 bytes long.", nameof(Seed));
+			uint[][] NTTs1 = null;
+			uint[][] NTTs2 = null;
+			uint[][] NTTt0 = null;
+			byte[] Bin = null;
+			byte[] μ = null;
+			byte[] ρ2 = null;
 
+			// Intermediate values can reveal the private key, or the message, and must be
+			// destroyed, even if no signature is calculated. (§3.6.3 and Appendix C)
+
+			try
+			{
+				if (Seed is null)
+					Seed = new byte[32];
+				else if (Seed.Length != 32)
+					throw new ArgumentException("Seed must be 32 bytes long.", nameof(Seed));
+
+				NTTs1 = NTT(s1);
+				NTTs2 = NTT(s2);
+				NTTt0 = NTT(t0);
+
+				uint[,][] Â = Keys.Â;
+
+				if (Â is null)
+					Keys.Â = Â = this.ExpandÂ(ρ);
+				else if (Â.GetLength(0) != this.k || Â.GetLength(1) != this.l)
+					throw new ArgumentException("Matrix Â must be " + this.k + "x" + this.l + ".", nameof(Â));
+
+				if (μPrecomputed)
+					μ = Message;
+				else
+				{
+					int MessageLen = Message.Length;
+					Bin = new byte[64 + MessageLen];
+
+					Buffer.BlockCopy(tr, 0, Bin, 0, 64);
+					Buffer.BlockCopy(Message, 0, Bin, 64, MessageLen);
+
+					μ = H(Bin, 64);
+					Clear(Bin);
+				}
+
+				Bin = new byte[128];
+				Buffer.BlockCopy(K, 0, Bin, 0, 32);
+				Buffer.BlockCopy(Seed, 0, Bin, 32, 32);
+				Buffer.BlockCopy(μ, 0, Bin, 64, 64);
+
+				ρ2 = H(Bin, 64);
+				Clear(Bin);
+
+				return this.CalculateSignature(Â, NTTs1, NTTs2, NTTt0, μ, ρ2,
+					out RejectionCount);
+			}
+			finally
+			{
+				Clear(ρ);
+				Clear(K);
+				Clear(tr);
+				Clear(s1);
+				Clear(s2);
+				Clear(t0);
+				Clear(NTTs1);
+				Clear(NTTs2);
+				Clear(NTTt0);
+				Clear(Bin);
+				Clear(ρ2);
+
+				if (!μPrecomputed)
+					Clear(μ);
+			}
+		}
+
+		/// <summary>
+		/// Calculates a signature. Signatures are calculated until one is found that does not
+		/// reveal information about the private key.
+		/// (Rejection sampling loop of Algorithm 7, §6.2)
+		/// </summary>
+		/// <param name="Â">Matrix, as defined in §6.1.</param>
+		/// <param name="NTTs1">NTT(s1)</param>
+		/// <param name="NTTs2">NTT(s2)</param>
+		/// <param name="NTTt0">NTT(t0)</param>
+		/// <param name="μ">Message representative</param>
+		/// <param name="ρ2">Private random seed</param>
+		/// <param name="RejectionCount">Rejection count.</param>
+		/// <returns>Signature</returns>
+		private byte[] CalculateSignature(uint[,][] Â, uint[][] NTTs1, uint[][] NTTs2,
+			uint[][] NTTt0, byte[] μ, byte[] ρ2, out int RejectionCount)
+		{
 			RejectionCount = 0;
 
-			uint[][] NTTs1 = NTT(s1);
-			uint[][] NTTs2 = NTT(s2);
-			uint[][] NTTt0 = NTT(t0);
-
-			uint[,][] Â = Keys.Â;
-
-			if (Â is null)
-				Keys.Â = Â = this.ExpandÂ(ρ);
-			else if (Â.GetLength(0) != this.k || Â.GetLength(1) != this.l)
-				throw new ArgumentException("Matrix Â must be " + this.k + "x" + this.l + ".", nameof(Â));
-
-			byte[] μ;
-			byte[] Bin;
-			bool Clearμ;
-
-			if (μPrecomputed)
-			{
-				μ = Message;
-				Clearμ = false;
-			}
-			else
-			{
-				int MessageLen = Message.Length;
-				Bin = new byte[64 + MessageLen];
-
-				Buffer.BlockCopy(tr, 0, Bin, 0, 64);
-				Buffer.BlockCopy(Message, 0, Bin, 64, MessageLen);
-
-				μ = H(Bin, 64);
-				Clear(Bin);
-				Clearμ = true;
-			}
-
-			Bin = new byte[128];
-			Buffer.BlockCopy(K, 0, Bin, 0, 32);
-			Buffer.BlockCopy(Seed, 0, Bin, 32, 32);
-			Buffer.BlockCopy(μ, 0, Bin, 64, 64);
-
-			byte[] ρ2 = H(Bin, 64);
-			Clear(Bin);
-
 			uint κ = 0;
+			byte[] Bin;
 			byte[] h = null;
 			byte[] cSeed = null;
 			uint[][] z = null;
@@ -2289,9 +2437,6 @@ namespace Waher.Security.PQC
 					throw new InvalidOperationException("Unable to calculate signature.");
 
 				uint[][] y = this.ExpandMask(ρ2, (ushort)κ);
-
-				if (!(z is null))
-					Clear(z);
 
 				z = Clone(y);
 				NTT(y);
@@ -2375,23 +2520,29 @@ namespace Waher.Security.PQC
 
 				Clear(y);
 				Clear(w);
+				Clear(w1);
+				Clear(c);
+				Clear(NTTc);
 				Clear(cs1);
 				Clear(cs2);
+
+				if (!Found)
+				{
+					Clear(cSeed);
+					Clear(z);
+					Clear(h);
+				}
 
 				κ += this.l;
 			}
 
-			if (Clearμ)
-				Clear(μ);
+			byte[] Signature = this.EncodeSignature(cSeed, z, h);
 
-			Clear(tr);
-			Clear(ρ);
-			Clear(K);
-			Clear(NTTs1);
-			Clear(NTTs2);
-			Clear(NTTt0);
+			Clear(cSeed);
+			Clear(z);
+			Clear(h);
 
-			return this.EncodeSignature(cSeed, z, h);
+			return Signature;
 		}
 
 		private static uint[][] Clone(uint[][] v)
@@ -2524,7 +2675,10 @@ namespace Waher.Security.PQC
 
 				y[r] = new uint[n];
 				BitUnpack(y[r], v, 0, this.γ1 - 1, this.γ1, true);
+				Clear(v);
 			}
+
+			Clear(ρ1);
 
 			return y;
 		}
@@ -2537,7 +2691,8 @@ namespace Waher.Security.PQC
 		/// <returns>High-order bits.</returns>
 		private short[][] HighBits(uint[][] w)
 		{
-			this.Decompose(w, out _, out short[][] Result);
+			this.Decompose(w, out int[][] w0, out short[][] Result);
+			Clear(w0);
 			return Result;
 		}
 
@@ -2549,7 +2704,8 @@ namespace Waher.Security.PQC
 		/// <returns>High-order bits.</returns>
 		private int[][] LowBits(uint[][] w)
 		{
-			this.Decompose(w, out int[][] Result, out _);
+			this.Decompose(w, out int[][] Result, out short[][] w1);
+			Clear(w1);
 			return Result;
 		}
 
@@ -2628,6 +2784,9 @@ namespace Waher.Security.PQC
 				}
 			}
 
+			Context.Clear();
+			Clear(s);
+
 			return c;
 		}
 
@@ -2666,7 +2825,13 @@ namespace Waher.Security.PQC
 					if (f[j] != g[j])
 					{
 						if (Index >= this.ω)
+						{
+							Clear(r1);
+							Clear(v1);
+							Clear(y);
+
 							return null;        // ???
+						}
 
 						y[Index++] = (byte)j;
 					}
@@ -2674,6 +2839,9 @@ namespace Waher.Security.PQC
 
 				y[this.ω + i] = Index;
 			}
+
+			Clear(r1);
+			Clear(v1);
 
 			return y;
 		}
@@ -2743,9 +2911,25 @@ namespace Waher.Security.PQC
 				return false;
 			}
 
-			if (InfinityNorm(z) >= this.γ1 - this.β)
-				return false;
+			// Intermediate values are cleared, as signatures and messages can be confidential.
+			// (§3.6.3)
 
+			try
+			{
+				return InfinityNorm(z) < this.γ1 - this.β &&
+					this.Verify_Internal(Keys, ρ, t1, Message, μPrecomputed, cSeed, z, h);
+			}
+			finally
+			{
+				Clear(cSeed);
+				Clear(z);
+				Clear(h);
+			}
+		}
+
+		private bool Verify_Internal(ML_DSA_Keys Keys, byte[] ρ, short[][] t1, byte[] Message,
+			bool μPrecomputed, byte[] cSeed, uint[][] z, bool[][] h)
+		{
 			uint[,][] Â = Keys.Â;
 
 			if (Â is null)
@@ -2768,6 +2952,7 @@ namespace Waher.Security.PQC
 				Buffer.BlockCopy(Message, 0, Bin, 64, MessageLen);
 
 				μ = H(Bin, 64);
+				Clear(Bin);
 			}
 
 			short[] c = this.SampleInBall(cSeed);
@@ -2810,14 +2995,22 @@ namespace Waher.Security.PQC
 
 			int cLen = this.λ >> 2;
 			byte[] cSeed2 = H(Bin, cLen);
+			bool Result = true;
 
-			for (i = 0; i < cLen; i++)
-			{
-				if (cSeed[i] != cSeed2[i])
-					return false;
-			}
+			for (i = 0; i < cLen && Result; i++)
+				Result = cSeed[i] == cSeed2[i];
 
-			return true;
+			Clear(Bin);
+			Clear(cSeed2);
+			Clear(c);
+			Clear(NTTc);
+			Clear(w);
+			Clear(w1);
+
+			if (!μPrecomputed)
+				Clear(μ);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -2863,6 +3056,9 @@ namespace Waher.Security.PQC
 						f[j] = r1;
 				}
 			}
+
+			Clear(r0v);
+			Clear(r1v);
 
 			return Result;
 		}

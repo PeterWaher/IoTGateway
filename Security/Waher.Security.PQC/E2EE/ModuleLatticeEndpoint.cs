@@ -317,6 +317,8 @@ namespace Waher.Security.PQC.E2EE
 		/// <param name="Secret">96-byte secret.</param>
 		/// <param name="KemKeys">Keys for key exchange</param>
 		/// <param name="DsaKeys">Keys for digital signatures.</param>
+		/// <exception cref="ArgumentException">If the secret does not have the correct length,
+		/// or if its ML-DSA seed is missing, i.e. only contains zeros.</exception>
 		protected void GeneratePrivateKeys(byte[] Secret, out ML_KEM_Keys KemKeys,
 			out ML_DSA_Keys DsaKeys)
 		{
@@ -325,6 +327,18 @@ namespace Waher.Security.PQC.E2EE
 
 			if (Secret.Length == 96)
 			{
+				// Version 1.3.0 and earlier exported zeros instead of the ML-DSA seed, if the
+				// endpoint had been created using a private key. Such a private key must not be
+				// used, as anyone can calculate its signing key.
+
+				byte b = 0;
+
+				for (int i = 64; i < 96; i++)
+					b |= Secret[i];
+
+				if (b == 0)
+					throw new ArgumentException("Invalid private key. The ML-DSA seed is missing.", nameof(Secret));
+
 				byte[] SeedKem = new byte[64];
 				byte[] SeedDsa = new byte[32];
 

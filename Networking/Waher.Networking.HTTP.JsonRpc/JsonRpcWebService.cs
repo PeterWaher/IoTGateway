@@ -956,12 +956,18 @@ namespace Waher.Networking.HTTP.JsonRpc
 			Markdown.AppendLine();
 
 			HashSet<Type> TypesToDocument2 = TypesToDocument;
+			HashSet<Type> TypesDocumented = new HashSet<Type>();
 			TypesToDocument = new HashSet<Type>();
 
 			while (TypesToDocument2.Count > 0)
 			{
 				foreach (Type T in TypesToDocument2)
 				{
+					if (TypesDocumented.Contains(T))
+						continue;
+
+					TypesDocumented.Add(T);
+
 					Markdown.AppendLine("<section>");
 					Markdown.AppendLine();
 					Markdown.Append("### `");

@@ -623,6 +623,87 @@ namespace Waher.Networking.XMPP.Test
 			*/
 		}
 
+		[TestMethod]
+		[DataRow("ml192")]
+		[DataRow("ml256")]
+		public async Task ContractsClient_State_Test_25_SnapshotOfPersistedKeyIsCompleteAfterRotation(string KeyName)
+		{
+			byte[] PrivateKey = await GetRuntimePrivateKeyAsync(this.contractsClient, KeyName);
+
+			// Endpoint created from the persisted private key, as after a restart.
+			using IE2eEndpoint Endpoint = CreatePrivateEndpoint(KeyName, E2eEndpoint.IoTHarmonizationE2ECurrent, PrivateKey);
+
+			await AwaitOrTimeout(this.contractsClient.GenerateNewKeys(), "GenerateNewKeys");
+
+			LegalIdentityState State = new()
+			{
+				BareJid = this.client.BareJID,
+				LegalId = "persisted-key-id",
+				PublicKey = (byte[])Endpoint.PublicKey.Clone(),
+				State = IdentityState.Approved,
+				Timestamp = DateTime.UtcNow
+			};
+
+			Assert.IsTrue(await InvokeSetLegalIdentityKeySnapshotAsync(this.contractsClient, State, Endpoint));
+			Assert.AreSequenceEqual(PrivateKey, State.PrivateKey);
+		}
+
+		[TestMethod]
+		[DataRow("ml192", false)]
+		[DataRow("ml192", true)]
+		[DataRow("ml256", false)]
+		[DataRow("ml256", true)]
+		public async Task ContractsClient_State_Test_26_SnapshotWithoutSignatureSeedIsReplaced(string KeyName, bool Rotate)
+		{
+			byte[] PrivateKey = await GetRuntimePrivateKeyAsync(this.contractsClient, KeyName);
+			using IE2eEndpoint Endpoint = CreatePrivateEndpoint(KeyName, E2eEndpoint.IoTHarmonizationE2ECurrent, PrivateKey);
+
+			await InsertStateWithoutSignatureSeedAsync(this.client.BareJID, "damaged-id", IdentityState.Approved, Endpoint, PrivateKey);
+
+			if (Rotate)
+				await AwaitOrTimeout(this.contractsClient.GenerateNewKeys(), "GenerateNewKeys");
+
+			Assert.IsTrue(await AwaitOrTimeout(this.contractsClient.HasPrivateKey("damaged-id"), "HasPrivateKey"));
+
+			LegalIdentityState State = await GetStateAsync(this.client.BareJID, "damaged-id");
+			Assert.AreSequenceEqual(PrivateKey, State.PrivateKey);
+			Assert.AreSequenceEqual(Endpoint.PublicKey, State.PublicKey);
+
+			byte[] Data = Encoding.UTF8.GetBytes("contracts-client-state-test");
+			byte[] Signature = await AwaitOrTimeout(this.contractsClient.SignAsync(Data, SignWith.LatestApprovedId), "SignAsync");
+			Assert.IsTrue(Endpoint.Verify(Data, Signature));
+		}
+
+		[TestMethod]
+		[DataRow("ml192")]
+		[DataRow("ml256")]
+		public async Task ContractsClient_State_Test_27_SnapshotWithoutSignatureSeedIsNotUsedWhenKeyIsLost(string KeyName)
+		{
+			byte[] PrivateKey = await GetRuntimePrivateKeyAsync(this.contractsClient, KeyName);
+			using IE2eEndpoint Endpoint = CreatePrivateEndpoint(KeyName, E2eEndpoint.IoTHarmonizationE2ECurrent, PrivateKey);
+
+			await InsertStateWithoutSignatureSeedAsync(this.client.BareJID, "approved-id", IdentityState.Approved, Endpoint, PrivateKey);
+			await InsertStateWithoutSignatureSeedAsync(this.client.BareJID, "obsoleted-id", IdentityState.Obsoleted, Endpoint, PrivateKey);
+
+			LegalIdentityState Obsoleted = await GetStateAsync(this.client.BareJID, "obsoleted-id");
+			Obsoleted.PublicKey = null;
+			await Database.Update(Obsoleted);
+
+			await RuntimeSettings.DeleteWhereKeyLikeAsync(this.contractsClient.KeySettingsPrefix + "*", "*");
+			Assert.IsTrue(await this.contractsClient.LoadKeys(true));
+
+			Assert.IsNull(await AwaitOrTimeout(this.contractsClient.GetLatestApprovedLegalId(), "GetLatestApprovedLegalId"));
+			Assert.IsFalse(await AwaitOrTimeout(this.contractsClient.HasPrivateKey("approved-id"), "HasPrivateKey"));
+			Assert.IsFalse(await AwaitOrTimeout(this.contractsClient.HasPrivateKey("obsoleted-id"), "HasPrivateKey"));
+
+			LegalIdentityState Approved = await GetStateAsync(this.client.BareJID, "approved-id");
+			Assert.AreSequenceEqual(Endpoint.PublicKey, Approved.PublicKey);
+
+			// The public key of a private key without signature seed must not be adopted.
+			Obsoleted = await GetStateAsync(this.client.BareJID, "obsoleted-id");
+			Assert.IsNull(Obsoleted.PublicKey);
+		}
+
 		private static byte[] GetFirstLocalPublicKey(ContractsClient ContractsClient)
 		{
 			IE2eEndpoint[] Keys = GetLocalKeys(ContractsClient);
@@ -840,6 +921,29 @@ namespace Waher.Networking.XMPP.Test
 				PublicKey = PublicKey,
 				State = State,
 				Timestamp = Timestamp
+			});
+		}
+
+		/// <summary>
+		/// Inserts a state with a private key whose ML-DSA seed has been replaced by zeros, as
+		/// exported by Waher.Security.PQC, version 1.3.0 and earlier.
+		/// </summary>
+		private static async Task InsertStateWithoutSignatureSeedAsync(string BareJid, string LegalId, IdentityState State,
+			IE2eEndpoint Endpoint, byte[] PrivateKey)
+		{
+			byte[] Damaged = (byte[])PrivateKey.Clone();
+			Array.Clear(Damaged, 64, 32);
+
+			await Database.Insert(new LegalIdentityState()
+			{
+				BareJid = BareJid,
+				LegalId = LegalId,
+				PublicKey = (byte[])Endpoint.PublicKey.Clone(),
+				State = State,
+				Timestamp = DateTime.UtcNow,
+				KeyName = Endpoint.LocalName,
+				KeyNamespace = Endpoint.Namespace,
+				PrivateKey = Damaged
 			});
 		}
 

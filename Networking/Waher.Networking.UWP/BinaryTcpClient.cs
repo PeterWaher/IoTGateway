@@ -1303,6 +1303,11 @@ namespace Waher.Networking
 					continue;
 				}
 			}
+
+			// The packet was not queued, as the connection is closed. The callback is still called,
+			// so that a sender waiting for it is not left waiting.
+			if (!(Callback is null))
+				await Callback.Raise(this, new DeliveryEventArgs(State, false));
 		}
 
 		private async void SendTask()
@@ -1354,6 +1359,12 @@ namespace Waher.Networking
 						if (Stream is null)
 #endif
 						{
+							// Nothing to write to. The packet is put back, so that it is cancelled
+							// together with the rest of the queue, and its sender is notified.
+							this.outputQueue.AddFirstItem(Rec);
+							this.outputQueueSize += Rec.Count;
+							Rec = null;
+
 							this.sending = false;
 							CancelOutput = true;
 							break;
@@ -1374,6 +1385,8 @@ namespace Waher.Networking
 
 					if (!(Rec.Callback is null))
 						await Rec.Callback.Raise(this, new DeliveryEventArgs(Rec.State, true));
+
+					Rec = null;     // Reported. Not to be reported again, if a later step fails.
 #else
 					if (this.tcpClient?.Client.Connected ?? false)
 					{
@@ -1392,6 +1405,8 @@ namespace Waher.Networking
 
 						if (!(Rec.Callback is null))
 							await Rec.Callback.Raise(this, new DeliveryEventArgs(Rec.State, true));
+
+						Rec = null;     // Reported. Not to be reported again, if a later step fails.
 					}
 					else
 					{
@@ -1400,6 +1415,8 @@ namespace Waher.Networking
 
 						if (!(Rec.Callback is null))
 							await Rec.Callback.Raise(this, new DeliveryEventArgs(Rec.State, false));
+
+						Rec = null;
 
 						lock (this.synchObj)
 						{
@@ -1535,6 +1552,27 @@ namespace Waher.Networking
 
 				if (!(Rec.Callback is null))
 					await Rec.Callback.Raise(this, new DeliveryEventArgs(Rec.State, false));
+			}
+
+			// Senders waiting for room in the queue are released. They check the connection again,
+			// and report their packets as not sent if it is closed. Otherwise they would wait forever.
+			TaskCompletionSource<bool>[] Waiting;
+
+			lock (this.synchObj)
+			{
+				if (this.waitingQueue?.HasFirstItem ?? false)
+				{
+					Waiting = this.waitingQueue.ToArray();
+					this.waitingQueue.Clear();
+				}
+				else
+					Waiting = null;
+			}
+
+			if (!(Waiting is null))
+			{
+				foreach (TaskCompletionSource<bool> Wait in Waiting)
+					Wait.TrySetResult(true);
 			}
 		}
 

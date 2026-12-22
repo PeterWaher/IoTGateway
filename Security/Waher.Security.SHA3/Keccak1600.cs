@@ -114,33 +114,79 @@ namespace Waher.Security.SHA3
 		{
 			byte[] Data = new byte[200];    // this.byteSize
 
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_0 : this.A_0), 0, Data, 0, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_1 : this.A_1), 0, Data, 8, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_2 : this.A_2), 0, Data, 16, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_3 : this.A_3), 0, Data, 24, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_4 : this.A_4), 0, Data, 32, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_5 : this.A_5), 0, Data, 40, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_6 : this.A_6), 0, Data, 48, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_7 : this.A_7), 0, Data, 56, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_8 : this.A_8), 0, Data, 64, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_9 : this.A_9), 0, Data, 72, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_10 : this.A_10), 0, Data, 80, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_11 : this.A_11), 0, Data, 88, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_12 : this.A_12), 0, Data, 96, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_13 : this.A_13), 0, Data, 104, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_14 : this.A_14), 0, Data, 112, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_15 : this.A_15), 0, Data, 120, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_16 : this.A_16), 0, Data, 128, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_17 : this.A_17), 0, Data, 136, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_18 : this.A_18), 0, Data, 144, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_19 : this.A_19), 0, Data, 152, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_20 : this.A_20), 0, Data, 160, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_21 : this.A_21), 0, Data, 168, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_22 : this.A_22), 0, Data, 176, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_23 : this.A_23), 0, Data, 184, 8);
-			Buffer.BlockCopy(BitConverter.GetBytes(this.inA2 ? this.A2_24 : this.A_24), 0, Data, 192, 8);
+			this.GetState(Data);
 
 			return Data;
+		}
+
+		/// <summary>
+		/// Copies the internal state to a byte array. No temporary arrays are created, as they
+		/// would leave copies of the state in memory.
+		/// </summary>
+		/// <param name="Data">Array of 200 bytes that receives the state.</param>
+		private void GetState(byte[] Data)
+		{
+			SetUInt64(Data, 0, this.inA2 ? this.A2_0 : this.A_0);
+			SetUInt64(Data, 8, this.inA2 ? this.A2_1 : this.A_1);
+			SetUInt64(Data, 16, this.inA2 ? this.A2_2 : this.A_2);
+			SetUInt64(Data, 24, this.inA2 ? this.A2_3 : this.A_3);
+			SetUInt64(Data, 32, this.inA2 ? this.A2_4 : this.A_4);
+			SetUInt64(Data, 40, this.inA2 ? this.A2_5 : this.A_5);
+			SetUInt64(Data, 48, this.inA2 ? this.A2_6 : this.A_6);
+			SetUInt64(Data, 56, this.inA2 ? this.A2_7 : this.A_7);
+			SetUInt64(Data, 64, this.inA2 ? this.A2_8 : this.A_8);
+			SetUInt64(Data, 72, this.inA2 ? this.A2_9 : this.A_9);
+			SetUInt64(Data, 80, this.inA2 ? this.A2_10 : this.A_10);
+			SetUInt64(Data, 88, this.inA2 ? this.A2_11 : this.A_11);
+			SetUInt64(Data, 96, this.inA2 ? this.A2_12 : this.A_12);
+			SetUInt64(Data, 104, this.inA2 ? this.A2_13 : this.A_13);
+			SetUInt64(Data, 112, this.inA2 ? this.A2_14 : this.A_14);
+			SetUInt64(Data, 120, this.inA2 ? this.A2_15 : this.A_15);
+			SetUInt64(Data, 128, this.inA2 ? this.A2_16 : this.A_16);
+			SetUInt64(Data, 136, this.inA2 ? this.A2_17 : this.A_17);
+			SetUInt64(Data, 144, this.inA2 ? this.A2_18 : this.A_18);
+			SetUInt64(Data, 152, this.inA2 ? this.A2_19 : this.A_19);
+			SetUInt64(Data, 160, this.inA2 ? this.A2_20 : this.A_20);
+			SetUInt64(Data, 168, this.inA2 ? this.A2_21 : this.A_21);
+			SetUInt64(Data, 176, this.inA2 ? this.A2_22 : this.A_22);
+			SetUInt64(Data, 184, this.inA2 ? this.A2_23 : this.A_23);
+			SetUInt64(Data, 192, this.inA2 ? this.A2_24 : this.A_24);
+		}
+
+		private static void SetUInt64(byte[] Data, int Offset, ulong Value)
+		{
+			Data[Offset] = (byte)Value;
+			Data[Offset + 1] = (byte)(Value >> 8);
+			Data[Offset + 2] = (byte)(Value >> 16);
+			Data[Offset + 3] = (byte)(Value >> 24);
+			Data[Offset + 4] = (byte)(Value >> 32);
+			Data[Offset + 5] = (byte)(Value >> 40);
+			Data[Offset + 6] = (byte)(Value >> 48);
+			Data[Offset + 7] = (byte)(Value >> 56);
+		}
+
+		/// <summary>
+		/// Clears the internal state after a computation. The KECCAK-p permutations are
+		/// invertible, so the state can be used to calculate data that has been processed.
+		/// </summary>
+		/// <param name="S">Copy of the state used in the computation. It is also cleared.</param>
+		private void ClearState(byte[] S)
+		{
+			Array.Clear(S, 0, S.Length);
+
+			this.A_0 = this.A_1 = this.A_2 = this.A_3 = this.A_4 = 0;
+			this.A_5 = this.A_6 = this.A_7 = this.A_8 = this.A_9 = 0;
+			this.A_10 = this.A_11 = this.A_12 = this.A_13 = this.A_14 = 0;
+			this.A_15 = this.A_16 = this.A_17 = this.A_18 = this.A_19 = 0;
+			this.A_20 = this.A_21 = this.A_22 = this.A_23 = this.A_24 = 0;
+
+			this.A2_0 = this.A2_1 = this.A2_2 = this.A2_3 = this.A2_4 = 0;
+			this.A2_5 = this.A2_6 = this.A2_7 = this.A2_8 = this.A2_9 = 0;
+			this.A2_10 = this.A2_11 = this.A2_12 = this.A2_13 = this.A2_14 = 0;
+			this.A2_15 = this.A2_16 = this.A2_17 = this.A2_18 = this.A2_19 = 0;
+			this.A2_20 = this.A2_21 = this.A2_22 = this.A2_23 = this.A2_24 = 0;
+
+			this.C_0 = this.C_1 = this.C_2 = this.C_3 = this.C_4 = 0;
 		}
 
 		/// <summary>
@@ -214,6 +260,21 @@ namespace Waher.Security.SHA3
 		/// <param name="S">Input string of fixed length</param>
 		/// <returns>Output string of fixed length</returns>
 		public byte[] ComputeFixed(byte[] S)
+		{
+			byte[] Result = (byte[])S.Clone();
+
+			this.ComputeFixedInPlace(Result);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Computes the KECCAK-p[b, nr=24] algorithm, as defined in section 3.3 of NIST FIPS 202,
+		/// replacing the input with the output, to avoid leaving copies of the state in memory.
+		/// </summary>
+		/// <param name="S">Input string of fixed length. Will contain the output string when
+		/// the method returns.</param>
+		private void ComputeFixedInPlace(byte[] S)
 		{
 			ulong v;
 			int ir;
@@ -408,7 +469,7 @@ namespace Waher.Security.SHA3
 				}
 			}
 
-			return this.GetState();
+			this.GetState(S);
 		}
 
 		/// <summary>
@@ -432,7 +493,7 @@ namespace Waher.Security.SHA3
 				for (k = 0; k < this.r8; k++)
 					S[k] ^= N[Pos++];
 
-				S = this.ComputeFixed(S);
+				this.ComputeFixedInPlace(S);
 			}
 
 			k = 0;
@@ -441,7 +502,7 @@ namespace Waher.Security.SHA3
 
 			S[k] ^= this.suffix;
 			S[this.r8m1] ^= 0x80;   // Last bit of pad10*1
-			S = this.ComputeFixed(S);
+			this.ComputeFixedInPlace(S);
 
 			byte[] Z = new byte[this.dByteSize];
 
@@ -453,9 +514,12 @@ namespace Waher.Security.SHA3
 				Pos += i;
 
 				if (Pos >= this.dByteSize)
+				{
+					this.ClearState(S);
 					return Z;
+				}
 
-				S = this.ComputeFixed(S);
+				this.ComputeFixedInPlace(S);
 			}
 		}
 
@@ -484,7 +548,7 @@ namespace Waher.Security.SHA3
 				for (k = 0; k < this.r8; k++)
 					S[k] ^= r8Buf[k];
 
-				S = this.ComputeFixed(S);
+				this.ComputeFixedInPlace(S);
 			}
 
 			int Rest = (int)(Len - N.Position);
@@ -498,9 +562,11 @@ namespace Waher.Security.SHA3
 			else
 				k = 0;
 
+			Array.Clear(r8Buf, 0, this.r8);
+
 			S[k] ^= this.suffix;
 			S[this.r8m1] ^= 0x80;   // Last bit of pad10*1
-			S = this.ComputeFixed(S);
+			this.ComputeFixedInPlace(S);
 
 			byte[] Z = new byte[this.dByteSize];
 
@@ -512,9 +578,12 @@ namespace Waher.Security.SHA3
 				Pos += i;
 
 				if (Pos >= this.dByteSize)
+				{
+					this.ClearState(S);
 					return Z;
+				}
 
-				S = this.ComputeFixed(S);
+				this.ComputeFixedInPlace(S);
 			}
 		}
 
@@ -662,7 +731,7 @@ namespace Waher.Security.SHA3
 				for (k = 0; k < this.r8; k++)
 					S[k] ^= N[Pos++];
 
-				S = this.ComputeFixed(S);
+				this.ComputeFixedInPlace(S);
 			}
 
 			k = 0;
@@ -671,9 +740,13 @@ namespace Waher.Security.SHA3
 
 			S[k] ^= this.suffix;
 			S[this.r8m1] ^= 0x80;   // Last bit of pad10*1
-			S = this.ComputeFixed(S);
+			this.ComputeFixedInPlace(S);
 
-			return new Context(S, this);
+			Context Result = new Context(S, this);
+
+			this.ClearState(S);
+
+			return Result;
 		}
 
 		/// <summary>
@@ -688,11 +761,11 @@ namespace Waher.Security.SHA3
 			/// <summary>
 			/// Hash digest computation context.
 			/// </summary>
-			/// <param name="S">Internal state of algorithm.</param>
+			/// <param name="S">Internal state of algorithm. The context uses a copy of the array.</param>
 			/// <param name="H">Hash-function performing computations.</param>
 			public Context(byte[] S, Keccak1600 H)
 			{
-				this.state = S;
+				this.state = (byte[])S.Clone();
 				this.hashFunction = H;
 				this.statePosition = 0;
 			}
@@ -711,7 +784,7 @@ namespace Waher.Security.SHA3
 
 				if (this.statePosition >= this.hashFunction.r8)
 				{
-					this.state = this.hashFunction.ComputeFixed(this.state);
+					this.hashFunction.ComputeFixedInPlace(this.state);
 					this.statePosition = 0;
 				}
 
@@ -725,7 +798,7 @@ namespace Waher.Security.SHA3
 					if (Pos >= NrBytes)
 						return Z;
 
-					this.state = this.hashFunction.ComputeFixed(this.state);
+					this.hashFunction.ComputeFixedInPlace(this.state);
 					this.statePosition = 0;
 				}
 			}
@@ -738,11 +811,25 @@ namespace Waher.Security.SHA3
 			{
 				if (this.statePosition >= this.hashFunction.r8)
 				{
-					this.state = this.hashFunction.ComputeFixed(this.state);
+					this.hashFunction.ComputeFixedInPlace(this.state);
 					this.statePosition = 0;
 				}
 
 				return this.state[this.statePosition++];
+			}
+
+			/// <summary>
+			/// Clears the state of the computation. Call this method when the digest of secret
+			/// data has been computed, as the state can be used to calculate the data. The
+			/// context cannot be used afterwards.
+			/// </summary>
+			public void Clear()
+			{
+				if (!(this.state is null))
+				{
+					this.hashFunction.ClearState(this.state);
+					this.state = null;
+				}
 			}
 		}
 	}

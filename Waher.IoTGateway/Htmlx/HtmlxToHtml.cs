@@ -70,6 +70,8 @@ namespace Waher.IoTGateway.Htmlx
 								if (!(N is HtmlElement E))
 									continue;
 
+								// Embedded script has not been evaluated yet. References containing script are not known.
+
 								switch (E.LocalName.ToUpper())
 								{
 									case "LINK":
@@ -78,7 +80,7 @@ namespace Waher.IoTGateway.Htmlx
 										{
 											string HRef = E.GetAttribute("href");
 
-											if (!string.IsNullOrEmpty(HRef))
+											if (!string.IsNullOrEmpty(HRef) && !HRef.Contains("{{"))
 											{
 												await State.Progress.EarlyHint(HRef, "preload",
 													new KeyValuePair<string, string>("as", "style"));
@@ -92,7 +94,7 @@ namespace Waher.IoTGateway.Htmlx
 										{
 											string Src = E.GetAttribute("src");
 
-											if (!string.IsNullOrEmpty(Src))
+											if (!string.IsNullOrEmpty(Src) && !Src.Contains("{{"))
 											{
 												await State.Progress.EarlyHint(Src, "preload",
 													new KeyValuePair<string, string>("as", "script"));
@@ -123,7 +125,7 @@ namespace Waher.IoTGateway.Htmlx
 			await State.To.WriteAsync(Data, 0, Data.Length);
 			State.ToContentType += "; charset=utf-8";
 
-			return false;
+			return true;
 		}
 
 		/// <summary>

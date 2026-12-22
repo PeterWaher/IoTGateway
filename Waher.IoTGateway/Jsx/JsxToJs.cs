@@ -58,7 +58,7 @@ namespace Waher.IoTGateway.Jsx
 			await State.To.WriteAsync(Data, 0, Data.Length);
 			State.ToContentType += "; charset=utf-8";
 
-			return false;
+			return true;
 		}
 
 		/// <summary>

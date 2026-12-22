@@ -63,7 +63,7 @@ namespace Waher.IoTGateway.Cssx
 			await State.To.WriteAsync(Data, 0, Data.Length);
 			State.ToContentType += "; charset=utf-8";
 
-			return false;
+			return true;
 		}
 
 		/// <summary>
@@ -132,6 +132,12 @@ namespace Waher.IoTGateway.Cssx
 				}
 			}
 
+			// The result depends on embedded script and on the current theme, and must not be cached.
+			// Set before the script is evaluated, so that the script can choose another value.
+
+			if (!(State is null) && Session is SessionVariables SessionVariables)
+				SessionVariables.CurrentResponse?.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
+
 			if (PreserveVariables)
 				Session.Push();
 			try
@@ -154,13 +160,17 @@ namespace Waher.IoTGateway.Cssx
 						break;
 
 					if (j > i)
+					{
 						Result.Append(WebContent[i..j]);
+						i = j;
+					}
 
-					k = WebContent.IndexOf(StopDelimiter, j + 1);
+					j += StartDelimiter.Length;
+					k = WebContent.IndexOf(StopDelimiter, j);
 					if (k < 0)
 						break;
 
-					Script = WebContent.Substring(j + 1, k - j - 1);
+					Script = WebContent[j..k];
 					Exp = new Expression(Script, FileName);
 					Value = await Exp.EvaluateAsync(Session);
 
@@ -171,7 +181,7 @@ namespace Waher.IoTGateway.Cssx
 					else
 						Result.Append(Expression.ToExpressionString(Value));
 
-					i = k + 1;
+					i = k + StopDelimiter.Length;
 				}
 
 				if (i < c)

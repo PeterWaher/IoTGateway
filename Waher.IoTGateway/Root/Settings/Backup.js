@@ -52,6 +52,29 @@
 	xhttp.send(JSON.stringify(Request));
 }
 
+function AbortExport()
+{
+	var xhttp = new XMLHttpRequest();
+	xhttp.onreadystatechange = function ()
+	{
+		if (xhttp.readyState === 4)
+		{
+			if (xhttp.status === 200)
+			{
+				if (xhttp.responseText === "1")
+					Popup.Alert("The backup or export has been aborted.");
+				else
+					Popup.Alert("There is no backup or export to abort.");
+			}
+			else
+				ShowError(xhttp);
+		}
+	};
+
+	xhttp.open("POST", "/AbortExport", true);
+	xhttp.send();
+}
+
 function AddExportFile(FileName, IsKey)
 {
 	var Loop = document.getElementById("ExportFiles");

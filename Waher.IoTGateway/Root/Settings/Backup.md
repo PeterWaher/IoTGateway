@@ -113,7 +113,8 @@ Secondary hosts must be TAG Neurons^TM. You provide their domain names below (se
 <form id="ExportContents">
 
 Choose what you want to be included in the manual backup, and press the Backup button below. You can also press
-the Analyze button to analyze the database and generate a report.
+the Analyze button to analyze the database and generate a report. If a backup or export is ongoing, you can abort it by
+pressing the Abort button.
 
 <p>
 <input id="Database" name="Database" type="checkbox" {{Export.ExportDatabase ? "checked" : ""}} onclick="ToggleSelectCollections()"/>
@@ -170,6 +171,7 @@ the Analyze button to analyze the database and generate a report.
 <p>
 <button type="button" onclick="StartExport(false);" title="Uses current settings for daily backups, and performs a backup.">Backup</button>
 <button type="button" onclick="StartExport(true);" title="Exports data using current settings, without changing backup settings.">Export</button>
+<button type="button" class="negButton" onclick="AbortExport();" title="Aborts an ongoing backup or export, and deletes its unfinished files.">Abort</button>
 <button type="button" onclick="StartAnalyze(false);" title="Analyzes the database for content, inconsistencies and errors.">Analyze</button>
 <button type="button" onclick="StartAnalyze(true);" title="Repairs any inconsistencies and errors found in the database.">Repair</button>
 {{if Configuring then ]]

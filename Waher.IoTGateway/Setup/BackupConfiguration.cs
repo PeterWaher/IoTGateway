@@ -19,6 +19,7 @@ namespace Waher.IoTGateway.Setup
 		private HttpFolderResource exportFolder = null;
 		private HttpFolderResource keyFolder = null;
 		private StartExport startExport = null;
+		private AbortExport abortExport = null;
 		private StartAnalyze startAnalyze = null;
 		private DeleteExport deleteExport = null;
 		private UpdateBackupSettings updateBackupSettings = null;
@@ -78,6 +79,7 @@ namespace Waher.IoTGateway.Setup
 			WebServer.Register(this.exportFolder = new HttpFolderResource("/Export", await Export.GetFullExportFolderAsync(), false, false, false, true, HostDomainOptions.SameForAllDomains, Auth));
 			WebServer.Register(this.keyFolder = new HttpFolderResource("/Key", await Export.GetFullKeyExportFolderAsync(), false, false, false, true, HostDomainOptions.SameForAllDomains, Auth));
 			WebServer.Register(this.startExport = new StartExport());
+			WebServer.Register(this.abortExport = new AbortExport());
 			WebServer.Register(this.startAnalyze = new StartAnalyze());
 			WebServer.Register(this.deleteExport = new DeleteExport());
 			WebServer.Register(this.updateBackupSettings = new UpdateBackupSettings());
@@ -100,6 +102,7 @@ namespace Waher.IoTGateway.Setup
 			WebServer.Unregister(this.exportFolder);
 			WebServer.Unregister(this.keyFolder);
 			WebServer.Unregister(this.startExport);
+			WebServer.Unregister(this.abortExport);
 			WebServer.Unregister(this.startAnalyze);
 			WebServer.Unregister(this.deleteExport);
 			WebServer.Unregister(this.updateBackupSettings);

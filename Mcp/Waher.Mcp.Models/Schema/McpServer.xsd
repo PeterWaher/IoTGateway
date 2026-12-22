@@ -79,6 +79,7 @@
 			<xs:element name="FileUploadArgument" type="FileUploadArgument"/>
 			<xs:element name="FloatingPointArgument" type="FloatingPointArgument"/>
 			<xs:element name="IntegerArgument" type="IntegerArgument"/>
+			<xs:element name="BooleanArgument" type="BooleanArgument"/>
 			<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
 			<xs:element name="PasswordArgument" type="PasswordArgument"/>
 			<xs:element name="StringArgument" type="StringArgument"/>
@@ -197,6 +198,14 @@
 				<xs:attribute name="default" type="xs:integer" use="optional"/>
 				<xs:attribute name="min" type="xs:integer" use="optional"/>
 				<xs:attribute name="max" type="xs:integer" use="optional"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="BooleanArgument">
+		<xs:complexContent>
+			<xs:extension base="Argument">
+				<xs:attribute name="default" type="xs:boolean" use="optional"/>
 			</xs:extension>
 		</xs:complexContent>
 	</xs:complexType>

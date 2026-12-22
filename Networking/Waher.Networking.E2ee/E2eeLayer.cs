@@ -1171,8 +1171,10 @@ namespace Waher.Networking.E2ee
 					sb.AppendLine(" bytes public key)");
 				}
 
-				if (E2eEndpoint.TryCreateEndpoint(LocalName, Namespace, out IE2eEndpoint Endpoint))
-					this.remoteEndpoints[Key(Endpoint)] = Endpoint.CreatePublic(PublicKey);
+				// CreatePublic only needs the registered instance of the endpoint type.
+				// TryCreateEndpoint would generate a new key pair first, only to discard it.
+				if (E2eEndpoint.TryGetEndpoint(LocalName, Namespace, out IE2eEndpoint Template))
+					this.remoteEndpoints[Key(Template)] = Template.CreatePublic(PublicKey);
 			}
 
 			for (i = 0; i < NrSymmetricCiphers; i++)

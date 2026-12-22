@@ -825,6 +825,7 @@ namespace Waher.Networking.HTTP
 		private class AcceptableResponse : ICodecProgress
 		{
 			public ICodecProgress Progress;
+			public HttpRequest Request;
 			public DateTime LastModified;
 			public Stream Stream;
 			public string ContentType;
@@ -832,7 +833,12 @@ namespace Waher.Networking.HTTP
 			public bool LastModifiedUpdated = false;
 
 			public Task EarlyHint(string Resource, string Relation, params KeyValuePair<string, string>[] AdditionalParameters)
-				=> this.Progress?.EarlyHint(Resource, Relation, AdditionalParameters) ?? Task.CompletedTask;
+			{
+				if (this.Progress is null || !CanBeHinted(Resource, this.Request))
+					return Task.CompletedTask;
+				else
+					return this.Progress.EarlyHint(Resource, Relation, AdditionalParameters);
+			}
 
 			public Task HeaderProcessed() => this.Progress?.HeaderProcessed() ?? Task.CompletedTask;
 			public Task BodyProcessed() => this.Progress?.BodyProcessed() ?? Task.CompletedTask;
@@ -851,6 +857,39 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
+		/// <summary>
+		/// Checks if a resource can be reported to the client in an early hint. The client loads
+		/// such resources into its cache in advance. Dynamic files cannot be cached, and would be
+		/// requested a second time by the page.
+		/// </summary>
+		/// <param name="Resource">Resource, absolute or relative to the current request.</param>
+		/// <param name="Request">Current request.</param>
+		/// <returns>If the resource can be reported. A file in a folder can be reported once it has
+		/// been processed, and is known to be static.</returns>
+		private static bool CanBeHinted(string Resource, HttpRequest Request)
+		{
+			if (!Uri.TryCreate(Request.Header.GetURL(false, false), UriKind.Absolute, out Uri RequestUri) ||
+				!Uri.TryCreate(RequestUri, Resource, out Uri ResourceUri) ||
+				ResourceUri.Authority != RequestUri.Authority)
+			{
+				return true;	// Not a local resource.
+			}
+
+			string ResourceName = ResourceUri.AbsolutePath;
+
+			if (!Request.Server.TryGetResource(ref ResourceName, false, out HttpResource LocalResource, out string SubPath) ||
+				!(LocalResource is HttpFolderResource Folder) ||
+				!Folder.TryGetFileName(SubPath, RequestUri.Host, true, out string FileName))
+			{
+				return true;	// Not a file in a folder.
+			}
+
+			lock (Folder.cacheInfo)
+			{
+				return Folder.cacheInfo.TryGetValue(FileName.ToLower(), out CacheRec Rec) && !Rec.IsDynamic;
+			}
+		}
+
 		private static readonly HttpFieldAccept acceptEverything = new HttpFieldAccept("Accept", "*/*");
 
 		private async Task<AcceptableResponse> CheckAcceptable(HttpRequest Request, HttpResponse Response,
@@ -860,6 +899,7 @@ namespace Waher.Networking.HTTP
 			AcceptableResponse Result = new AcceptableResponse()
 			{
 				Progress = Response.Progress,
+				Request = Request,
 				LastModified = LastModified,
 				ContentType = ContentType,
 				Dynamic = false

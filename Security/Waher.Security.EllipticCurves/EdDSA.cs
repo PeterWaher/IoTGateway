@@ -187,14 +187,16 @@ namespace Waher.Security.EllipticCurves
 
 			bool x0 = (Encoded[ScalarBytes - 1] & 0x80) != 0;
 			if (x0)
+			{
+				if (!BigEndian)
+					Encoded = (byte[])Encoded.Clone();  // The caller's array may be in use by other threads.
+
 				Encoded[ScalarBytes - 1] &= 0x7f;
+			}
 
 			BigInteger y = EllipticCurve.ToInt(Encoded);
 			if (y >= Curve.Prime)
 				throw new ArgumentException("Not a valid point.", nameof(Encoded));
-
-			if (x0)
-				Encoded[ScalarBytes - 1] |= 0x80;
 
 			BigInteger x = Curve.GetX(y, x0);
 

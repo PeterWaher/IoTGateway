@@ -36,47 +36,51 @@ namespace Waher.Mcp.Models.Model
 
 				switch (E.LocalName)
 				{
-					case "DateArgument":
+					case nameof(DateArgument):
 						Arguments.Add(new DateArgument(E, Position));
 						break;
 
-					case "DateTimeArgument":
+					case nameof(DateTimeArgument):
 						Arguments.Add(new DateTimeArgument(E, Position));
 						break;
 
-					case "EMailArgument":
+					case nameof(EMailArgument):
 						Arguments.Add(new EMailArgument(E, Position));
 						break;
 
-					case "EnumArgument":
+					case nameof(EnumArgument):
 						Arguments.Add(new EnumArgument(E, Position));
 						break;
 
-					case "FileUploadArgument":
+					case nameof(FileUploadArgument):
 						Arguments.Add(new FileUploadArgument(E, Position));
 						break;
 
-					case "FloatingPointArgument":
+					case nameof(FloatingPointArgument):
 						Arguments.Add(new FloatingPointArgument(E, Position));
 						break;
 
-					case "IntegerArgument":
+					case nameof(IntegerArgument):
 						Arguments.Add(new IntegerArgument(E, Position));
 						break;
 
-					case "MultiSelectArgument":
+					case nameof(BooleanArgument):
+						Arguments.Add(new BooleanArgument(E, Position));
+						break;
+
+					case nameof(MultiSelectArgument):
 						Arguments.Add(new MultiSelectArgument(E, Position));
 						break;
 
-					case "PasswordArgument":
+					case nameof(PasswordArgument):
 						Arguments.Add(new PasswordArgument(E, Position));
 						break;
 
-					case "StringArgument":
+					case nameof(StringArgument):
 						Arguments.Add(new StringArgument(E, Position));
 						break;
 
-					case "UriArgument":
+					case nameof(UriArgument):
 						Arguments.Add(new UriArgument(E, Position));
 						break;
 

@@ -57,19 +57,19 @@ namespace Waher.Mcp.Models.Model
 						RequiredPrivileges.Add(E.InnerText.Trim());
 						break;
 
-					case "Input":
+					case nameof(Input):
 						this.input = new Input(E);
 						break;
 
-					case "OnExecute":
+					case nameof(OnExecute):
 						this.onExecute = new OnExecute(E);
 						break;
 
-					case "Output":
+					case nameof(Output):
 						this.output = new Output(E);
 						break;
 
-					case "MetaData":
+					case nameof(MetaData):
 						string Name = XML.Attribute(E, "name");
 						string Value = XML.Attribute(E, "value");
 						string Type = XML.Attribute(E, "type");

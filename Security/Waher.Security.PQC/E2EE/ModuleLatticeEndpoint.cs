@@ -190,6 +190,11 @@ namespace Waher.Security.PQC.E2EE
 		public override bool SharedSecretUseCipherText => true;
 
 		/// <summary>
+		/// If post-quantum cryptography is used.
+		/// </summary>
+		public override bool PostQuantumCryptography => true;
+
+		/// <summary>
 		/// Signs binary data using the local private key.
 		/// </summary>
 		/// <param name="Data">Binary data</param>

@@ -1877,7 +1877,7 @@ You can also use the `LambdaVariation` to create your custom variations.
 | `ConnectMsSql(Host,Database[,UserName,Password])`    | Connects to an external Microsoft SQL Server database `Database` hosted by a machine reachable on `Host`, providing optional credentials. If no credentials are provided, Integrated Security is used. | `db:=ConnectMsSql("Host","Database",UserName,Password)` |
 | `ConnectOdbc(ConnectionString[,UserName,Password])`  | Connects to an external ODBC database using a connection string, and optionally providing credentials. | `db:=ConnectOdbc(cs,UserName,Password)` |
 | `ConnectOleDb(ConnectionString[,UserName,Password])` | Connects to an external OLE DB database using a connection string, and optionally providing credentials. | `db:=ConnectOleDb(cs,UserName,Password)` |
-| `IsolatedDB(Name)`                                   | Returns a reference to an isolated Database provider. The Database provider will be of the same type as the default defined for the persistence layer, but the returned database provider will be isolated. Isolation is based on `Name` argument. There is no need to start or stop an isolated database. The runtime environment handles such tasks. |
+| `IsolatedDB(Name)`                                   | Returns a reference to an isolated Database provider. The Database provider will be of the same type as the default defined for the persistence layer, but the returned database provider will be isolated. Isolation is based on `Name` argument. There is no need to start or stop an isolated database. The runtime environment handles such tasks. | `db:=IsolatedDB("PrivateService")` |
 
 **Note**: To close a connection, destroy the variable containing the connection using the Destroy or Delete function.
 

@@ -65,9 +65,14 @@ namespace Waher.Runtime.Settings.HostSettingObjects
 			get => this.enumTypeName;
 			set
 			{
-				this.enumType = Types.GetType(value);
-				if (this.enumType is null)
-					throw new InvalidOperationException("Enumeration type not recognized by " + typeof(Types).Namespace + ": " + value);
+				if (string.IsNullOrEmpty(value))
+					this.enumType = null;
+				else
+				{
+					this.enumType = Types.GetType(value);
+					if (this.enumType is null)
+						throw new InvalidOperationException("Enumeration type not recognized by " + typeof(Types).Namespace + ": " + value);
+				}
 
 				this.enumTypeName = value;
 				this.value = null;

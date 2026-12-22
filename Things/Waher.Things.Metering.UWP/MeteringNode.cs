@@ -734,10 +734,16 @@ namespace Waher.Things.Metering
 			List<MeteringNode> Children = new List<MeteringNode>();
 			MeteringNode[] ToUpdate = null;
 
-			foreach (MeteringNode Node in await Database.Find<MeteringNode>(
-				new FilterFieldEqualTo("ParentId", this.objectId)))
+			if (this.objectId != Guid.Empty)	// Otherwise, the root node would be found, since its parent ID is empty.
 			{
-				Children.Add(MeteringTopology.RegisterNode(Node));
+				foreach (MeteringNode Node in await Database.Find<MeteringNode>(
+					new FilterFieldEqualTo("ParentId", this.objectId)))
+				{
+					MeteringNode Child = MeteringTopology.RegisterNode(Node);
+
+					if (Child == Node || !Children.Contains(Child))	// A node stored multiple times is only listed once.
+						Children.Add(Child);
+				}
 			}
 
 			lock (this.synchObject)
@@ -1300,30 +1306,10 @@ namespace Waher.Things.Metering
 		/// </summary>
 		public async virtual Task DestroyAsync()
 		{
-			if (!(await this.GetParent() is null))
-			{
-				if (this.parent.childrenLoaded)
-				{
-					MeteringNode[] ToUpdate = null;
+			INode Parent = await this.GetParent();
 
-					lock (this.parent.synchObject)
-					{
-						if (!(this.parent.children is null))
-						{
-							if (this.parent.children.Remove(this))
-							{
-								if (this.parent.children.Count == 0)
-									this.parent.children = null;
-								else
-									ToUpdate = this.parent.CheckOrderLocked(this.parent.children);
-							}
-						}
-					}
-
-					if (!(ToUpdate is null))
-						await Database.Update(ToUpdate);
-				}
-			}
+			if (!(Parent is null))
+				await Parent.RemoveAsync(this);
 
 			if (!this.childrenLoaded)
 				await this.LoadChildren();

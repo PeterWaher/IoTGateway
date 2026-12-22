@@ -901,6 +901,10 @@ namespace Waher.Networking.XMPP.Contracts
 		{
 			IE2eEndpoint Endpoint = this.TryCreateLegalIdentityEndpoint(State);
 
+			// A snapshot from which no endpoint can be created (for instance, if the private key
+			// lacks its ML-DSA seed) is treated as missing, and is replaced, if possible.
+			bool MissingSnapshot = Endpoint is null;
+
 			if (!(Endpoint is null))
 			{
 				if (State.PublicKey is null)
@@ -919,9 +923,6 @@ namespace Waher.Networking.XMPP.Contracts
 				else
 					return new LoadedKey(Endpoint, true, State.Timestamp);
 			}
-
-			bool MissingSnapshot = State?.HasPrivateKey != true ||
-				string.IsNullOrEmpty(State.KeyName);
 
 			if (!MigrateLegacyState ||
 				!MissingSnapshot ||

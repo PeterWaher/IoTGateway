@@ -24,7 +24,7 @@ namespace Waher.Things.Metering
 	/// Defines the Metering Topology data source. This data source contains a tree structure of persistent 
 	/// readable and controllable devices
 	/// </summary>
-	public class MeteringTopology : IDataSource
+	public class MeteringTopology : ILifeCycleDataSource
 	{
 		/// <summary>
 		/// Source ID for the metering topology data source.
@@ -332,6 +332,18 @@ namespace Waher.Things.Metering
 		}
 
 		/// <summary>
+		/// Event raised when a provisioned node has been destroyed, regardless of what caused it to be destroyed. When descendants
+		/// are destroyed together with a node, the event is raised for each one of them that is provisioned.
+		/// </summary>
+		public event EventHandlerAsync<ILifeCycleManagement> OnNodeDestroyed = null;
+
+		internal static async Task NodeDestroyed(MeteringNode Node)
+		{
+			if (Node.IsProvisioned)
+				await (instance?.OnNodeDestroyed?.Raise(instance, Node) ?? Task.CompletedTask);
+		}
+
+		/// <summary>
 		/// Reports newly measured values.
 		/// </summary>
 		/// <param name="Reference">Optional node reference</param>
@@ -373,6 +385,8 @@ namespace Waher.Things.Metering
 					{
 						nodes.Remove(Node.NodeId);
 					}
+
+					await NodeDestroyed(Node);
 				}
 			}
 

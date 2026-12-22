@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Concentrator;
+using Waher.Networking.XMPP.StanzaErrors;
 using Waher.Things;
 using Waher.Things.SourceEvents;
 
@@ -244,7 +245,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 					if (e.Ok)
 						Response.TrySetResult(e.NodesInformation);
 					else
-						Response.TrySetException(new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get nodes." : e.ErrorText));
+						Response.TrySetException(e.StanzaError ?? new Exception("Unable to get nodes."));
 
 					return Task.CompletedTask;
 				});
@@ -698,32 +699,48 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 		}
 
-		private async Task GetParameters()
+		private Task GetParameters()
+		{
+			List<IThingReference> References = [];
+
+			foreach (Node Node in this.changedNodes.Values)
+				References.Add(Node.NodeInformation);
+
+			this.changedNodes.Clear();
+			this.changedTimer = DateTime.MinValue;
+
+			return this.GetParameters([.. References]);
+		}
+
+		private async Task GetParameters(IThingReference[] References)
 		{
 			try
 			{
-				List<IThingReference> References = [];
-
-				lock (this.nodes)
-				{
-					foreach (KeyValuePair<string, Node> P in this.changedNodes)
-					{
-						if (this.nodes.TryGetValue(P.Key, out Node Node) && Node == P.Value)
-							References.Add(Node.NodeInformation);
-					}
-				}
-
-				this.changedNodes.Clear();
-				this.changedTimer = DateTime.MinValue;
-
 				string FullJid = this.Concentrator?.FullJid;
 				ConcentratorClient ConcentratorClient = this.Concentrator?.XmppAccountNode?.ConcentratorClient;
 
-				if (References.Count == 0 || ConcentratorClient is null || string.IsNullOrEmpty(FullJid))
+				lock (this.nodes)
+				{
+					References = Array.FindAll(References, (Reference) => this.nodes.ContainsKey(GetKey(Reference.Partition, Reference.NodeId)));
+				}
+
+				if (References.Length == 0 || ConcentratorClient is null || string.IsNullOrEmpty(FullJid))
 					return;
 
-				await this.GetNodes((Callback) => ConcentratorClient.GetNodes(FullJid, [.. References], true, false,
+				await this.GetNodes((Callback) => ConcentratorClient.GetNodes(FullJid, References, true, false,
 					"en", string.Empty, string.Empty, string.Empty, Callback, null), this.ParametersReceived);
+			}
+			catch (ItemNotFoundException)
+			{
+				// One of the nodes has just been removed, so none was returned. The others are requested again, in smaller groups.
+
+				int c = References.Length / 2;
+
+				if (c > 0)
+				{
+					await this.GetParameters(References[..c]);
+					await this.GetParameters(References[c..]);
+				}
 			}
 			catch (Exception ex)
 			{

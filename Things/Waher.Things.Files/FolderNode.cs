@@ -42,6 +42,8 @@ namespace Waher.Things.Files
 	/// </summary>
 	public class FolderNode : VirtualNode
 	{
+		private const int ReplaceTimeoutMs = 1000;
+
 		private readonly SemaphoreSlim synchObj = new SemaphoreSlim(1);
 		private SynchronizationOptions synchronizationOptions = SynchronizationOptions.NoSynchronization;
 		private string folderPath;
@@ -62,6 +64,7 @@ namespace Waher.Things.Files
 		{
 			this.timer?.Dispose();
 			this.timer = null;
+			this.synchronizationOptions = SynchronizationOptions.NoSynchronization;
 
 			await FilesModule.StopSynchronization(this.folderPath);
 
@@ -190,6 +193,9 @@ namespace Waher.Things.Files
 			{
 				try
 				{
+					if (this.ObjectId != Guid.Empty && await MeteringTopology.GetNode(this.NodeId) != this)
+						return;	// Copy of the node, loaded when searching the database.
+
 					await this.DelayedCheckSynchronization();
 				}
 				catch (Exception ex)
@@ -220,7 +226,8 @@ namespace Waher.Things.Files
 		{
 			try
 			{
-				await this.OnRenamed(e.OldFullPath, e.FullPath);
+				await this.OnRenamed(e.OldFullPath, e.FullPath, Task.Delay(ReplaceTimeoutMs));
+				this.CheckContents(e.FullPath);
 			}
 			catch (Exception ex)
 			{
@@ -232,7 +239,7 @@ namespace Waher.Things.Files
 		{
 			try
 			{
-				await this.OnDeleted(e.FullPath);
+				await this.OnDeleted(e.FullPath, Task.Delay(ReplaceTimeoutMs));
 			}
 			catch (Exception ex)
 			{
@@ -245,6 +252,7 @@ namespace Waher.Things.Files
 			try
 			{
 				await this.OnCreated(e.FullPath);
+				this.CheckContents(e.FullPath);
 			}
 			catch (Exception ex)
 			{
@@ -540,6 +548,12 @@ namespace Waher.Things.Files
 
 		private static readonly string directorySeparator = new string(Path.DirectorySeparatorChar, 1);
 
+		private void CheckContents(string Path)
+		{
+			if (this.synchronizationOptions == SynchronizationOptions.IncludeSubfolders && Directory.Exists(Path))
+				this.CheckSynchronization();	// No events are raised for files in folders that are renamed or moved.
+		}
+
 		private async Task OnCreated(string Path)
 		{
 			await this.synchObj.WaitAsync();
@@ -588,7 +602,35 @@ namespace Waher.Things.Files
 			}
 		}
 
-		private async Task OnRenamed(string OldPath, string NewPath)
+		private static bool Exists(INode Node)
+		{
+			if (Node is FileNode FileNode)
+				return File.Exists(FileNode.FolderPath);
+			else if (Node is SubFolderNode SubFolderNode)
+				return Directory.Exists(SubFolderNode.FolderPath);
+			else
+				return false;
+		}
+
+		private static async Task<bool> IsReplaced(INode Node, Task Timeout)
+		{
+			// Programs can delete or rename a file, and create it again, when saving it.
+
+			while (!Exists(Node))
+			{
+				if (Timeout.IsCompleted || !(Node is MeteringNode MeteringNode))
+					return false;
+
+				if (DateTime.Now.Subtract(MeteringNode.Created).TotalMilliseconds < ReplaceTimeoutMs)
+					return false;	// Temporary file
+
+				await Task.Delay(50);
+			}
+
+			return true;
+		}
+
+		private async Task OnRenamed(string OldPath, string NewPath, Task Timeout)
 		{
 			await this.synchObj.WaitAsync();
 			try
@@ -596,8 +638,24 @@ namespace Waher.Things.Files
 				INode OldNode = await this.FindNodeLocked(OldPath, false, null);
 				INode NewNode = await this.FindNodeLocked(NewPath, true, null);
 
-				if (OldNode is null || OldNode.NodeId == NewNode.NodeId)
+				if (OldNode is null)
+				{
+					await this.ExecuteAssociatedScript(NewNode);
 					return;
+				}
+
+				if (OldNode.NodeId == NewNode.NodeId || await IsReplaced(OldNode, Timeout))
+					return;
+
+				if (NewNode is MeteringNode NewMeteringNode && OldNode is MeteringNode OldMeteringNode &&
+					NewMeteringNode.Created < OldMeteringNode.Created)
+				{
+					// File has replaced an older file, whose node keeps its settings.
+
+					await OldNode.DestroyAsync();
+					await this.ExecuteAssociatedScript(NewNode);
+					return;
+				}
 
 				if (NewNode is ScriptReferenceNode NewScriptReferenceNode && OldNode is ScriptReferenceNode OldScriptReferenceNode)
 					NewScriptReferenceNode.ScriptNodeId = OldScriptReferenceNode.ScriptNodeId;
@@ -653,13 +711,16 @@ namespace Waher.Things.Files
 			}
 		}
 
-		private async Task OnDeleted(string Path)
+		private async Task OnDeleted(string Path, Task Timeout)
 		{
 			await this.synchObj.WaitAsync();
 			try
 			{
 				INode Node = await this.FindNodeLocked(Path, false, null);
 				if (Node is null)
+					return;
+
+				if (await IsReplaced(Node, Timeout))
 					return;
 
 				if (!(Node.Parent is null))

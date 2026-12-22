@@ -76,6 +76,7 @@ namespace Waher.Networking.XMPP.Concentrator
 		private readonly Dictionary<string, IqHandlerRec> iqHandlers = new Dictionary<string, IqHandlerRec>();
 		private readonly Dictionary<string, LinkedList<QueuedRequest>> requestQueues = new Dictionary<string, LinkedList<QueuedRequest>>();
 		private readonly HashSet<string> requestsInProgress = new HashSet<string>();
+		private readonly HashSet<ThingReference> nodesToUnregister = new HashSet<ThingReference>();
 
 		/// <summary>
 		/// Implements an XMPP concentrator server interface.
@@ -105,6 +106,8 @@ namespace Waher.Networking.XMPP.Concentrator
 				this.thingRegistryClient.Claimed += this.ThingRegistryClient_Claimed;
 				this.thingRegistryClient.Disowned += this.ThingRegistryClient_Disowned;
 				this.thingRegistryClient.Removed += this.ThingRegistryClient_Removed;
+
+				this.client.OnStateChanged += this.Client_OnStateChanged;
 			}
 
 			#region Neuro-Foundation V1 handlers
@@ -429,7 +432,9 @@ namespace Waher.Networking.XMPP.Concentrator
 			}
 
 			foreach (DataSourceRec Rec in Sources)
-				Rec.Source.OnEvent -= this.DataSource_OnEvent;
+				this.RemoveEventHandlers(Rec.Source);
+
+			this.client.OnStateChanged -= this.Client_OnStateChanged;
 
 			this.sensorServer?.Dispose();
 			this.sensorServer = null;
@@ -784,6 +789,9 @@ namespace Waher.Networking.XMPP.Concentrator
 
 			DataSource.OnEvent += this.DataSource_OnEvent;
 
+			if (!(this.thingRegistryClient is null) && DataSource is ILifeCycleDataSource LifeCycleDataSource)
+				LifeCycleDataSource.OnNodeDestroyed += this.DataSource_OnNodeDestroyed;
+
 			await this.SourceRegistered.Raise(this, new DataSourceEventArgs(DataSource));
 
 			IEnumerable<IDataSource> ChildSources = DataSource.ChildSources;
@@ -829,7 +837,7 @@ namespace Waher.Networking.XMPP.Concentrator
 					this.rootDataSources.Remove(DataSource.SourceID);
 			}
 
-			ExistingSource.Source.OnEvent -= this.DataSource_OnEvent;
+			this.RemoveEventHandlers(ExistingSource.Source);
 
 			await this.SourceUnregistered.Raise(this, new DataSourceEventArgs(DataSource));
 
@@ -841,6 +849,14 @@ namespace Waher.Networking.XMPP.Concentrator
 			}
 
 			return true;
+		}
+
+		private void RemoveEventHandlers(IDataSource DataSource)
+		{
+			DataSource.OnEvent -= this.DataSource_OnEvent;
+
+			if (DataSource is ILifeCycleDataSource LifeCycleDataSource)
+				LifeCycleDataSource.OnNodeDestroyed -= this.DataSource_OnNodeDestroyed;
 		}
 
 		/// <summary>
@@ -2710,28 +2726,37 @@ namespace Waher.Networking.XMPP.Concentrator
 		/// <param name="Node">Node to unregister.</param>
 		public Task UnregisterNode(ILifeCycleManagement Node)
 		{
-			string NodeId = Node.NodeId;
-			string SourceId = Node.SourceId;
-			string Partition = Node.Partition;
+			return this.UnregisterNode(new ThingReference(Node));
+		}
 
+		private Task UnregisterNode(ThingReference Node)
+		{
 			if (this.thingRegistryClient is null)
 				throw new Exception("No thing registry client available.");
 
-			return this.thingRegistryClient.Unregister(NodeId, SourceId, Partition, (Sender, e) =>
+			return this.thingRegistryClient.Unregister(Node.NodeId, Node.SourceId, Node.Partition, (Sender, e) =>
 			{
 				try
 				{
+					if (e.Ok || e.ErrorType != ErrorType.Wait)	// If the error is temporary, destroyed nodes are kept until the client connects again.
+					{
+						lock (this.nodesToUnregister)
+						{
+							this.nodesToUnregister.Remove(Node);
+						}
+					}
+
 					if (e.Ok)
 					{
-						Log.Informational("Node is unregistered.", NodeId,
-							new KeyValuePair<string, object>("SourceId", SourceId),
-							new KeyValuePair<string, object>("Partition", Partition));
+						Log.Informational("Node is unregistered.", Node.NodeId,
+							new KeyValuePair<string, object>("SourceId", Node.SourceId),
+							new KeyValuePair<string, object>("Partition", Node.Partition));
 					}
 					else
 					{
-						Log.Error("Unable to unregister node from thing registry.", NodeId,
-							new KeyValuePair<string, object>("SourceId", SourceId),
-							new KeyValuePair<string, object>("Partition", Partition));
+						Log.Error("Unable to unregister node from thing registry.", Node.NodeId,
+							new KeyValuePair<string, object>("SourceId", Node.SourceId),
+							new KeyValuePair<string, object>("Partition", Node.Partition));
 					}
 				}
 				catch (Exception ex)
@@ -2741,6 +2766,49 @@ namespace Waher.Networking.XMPP.Concentrator
 
 				return Task.CompletedTask;
 			}, null);
+		}
+
+		private Task DataSource_OnNodeDestroyed(object Sender, ILifeCycleManagement Node)
+		{
+			ThingReference Reference = new ThingReference(Node);
+
+			lock (this.nodesToUnregister)
+			{
+				this.nodesToUnregister.Add(Reference);
+			}
+
+			if (this.client.State == XmppState.Connected)
+				return this.UnregisterNode(Reference);
+			else
+				return Task.CompletedTask;	// Node is unregistered when the client connects.
+		}
+
+		private async Task Client_OnStateChanged(object Sender, XmppState NewState)
+		{
+			if (NewState != XmppState.Connected)
+				return;
+
+			ThingReference[] Nodes;
+
+			lock (this.nodesToUnregister)
+			{
+				Nodes = new ThingReference[this.nodesToUnregister.Count];
+				this.nodesToUnregister.CopyTo(Nodes);
+			}
+
+			foreach (ThingReference Node in Nodes)
+			{
+				if (await this.OnGetNode(Node.NodeId, Node.SourceId, Node.Partition) is ILifeCycleManagement LifeCycleManagement &&
+					LifeCycleManagement.IsProvisioned)
+				{
+					lock (this.nodesToUnregister)
+					{
+						this.nodesToUnregister.Remove(Node);	// Another node with the same identity has been created since.
+					}
+				}
+				else
+					await this.UnregisterNode(Node);
+			}
 		}
 
 		private async Task UnregisterProvisionedDescendants(INode Node)
@@ -2875,10 +2943,13 @@ namespace Waher.Networking.XMPP.Concentrator
 
 			if (!(this.thingRegistryClient is null))
 			{
-				if (Node is ILifeCycleManagement LifeCycleManagement)
+				bool ReportsDestroyed = Rec.Source is ILifeCycleDataSource;	// Provisioned nodes are unregistered when they are destroyed.
+
+				if (Node is ILifeCycleManagement LifeCycleManagement && !(ReportsDestroyed && LifeCycleManagement.IsProvisioned))
 					await this.UnregisterNode(LifeCycleManagement);
 
-				await this.UnregisterProvisionedDescendants(Node);	// Destroying the node also destroys its descendants.
+				if (!ReportsDestroyed)
+					await this.UnregisterProvisionedDescendants(Node);	// Destroying the node also destroys its descendants.
 			}
 
 			if (!(Parent is null))

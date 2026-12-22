@@ -1328,13 +1328,18 @@ namespace Waher.Things.Metering
 				}
 			}
 
-			if (this.objectId != Guid.Empty)
+			bool Persisted = this.objectId != Guid.Empty;
+
+			if (Persisted)
 			{
 				await Database.Delete(this);
 				this.objectId = Guid.Empty;
 			}
 
 			MeteringTopology.UnregisterNode(this);
+
+			if (Persisted)
+				await MeteringTopology.NodeDestroyed(this);
 		}
 
 		/// <summary>

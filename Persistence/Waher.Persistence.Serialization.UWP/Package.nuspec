@@ -17,11 +17,11 @@
 		<tags>object serialization uwp</tags>
 		<dependencies>
 			<dependency id="Waher.Events" version="1.4.8"/>
-			<dependency id="Waher.Persistence" version="2.1.0"/>
+			<dependency id="Waher.Persistence" version="2.2.0"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.1"/>
 			<dependency id="Waher.Runtime.Threading" version="2.2.1"/>
-			<dependency id="Waher.Script" version="2.15.4"/>
+			<dependency id="Waher.Script" version="2.15.5"/>
 		</dependencies>
 	</metadata>
 	<files>

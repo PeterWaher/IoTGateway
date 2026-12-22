@@ -8,6 +8,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -4175,7 +4176,7 @@ namespace Waher.Persistence.Files
 			await this.BeginWrite();
 			try
 			{
-				Statistics = await this.ComputeStatisticsLocked(ObjectIds, null);
+				Statistics = await this.ComputeStatisticsLocked(ObjectIds, null, CancellationToken.None);
 			}
 			finally
 			{
@@ -4224,14 +4225,20 @@ namespace Waher.Persistence.Files
 		/// Goes through the entire file and computes statistics abouts its composition.
 		/// </summary>
 		/// <returns>File statistics and found Object IDs.</returns>
-		public virtual async Task<KeyValuePair<FileStatistics, Dictionary<Guid, bool>>> ComputeStatisticsLocked()
+		public virtual Task<KeyValuePair<FileStatistics, Dictionary<Guid, bool>>> ComputeStatisticsLocked()
+		{
+			return this.ComputeStatisticsLocked(CancellationToken.None);
+		}
+
+		internal async Task<KeyValuePair<FileStatistics, Dictionary<Guid, bool>>> ComputeStatisticsLocked(CancellationToken Cancel)
 		{
 			Dictionary<Guid, bool> ObjectIds = new Dictionary<Guid, bool>();
-			FileStatistics Result = await this.ComputeStatisticsLocked(ObjectIds, null);
+			FileStatistics Result = await this.ComputeStatisticsLocked(ObjectIds, null, Cancel);
 			return new KeyValuePair<FileStatistics, Dictionary<Guid, bool>>(Result, ObjectIds);
 		}
 
-		internal async Task<FileStatistics> ComputeStatisticsLocked(Dictionary<Guid, bool> ObjectIds, Dictionary<Guid, bool> ExistingIds)
+		internal async Task<FileStatistics> ComputeStatisticsLocked(Dictionary<Guid, bool> ObjectIds, Dictionary<Guid, bool> ExistingIds,
+			CancellationToken Cancel)
 		{
 #if ASSERT_LOCKS
 			this.fileAccess.AssertReadingOrWriting();
@@ -4252,7 +4259,7 @@ namespace Waher.Persistence.Files
 
 				BlockHeader.SkipHeader(Reader);
 
-				await this.AnalyzeBlock(1, 0, 0, Statistics, BlocksReferenced, BlobBlocksReferenced, ObjectIds, ExistingIds, null, null);
+				await this.AnalyzeBlock(1, 0, 0, Statistics, BlocksReferenced, BlobBlocksReferenced, ObjectIds, ExistingIds, null, null, Cancel);
 
 				ChunkedList<int> Blocks = new ChunkedList<int>();
 
@@ -4276,6 +4283,10 @@ namespace Waher.Persistence.Files
 
 				Statistics.UnreferencedBlobBlocks = Blocks.ToArray();
 			}
+			catch (OperationCanceledException) when (Cancel.IsCancellationRequested)
+			{
+				throw;    // Must not be reported as an error in the file.
+			}
 			catch (Exception ex)
 			{
 				Statistics.LogError(ex.Message);
@@ -4293,8 +4304,10 @@ namespace Waher.Persistence.Files
 			uint BlockIndex, FileStatistics Statistics, BitArray BlocksReferenced,
 			BitArray BlobBlocksReferenced, Dictionary<Guid, bool> ObjectIds,
 			Dictionary<Guid, bool> ExistingIds, IPrimaryKey MinExclusive,
-			IPrimaryKey MaxExclusive)
+			IPrimaryKey MaxExclusive, CancellationToken Cancel)
 		{
+			Cancel.ThrowIfCancellationRequested();
+
 			if (BlockIndex >= BlocksReferenced.Length)
 			{
 				Statistics.LogError("Referenced block not available in file: " + BlockIndex.ToString());
@@ -4403,7 +4416,7 @@ namespace Waher.Persistence.Files
 					Leaf = false;
 					NrObjects += await this.AnalyzeBlock(Depth + 1, BlockIndex, BlockLink,
 						Statistics, BlocksReferenced, BlobBlocksReferenced, ObjectIds,
-						ExistingIds, MinPrimaryKey, PrimaryKey);
+						ExistingIds, MinPrimaryKey, PrimaryKey, Cancel);
 				}
 
 				Len = this.isGetPayloadSizeAsync
@@ -4508,7 +4521,7 @@ namespace Waher.Persistence.Files
 				NrChildLinks++;
 				Leaf = false;
 				NrObjects += await this.AnalyzeBlock(Depth + 1, BlockIndex, Header.LastBlockIndex, Statistics,
-					BlocksReferenced, BlobBlocksReferenced, ObjectIds, ExistingIds, MinPrimaryKey, null);
+					BlocksReferenced, BlobBlocksReferenced, ObjectIds, ExistingIds, MinPrimaryKey, null, Cancel);
 			}
 
 			if (!Leaf && NrChildLinks != NrSeparators + 1)

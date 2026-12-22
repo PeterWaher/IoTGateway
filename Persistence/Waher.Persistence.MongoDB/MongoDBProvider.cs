@@ -10,6 +10,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -2355,8 +2356,25 @@ namespace Waher.Persistence.MongoDB
 		/// <param name="ExportData">If data in database is to be exported in output.</param>
 		/// <param name="Repair">Whether to request repair of collections that fail validation.</param>
 		/// <param name="Thread">Optional Profiler thread.</param>
-		public async Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
+		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
 			ProfilerThread Thread)
+		{
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, Thread, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Analyzes the database and exports findings to XML.
+		/// </summary>
+		/// <param name="Output">XML Output.</param>
+		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
+		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
+		/// <param name="ExportData">If data in database is to be exported in output.</param>
+		/// <param name="Repair">Whether to request repair of collections that fail validation.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the analysis ends early, without throwing an exception.
+		/// Repairs already begun are completed first. Collections not yet analyzed are not included in the result.</param>
+		public async Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
+			ProfilerThread Thread, CancellationToken Cancel)
 		{
 			Thread?.Start();
 			List<string> Errors = [];
@@ -2386,6 +2404,9 @@ namespace Waher.Persistence.MongoDB
 
 			foreach (string CollectionName in (await this.database.ListCollectionNamesAsync()).ToEnumerable())
 			{
+				if (Cancel.IsCancellationRequested)
+					break;
+
 				Thread?.NewState(CollectionName);
 
 				IMongoCollection<BsonDocument> Collection = this.database.GetCollection<BsonDocument>(CollectionName);
@@ -2433,12 +2454,22 @@ namespace Waher.Persistence.MongoDB
 					Output.WriteEndElement();
 				}
 
-				BsonDocument Status = await this.Validate(CollectionName, false);
+				BsonDocument Status;
+
+				try
+				{
+					Status = await this.Validate(CollectionName, false, Cancel);
+				}
+				catch (OperationCanceledException) when (Cancel.IsCancellationRequested)
+				{
+					break;    // Any open elements are closed when ending the document.
+				}
+
 				if (!Status.GetValue("valid", false).AsBoolean)
 				{
 					Errors.Add(CollectionName);
 					if (Repair)
-						Status = await this.Validate(CollectionName, true);
+						Status = await this.Validate(CollectionName, true, CancellationToken.None);
 					foreach (BsonValue Error in Status.GetValue("errors", new BsonArray()).AsBsonArray)
 						Output.WriteElementString("Error", Error.ToString());
 				}
@@ -2485,10 +2516,10 @@ namespace Waher.Persistence.MongoDB
 			foreach (string Name in CollectionNames ?? await this.GetCollections())
 			{
 				Thread?.NewState(Name);
-				BsonDocument Status = await this.Validate(Name, false);
+				BsonDocument Status = await this.Validate(Name, false, CancellationToken.None);
 				if (!Status.GetValue("valid", false).AsBoolean)
 				{
-					Status = await this.Validate(Name, true);
+					Status = await this.Validate(Name, true, CancellationToken.None);
 					if (Status.GetValue("valid", false).AsBoolean)
 						Repaired.Add(Name);
 				}
@@ -2496,12 +2527,12 @@ namespace Waher.Persistence.MongoDB
 			return Repaired.ToArray();
 		}
 
-		private Task<BsonDocument> Validate(string CollectionName, bool Repair)
+		private Task<BsonDocument> Validate(string CollectionName, bool Repair, CancellationToken Cancel)
 		{
 			BsonDocument Command = new("validate", CollectionName);
 			if (Repair)
 				Command["repair"] = true;
-			return this.database.RunCommandAsync<BsonDocument>(Command);
+			return this.database.RunCommandAsync<BsonDocument>(Command, null, Cancel);
 		}
 
 		private static string Encode(string s)

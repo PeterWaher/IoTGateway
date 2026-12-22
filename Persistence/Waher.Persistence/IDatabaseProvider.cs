@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Xml;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Persistence.Filters;
 using Waher.Persistence.Serialization;
@@ -584,6 +585,21 @@ namespace Waher.Persistence
 		/// <param name="Thread">Optional Profiler thread.</param>
 		/// <returns>Collections with errors found, and repaired if <paramref name="Repair"/>=true.</returns>
 		Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair, ProfilerThread Thread);
+
+		/// <summary>
+		/// Analyzes the database and exports findings to XML.
+		/// </summary>
+		/// <param name="Output">XML Output.</param>
+		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
+		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
+		/// <param name="ExportData">If data in database is to be exported in output.</param>
+		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the analysis ends early, without throwing an exception.
+		/// Repairs already begun are completed first. Collections not yet analyzed are not included in the result.</param>
+		/// <returns>Collections with errors found, and repaired if <paramref name="Repair"/>=true.</returns>
+		Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair, ProfilerThread Thread,
+			CancellationToken Cancel);
 
 		/// <summary>
 		/// Repairs a set of collections.

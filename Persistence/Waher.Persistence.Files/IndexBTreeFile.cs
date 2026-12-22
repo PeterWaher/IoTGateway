@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -746,8 +747,13 @@ namespace Waher.Persistence.Files
 		/// <returns>File statistics.</returns>
 		public virtual Task<FileStatistics> ComputeStatisticsLocked(Dictionary<Guid, bool> ExistingIds)
 		{
+			return this.ComputeStatisticsLocked(ExistingIds, CancellationToken.None);
+		}
+
+		internal Task<FileStatistics> ComputeStatisticsLocked(Dictionary<Guid, bool> ExistingIds, CancellationToken Cancel)
+		{
 			Dictionary<Guid, bool> ObjectIds = new Dictionary<Guid, bool>();
-			return this.indexFile.ComputeStatisticsLocked(ObjectIds, ExistingIds);
+			return this.indexFile.ComputeStatisticsLocked(ObjectIds, ExistingIds, Cancel);
 		}
 
 	}

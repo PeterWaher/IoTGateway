@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -2119,12 +2120,33 @@ namespace Waher.Persistence
 		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
 		/// <param name="Thread">Optional Profiler thread.</param>
 		/// <returns>Collections with errors found, and repaired if <paramref name="Repair"/>=true.</returns>
-		public async static Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData,
+		public static Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData,
 			bool Repair, ProfilerThread Thread)
+		{
+			return Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, Thread, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Analyzes the database and exports findings to XML.
+		/// </summary>
+		/// <param name="Output">XML Output.</param>
+		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
+		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
+		/// <param name="ExportData">If data in database is to be exported in output.</param>
+		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the analysis ends early, without throwing an exception.
+		/// Repairs already begun are completed first. Collections not yet analyzed are not included in the result.</param>
+		/// <returns>Collections with errors found, and repaired if <paramref name="Repair"/>=true.</returns>
+		public async static Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData,
+			bool Repair, ProfilerThread Thread, CancellationToken Cancel)
 		{
 			KeyValuePair<string, Dictionary<string, FlagSource>>[] Flagged = GetFlaggedCollections();
 
-			string[] Result = await Provider.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, Thread);
+			string[] Result = await Provider.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, Thread, Cancel);
+
+			if (Cancel.IsCancellationRequested)
+				RestoreFlaggedCollections(Flagged, Result);
 
 			if (Repair && Result.Length > 0)
 				await RaiseRepaired(Result, Flagged);
@@ -2149,6 +2171,23 @@ namespace Waher.Persistence
 			}
 
 			return Flagged;
+		}
+
+		/// <summary>
+		/// Restores flags cleared by <see cref="GetFlaggedCollections"/>, if the analysis was cancelled before it was completed.
+		/// </summary>
+		/// <param name="Flagged">Flagged collections.</param>
+		/// <param name="Processed">Collections with errors that have been processed.</param>
+		private static void RestoreFlaggedCollections(KeyValuePair<string, Dictionary<string, FlagSource>>[] Flagged, string[] Processed)
+		{
+			lock (toRepair)
+			{
+				foreach (KeyValuePair<string, Dictionary<string, FlagSource>> P in Flagged)
+				{
+					if (!(P.Value is null) && Array.IndexOf(Processed, P.Key) < 0 && !toRepair.ContainsKey(P.Key))
+						toRepair[P.Key] = P.Value;
+				}
+			}
 		}
 
 		/// <summary>
@@ -2517,7 +2556,7 @@ namespace Waher.Persistence
 		/// <returns>Database provider</returns>
 		public static async Task<IDatabaseProvider> GetIsolatedDatabase(string Name)
 		{
-			using (Semaphore Lock = await Semaphores.BeginWrite("isolateddb:" + Name))
+			using (Runtime.Threading.Semaphore Lock = await Semaphores.BeginWrite("isolateddb:" + Name))
 			{
 				if (!isolatedProviders.TryGetValue(Name, out IDatabaseProvider Result))
 				{

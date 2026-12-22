@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -3714,7 +3715,7 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, false, null, null);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, false, null, null, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -3728,7 +3729,7 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, ProfilerThread Thread)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, false, null, Thread);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, false, null, Thread, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -3741,7 +3742,7 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public Task<string[]> Repair(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, true, null, null);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, true, null, null, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -3755,7 +3756,7 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public Task<string[]> Repair(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, ProfilerThread Thread)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, true, null, Thread);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, true, null, Thread, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -3769,7 +3770,7 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null, null);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null, null, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -3785,7 +3786,25 @@ namespace Waher.Persistence.Files
 		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
 			ProfilerThread Thread)
 		{
-			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null, Thread);
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null, Thread, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Analyzes the database and exports findings to XML.
+		/// </summary>
+		/// <param name="Output">XML Output.</param>
+		/// <param name="XsltPath">Optional XSLT to use to view the output.</param>
+		/// <param name="ProgramDataFolder">Program data folder. Can be removed from filenames used, when referencing them in the report.</param>
+		/// <param name="ExportData">If data in database is to be exported in output.</param>
+		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the analysis ends early, without throwing an exception.
+		/// Repairs already begun are completed first. Collections not yet analyzed are not included in the result.</param>
+		/// <returns>Collections with errors.</returns>
+		public Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
+			ProfilerThread Thread, CancellationToken Cancel)
+		{
+			return this.Analyze(Output, XsltPath, ProgramDataFolder, ExportData, Repair, null, Thread, Cancel);
 		}
 
 		/// <summary>
@@ -3798,9 +3817,11 @@ namespace Waher.Persistence.Files
 		/// <param name="Repair">If files should be repaired if corruptions are detected.</param>
 		/// <param name="CollectionNames">If provided, lists collections to be repaired.</param>
 		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <param name="Cancel">Cancellation token. If cancelled, the analysis ends early, without throwing an exception.
+		/// Repairs already begun are completed first. Collections not yet analyzed are not included in the result.</param>
 		/// <returns>Collections with errors.</returns>
 		private async Task<string[]> Analyze(XmlWriter Output, string XsltPath, string ProgramDataFolder, bool ExportData, bool Repair,
-			string[] CollectionNames, ProfilerThread Thread)
+			string[] CollectionNames, ProfilerThread Thread, CancellationToken Cancel)
 		{
 			SortedDictionary<string, bool> CollectionsWithErrors = new SortedDictionary<string, bool>();
 
@@ -3833,6 +3854,9 @@ namespace Waher.Persistence.Files
 
 			foreach (ObjectBTreeFile File in this.Files)
 			{
+				if (Cancel.IsCancellationRequested)
+					break;
+
 				if (!(CollectionNames is null) && Array.IndexOf(CollectionNames, File.CollectionName) < 0)
 					continue;
 
@@ -3842,11 +3866,12 @@ namespace Waher.Persistence.Files
 				{
 					Database.BeginRepair(File.CollectionName);
 
-					KeyValuePair<FileStatistics, Dictionary<Guid, bool>> P = await File.ComputeStatisticsLocked();
+					KeyValuePair<FileStatistics, Dictionary<Guid, bool>> P = await File.ComputeStatisticsLocked(Cancel);
 					FileStatistics FileStat = P.Key;
 					FileStatistics OldFileStat = FileStat;
 					Dictionary<Guid, bool> ObjectIds;
 					FileStatistics IndexStat;
+					CancellationToken CancelIndices = Cancel;
 
 					if (FileStat.IsCorrupt)
 					{
@@ -3865,6 +3890,7 @@ namespace Waher.Persistence.Files
 						IPrimaryKey PrimaryKey = File.RecordHandler.CreateKey();
 						GuidPrimaryKey GuidPrimaryKey = PrimaryKey as GuidPrimaryKey;
 
+						CancelIndices = CancellationToken.None;    // Indices are cleared below, and must be regenerated.
 						RepairThread?.Start();
 
 						try
@@ -4169,7 +4195,7 @@ namespace Waher.Persistence.Files
 						foreach (string Field in Index.FieldNames)
 							Output.WriteElementString("Field", Field);
 
-						IndexStat = await Index.ComputeStatisticsLocked(ObjectIds);
+						IndexStat = await Index.ComputeStatisticsLocked(ObjectIds, CancelIndices);
 
 						if (IndexStat.NrObjects > FileStat.NrObjects)
 							IndexStat.LogError("Too many objects in index.");
@@ -4197,6 +4223,10 @@ namespace Waher.Persistence.Files
 						await File.ExportGraphXML(Output, true, true);
 
 					Output.WriteEndElement();
+				}
+				catch (OperationCanceledException) when (Cancel.IsCancellationRequested)
+				{
+					break;    // Any open elements are closed when ending the document.
 				}
 				catch (Exception ex)
 				{
@@ -4449,7 +4479,7 @@ namespace Waher.Persistence.Files
 			using (FileStream fs = File.Create(ReportFileName))
 			using (XmlWriter w = XmlWriter.Create(fs, Settings))
 			{
-				return await this.Analyze(w, XsltPath, this.folder, false, true, CollectionNames, Thread);
+				return await this.Analyze(w, XsltPath, this.folder, false, true, CollectionNames, Thread, CancellationToken.None);
 			}
 		}
 

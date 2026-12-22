@@ -60,7 +60,7 @@
 		<KeyBinding Modifiers="Control" Key="Up" Command="{x:Static wcw:MainWindow.MoveUp}"/>
 		<KeyBinding Modifiers="Control" Key="Down" Command="{x:Static wcw:MainWindow.MoveDown}"/>
 	</Window.InputBindings>
-    <DockPanel Name="DockPanel" VerticalAlignment="Stretch" Height="Auto" FocusManager.FocusedElement="{Binding ElementName=ConnectionTree}">
+    <DockPanel Name="DockPanel" VerticalAlignment="Stretch" Height="Auto">
         <Menu Height="23" HorizontalAlignment="Left" Margin="0,0,0,0" Name="MainMenu" VerticalAlignment="Top" 
               Width="{Binding ElementName=DockPanel, Path=ActualWidth}" DockPanel.Dock="Top">
             <MenuItem Name="FileMenu" Header="_File">
@@ -129,7 +129,7 @@
                         <Image Source="Graphics/log_16.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
                     </MenuItem.Icon>
                 </MenuItem>
-                <MenuItem/>
+                <Separator/>
                 <MenuItem Name="ChatMenuItem" Header="C_hat..." Command="{x:Static wcw:MainWindow.Chat}" IsEnabled="{Binding ElementName=ChatButton, Path=IsEnabled}">
                     <MenuItem.Icon>
                         <Image Source="Graphics/Chat-icon_16.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
@@ -145,7 +145,7 @@
                         <Image Source="Graphics/print_preview_lined_16_h.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
                     </MenuItem.Icon>
                 </MenuItem>
-                <MenuItem Name="SubscribeToMomentaryMenuItem" Header="Su_bscribe to Momentary Values..." Command="{x:Static wcw:MainWindow.SubscribeToMomentary}" IsEnabled="{Binding ElementName=SubscribeToMomentaryButton, Path=IsEnabled}">
+                <MenuItem Name="SubscribeToMomentaryMenuItem" Header="Su_bscribe to Momentary Values..." Command="{x:Static wcw:MainWindow.SubscribeToMomentary}" IsEnabled="{Binding ElementName=SubscribeMomentaryButton, Path=IsEnabled}">
                     <MenuItem.Icon>
                         <Image Source="Graphics/rss-feed-icon_16.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
                     </MenuItem.Icon>
@@ -155,7 +155,7 @@
                         <Image Source="Graphics/Settings-icon_16.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
                     </MenuItem.Icon>
                 </MenuItem>
-                <MenuItem/>
+                <Separator/>
                 <MenuItem Name="SearchMenuItem" Header="_Search" Command="{x:Static wcw:MainWindow.Search}" IsEnabled="{Binding ElementName=SearchButton, Path=IsEnabled}">
                     <MenuItem.Icon>
                         <Image Source="Graphics/search_16_h.png" Width="16" Height="16" Style="{StaticResource ImageEnabled}"/>
@@ -198,49 +198,49 @@
                 </Button>
             </ToolBar>
             <ToolBar Name="EditToolBar">
-                <Button Name="AddButton" ToolTip="Add..." IsEnabled="False" Command="{x:Static wcw:MainWindow.Add}">
+                <Button Name="AddButton" ToolTip="Add..." Command="{x:Static wcw:MainWindow.Add}">
                     <Image Source="Graphics/Add.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-                <Button Name="EditButton" ToolTip="Edit..." IsEnabled="False" Command="{x:Static wcw:MainWindow.Edit}">
+                <Button Name="EditButton" ToolTip="Edit..." Command="{x:Static wcw:MainWindow.Edit}">
                     <Image Source="Graphics/Properties-icon_32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-				<Button Name="DeleteButton" ToolTip="Delete..." IsEnabled="False" Command="Delete">
+				<Button Name="DeleteButton" ToolTip="Delete..." Command="Delete">
                     <Image Source="Graphics/delete_32_h.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-				<Button Name="MoveUpButton" ToolTip="Move Up" IsEnabled="False" Command="{x:Static wcw:MainWindow.MoveUp}">
+				<Button Name="MoveUpButton" ToolTip="Move Up" Command="{x:Static wcw:MainWindow.MoveUp}">
 					<Image Source="Graphics/move-up-32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
 				</Button>
-				<Button Name="MoveDownButton" ToolTip="Move Down" IsEnabled="False" Command="{x:Static wcw:MainWindow.MoveDown}">
+				<Button Name="MoveDownButton" ToolTip="Move Down" Command="{x:Static wcw:MainWindow.MoveDown}">
 					<Image Source="Graphics/move-down-32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
 				</Button>
 			</ToolBar>
 			<ToolBar Name="ClipboardToolBar">
-				<Button Name="CopyButton" ToolTip="Copy" IsEnabled="False" Command="{x:Static wcw:MainWindow.Copy}">
+				<Button Name="CopyButton" ToolTip="Copy" Command="{x:Static wcw:MainWindow.Copy}">
 					<Image Source="Graphics/Amitjakhu-Drip-Copy.32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
 				</Button>
-				<Button Name="PasteButton" ToolTip="Paste" IsEnabled="False" Command="{x:Static wcw:MainWindow.Paste}">
+				<Button Name="PasteButton" ToolTip="Paste" Command="{x:Static wcw:MainWindow.Paste}">
 					<Image Source="Graphics/Amitjakhu-Drip-Clipboard.32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
 				</Button>
 			</ToolBar>
 			<ToolBar Name="InteractionToolBar">
-                <Button Name="ChatButton" ToolTip="Chat..." IsEnabled="False" Command="{x:Static wcw:MainWindow.Chat}">
+                <Button Name="ChatButton" ToolTip="Chat..." Command="{x:Static wcw:MainWindow.Chat}">
                     <Image Source="Graphics/Chat-icon_32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-                <Button Name="ReadMomentaryButton" ToolTip="Read Momentary..." IsEnabled="False" Command="{x:Static wcw:MainWindow.ReadMomentary}">
+                <Button Name="ReadMomentaryButton" ToolTip="Read Momentary..." Command="{x:Static wcw:MainWindow.ReadMomentary}">
                     <Image Source="Graphics/history_32_h.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-                <Button Name="ReadDetailedButton" ToolTip="Read Detailed..." IsEnabled="False" Command="{x:Static wcw:MainWindow.ReadDetailed}">
+                <Button Name="ReadDetailedButton" ToolTip="Read Detailed..." Command="{x:Static wcw:MainWindow.ReadDetailed}">
                     <Image Source="Graphics/print_preview_lined_32_h.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-                <Button Name="SubscribeMomentaryButton" ToolTip="Subscribe to Momentary..." IsEnabled="False" Command="{x:Static wcw:MainWindow.SubscribeToMomentary}">
+                <Button Name="SubscribeMomentaryButton" ToolTip="Subscribe to Momentary..." Command="{x:Static wcw:MainWindow.SubscribeToMomentary}">
                     <Image Source="Graphics/rss-feed-icon_32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
-                <Button Name="ConfigureButton" ToolTip="Configure..." IsEnabled="False" Command="{x:Static wcw:MainWindow.Configure}">
+                <Button Name="ConfigureButton" ToolTip="Configure..." Command="{x:Static wcw:MainWindow.Configure}">
                     <Image Source="Graphics/Settings-icon_32.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
             </ToolBar>
             <ToolBar Name="DatabaseToolBar">
-                <Button Name="SearchButton" ToolTip="Search..." IsEnabled="False" Command="{x:Static wcw:MainWindow.Search}">
+                <Button Name="SearchButton" ToolTip="Search..." Command="{x:Static wcw:MainWindow.Search}">
                     <Image Source="Graphics/search_32_h.png" Width="32" Height="32" Style="{StaticResource ImageEnabled}"/>
                 </Button>
             </ToolBar>

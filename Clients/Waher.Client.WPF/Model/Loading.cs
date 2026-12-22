@@ -50,13 +50,10 @@ namespace Waher.Client.WPF.Model
 		{
 			get
 			{
-				// A failed attempt is not repeated here, since the header is read every time the tree is refreshed.
-
-				if (this.errorMessage is not null)
+				if (this.errorMessage is null)
+					return "Loading...";
+				else
 					return "Unable to load items: " + this.errorMessage;
-
-				this.LoadSiblings();
-				return "Loading...";
 			}
 		}
 

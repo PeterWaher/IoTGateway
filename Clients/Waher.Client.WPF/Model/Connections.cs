@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
 using Waher.Content.Xml;
@@ -91,7 +92,7 @@ namespace Waher.Client.WPF.Model
 		public bool Modified
 		{
 			get => this.modified;
-			internal set{ this.modified = true; }
+			internal set => this.modified = value;
 		}
 
 		/// <summary>
@@ -138,10 +139,10 @@ namespace Waher.Client.WPF.Model
 		{
 			XSL.Validate(FileName, Xml, xmlRootElement, xmlNamespace, schema);
 
+			this.New();
+
 			lock (this.connections)
 			{
-				this.connections.Clear();
-
 				foreach (XmlNode N in Xml.DocumentElement.ChildNodes)
 				{
 					switch (N.LocalName)
@@ -167,10 +168,13 @@ namespace Waher.Client.WPF.Model
 			{
 				ToDispose = this.connections.ToArray();
 				this.connections.Clear();
+				this.modified = false;
 			}
 
+			// Closing connections may take time.
+
 			foreach (TreeNode Node in ToDispose)
-				Node.Dispose();
+				Task.Run(Node.Dispose);
 		}
 
 		/// <summary>

@@ -1384,13 +1384,18 @@ namespace Waher.Client.WPF.Dialogs
 		{
 			try
 			{
+				this.OkButton.IsEnabled = false;    // To not submit the form twice.
 				await this.form.Submit();
 
-				this.DialogResult = true;
+				if (this.IsVisible)
+					this.DialogResult = true;
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
+
+				this.OkButton.IsEnabled = true;
+				MessageBox.Show(this, Log.UnnestException(ex).Message, "Unable to submit form.", MessageBoxButton.OK, MessageBoxImage.Error);
 			}
 		}
 
@@ -1399,13 +1404,14 @@ namespace Waher.Client.WPF.Dialogs
 			try
 			{
 				await this.form.Cancel();
-
-				this.DialogResult = false;
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
 			}
+
+			if (this.IsVisible)
+				this.DialogResult = false;
 		}
 
 		private void Window_Activated(object Sender, EventArgs e)

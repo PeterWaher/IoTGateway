@@ -433,12 +433,15 @@ namespace Waher.Client.WPF.Controls.Questions
 			this.TokenButtonClick(Sender, e, true);
 		}
 
-		public override bool IsResolvedBy(Question Question)
+		public override bool Resolves(Question Question)
 		{
 			if (Question is CanControlQuestion CanControlQuestion)
 			{
-				if (this.JID != CanControlQuestion.JID)
+				if (!this.IsSameNode(CanControlQuestion) ||
+					!CanReadQuestion.Includes(this.GetParameters(), CanControlQuestion.parameterNames))
+				{
 					return false;
+				}
 
 				switch (this.range)
 				{

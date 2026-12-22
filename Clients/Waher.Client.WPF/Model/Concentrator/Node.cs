@@ -51,13 +51,74 @@ namespace Waher.Client.WPF.Model.Concentrator
 			else
 				this.parameters = new DisplayableParameters(this.nodeInfo.ParameterList);
 
+			this.CheckChildren();
+		}
+
+		/// <summary>
+		/// Makes sure the node can be expanded if it has child nodes that have not been loaded.
+		/// </summary>
+		private void CheckChildren()
+		{
 			if (this.nodeInfo.HasChildren)
 			{
-				this.children = new SortedDictionary<string, TreeNode>()
+				this.children ??= new SortedDictionary<string, TreeNode>()
 				{
 					{ string.Empty, new Loading(this) }
 				};
 			}
+			else if (!this.loadingChildren && !this.IsLoaded)
+				this.children = null;
+		}
+
+		/// <summary>
+		/// Gets the child nodes of a parent node, from information received from the concentrator. Child nodes that are already
+		/// available are updated, not replaced, so they keep their state in the tree.
+		/// </summary>
+		/// <param name="Parent">Parent node.</param>
+		/// <param name="Information">Information about the current set of child nodes.</param>
+		/// <returns>Current set of child nodes.</returns>
+		internal static SortedDictionary<string, TreeNode> GetNodes(TreeNode Parent, NodeInformation[] Information)
+		{
+			SortedDictionary<string, TreeNode> Result = [];
+			int Ordinal = 0;
+
+			foreach (NodeInformation Info in Information)
+			{
+				if (Parent.TryGetChild(Info.NodeId, out TreeNode Child) && Child is Node Node && Node.Partition == Info.Partition)
+				{
+					Node.ordinal = Ordinal++;
+					Node.NodeInformation = Info;
+					Node.OnUpdated();
+				}
+				else
+					Node = new Node(Parent, Info, Ordinal++);
+
+				Result[Info.NodeId] = Node;
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Gets the ordinal to use for a new child node, so that it is ordered after the child nodes already available.
+		/// </summary>
+		/// <param name="Parent">Parent node.</param>
+		/// <returns>Next ordinal.</returns>
+		internal static int NextOrdinal(TreeNode Parent)
+		{
+			TreeNode[] Children = Parent.Children;
+			int Result = 0;
+
+			if (Children is not null)
+			{
+				foreach (TreeNode Child in Children)
+				{
+					if (Child is Node Node && Node.ordinal >= Result)
+						Result = Node.ordinal + 1;
+				}
+			}
+
+			return Result;
 		}
 
 		/// <summary>
@@ -111,10 +172,9 @@ namespace Waher.Client.WPF.Model.Concentrator
 				this.nodeInfo = value;
 
 				if (this.nodeInfo.ParameterList is not null)
-				{
-					this.DisplayableParameters.Clear();
-					this.DisplayableParameters.AddRange(this.nodeInfo.ParameterList);
-				}
+					this.parameters = new DisplayableParameters(this.nodeInfo.ParameterList);
+
+				this.CheckChildren();
 			}
 		}
 
@@ -143,7 +203,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 		{
 			get
 			{
-				if (this.nodeInfo.HasChildren)
+				if (this.HasChildren ?? false)
 				{
 					if (this.IsExpanded)
 						return XmppAccountNode.folderYellowOpen;
@@ -269,46 +329,57 @@ namespace Waher.Client.WPF.Model.Concentrator
 			{
 				// Node messages are not requested, as they are not shown.
 
-				await ConcentratorClient.GetChildNodes(FullJid, this.nodeInfo, true, false, "en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
-				{
-					MainWindow.UpdateGui(() =>
-					{
-						this.loadingChildren = false;
-						Mouse.OverrideCursor = null;
-
-						if (e.Ok)
-						{
-							SortedDictionary<string, TreeNode> Children = [];
-							int Ordinal = 0;
-
-							foreach (NodeInformation Ref in e.NodesInformation)
-								Children[Ref.NodeId] = new Node(this, Ref, Ordinal++);
-
-							this.children = Children;
-
-							this.OnUpdated();
-							this.DataSource?.NodesAdded(Children.Values, this);
-						}
-						else
-							this.ChildrenNotLoaded(e.ErrorText);
-
-						return Task.CompletedTask;
-					});
-
-					return Task.CompletedTask;
-
-				}, null);
+				await this.DataSource.GetNodes((Callback) => ConcentratorClient.GetChildNodes(FullJid, this.nodeInfo, true, false,
+					"en", string.Empty, string.Empty, string.Empty, Callback, null), this.ChildNodesReceived);
 			}
 			catch (Exception ex)
 			{
 				MainWindow.UpdateGui(() =>
 				{
-					this.loadingChildren = false;
-					Mouse.OverrideCursor = null;
-					this.ChildrenNotLoaded(ex.Message);
+					this.LoadingDone();
+
+					if (!this.IsLoaded)
+						this.ChildrenNotLoaded(ex.Message);
 
 					return Task.CompletedTask;
 				});
+			}
+		}
+
+		private void ChildNodesReceived(NodeInformation[] Nodes)
+		{
+			this.LoadingDone();
+
+			if (!this.IsInTree)
+				return;     // Node has been removed or unloaded, while waiting for the response.
+
+			TreeNode[] Previous = this.Children;
+
+			this.children = GetNodes(this, Nodes);
+			this.DataSource.ChildrenReceived(this, Previous);
+		}
+
+		private void LoadingDone()
+		{
+			if (this.loadingChildren)
+			{
+				this.loadingChildren = false;
+				Mouse.OverrideCursor = null;
+			}
+		}
+
+		/// <summary>
+		/// Updates the child nodes of the node, if they have been loaded.
+		/// </summary>
+		internal void Refresh()
+		{
+			if (this.children is not null && this.IsLoaded)
+			{
+				string FullJid = this.Concentrator?.FullJid;
+				ConcentratorClient ConcentratorClient = this.ConcentratorClient;
+
+				if (ConcentratorClient is not null && !string.IsNullOrEmpty(FullJid))
+					_ = this.LoadChildNodes(ConcentratorClient, FullJid);
 			}
 		}
 
@@ -630,7 +701,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 					{
 						MainWindow.UpdateGui(() =>
 						{
-							this.Add(new Node(this, e.NodeInformation, this.children?.Count ?? 0));
+							this.Add(new Node(this, e.NodeInformation, NextOrdinal(this)));
 							return Task.CompletedTask;
 						});
 					}
@@ -643,24 +714,25 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 		}
 
-		internal void Add(Node Node)
+		/// <summary>
+		/// Adds a child node, if the child nodes of the node have been loaded.
+		/// </summary>
+		/// <param name="Node">Child node.</param>
+		/// <returns>Child node in the tree. If the event that the node has been created was received first, the node is already
+		/// available.</returns>
+		internal Node Add(Node Node)
 		{
 			if (!this.loadingChildren && this.IsLoaded)
 			{
-				SortedDictionary<string, TreeNode> Children = [];
+				if (this.TryGetChild(Node.NodeId, out TreeNode Child) && Child is Node Node2 && Node2.Partition == Node.Partition)
+					return Node2;
 
-				if (this.children is not null)
-				{
-					foreach (KeyValuePair<string, TreeNode> P in this.children)
-						Children[P.Key] = P.Value;
-				}
-
-				Children[Node.NodeId] = Node;
-				this.children = Children;
-
+				this.AddChild(Node);
 				this.OnUpdated();
 				this.DataSource?.NodesAdded([Node], this);
 			}
+
+			return Node;
 		}
 
 		/// <summary>
@@ -684,19 +756,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 					if (e.Ok)
 					{
-						MainWindow.UpdateGui(() =>
-						{
-							try
-							{
-								base.Delete(Parent, OnDeleted);
-							}
-							catch (Exception ex)
-							{
-								Log.Exception(ex);
-							}
-
-							return Task.CompletedTask;
-						});
+						MainWindow.UpdateGui(() => base.Delete(Parent, OnDeleted));
 					}
 					else
 						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to destroy node." : e.ErrorText);
@@ -714,7 +774,6 @@ namespace Waher.Client.WPF.Model.Concentrator
 		{
 			string FullJid = this.Concentrator?.FullJid;
 			ConcentratorClient ConcentratorClient = this.ConcentratorClient;
-			string OldKey = this.Key;
 
 			if (ConcentratorClient is not null && !string.IsNullOrEmpty(FullJid))
 			{
@@ -737,14 +796,18 @@ namespace Waher.Client.WPF.Model.Concentrator
 					{
 						MainWindow.UpdateGui(() =>
 						{
-							this.nodeInfo = e.NodeInformation;
-							this.OnUpdated();
-
-							string NewKey = this.Key;
+							string OldKey = this.Key;
 							TreeNode Parent = this.Parent;
 
-							if (NewKey != OldKey && Parent is not null)
-								Parent.RenameChild(OldKey, NewKey, this);
+							this.NodeInformation = e.NodeInformation;
+
+							if (this.Key != OldKey && Parent is not null)
+							{
+								Parent.RenameChild(OldKey, this.Key, this);
+								Parent.OnUpdated();
+							}
+
+							this.OnUpdated();
 
 							return Task.CompletedTask;
 						});
@@ -842,7 +905,10 @@ namespace Waher.Client.WPF.Model.Concentrator
 					this.ConcentratorClient.GetNodeCommands(FullJid, this.nodeInfo, string.Empty, string.Empty, string.Empty, (Sender, e) =>
 					{
 						if (e.Ok)
+						{
 							this.commands = e.Result;
+							this.OnUpdated();       // Makes sure buttons and menu items depending on the commands are updated.
+						}
 						else
 							MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get commands." : e.ErrorText);
 
@@ -1183,26 +1249,38 @@ namespace Waher.Client.WPF.Model.Concentrator
 				if (!this.IsOnline)
 					return false;
 
-				if (!System.Windows.Clipboard.ContainsText())
-					return false;
+				string s = ClipboardText.Text;
 
-				string s = System.Windows.Clipboard.GetText();
-				if (!XML.IsValidXml(s))
-					return false;
-
-				try
+				if (s != lastClipboardText)
 				{
-					XmlDocument Doc = XML.ParseXml(s);
+					lastClipboardText = s;
+					clipboardContainsNode = IsNode(s);
+				}
 
-					return
-						Doc.DocumentElement is not null &&
-						Doc.DocumentElement.LocalName == "createNewNode" &&
-						Doc.DocumentElement.NamespaceURI == ConcentratorServer.NamespaceConcentratorCurrent;
-				}
-				catch (Exception)
-				{
-					return false;
-				}
+				return clipboardContainsNode;
+			}
+		}
+
+		private static string lastClipboardText = null;
+		private static bool clipboardContainsNode = false;
+
+		private static bool IsNode(string s)
+		{
+			if (string.IsNullOrEmpty(s) || !XML.IsValidXml(s))
+				return false;
+
+			try
+			{
+				XmlDocument Doc = XML.ParseXml(s);
+
+				return
+					Doc.DocumentElement is not null &&
+					Doc.DocumentElement.LocalName == "createNewNode" &&
+					Doc.DocumentElement.NamespaceURI == ConcentratorServer.NamespaceConcentratorCurrent;
+			}
+			catch (Exception)
+			{
+				return false;
 			}
 		}
 
@@ -1226,10 +1304,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				if (!this.IsOnline)
 					return;
 
-				if (!System.Windows.Clipboard.ContainsText())
-					return;
-
-				string s = System.Windows.Clipboard.GetText();
+				string s = ClipboardText.Text;
 				if (string.IsNullOrEmpty(s))
 					return;
 
@@ -1388,18 +1463,14 @@ namespace Waher.Client.WPF.Model.Concentrator
 				{
 					if (e.Ok)
 					{
-						Node NewNode = new(Parent, e.NodeInformation, Parent.children?.Count ?? 0);
-
 						MainWindow.UpdateGui(() =>
 						{
-							Parent.Add(NewNode);
+							Request.TrySetResult(Parent.Add(new Node(Parent, e.NodeInformation, NextOrdinal(Parent))));
 							return Task.CompletedTask;
 						});
-
-						Request.TrySetResult(NewNode);
 					}
-					else if (!string.IsNullOrEmpty(e.From))
-						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to set parameters." : e.ErrorText);
+					else
+						Request.TrySetException(new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to set parameters." : e.ErrorText));
 
 					return Task.CompletedTask;
 				}, null);

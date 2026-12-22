@@ -81,6 +81,19 @@ namespace Waher.Client.WPF.Controls.Questions
 			return new ThingReference(this.nodeId, this.sourceId, this.partition);
 		}
 
+		/// <summary>
+		/// If another question is about the same device and node.
+		/// </summary>
+		/// <param name="Question">Question to compare with.</param>
+		/// <returns>If the questions are about the same device and node.</returns>
+		protected bool IsSameNode(NodeQuestion Question)
+		{
+			return this.JID == Question.JID &&
+				this.nodeId == Question.nodeId &&
+				this.sourceId == Question.sourceId &&
+				this.partition == Question.partition;
+		}
+
 		protected void AddNodeInfo(StackPanel Details)
 		{
 			if (this.IsNode)

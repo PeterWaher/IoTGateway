@@ -27,7 +27,7 @@
             <th>Type</th>
           </tr>
           <xsl:for-each select="sd2:resp">
-            <xsl:for-each select="sd2:nd">
+            <xsl:for-each select=".|sd2:nd">
               <xsl:variable name="NodeId" select="@id"/>
               <xsl:variable name="SourceId" select="@src"/>
               <xsl:variable name="CacheType" select="@pt"/>

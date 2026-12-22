@@ -1,9 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -26,9 +29,22 @@ namespace Waher.Client.WPF.Model
 	/// <param name="Parent">Parent node.</param>
 	public abstract class TreeNode(TreeNode Parent) : SelectableItem, IDisposable
 	{
+		private static readonly string[] shownProperties =
+		[
+			nameof(Header),
+			nameof(ToolTip),
+			nameof(TypeName),
+			nameof(ImageResource),
+			nameof(ImageResourceVisibility),
+			nameof(ImageResource2),
+			nameof(ImageResource2Visibility),
+			Binding.IndexerName
+		];
+
 		private readonly TreeNode parent = Parent;
 		protected DisplayableParameters parameters = null;
 		protected SortedDictionary<string, TreeNode> children = null;
+		private ObservableCollection<TreeNode> shownChildren = null;
 		private object tag = null;
 		private bool expanded = false;
 
@@ -45,14 +61,13 @@ namespace Waher.Client.WPF.Model
 		{
 			get
 			{
-				if (this.children is null)
+				SortedDictionary<string, TreeNode> ByKey = this.children;
+				if (ByKey is null)
 					return null;
-				else
+
+				lock (ByKey)
 				{
-					lock (this.children)
-					{
-						return this.children.Count > 0;
-					}
+					return ByKey.Count > 0;
 				}
 			}
 		}
@@ -64,20 +79,176 @@ namespace Waher.Client.WPF.Model
 		{
 			get
 			{
-				if (this.children is null)
+				SortedDictionary<string, TreeNode> ByKey = this.children;
+				if (ByKey is null)
 					return null;
 
 				TreeNode[] Children;
 
-				lock (this.children)
+				lock (ByKey)
 				{
-					Children = new TreeNode[this.children.Count];
-					this.children.Values.CopyTo(Children, 0);
+					Children = new TreeNode[ByKey.Count];
+					ByKey.Values.CopyTo(Children, 0);
 				}
 
 				this.ChildOrder(Children);
 
 				return Children;
+			}
+		}
+
+		/// <summary>
+		/// Children of the node, as shown in the GUI. The same collection is used as long as the node exists. When
+		/// <see cref="UpdateView"/> is called, only the changes are made to it. Child nodes that are not affected by the
+		/// changes are therefore not redrawn, and keep their selection and position. The collection is only available
+		/// on the GUI thread. If null, children are not loaded.
+		/// </summary>
+		public ObservableCollection<TreeNode> ShownChildren
+		{
+			get
+			{
+				if (this.shownChildren is null)
+				{
+					TreeNode[] Children = this.Children;
+					if (Children is not null)
+						this.shownChildren = new ObservableCollection<TreeNode>(Children);
+				}
+
+				return this.shownChildren;
+			}
+		}
+
+		/// <summary>
+		/// Updates the parts of the GUI showing the node, after the node or its set of children has been updated. Has to be
+		/// called from the GUI thread.
+		/// </summary>
+		public void UpdateView()
+		{
+			if (this.IsShown)
+				this.LoadShownChildren();
+
+			this.UpdateShownChildren();
+			this.RaisePropertyChanged(shownProperties);
+		}
+
+		/// <summary>
+		/// If the node is shown in the tree, i.e. if all its ancestors are expanded.
+		/// </summary>
+		private bool IsShown
+		{
+			get
+			{
+				TreeNode Loop = this.parent;
+
+				while (Loop is not null && Loop.expanded)
+					Loop = Loop.parent;
+
+				return Loop is null;
+			}
+		}
+
+		/// <summary>
+		/// If the node is part of the tree. Nodes that have been removed, or unloaded, may still receive responses to requests made
+		/// before.
+		/// </summary>
+		protected bool IsInTree
+		{
+			get
+			{
+				TreeNode Loop = this;
+
+				while (Loop.parent is not null)
+				{
+					if (!Loop.parent.TryGetChild(Loop.Key, out TreeNode Child) || Child != Loop)
+						return false;
+
+					Loop = Loop.parent;
+				}
+
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Loads children that are shown, but that have not been loaded. This can be the case if they were unloaded when an ancestor
+		/// was collapsed, or if it was not possible to load them before, for instance because the device was offline.
+		/// </summary>
+		private void LoadShownChildren()
+		{
+			if (!this.IsLoaded)
+			{
+				if ((this.expanded || this.IsSelected) && !this.LoadingFailed)
+				{
+					Cursor Cursor = Mouse.OverrideCursor;
+
+					this.LoadChildren();
+
+					Mouse.OverrideCursor = Cursor;  // The user is not waiting for the nodes.
+				}
+			}
+			else if (this.expanded)
+			{
+				TreeNode[] Children = this.Children;
+
+				if (Children is not null)
+				{
+					foreach (TreeNode Child in Children)
+						Child.LoadShownChildren();
+				}
+			}
+		}
+
+		private void UpdateShownChildren()
+		{
+			if (this.shownChildren is null)
+			{
+				if (this.children is not null)
+					this.RaisePropertyChanged(nameof(this.ShownChildren));
+
+				return;
+			}
+
+			TreeNode[] Children = this.Children ?? [];
+			int i = 0;
+			int c = Children.Length;
+
+			if (this.shownChildren.Count == c)
+			{
+				while (i < c && this.shownChildren[i] == Children[i])
+					i++;
+
+				if (i == c)
+					return;     // No changes
+			}
+
+			HashSet<TreeNode> Current = new(Children);
+			HashSet<TreeNode> Shown = new(this.shownChildren);
+
+			// New nodes are inserted before old nodes are removed. If a selected node is replaced, the selection moves
+			// directly to the new node.
+
+			i = 0;
+
+			foreach (TreeNode Child in Children)
+			{
+				while (i < this.shownChildren.Count && !Current.Contains(this.shownChildren[i]))
+					i++;
+
+				if (i >= this.shownChildren.Count || this.shownChildren[i] != Child)
+				{
+					if (Shown.Contains(Child))
+						this.shownChildren.Move(this.shownChildren.IndexOf(Child), i);
+					else
+						this.shownChildren.Insert(i, Child);
+				}
+
+				i++;
+			}
+
+			for (i = this.shownChildren.Count - 1; i >= 0; i--)
+			{
+				if (!Current.Contains(this.shownChildren[i]))
+					this.shownChildren.RemoveAt(i);
 			}
 		}
 
@@ -98,15 +269,16 @@ namespace Waher.Client.WPF.Model
 		/// <returns>If a child with the given key was found.</returns>
 		public bool TryGetChild(string ChildKey, [NotNullWhen(true)] out TreeNode Child)
 		{
-			if (this.children is null)
+			SortedDictionary<string, TreeNode> ByKey = this.children;
+			if (ByKey is null)
 			{
 				Child = null;
 				return false;
 			}
 
-			lock (this.children)
+			lock (ByKey)
 			{
-				return this.children.TryGetValue(ChildKey, out Child);
+				return ByKey.TryGetValue(ChildKey, out Child);
 			}
 		}
 
@@ -225,6 +397,7 @@ namespace Waher.Client.WPF.Model
 				if (this.expanded != value)
 				{
 					this.expanded = value;
+					this.RaisePropertyChanged(nameof(this.IsExpanded), nameof(this.ImageResource));
 
 					if (this.expanded)
 						this.OnExpanded();
@@ -250,6 +423,10 @@ namespace Waher.Client.WPF.Model
 		protected virtual void OnExpanded()
 		{
 			this.LoadChildren();
+
+			if (this.IsShown)
+				this.LoadShownChildren();
+
 			this.Raise(this.Expanded);
 		}
 
@@ -266,15 +443,21 @@ namespace Waher.Client.WPF.Model
 		{
 			get
 			{
-				if (this.children is null)
+				SortedDictionary<string, TreeNode> ByKey = this.children;
+				if (ByKey is null)
 					return true;
 
-				lock (this.children)
+				lock (ByKey)
 				{
-					return this.children.Count != 1 || !this.children.ContainsKey(string.Empty);
+					return ByKey.Count != 1 || !ByKey.TryGetValue(string.Empty, out TreeNode Child) || Child is not Loading;
 				}
 			}
 		}
+
+		/// <summary>
+		/// If the last attempt to load the child nodes failed.
+		/// </summary>
+		private bool LoadingFailed => this.TryGetChild(string.Empty, out TreeNode Child) && Child is Loading Loading && Loading.ErrorMessage is not null;
 
 		/// <summary>
 		/// Method is called to make sure children are loaded.
@@ -289,7 +472,7 @@ namespace Waher.Client.WPF.Model
 		/// </summary>
 		protected void ChildrenLoading()
 		{
-			if (this.TryGetChild(string.Empty, out TreeNode Child) && Child is Loading Loading && Loading.ErrorMessage is not null)
+			if (this.LoadingFailed)
 			{
 				this.children = new SortedDictionary<string, TreeNode>()
 				{
@@ -297,6 +480,26 @@ namespace Waher.Client.WPF.Model
 				};
 
 				this.OnUpdated();
+			}
+		}
+
+		/// <summary>
+		/// Makes sure loading of child nodes is attempted again, in all parts of the tree under the node where it has failed. Is called
+		/// when the reason for the failure may have been removed. Has to be called from the GUI thread.
+		/// </summary>
+		protected void RetryLoading()
+		{
+			if (this.LoadingFailed)
+				this.ChildrenLoading();
+			else
+			{
+				TreeNode[] Children = this.Children;
+
+				if (Children is not null)
+				{
+					foreach (TreeNode Child in Children)
+						Child.RetryLoading();
+				}
 			}
 		}
 
@@ -331,19 +534,13 @@ namespace Waher.Client.WPF.Model
 		/// </summary>
 		protected virtual void UnloadGrandchildren()
 		{
-			if (this.children is not null)
+			TreeNode[] Children = this.Children;
+
+			if (Children is not null)
 			{
-				foreach (TreeNode Node in this.children.Values)
+				foreach (TreeNode Node in Children)
 					Node.UnloadChildren();
 			}
-		}
-
-		/// <summary>
-		/// Method is called to make sure siblings are loaded.
-		/// </summary>
-		protected virtual void LoadSiblings()
-		{
-			this.parent?.LoadChildren();
 		}
 
 		/// <summary>
@@ -477,31 +674,66 @@ namespace Waher.Client.WPF.Model
 		}
 
 		/// <summary>
+		/// Gets the set of child nodes that have been loaded. If there is none, an empty set is created. All threads calling the
+		/// method at the same time get the same set.
+		/// </summary>
+		/// <returns>Child nodes, by key.</returns>
+		protected SortedDictionary<string, TreeNode> GetOrCreateChildren()
+		{
+			SortedDictionary<string, TreeNode> ByKey = this.children;
+			if (ByKey is not null)
+				return ByKey;
+
+			ByKey = [];
+
+			return Interlocked.CompareExchange(ref this.children, ByKey, null) ?? ByKey;
+		}
+
+		/// <summary>
+		/// Adds a child node to the set of child nodes that have been loaded.
+		/// </summary>
+		/// <param name="Node">Child node.</param>
+		protected void AddChild(TreeNode Node)
+		{
+			SortedDictionary<string, TreeNode> ByKey = this.GetOrCreateChildren();
+
+			lock (ByKey)
+			{
+				ByKey[Node.Key] = Node;
+			}
+		}
+
+		/// <summary>
 		/// Removes a child node.
 		/// </summary>
 		/// <param name="Node">Child node.</param>
 		/// <returns>If the node was found and removed.</returns>
 		public virtual bool RemoveChild(TreeNode Node)
 		{
-			if (this.children is not null)
-			{
-				lock (this.children)
-				{
-					return this.children.Remove(Node.Key);
-				}
-			}
-			else
+			SortedDictionary<string, TreeNode> ByKey = this.children;
+			if (ByKey is null)
 				return false;
+
+			lock (ByKey)
+			{
+				// Another node may be using the key, if the node has been replaced.
+
+				return ByKey.TryGetValue(Node.Key, out TreeNode Child) && Child == Node && ByKey.Remove(Node.Key);
+			}
 		}
 
 		internal void RenameChild(string OldKey, string NewKey, TreeNode Node)
 		{
-			if (this.children is not null)
+			SortedDictionary<string, TreeNode> ByKey = this.children;
+			if (ByKey is null)
+				return;
+
+			lock (ByKey)
 			{
-				lock (this.children)
+				if (ByKey.TryGetValue(OldKey, out TreeNode Child) && Child == Node)
 				{
-					this.children.Remove(OldKey);
-					this.children[NewKey] = Node;
+					ByKey.Remove(OldKey);
+					ByKey[NewKey] = Node;
 				}
 			}
 		}
@@ -632,18 +864,28 @@ namespace Waher.Client.WPF.Model
 		/// <summary>
 		/// Starts configuration of the node.
 		/// </summary>
-		public virtual void Configure()
+		public virtual async void Configure()
 		{
-			Mouse.OverrideCursor = Cursors.Wait;
-			this.GetConfigurationForm((Sender, e2) =>
+			try
 			{
-				if (e2.Ok && e2.Form is not null)
-					MainWindow.UpdateGui(MainWindow.currentInstance!.ShowForm, e2.Form);
-				else
-					MainWindow.UpdateGui(MainWindow.currentInstance!.ShowError, e2);
+				Mouse.OverrideCursor = Cursors.Wait;
 
-				return Task.CompletedTask;
-			}, null);
+				await this.GetConfigurationForm((Sender, e2) =>
+				{
+					if (e2.Ok && e2.Form is not null)
+						MainWindow.currentInstance!.ShowDataForm(e2.Form);
+					else
+						MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to get parameters." : e2.ErrorText);
+
+					return Task.CompletedTask;
+				}, null);
+			}
+			catch (Exception ex)
+			{
+				ex = Log.UnnestException(ex);
+				Log.Exception(ex);
+				MainWindow.ErrorBox(ex.Message);
+			}
 		}
 
 		/// <summary>
@@ -923,7 +1165,7 @@ namespace Waher.Client.WPF.Model
 			if (CurrentGroup != Group)
 			{
 				if (!string.IsNullOrEmpty(CurrentGroup))
-					Menu.Items.Add(new MenuItem());
+					Menu.Items.Add(new Separator());
 
 				CurrentGroup = Group;
 			}

@@ -26,7 +26,7 @@ namespace Waher.Client.WPF.Controls.Report
 		{
 			this.tableId = TableId;
 			this.records = Records;
-			this.columns = null;
+			this.columns = Columns;
 		}
 
 		/// <summary>
@@ -222,14 +222,14 @@ namespace Waher.Client.WPF.Controls.Report
 							if (Column >= (this.columns?.Length ?? 0) || !this.columns[Column].NrDecimals.HasValue)
 								Output.WriteElementString("Decimal", CommonTypes.Encode(dec));
 							else
-								Output.WriteElementString("Double", CommonTypes.Encode(dec, this.columns[Column].NrDecimals.Value));
+								Output.WriteElementString("Decimal", CommonTypes.Encode(dec, this.columns[Column].NrDecimals.Value));
 						}
 						else if (Item is float f)
 						{
 							if (Column >= (this.columns?.Length ?? 0) || !this.columns[Column].NrDecimals.HasValue)
 								Output.WriteElementString("Single", CommonTypes.Encode(f));
 							else
-								Output.WriteElementString("Double", CommonTypes.Encode(f, this.columns[Column].NrDecimals.Value));
+								Output.WriteElementString("Single", CommonTypes.Encode(f, this.columns[Column].NrDecimals.Value));
 						}
 						else if (Item is bool b)
 							Output.WriteElementString("Boolean", CommonTypes.Encode(b));

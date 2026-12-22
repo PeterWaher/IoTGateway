@@ -1,12 +1,13 @@
 ﻿using System;
-using System.Windows;
+using System.ComponentModel;
+using Waher.Events;
 
 namespace Waher.Client.WPF.Model
 {
 	/// <summary>
 	/// Abstract base class for selectable items.
 	/// </summary>
-	public abstract class SelectableItem
+	public abstract class SelectableItem : INotifyPropertyChanged
 	{
 		private bool selected = false;
 
@@ -27,9 +28,30 @@ namespace Waher.Client.WPF.Model
 				}
 				catch (Exception ex)
 				{
-					MessageBox.Show(MainWindow.currentInstance, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+					Log.Exception(ex);
+					MainWindow.ErrorBox(ex.Message);
 				}
 			}
+		}
+
+		/// <summary>
+		/// Event raised when the value of a property shown in the GUI has changed.
+		/// </summary>
+		public event PropertyChangedEventHandler PropertyChanged = null;
+
+		/// <summary>
+		/// Raises the <see cref="PropertyChanged"/> event, so parts of the GUI showing the properties are updated. Has to be
+		/// called from the GUI thread.
+		/// </summary>
+		/// <param name="PropertyNames">Names of properties that may have changed.</param>
+		protected void RaisePropertyChanged(params string[] PropertyNames)
+		{
+			PropertyChangedEventHandler h = this.PropertyChanged;
+			if (h is null)
+				return;     // Not shown in the GUI.
+
+			foreach (string PropertyName in PropertyNames)
+				h(this, new PropertyChangedEventArgs(PropertyName));
 		}
 
 		/// <summary>
@@ -43,6 +65,7 @@ namespace Waher.Client.WPF.Model
 				if (this.selected != value)
 				{
 					this.selected = value;
+					this.RaisePropertyChanged(nameof(this.IsSelected));
 
 					if (this.selected)
 						this.OnSelected();

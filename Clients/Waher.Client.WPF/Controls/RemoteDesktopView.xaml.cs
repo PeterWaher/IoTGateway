@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using System.Windows;
@@ -29,13 +30,13 @@ namespace Waher.Client.WPF.Controls
 		private readonly XmppClient client;
 		private readonly RemoteDesktopClient rdpClient;
 		private readonly object synchObj = new();
+		private readonly object decodeObj = new();
 		private RemoteDesktopSession session;
 		private Pending[,] pendingTiles = null;
 		private WriteableBitmap desktop = null;
 		private DateTime updateScreenTimer;
 		private int columns;
 		private int rows;
-		private bool drawing = false;
 		private bool disposeRdpClient;
 
 		private class Pending
@@ -52,6 +53,15 @@ namespace Waher.Client.WPF.Controls
 			{
 				this.Bin = Bin;
 			}
+		}
+
+		private class DecodedTile
+		{
+			public Int32Rect Rect;
+			public byte[] Pixels;
+			public int Stride;
+			public int X;
+			public int Y;
 		}
 
 		public RemoteDesktopView(XmppContact Node, XmppClient Client, RemoteDesktopClient RdpClient, bool DisposeRdpClient)
@@ -84,30 +94,38 @@ namespace Waher.Client.WPF.Controls
 				this.session.StateChanged += this.Session_StateChanged;
 				this.session.TileUpdated += this.Session_TileUpdated;
 				this.session.ScanComplete += this.Session_ScanComplete;
+
+				this.CheckStarted();    // The session may have started before the event handlers were registered.
 			}
 		}
 
 		private Task Session_StateChanged(object Sender, EventArgs e)
 		{
-			if (this.session.State == RemoteDesktopSessionState.Started && this.desktop is null)
+			this.CheckStarted();
+			return Task.CompletedTask;
+		}
+
+		private void CheckStarted()
+		{
+			if (this.session.State != RemoteDesktopSessionState.Started)
+				return;
+
+			lock (this.synchObj)
 			{
+				if (this.pendingTiles is not null)
+					return;
+
 				int ScreenWidth = this.session.Width;
 				int ScreenHeight = this.session.Height;
 				this.columns = (ScreenWidth + this.session.TileSize - 1) / this.session.TileSize;
 				this.rows = (ScreenHeight + this.session.TileSize - 1) / this.session.TileSize;
+				this.pendingTiles = new Pending[this.rows, this.columns];
 
-				lock (this.synchObj)
-				{
-					this.pendingTiles = new Pending[this.rows, this.columns];
+				foreach ((Pending Tile, int X, int Y) in this.queue)
+					this.pendingTiles[Y, X] = Tile;
 
-					foreach ((Pending Tile, int X, int Y) in this.queue)
-						this.pendingTiles[Y, X] = Tile;
-
-					this.queue.Clear();
-				}
+				this.queue.Clear();
 			}
-
-			return Task.CompletedTask;
 		}
 
 		private void Session_TileUpdated(object Sender, TileEventArgs e)
@@ -120,7 +138,7 @@ namespace Waher.Client.WPF.Controls
 					this.pendingTiles[e.Y, e.X] = new Pending(e.TileBase64);
 
 				if (this.updateScreenTimer == DateTime.MinValue)
-					this.updateScreenTimer = MainWindow.Scheduler.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null);
+					this.updateScreenTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null) ?? DateTime.MinValue;
 			}
 		}
 
@@ -294,7 +312,7 @@ namespace Waher.Client.WPF.Controls
 							this.pendingTiles[this.y, this.x] = new Pending(this.buffer);
 
 						if (this.updateScreenTimer == DateTime.MinValue)
-							this.updateScreenTimer = MainWindow.Scheduler.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null);
+							this.updateScreenTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null) ?? DateTime.MinValue;
 					}
 					break;
 
@@ -309,28 +327,22 @@ namespace Waher.Client.WPF.Controls
 			return Task.CompletedTask;  // TODO
 		}
 
+		/// <summary>
+		/// Decodes the tiles that have been received, and shows them. The GUI thread is only used to show the decoded tiles.
+		/// </summary>
 		private void UpdateScreen(object _)
 		{
-			this.updateScreenTimer = DateTime.MinValue;
-			MainWindow.UpdateGui(this.UpdateScreenGuiThread);
-		}
-
-		private Task UpdateScreenGuiThread()
-		{
-			MemoryStream ms = null;
-			Bitmap Tile = null;
-			BitmapData Data = null;
-			Pending PendingTile;
-			bool Locked = false;
-			int Size = this.session.TileSize;
-			int x, y;
-
-			try
+			lock (this.synchObj)
 			{
-				if (this.drawing)
-					return Task.CompletedTask;
+				this.updateScreenTimer = DateTime.MinValue;
+			}
 
-				this.drawing = true;
+			lock (this.decodeObj)   // Tiles are shown in the order they are decoded.
+			{
+				List<DecodedTile> Tiles = [];
+				Pending PendingTile;
+				int Size = this.session.TileSize;
+				int x, y;
 
 				for (y = 0; y < this.rows; y++)
 				{
@@ -345,48 +357,68 @@ namespace Waher.Client.WPF.Controls
 							this.pendingTiles[y, x] = null;
 						}
 
-						if (this.desktop is null)
+						try
 						{
-							this.desktop = new WriteableBitmap(this.session.Width, this.session.Height, 96, 96, PixelFormats.Bgra32, null);
-							this.DesktopImage.Source = this.desktop;
+							Tiles.Add(Decode(PendingTile, x * Size, y * Size));
 						}
-
-						ms?.Dispose();
-						ms = null;
-						ms = new MemoryStream(PendingTile.Bin ?? Convert.FromBase64String(PendingTile.Base64));
-
-						Tile = (Bitmap)Bitmap.FromStream(ms);
-						Data = Tile.LockBits(new Rectangle(0, 0, Tile.Width, Tile.Height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-
-						if (!Locked)
+						catch (Exception ex)
 						{
-							this.desktop.Lock();
-							Locked = true;
+							Log.Exception(ex);
 						}
-
-						this.desktop.WritePixels(new Int32Rect(0, 0, Tile.Width, Tile.Height), Data.Scan0, Data.Stride * Data.Height,
-							Data.Stride, x * Size, y * Size);
-
-						Tile.UnlockBits(Data);
-						Data = null;
-
-						Tile.Dispose();
-						Tile = null;
 					}
 				}
+
+				if (Tiles.Count > 0)
+					MainWindow.UpdateGui(this.ShowTiles, Tiles);
+			}
+		}
+
+		private static DecodedTile Decode(Pending PendingTile, int X, int Y)
+		{
+			using MemoryStream ms = new(PendingTile.Bin ?? Convert.FromBase64String(PendingTile.Base64));
+			using Bitmap Tile = (Bitmap)Bitmap.FromStream(ms);
+			BitmapData Data = Tile.LockBits(new Rectangle(0, 0, Tile.Width, Tile.Height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+
+			try
+			{
+				DecodedTile Result = new()
+				{
+					Rect = new Int32Rect(0, 0, Tile.Width, Tile.Height),
+					Pixels = new byte[Data.Stride * Data.Height],
+					Stride = Data.Stride,
+					X = X,
+					Y = Y
+				};
+
+				Marshal.Copy(Data.Scan0, Result.Pixels, 0, Result.Pixels.Length);
+
+				return Result;
 			}
 			finally
 			{
-				this.drawing = false;
+				Tile.UnlockBits(Data);
+			}
+		}
 
-				if (Locked)
-					this.desktop.Unlock();
+		private Task ShowTiles(object State)
+		{
+			List<DecodedTile> Tiles = (List<DecodedTile>)State;
 
-				if (Data is not null)
-					Tile.UnlockBits(Data);
+			if (this.desktop is null)
+			{
+				this.desktop = new WriteableBitmap(this.session.Width, this.session.Height, 96, 96, PixelFormats.Bgra32, null);
+				this.DesktopImage.Source = this.desktop;
+			}
 
-				ms?.Dispose();
-				Tile?.Dispose();
+			this.desktop.Lock();
+			try
+			{
+				foreach (DecodedTile Tile in Tiles)
+					this.desktop.WritePixels(Tile.Rect, Tile.Pixels, Tile.Stride, Tile.X, Tile.Y);
+			}
+			finally
+			{
+				this.desktop.Unlock();
 			}
 
 			return Task.CompletedTask;
@@ -397,6 +429,13 @@ namespace Waher.Client.WPF.Controls
 			try
 			{
 				this.node?.XmppAccountNode?.UnregisterView(this);
+
+				if (this.session is not null)
+				{
+					this.session.StateChanged -= this.Session_StateChanged;
+					this.session.TileUpdated -= this.Session_TileUpdated;
+					this.session.ScanComplete -= this.Session_ScanComplete;
+				}
 
 				if (this.updateScreenTimer > DateTime.MinValue)
 				{

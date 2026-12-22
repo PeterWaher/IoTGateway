@@ -19,6 +19,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 		private Dictionary<string, bool> capabilities = null;
 		private readonly Dictionary<string, DataSource> dataSources = [];
 		private readonly bool suportsEvents;
+		private string session;
 
 		public XmppConcentrator(TreeNode Parent, XmppClient Client, string BareJid,
 			bool SupportsEventSubscripton, bool SupportsRdp)
@@ -30,6 +31,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				{ string.Empty, new Loading(this) }
 			};
 
+			this.session = this.Session;
 			this.CheckCapabilities();
 		}
 
@@ -85,6 +87,82 @@ namespace Waher.Client.WPF.Model.Concentrator
 				else
 					return e.From;
 			}
+		}
+
+		/// <summary>
+		/// Identifies the current session with the concentrator. Empty, if the concentrator, or the account, is offline.
+		/// </summary>
+		private string Session
+		{
+			get
+			{
+				string FullJid = this.FullJid;
+
+				if (string.IsNullOrEmpty(FullJid))
+					return string.Empty;
+				else
+					return this.XmppAccountNode?.Client?.FullJID + " " + FullJid;
+			}
+		}
+
+		/// <summary>
+		/// Is called when the presence of the contact may have changed.
+		/// </summary>
+		internal override void PresenceChanged()
+		{
+			base.PresenceChanged();
+
+			string Session = this.Session;
+
+			lock (this.dataSources)
+			{
+				if (this.session == Session)
+					return;
+
+				this.session = Session;
+			}
+
+			if (!string.IsNullOrEmpty(Session))
+				MainWindow.UpdateGui(this.Reconnected);
+		}
+
+		/// <summary>
+		/// Updates the parts of the tree that are loaded, when the concentrator is available again.
+		/// </summary>
+		private Task Reconnected()
+		{
+			DataSource[] DataSources;
+
+			lock (this.dataSources)
+			{
+				DataSources = [.. this.dataSources.Values];
+			}
+
+			this.RetryLoading();
+
+			foreach (DataSource DataSource in DataSources)
+				DataSource.Reconnected();
+
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Is called when the node has been removed from the main window.
+		/// </summary>
+		/// <param name="Window">Window</param>
+		public override void Removed(MainWindow Window)
+		{
+			DataSource[] DataSources;
+
+			lock (this.dataSources)
+			{
+				DataSources = [.. this.dataSources.Values];
+			}
+
+			foreach (DataSource DataSource in DataSources)
+				DataSource.UnsubscribeFromEvents();
+
+			base.Removed(Window);
 		}
 
 		private bool loadingChildren = false;

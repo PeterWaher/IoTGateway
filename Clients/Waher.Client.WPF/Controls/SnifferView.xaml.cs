@@ -14,7 +14,6 @@ using Waher.Content.Xsl;
 using Waher.Events;
 using Waher.Client.WPF.Model;
 using Waher.Client.WPF.Controls.Sniffers;
-using System.Threading.Tasks;
 
 namespace Waher.Client.WPF.Controls
 {
@@ -26,7 +25,7 @@ namespace Waher.Client.WPF.Controls
 		private readonly TreeNode node;
 		private readonly string identifier;
 		private readonly bool custom;
-		private readonly List<SniffItem> pendingItems = [];
+		private readonly ItemFeed<SniffItem> feed;
 		private TabSniffer sniffer;
 
 		public SnifferView(TreeNode Node, string Identifier, bool Custom)
@@ -37,6 +36,8 @@ namespace Waher.Client.WPF.Controls
 			this.custom = Custom;
 
 			this.InitializeComponent();
+
+			this.feed = new ItemFeed<SniffItem>(this.SnifferListView);
 		}
 
 		public void Dispose()
@@ -58,40 +59,12 @@ namespace Waher.Client.WPF.Controls
 		}
 
 		/// <summary>
-		/// Adds an item to the view. Items added from other threads are collected, and added together in one GUI update.
+		/// Adds items to the view. Can be called from any thread.
 		/// </summary>
-		/// <param name="Item">Sniff item.</param>
-		public void Add(SniffItem Item)
+		/// <param name="Items">Sniff items.</param>
+		public void Add(params SniffItem[] Items)
 		{
-			bool Start;
-
-			lock (this.pendingItems)
-			{
-				Start = this.pendingItems.Count == 0;
-				this.pendingItems.Add(Item);
-			}
-
-			if (Start)
-				MainWindow.UpdateGui(this.AddPendingItems);
-		}
-
-		private Task AddPendingItems()
-		{
-			SniffItem[] Items;
-
-			lock (this.pendingItems)
-			{
-				Items = [.. this.pendingItems];
-				this.pendingItems.Clear();
-			}
-
-			foreach (SniffItem Item in Items)
-				this.SnifferListView.Items.Add(Item);
-
-			if (Items.Length > 0)
-				this.SnifferListView.ScrollIntoView(Items[^1]);
-
-			return Task.CompletedTask;
+			this.feed.Add(Items);
 		}
 
 		public void NewButton_Click(object Sender, RoutedEventArgs e)
@@ -112,7 +85,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "xml",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save sniff file"
 			};
 
@@ -220,6 +193,8 @@ namespace Waher.Client.WPF.Controls
 
 			this.SnifferListView.Items.Clear();
 
+			List<SniffItem> Items = [];
+
 			foreach (XmlNode N in Xml.DocumentElement.ChildNodes)
 			{
 				E = N as XmlElement;
@@ -296,8 +271,10 @@ namespace Waher.Client.WPF.Controls
 					Message = E.InnerText;
 				}
 
-				this.Add(new SniffItem(Timestamp, Type, Message, Data, ForegroundColor, BackgroundColor));
+				Items.Add(new SniffItem(Timestamp, Type, Message, Data, ForegroundColor, BackgroundColor));
 			}
+
+			this.Add([.. Items]);
 		}
 
 		private void UserControl_SizeChanged(object Sender, SizeChangedEventArgs e)

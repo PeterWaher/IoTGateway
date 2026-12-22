@@ -160,11 +160,7 @@ namespace Waher.Client.WPF.Model
 						ToRemove.AddLast(new KeyValuePair<TreeNode, TreeNode>(Node, Child));
 				}
 
-				MainWindow.UpdateGui(() =>
-				{
-					View.NodeRemoved(Parent, Node);
-					return Task.CompletedTask;
-				});
+				View.NodeRemoved(Parent, Node);
 			}
 		}
 

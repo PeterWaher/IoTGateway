@@ -157,66 +157,89 @@ namespace Waher.Client.WPF.Model.PubSub
 				Mouse.OverrideCursor = Cursors.Wait;
 
 				this.loadingChildren = true;
-				this.Account.Client.SendServiceItemsDiscoveryRequest(this.pubSubClient.ComponentAddress, (Sender, e) =>
-				{
-					this.loadingChildren = false;
-					MainWindow.MouseDefault();
+				this.ChildrenLoading();
 
-					if (e.Ok)
-					{
-						SortedDictionary<string, TreeNode> Children = new SortedDictionary<string, TreeNode>();
-
-						this.NodesRemoved(this.children.Values, this);
-
-						foreach (Item Item in e.Items)
-						{
-							this.Account.Client.SendServiceDiscoveryRequest(this.PubSubClient.ComponentAddress, Item.Node, (sender2, e2) =>
-							{
-								if (e2.Ok)
-								{
-									Item Item2 = (Item)e2.State;
-									string Jid = Item2.JID;
-									string Node = Item2.Node;
-									string Name = Item2.Name;
-									NodeType NodeType = NodeType.leaf;
-									PubSubNode NewNode;
-
-									foreach (Identity Identity in e2.Identities)
-									{
-										if (Identity.Category == "pubsub")
-										{
-											if (!Enum.TryParse(Identity.Type, out NodeType))
-												NodeType = NodeType.leaf;
-
-											if (!string.IsNullOrEmpty(Identity.Name))
-												Name = Identity.Name;
-										}
-									}
-
-									lock (Children)
-									{
-										Children[Item2.Node] = NewNode = new PubSubNode(this, Jid, Node, Name, NodeType);
-										this.children = new SortedDictionary<string, TreeNode>(Children);
-									}
-
-									this.OnUpdated();
-									this.NodesAdded(new TreeNode[] { NewNode }, this);
-								}
-
-								return Task.CompletedTask;
-
-							}, Item);
-						}
-					}
-					else
-						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get root nodes." : e.ErrorText);
-
-					return Task.CompletedTask;
-
-				}, null);
+				_ = this.LoadRootNodes();
 			}
 
 			base.LoadChildren();
+		}
+
+		private async Task LoadRootNodes()
+		{
+			try
+			{
+				ServiceItemsDiscoveryEventArgs e = await this.pubSubClient.Client.ServiceItemsDiscoveryAsync(this.pubSubClient.ComponentAddress);
+
+				if (!e.Ok)
+					throw new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get root nodes." : e.ErrorText);
+
+				SortedDictionary<string, TreeNode> Children = await this.GetNodes(this, e.Items);
+				TreeNode[] Nodes = [.. Children.Values];
+
+				this.children = Children;
+
+				this.OnUpdated();
+				this.NodesAdded(Nodes, this);
+			}
+			catch (Exception ex)
+			{
+				this.ChildrenNotLoaded(ex.Message);
+			}
+			finally
+			{
+				this.loadingChildren = false;
+				MainWindow.MouseDefault();
+			}
+		}
+
+		/// <summary>
+		/// Gets nodes from the service.
+		/// </summary>
+		/// <param name="Parent">Parent node.</param>
+		/// <param name="Items">References to the nodes, as returned by the service.</param>
+		/// <returns>Nodes that could be accessed.</returns>
+		internal async Task<SortedDictionary<string, TreeNode>> GetNodes(TreeNode Parent, Item[] Items)
+		{
+			int i, c = Items.Length;
+			Task<ServiceDiscoveryEventArgs>[] Requests = new Task<ServiceDiscoveryEventArgs>[c];
+
+			for (i = 0; i < c; i++)
+				Requests[i] = this.pubSubClient.Client.ServiceDiscoveryAsync(this.pubSubClient.ComponentAddress, Items[i].Node);
+
+			ServiceDiscoveryEventArgs[] Responses = await Task.WhenAll(Requests);
+			SortedDictionary<string, TreeNode> Result = [];
+
+			for (i = 0; i < c; i++)
+			{
+				Item Item = Items[i];
+				ServiceDiscoveryEventArgs e = Responses[i];
+
+				if (!e.Ok)
+				{
+					MainWindow.ShowStatus("Unable to get information about " + Item.Node + ". " + e.ErrorText);
+					continue;
+				}
+
+				string Name = Item.Name;
+				NodeType NodeType = NodeType.leaf;
+
+				foreach (Identity Identity in e.Identities)
+				{
+					if (Identity.Category == "pubsub")
+					{
+						if (!Enum.TryParse(Identity.Type, out NodeType))
+							NodeType = NodeType.leaf;
+
+						if (!string.IsNullOrEmpty(Identity.Name))
+							Name = Identity.Name;
+					}
+				}
+
+				Result[Item.Node] = new PubSubNode(Parent, Item.JID, Item.Node, Name, NodeType);
+			}
+
+			return Result;
 		}
 
 		public override bool CanAddChildren => true;
@@ -260,22 +283,8 @@ namespace Waher.Client.WPF.Model.PubSub
 									{
 										PubSubNode Node = new PubSubNode(this, this.pubSubClient.ComponentAddress, NodeName, Title, Type);
 
-										if (this.children is null)
-											this.children = new SortedDictionary<string, TreeNode>() { { Node.Key, Node } };
-										else
-										{
-											lock (this.children)
-											{
-												this.children[Node.Key] = Node;
-											}
-										}
-
-										MainWindow.UpdateGui(() =>
-										{
-											this.Account?.View?.NodeAdded(this, Node);
-											this.OnUpdated();
-											return Task.CompletedTask;
-										});
+										this.AddChild(Node);
+										this.NodesAdded([Node], this);
 									}
 								}
 								else

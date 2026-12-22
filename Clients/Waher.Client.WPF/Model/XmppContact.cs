@@ -195,6 +195,15 @@ namespace Waher.Client.WPF.Model
 
 		public override string Key => this.bareJid;
 
+		/// <summary>
+		/// Is called when the presence of the contact may have changed. Either because presence has been received from the contact, or
+		/// because the account has been connected or disconnected.
+		/// </summary>
+		internal virtual void PresenceChanged()
+		{
+			this.OnUpdated();
+		}
+
 		public override bool CanChat
 		{
 			get
@@ -224,18 +233,18 @@ namespace Waher.Client.WPF.Model
 
 		public override async Task SendChatMessage(string Message, string ThreadId, MarkdownDocument Markdown)
 		{
-			XmppAccountNode XmppAccountNode = this.XmppAccountNode;
-			if (XmppAccountNode is not null)
+			XmppClient Client = this.XmppAccountNode?.Client;
+			if (Client is not null)
 			{
 				string To = this.RosterItem?.LastPresenceFullJid;
 				if (string.IsNullOrEmpty(To))
 					To = this.bareJid;
 
 				if (Markdown is null)
-					await XmppAccountNode.Client.SendChatMessage(To, Message, string.Empty, string.Empty, ThreadId);
+					await Client.SendChatMessage(To, Message, string.Empty, string.Empty, ThreadId);
 				else
 				{
-					await XmppAccountNode.Client.SendMessage(QoSLevel.Unacknowledged, MessageType.Chat, To,
+					await Client.SendMessage(QoSLevel.Unacknowledged, MessageType.Chat, To,
 						await MultiFormatMessage(Message, Markdown), string.Empty, string.Empty, string.Empty, ThreadId, string.Empty, null, null);
 				}
 			}

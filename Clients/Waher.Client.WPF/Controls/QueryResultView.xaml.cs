@@ -5,14 +5,15 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Xml;
 using System.Xml.Schema;
 using System.Xml.Xsl;
@@ -35,13 +36,20 @@ namespace Waher.Client.WPF.Controls
 	/// </summary>
 	public partial class QueryResultView : UserControl, ITabView
 	{
+		private const int largeTableSize = 100;     // Rows
+		private const int minUpdateInterval = 100;  // Milliseconds
+		private const int maxUpdateTime = 50;       // Milliseconds
+		private const int mouseWheelDistance = 48;  // Distance scroll viewers scroll, in device-independent pixels.
+
 		private readonly Dictionary<string, (DataTable, Column[], ListView)> tables = [];
-		private readonly LinkedList<ThreadStart> guiQueue = [];
+		private readonly List<ListView> largeTables = [];
+		private readonly LinkedList<GuiDelegate> guiQueue = [];
 		private readonly LinkedList<ReportElement> elements = [];
 		private readonly TextBlock headerLabel;
 		private Node node;
 		private NodeQuery query;
 		private StackPanel currentPanel;
+		private bool updating = false;
 
 		private QueryResultView(Node Node, NodeQuery Query, TextBlock HeaderLabel)
 		{
@@ -50,6 +58,8 @@ namespace Waher.Client.WPF.Controls
 			this.headerLabel = HeaderLabel;
 		
 			this.InitializeComponent();
+
+			this.currentPanel = this.ReportPanel;
 		}
 
 		public static async Task<QueryResultView> CreateAsync(Node Node, NodeQuery Query, TextBlock HeaderLabel)
@@ -74,65 +84,92 @@ namespace Waher.Client.WPF.Controls
 				await Result.query.ResumeAsync();
 			}
 
-			Result.currentPanel = Result.ReportPanel;
-
 			return Result;
 		}
 
 		public Node Node => this.node;
 		public NodeQuery Query => this.query;
 
-		private void UpdateGui(ThreadStart P)
+		private void UpdateGui(GuiDelegate P)
 		{
 			bool Call;
 
 			lock (this.guiQueue)
 			{
-				Call = this.guiQueue.First is null;
 				this.guiQueue.AddLast(P);
+
+				Call = !this.updating;
+				this.updating = true;
 			}
 
 			if (Call)
-				MainWindow.UpdateGui(this.UpdateGuiSta);
+			{
+				MainWindow.UpdateGui(() =>
+				{
+					_ = this.DoUpdates();   // Other parts of the GUI don't have to wait for the contents to be rendered.
+					return Task.CompletedTask;
+				});
+			}
 		}
 
-		private Task UpdateGuiSta()
+		/// <summary>
+		/// Adds received items to the report, one at a time, and in the order they were received. Items received while the report
+		/// is being rendered are collected, and added together, so the report is not rendered once for every item.
+		/// </summary>
+		private async Task DoUpdates()
 		{
-			ThreadStart P;
-			bool More;
+			bool Done = false;
 
-			do
+			while (!Done)
 			{
+				DateTime Start = DateTime.Now;
+				GuiDelegate P;
+
+				do
+				{
+					lock (this.guiQueue)
+					{
+						P = this.guiQueue.First?.Value;
+						if (P is null)
+							break;
+
+						this.guiQueue.RemoveFirst();
+					}
+
+					try
+					{
+						await P();
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
+				}
+				while ((DateTime.Now - Start).TotalMilliseconds < maxUpdateTime);
+
+				// The report has been rendered when the method resumes. At least the same time is left for the rest of the GUI.
+
+				await Dispatcher.Yield(DispatcherPriority.Background);
+				await Task.Delay(Math.Max(minUpdateInterval, (int)(DateTime.Now - Start).TotalMilliseconds));
+
 				lock (this.guiQueue)
 				{
 					if (this.guiQueue.First is null)
-						return Task.CompletedTask;
-
-					P = this.guiQueue.First.Value;
-					this.guiQueue.RemoveFirst();
-					More = this.guiQueue.First is not null;
-				}
-
-				try
-				{
-					P();
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
+					{
+						this.updating = false;
+						Done = true;
+					}
 				}
 			}
-			while (More);
-	
-			return Task.CompletedTask;
 		}
 
 		private void StatusMessage(string Message)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				this.Status.Content = Message;
-			}));
+				return Task.CompletedTask;
+			});
 		}
 
 		private Task Query_Started(object Sender, NodeQueryEventArgs e)
@@ -161,10 +198,11 @@ namespace Waher.Client.WPF.Controls
 
 		private Task Query_EventMessageReceived(object Sender, NodeQueryEventMessageEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				this.Add(new ReportEvent(e.EventType, e.EventLevel, e.EventMessage));
-			}));
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -215,20 +253,22 @@ namespace Waher.Client.WPF.Controls
 
 		private Task Query_NewTitle(object Sender, NodeQueryEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
-				this.headerLabel.Text = this.query.Title;
-			}));
+				this.headerLabel.Text = e.Query.Title;
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
 
 		private Task Query_SectionAdded(object Sender, NodeQuerySectionEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				this.Add(new ReportSectionCreated(e.Section.Header));
-			}));
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -259,10 +299,11 @@ namespace Waher.Client.WPF.Controls
 
 		private Task Query_SectionCompleted(object Sender, NodeQuerySectionEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				this.Add(new ReportSectionCompleted());
-			}));
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -280,11 +321,12 @@ namespace Waher.Client.WPF.Controls
 
 		private Task Query_TableAdded(object Sender, NodeQueryTableEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				Table Table = e.Table.TableDefinition;
 				this.Add(new ReportTableCreated(Table.TableId, Table.Name, Table.Columns));
-			}));
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -305,14 +347,17 @@ namespace Waher.Client.WPF.Controls
 
 					foreach (Column Column in Event.Columns)
 					{
-						Table.Columns.Add(Column.ColumnId);
+						// Column IDs can contain characters that have special meaning in a binding. Columns are therefore
+						// named by the table itself.
+
+						DataColumn DataColumn = Table.Columns.Add();
 
 						// TODO: Alignment 
 
 						GridView.Columns.Add(new GridViewColumn()
 						{
 							Header = Column.Header,
-							DisplayMemberBinding = new Binding(Column.ColumnId)
+							DisplayMemberBinding = new Binding(DataColumn.ColumnName)
 						});
 					}
 
@@ -321,6 +366,10 @@ namespace Waher.Client.WPF.Controls
 						ItemsSource = Table.DefaultView,
 						View = GridView
 					};
+
+					VirtualizingPanel.SetScrollUnit(TableView, ScrollUnit.Pixel);
+					VirtualizingPanel.SetVirtualizationMode(TableView, VirtualizationMode.Recycling);
+					TableView.PreviewMouseWheel += this.TableView_PreviewMouseWheel;
 
 					this.tables[Event.TableId] = (Table, Event.Columns, TableView);
 
@@ -333,13 +382,100 @@ namespace Waher.Client.WPF.Controls
 			}
 		}
 
+		private void TableView_PreviewMouseWheel(object Sender, MouseWheelEventArgs e)
+		{
+			// The report scrolls when the mouse wheel is used over a table. Tables having rows that are not shown scroll first, once
+			// they are completely visible.
+
+			ListView TableView = (ListView)Sender;
+			ScrollViewer Rows = FindScrollViewer(TableView);
+			double Top = TableView.TranslatePoint(new Point(0, 0), this.ReportView).Y;
+			double Remaining;
+			bool HasMoreRows;
+
+			if (e.Delta < 0)
+			{
+				Remaining = Top + TableView.ActualHeight - this.ReportView.ViewportHeight;
+				HasMoreRows = Rows is not null && Rows.VerticalOffset < Rows.ScrollableHeight;
+			}
+			else
+			{
+				Remaining = -Top;
+				HasMoreRows = Rows is not null && Rows.VerticalOffset > 0;
+			}
+
+			if (HasMoreRows && Remaining < 1)
+				return;
+
+			e.Handled = true;
+
+			if (HasMoreRows && Remaining < mouseWheelDistance)
+				this.ReportView.ScrollToVerticalOffset(this.ReportView.VerticalOffset + (e.Delta < 0 ? Remaining : -Remaining));
+			else
+			{
+				this.ReportPanel.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+				{
+					RoutedEvent = MouseWheelEvent,
+					Source = Sender
+				});
+			}
+		}
+
+		private static ScrollViewer FindScrollViewer(DependencyObject Element)
+		{
+			int i, c = VisualTreeHelper.GetChildrenCount(Element);
+
+			for (i = 0; i < c; i++)
+			{
+				DependencyObject Child = VisualTreeHelper.GetChild(Element, i);
+				ScrollViewer Result = Child as ScrollViewer ?? FindScrollViewer(Child);
+
+				if (Result is not null)
+					return Result;
+			}
+
+			return null;
+		}
+
+		private void ReportView_ScrollChanged(object Sender, ScrollChangedEventArgs e)
+		{
+			if (e.OriginalSource == this.ReportView && (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0))
+			{
+				foreach (ListView TableView in this.largeTables)
+					this.FitToView(TableView);
+			}
+		}
+
+		/// <summary>
+		/// Makes sure a large table is not larger than the view. The table gets scroll bars of its own, and only has to render the
+		/// rows that are visible.
+		/// </summary>
+		/// <param name="TableView">Table</param>
+		private void FitToView(ListView TableView)
+		{
+			double Width = this.ReportView.ViewportWidth;
+			FrameworkElement Loop = TableView;
+
+			while (Loop is not null && Loop != this.ReportPanel)
+			{
+				Width -= Loop.Margin.Left + Loop.Margin.Right;
+				Loop = Loop.Parent as FrameworkElement;
+			}
+
+			TableView.HorizontalAlignment = HorizontalAlignment.Left;
+			TableView.Width = Math.Max(Width, 0);
+			TableView.MaxHeight = this.ReportView.ViewportHeight;
+		}
+
 		private Task Query_TableUpdated(object Sender, NodeQueryTableUpdatedEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				if (this.tables.TryGetValue(e.Table.TableDefinition.TableId, out (DataTable, Column[], ListView) P))
 					this.Add(new ReportTableRecords(e.Table.TableDefinition.TableId, e.NewRecords, P.Item2));
-			}));
+
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -374,46 +510,52 @@ namespace Waher.Client.WPF.Controls
 						Column = Columns[i];
 
 						if (Obj is bool b)
-							Row[Column.ColumnId] = b ? "✓" : string.Empty;
+							Row[i] = b ? "✓" : string.Empty;
 						/*else if (Obj is SKColor)	TODO
 						{
 						}*/
 						else if (Obj is double dbl)
 						{
 							if (Column.NrDecimals.HasValue)
-								Row[Column.ColumnId] = dbl.ToString("F" + Column.NrDecimals.Value.ToString());
+								Row[i] = dbl.ToString("F" + Column.NrDecimals.Value.ToString());
 							else
-								Row[Column.ColumnId] = dbl.ToString();
+								Row[i] = dbl.ToString();
 						}
 						else if (Obj is decimal dec)
 						{
 							if (Column.NrDecimals.HasValue)
-								Row[Column.ColumnId] = dec.ToString("F" + Column.NrDecimals.Value.ToString());
+								Row[i] = dec.ToString("F" + Column.NrDecimals.Value.ToString());
 							else
-								Row[Column.ColumnId] = dec.ToString();
+								Row[i] = dec.ToString();
 						}
 						else if (Obj is float f)
 						{
 							if (Column.NrDecimals.HasValue)
-								Row[Column.ColumnId] = f.ToString("F" + Column.NrDecimals.Value.ToString());
+								Row[i] = f.ToString("F" + Column.NrDecimals.Value.ToString());
 							else
-								Row[Column.ColumnId] = f.ToString();
+								Row[i] = f.ToString();
 						}
 						else if (Obj is DateTime DT)
 						{
 							if (DT.TimeOfDay == TimeSpan.Zero)
-								Row[Column.ColumnId] = DT.ToShortDateString();
+								Row[i] = DT.ToShortDateString();
 							else
-								Row[Column.ColumnId] = DT.ToShortDateString() + ", " + DT.ToLongTimeString();
+								Row[i] = DT.ToShortDateString() + ", " + DT.ToLongTimeString();
 						}
 						/*else if (Obj is Image)	TODO
 						{
 						}*/
 						else
-							Row[Column.ColumnId] = Obj.ToString();
+							Row[i] = Obj.ToString();
 					}
 
 					Table.Rows.Add(Row);
+				}
+
+				if (Table.Rows.Count > largeTableSize && !this.largeTables.Contains(P.Item3))
+				{
+					this.largeTables.Add(P.Item3);
+					this.FitToView(P.Item3);
 				}
 			}
 
@@ -422,10 +564,11 @@ namespace Waher.Client.WPF.Controls
 
 		private Task Query_TableCompleted(object Sender, NodeQueryTableEventArgs e)
 		{
-			this.UpdateGui(new ThreadStart(() =>
+			this.UpdateGui(() =>
 			{
 				this.Add(new ReportTableCompleted(e.Table.TableDefinition.TableId));
-			}));
+				return Task.CompletedTask;
+			});
 
 			return Task.CompletedTask;
 		}
@@ -446,17 +589,7 @@ namespace Waher.Client.WPF.Controls
 			if (Obj is null)
 				return Task.CompletedTask;
 
-			this.UpdateGui(new ThreadStart(async () =>
-			{
-				try
-				{
-					await this.Add(new ReportObject(Obj, e.Object.Binary, e.Object.ContentType));
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
-			}));
+			this.UpdateGui(() => this.Add(new ReportObject(Obj, e.Object.Binary, e.Object.ContentType)));
 
 			return Task.CompletedTask;
 		}
@@ -519,20 +652,52 @@ namespace Waher.Client.WPF.Controls
 
 		public void Dispose()
 		{
-			this.query?.Dispose();
-			this.query = null;
+			this.CloseQuery();
 
 			GC.SuppressFinalize(this);
 		}
 
+		private void CloseQuery()
+		{
+			NodeQuery Query = this.query;
+			this.query = null;
+
+			if (Query is not null)
+			{
+				Query.Aborted -= this.Query_Aborted;
+				Query.EventMessageReceived -= this.Query_EventMessageReceived;
+				Query.NewTitle -= this.Query_NewTitle;
+				Query.SectionAdded -= this.Query_SectionAdded;
+				Query.SectionCompleted -= this.Query_SectionCompleted;
+				Query.Started -= this.Query_Started;
+				Query.Done -= this.Query_Done;
+				Query.StatusMessageReceived -= this.Query_StatusMessageReceived;
+				Query.TableAdded -= this.Query_TableAdded;
+				Query.TableCompleted -= this.Query_TableCompleted;
+				Query.TableUpdated -= this.Query_TableUpdated;
+				Query.ObjectAdded -= this.Query_ObjectAdded;
+
+				Query.Dispose();
+			}
+
+			lock (this.guiQueue)
+			{
+				this.guiQueue.Clear();
+			}
+		}
+
 		public void NewButton_Click(object Sender, RoutedEventArgs e)
 		{
+			this.CloseQuery();
+
+			lock (this.elements)
+			{
+				this.elements.Clear();
+			}
+
 			this.tables.Clear();
-			this.guiQueue.Clear();
-			this.elements.Clear();
+			this.largeTables.Clear();
 			this.node = null;
-			this.query = null;
-			this.currentPanel = null;
 
 			this.ReportPanel.Children.Clear();
 			this.currentPanel = this.ReportPanel;
@@ -551,7 +716,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "xml",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save report file"
 			};
 
@@ -690,6 +855,7 @@ namespace Waher.Client.WPF.Controls
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
+				MainWindow.ErrorBox("Unable to load file: " + Log.UnnestException(ex).Message);
 			}
 		}
 

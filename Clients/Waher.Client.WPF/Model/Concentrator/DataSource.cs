@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Concentrator;
+using Waher.Things;
 using Waher.Things.SourceEvents;
 
 namespace Waher.Client.WPF.Model.Concentrator
@@ -16,12 +17,16 @@ namespace Waher.Client.WPF.Model.Concentrator
 	public class DataSource : TreeNode
 	{
 		private readonly Dictionary<string, Node> nodes = [];
-		private LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>> delayedEvents = null;
+		private readonly Dictionary<string, Node> changedNodes = [];
+		private readonly LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>> delayedEvents = new();
 		private DateTime timer = DateTime.MinValue;
+		private DateTime changedTimer = DateTime.MinValue;
 		private readonly string key;
 		private readonly string header;
 		private readonly bool hasChildSources;
 		private bool subscribed = false;
+		private bool outdated = false;
+		private int nrRequests = 0;
 
 		public DataSource(TreeNode Parent, string Key, string Header, bool HasChildSources)
 			: base(Parent)
@@ -44,6 +49,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 			{
 				MainWindow.Scheduler?.Remove(this.timer);
 				this.timer = DateTime.MinValue;
+			}
+
+			if (this.changedTimer > DateTime.MinValue)
+			{
+				MainWindow.Scheduler?.Remove(this.changedTimer);
+				this.changedTimer = DateTime.MinValue;
 			}
 
 			base.Dispose();
@@ -165,43 +176,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 		{
 			try
 			{
+				ConcentratorClient ConcentratorClient = this.Concentrator.XmppAccountNode.ConcentratorClient;
+
 				// Node messages are not requested, as they are not shown.
 
-				await this.Concentrator.XmppAccountNode.ConcentratorClient.GetRootNodes(FullJid, this.key, true, false,
-					"en", string.Empty, string.Empty, string.Empty, (Sender, e) =>
-					{
-						MainWindow.UpdateGui(() =>
-						{
-							this.loadingChildren = false;
-							Mouse.OverrideCursor = null;
-
-							if (e.Ok)
-							{
-								SortedDictionary<string, TreeNode> Children = [];
-								int Ordinal = 0;
-
-								foreach (NodeInformation Ref in e.NodesInformation)
-									Children[Ref.NodeId] = new Node(this, Ref, Ordinal++);
-
-								this.children = Children;
-
-								this.OnUpdated();
-								this.NodesAdded(Children.Values, this);
-
-								this.ProcessDelayedEvents();
-							}
-							else
-							{
-								this.delayedEvents = null;
-								this.UnsubscribeFromEvents();
-								this.ChildrenNotLoaded(e.ErrorText);
-							}
-
-							return Task.CompletedTask;
-						});
-
-						return Task.CompletedTask;
-					}, null);
+				await this.GetNodes((Callback) => ConcentratorClient.GetRootNodes(FullJid, this.key, true, false,
+					"en", string.Empty, string.Empty, string.Empty, Callback, null), this.RootNodesReceived);
 			}
 			catch (Exception ex)
 			{
@@ -209,36 +189,131 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 		}
 
+		private void RootNodesReceived(NodeInformation[] Nodes)
+		{
+			TreeNode[] Previous = this.Children;
+
+			this.LoadingDone();
+			this.children = Node.GetNodes(this, Nodes);
+			this.ChildrenReceived(this, Previous);
+		}
+
+		private void LoadingDone()
+		{
+			if (this.loadingChildren)
+			{
+				this.loadingChildren = false;
+				Mouse.OverrideCursor = null;
+			}
+		}
+
 		private void LoadFailed(Exception ex)
 		{
 			MainWindow.UpdateGui(() =>
 			{
-				this.loadingChildren = false;
-				Mouse.OverrideCursor = null;
+				this.LoadingDone();
 
-				this.delayedEvents = null;
-				this.UnsubscribeFromEvents();
-				this.ChildrenNotLoaded(ex.Message);
+				if (this.IsLoaded)
+					this.outdated = true;   // Nodes are updated when the subscription is renewed.
+				else
+				{
+					this.UnsubscribeFromEvents();
+					this.ChildrenNotLoaded(ex.Message);
+				}
 
 				return Task.CompletedTask;
 			});
+		}
+
+		/// <summary>
+		/// Requests information about nodes in the data source. The information may have been collected before events received while waiting
+		/// for the response were sent. Such events are therefore processed after the response, so no changes are lost. Has to be called from
+		/// the GUI thread.
+		/// </summary>
+		/// <param name="Request">Method sending the request. The argument is the method to call when the response is received.</param>
+		/// <param name="Received">Method processing the information received. Is called from the GUI thread.</param>
+		internal async Task GetNodes(Func<EventHandlerAsync<NodesInformationEventArgs>, Task> Request, Action<NodeInformation[]> Received)
+		{
+			TaskCompletionSource<NodeInformation[]> Response = new();
+
+			this.nrRequests++;
+			try
+			{
+				await Request((Sender, e) =>
+				{
+					if (e.Ok)
+						Response.TrySetResult(e.NodesInformation);
+					else
+						Response.TrySetException(new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get nodes." : e.ErrorText));
+
+					return Task.CompletedTask;
+				});
+
+				Received(await Response.Task);
+			}
+			finally
+			{
+				this.nrRequests--;
+				this.ProcessDelayedEvents();
+			}
+		}
+
+		/// <summary>
+		/// Is called when a node in the data source, or the data source itself, has received its current set of child nodes.
+		/// </summary>
+		/// <param name="Parent">Parent node.</param>
+		/// <param name="Previous">Previous set of child nodes.</param>
+		internal void ChildrenReceived(TreeNode Parent, TreeNode[] Previous)
+		{
+			TreeNode[] Current = Parent.Children;
+			HashSet<TreeNode> Removed = [.. Previous ?? []];
+			List<TreeNode> Added = [];
+
+			foreach (TreeNode Child in Current)
+			{
+				if (!Removed.Remove(Child))
+					Added.Add(Child);
+			}
+
+			Parent.OnUpdated();
+
+			this.NodesRemoved(Removed, Parent);
+			this.NodesAdded(Added, Parent);
+
+			// If nodes that were already available have loaded child nodes, these may have changed as well.
+
+			foreach (TreeNode Child in Current)
+				(Child as Node)?.Refresh();
+		}
+
+		/// <summary>
+		/// Is called when the connection to the concentrator has been re-established. Changes made in the meantime have not been reported,
+		/// and the subscription may have been lost. Nodes are updated once events are subscribed to again.
+		/// </summary>
+		internal void Reconnected()
+		{
+			if (this.subscribed)
+			{
+				this.outdated = true;
+				this.SubscribeToEvents(true);
+			}
+		}
+
+		private Task Refresh()
+		{
+			string FullJid = this.Concentrator?.FullJid;
+
+			if (!this.loadingChildren && this.IsLoaded && !string.IsNullOrEmpty(FullJid))
+				_ = this.LoadRootNodes(FullJid);
+
+			return Task.CompletedTask;
 		}
 
 		private void AddRootNode(Node Node)
 		{
 			if (!this.hasChildSources && !this.loadingChildren && this.IsLoaded)
 			{
-				SortedDictionary<string, TreeNode> Children = [];
-
-				if (this.children is not null)
-				{
-					foreach (KeyValuePair<string, TreeNode> P in this.children)
-						Children[P.Key] = P.Value;
-				}
-
-				Children[Node.NodeId] = Node;
-				this.children = Children;
-
+				this.AddChild(Node);
 				this.OnUpdated();
 				this.NodesAdded([Node], this);
 			}
@@ -251,10 +326,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				foreach (TreeNode Node in Nodes)
 				{
 					if (Node is Node Node2)
-					{
-						string Key = Node2.Partition + " " + Node2.NodeId;
-						this.nodes[Key] = Node2;
-					}
+						this.nodes[GetKey(Node2.Partition, Node2.NodeId)] = Node2;
 				}
 			}
 
@@ -266,16 +338,33 @@ namespace Waher.Client.WPF.Model.Concentrator
 			lock (this.nodes)
 			{
 				foreach (TreeNode Node in Nodes)
-				{
-					if (Node is Node Node2)
-					{
-						string Key = Node2.Partition + " " + Node2.NodeId;
-						this.nodes.Remove(Key);
-					}
-				}
+					this.RemoveNode(Node);
 			}
 
 			this.Concentrator?.NodesRemoved(Nodes, Parent);
+		}
+
+		private void RemoveNode(TreeNode Node)
+		{
+			if (Node is Node Node2)
+			{
+				string Key = GetKey(Node2.Partition, Node2.NodeId);
+
+				if (this.nodes.TryGetValue(Key, out Node Current) && Current == Node2)
+					this.nodes.Remove(Key);
+			}
+
+			TreeNode[] Children = Node.Children;
+			if (Children is not null)
+			{
+				foreach (TreeNode Child in Children)
+					this.RemoveNode(Child);
+			}
+		}
+
+		private static string GetKey(string Partition, string NodeId)
+		{
+			return Partition + " " + NodeId;
 		}
 
 		/// <summary>
@@ -311,6 +400,14 @@ namespace Waher.Client.WPF.Model.Concentrator
 				this.timer = DateTime.MinValue;
 			}
 
+			if (string.IsNullOrEmpty(FullJid))
+			{
+				// The concentrator is offline. Events are subscribed to again when it comes back online.
+
+				this.outdated = true;
+				return;
+			}
+
 			// Node parameters are included, to update the nodes shown. Node messages are not, as they are not shown.
 
 			ConcentratorClient.Subscribe(FullJid, this.key, 600, SourceEventType.All, true, false, "en",
@@ -319,10 +416,15 @@ namespace Waher.Client.WPF.Model.Concentrator
 					if (!this.subscribed)
 						return Task.CompletedTask;
 
-					if (e.Ok)
-						this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(5), this.SubscribeToEvents, false);
-					else
-						this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(1), this.SubscribeToEvents, false);
+					this.timer = MainWindow.Scheduler?.Add(DateTime.Now.AddMinutes(e.Ok ? 5 : 1), this.SubscribeToEvents, false) ?? DateTime.MinValue;
+
+					if (!e.Ok)
+						this.outdated = true;
+					else if (this.outdated)
+					{
+						this.outdated = false;
+						MainWindow.UpdateGui(this.Refresh);
+					}
 
 					return Task.CompletedTask;
 				}, null);
@@ -337,6 +439,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				return;
 
 			this.subscribed = false;
+			this.outdated = false;
 
 			if (this.timer > DateTime.MinValue)
 			{
@@ -386,14 +489,11 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 		private void ProcessDelayedEvents()
 		{
-			LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>> Events = this.delayedEvents;
-			this.delayedEvents = null;
-
-			if (Events is null)
-				return;
-
-			foreach (KeyValuePair<object, SourceEventMessageEventArgs> P in Events)
+			while (this.nrRequests == 0 && this.delayedEvents.First is not null)
 			{
+				KeyValuePair<object, SourceEventMessageEventArgs> P = this.delayedEvents.First.Value;
+				this.delayedEvents.RemoveFirst();
+
 				try
 				{
 					this.ConcentratorClient_OnEvent(P.Key, P.Value);
@@ -407,12 +507,11 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 		internal Task ConcentratorClient_OnEvent(object Sender, SourceEventMessageEventArgs EventMessage)
 		{
-			if (this.loadingChildren && !this.hasChildSources)
+			if (this.nrRequests > 0)
 			{
-				// The list of nodes being loaded may have been made before the event was sent. The event is processed
+				// The nodes being loaded may have been listed before the event was sent. The event is processed
 				// when the list has been received, so the change is not lost.
 
-				this.delayedEvents ??= new LinkedList<KeyValuePair<object, SourceEventMessageEventArgs>>();
 				this.delayedEvents.AddLast(new KeyValuePair<object, SourceEventMessageEventArgs>(Sender, EventMessage));
 
 				return Task.CompletedTask;
@@ -427,7 +526,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeAdded:
 					if (Event is NodeAdded NodeAdded)
 					{
-						Key = NodeAdded.Partition + " " + NodeAdded.NodeId;
+						Key = GetKey(NodeAdded.Partition, NodeAdded.NodeId);
 						Node ParentNode = null;
 
 						lock (this.nodes)
@@ -437,7 +536,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 							if (!string.IsNullOrEmpty(NodeAdded.ParentId))
 							{
-								ParentKey = NodeAdded.ParentPartition + " " + NodeAdded.ParentId;
+								ParentKey = GetKey(NodeAdded.ParentPartition, NodeAdded.ParentId);
 
 								if (!this.nodes.TryGetValue(ParentKey, out ParentNode))
 									return Task.CompletedTask; // Parent not loaded.
@@ -453,8 +552,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 							NodeAdded.NodeType, NodeAdded.DisplayName, NodeAdded.State, NodeAdded.LocalId, NodeAdded.LogId,
 							NodeAdded.HasChildren, NodeAdded.ChildrenOrdered, NodeAdded.IsReadable, NodeAdded.IsControllable,
 							NodeAdded.HasCommands, NodeAdded.Sniffable, NodeAdded.ParentId, NodeAdded.ParentPartition,
-							NodeAdded.Updated, NodeAdded.Parameters, null),
-							Parent.Children?.Length ?? 0);
+							NodeAdded.Updated, NodeAdded.Parameters, null), Node.NextOrdinal(Parent));
 
 						if (ParentNode is null)
 							this.AddRootNode(Node);
@@ -466,7 +564,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeUpdated:
 					if (Event is NodeUpdated NodeUpdated)
 					{
-						Key = NodeUpdated.Partition + " " + NodeUpdated.NodeId;
+						Key = GetKey(NodeUpdated.Partition, NodeUpdated.NodeId);
 
 						lock (this.nodes)
 						{
@@ -475,7 +573,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 								if (string.IsNullOrEmpty(NodeUpdated.OldId))
 									return Task.CompletedTask; // Parent not loaded.
 
-								string OldKey = NodeUpdated.Partition + " " + NodeUpdated.OldId;
+								string OldKey = GetKey(NodeUpdated.Partition, NodeUpdated.OldId);
 								if (!this.nodes.TryGetValue(OldKey, out Node))
 									return Task.CompletedTask; // Parent not loaded.
 
@@ -484,11 +582,19 @@ namespace Waher.Client.WPF.Model.Concentrator
 							}
 						}
 
+						string OldId = Node.NodeId;
+
 						Node.NodeInformation = new NodeInformation(NodeUpdated.NodeId, NodeUpdated.SourceId, NodeUpdated.Partition,
 							Node.NodeInformation.NodeType, Node.NodeInformation.DisplayName, NodeUpdated.State, NodeUpdated.LocalId, NodeUpdated.LogId,
 							NodeUpdated.HasChildren, NodeUpdated.ChildrenOrdered, NodeUpdated.IsReadable, NodeUpdated.IsControllable,
 							NodeUpdated.HasCommands, Node.NodeInformation.Sniffable, NodeUpdated.ParentId, NodeUpdated.ParentPartition,
 							NodeUpdated.Updated, NodeUpdated.Parameters, null);
+
+						if (Node.NodeId != OldId)
+						{
+							Node.Parent.RenameChild(OldId, Node.NodeId, Node);
+							Node.Parent.OnUpdated();
+						}
 
 						Node.OnUpdated();
 					}
@@ -497,14 +603,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeRemoved:
 					if (Event is NodeRemoved NodeRemoved)
 					{
-						Key = NodeRemoved.Partition + " " + NodeRemoved.NodeId;
+						Key = GetKey(NodeRemoved.Partition, NodeRemoved.NodeId);
 
 						lock (this.nodes)
 						{
 							if (!this.nodes.TryGetValue(Key, out Node))
 								return Task.CompletedTask; // Parent not loaded.
-
-							this.nodes.Remove(Key);
 						}
 
 						Node.Parent.RemoveChild(Node);
@@ -515,7 +619,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeStatusChanged:
 					if (Event is NodeStatusChanged NodeStatusChanged)
 					{
-						Key = NodeStatusChanged.Partition + " " + NodeStatusChanged.NodeId;
+						Key = GetKey(NodeStatusChanged.Partition, NodeStatusChanged.NodeId);
 
 						lock (this.nodes)
 						{
@@ -523,8 +627,14 @@ namespace Waher.Client.WPF.Model.Concentrator
 								return Task.CompletedTask; // Parent not loaded.
 						}
 
+						// The event does not contain the parameters of the node, even though the state may be shown as a parameter.
+						// The Local ID and the Log ID are normally also not available in the event.
+
+						if (Node.NodeInformation.NodeState != NodeStatusChanged.State)
+							this.UpdateParameters(Key, Node);
+
 						Node.NodeInformation = new NodeInformation(NodeStatusChanged.NodeId, NodeStatusChanged.SourceId, NodeStatusChanged.Partition,
-							Node.NodeInformation.NodeType, Node.NodeInformation.DisplayName, NodeStatusChanged.State, NodeStatusChanged.LocalId, NodeStatusChanged.LogId,
+							Node.NodeInformation.NodeType, Node.NodeInformation.DisplayName, NodeStatusChanged.State, Node.NodeInformation.LocalId, Node.NodeInformation.LogId,
 							Node.NodeInformation.HasChildren, Node.NodeInformation.ChildrenOrdered, Node.NodeInformation.IsReadable, Node.NodeInformation.IsControllable,
 							Node.NodeInformation.HasCommands, Node.NodeInformation.Sniffable, Node.NodeInformation.ParentId, Node.NodeInformation.ParentPartition,
 							Node.NodeInformation.LastChanged, Node.NodeInformation.ParameterList, null);
@@ -536,7 +646,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeMovedUp:
 					if (Event is NodeMovedUp NodeMovedUp)
 					{
-						Key = NodeMovedUp.Partition + " " + NodeMovedUp.NodeId;
+						Key = GetKey(NodeMovedUp.Partition, NodeMovedUp.NodeId);
 
 						lock (this.nodes)
 						{
@@ -552,7 +662,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				case SourceEventType.NodeMovedDown:
 					if (Event is NodeMovedDown NodeMovedDown)
 					{
-						Key = NodeMovedDown.Partition + " " + NodeMovedDown.NodeId;
+						Key = GetKey(NodeMovedDown.Partition, NodeMovedDown.NodeId);
 
 						lock (this.nodes)
 						{
@@ -567,6 +677,75 @@ namespace Waher.Client.WPF.Model.Concentrator
 			}
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Updates the parameters of a node, from the concentrator. Changes made during half a second are combined into one request.
+		/// </summary>
+		/// <param name="Key">Key of node.</param>
+		/// <param name="Node">Node</param>
+		private void UpdateParameters(string Key, Node Node)
+		{
+			this.changedNodes[Key] = Node;
+
+			if (this.changedTimer == DateTime.MinValue)
+			{
+				this.changedTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(500), (_) => MainWindow.UpdateGui(() =>
+				{
+					_ = this.GetParameters();
+					return Task.CompletedTask;
+				}), null) ?? DateTime.MinValue;
+			}
+		}
+
+		private async Task GetParameters()
+		{
+			try
+			{
+				List<IThingReference> References = [];
+
+				lock (this.nodes)
+				{
+					foreach (KeyValuePair<string, Node> P in this.changedNodes)
+					{
+						if (this.nodes.TryGetValue(P.Key, out Node Node) && Node == P.Value)
+							References.Add(Node.NodeInformation);
+					}
+				}
+
+				this.changedNodes.Clear();
+				this.changedTimer = DateTime.MinValue;
+
+				string FullJid = this.Concentrator?.FullJid;
+				ConcentratorClient ConcentratorClient = this.Concentrator?.XmppAccountNode?.ConcentratorClient;
+
+				if (References.Count == 0 || ConcentratorClient is null || string.IsNullOrEmpty(FullJid))
+					return;
+
+				await this.GetNodes((Callback) => ConcentratorClient.GetNodes(FullJid, [.. References], true, false,
+					"en", string.Empty, string.Empty, string.Empty, Callback, null), this.ParametersReceived);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		private void ParametersReceived(NodeInformation[] Nodes)
+		{
+			foreach (NodeInformation Information in Nodes)
+			{
+				Node Node;
+
+				lock (this.nodes)
+				{
+					if (!this.nodes.TryGetValue(GetKey(Information.Partition, Information.NodeId), out Node))
+						continue;
+				}
+
+				Node.NodeInformation = Information;
+				Node.OnUpdated();
+			}
 		}
 
 	}

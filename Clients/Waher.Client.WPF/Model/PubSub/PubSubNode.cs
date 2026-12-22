@@ -38,6 +38,11 @@ namespace Waher.Client.WPF.Model.PubSub
 			this.name = Name;
 			this.nodeType = NodeType;
 
+			this.children = new SortedDictionary<string, TreeNode>()
+			{
+				{ string.Empty, new Loading(this) }
+			};
+
 			this.SetParameters();
 		}
 
@@ -55,11 +60,6 @@ namespace Waher.Client.WPF.Model.PubSub
 				Parameters.Add(new StringParameter("Type", "Type", "Collection"));
 			else
 				Parameters.Add(new StringParameter("Type", "Type", "Leaf"));
-
-			this.children = new SortedDictionary<string, TreeNode>()
-			{
-				{ string.Empty, new Loading(this) }
-			};
 
 			this.parameters = new DisplayableParameters([.. Parameters]);
 		}
@@ -129,171 +129,139 @@ namespace Waher.Client.WPF.Model.PubSub
 		{
 			if (!this.loadingChildren && !this.IsLoaded)
 			{
-				SortedDictionary<string, TreeNode> Children = [];
-
 				Mouse.OverrideCursor = Cursors.Wait;
+
 				this.loadingChildren = true;
+				this.ChildrenLoading();
 
-				if (this.nodeType == NodeType.leaf && this.Service.SupportsLastPublished)
-				{
-					this.Service.PubSubClient.GetLatestItems(this.node, 50, (Sender, e) =>
-					{
-						this.loadingChildren = false;
-						MainWindow.MouseDefault();
-
-						if (e.Ok)
-						{
-							foreach (Networking.XMPP.PubSub.PubSubItem Item in e.Items)
-								Children[Item.ItemId] = new PubSubItem(this, this.jid, Item.Node, Item.ItemId, Item.Payload, Item.Publisher);
-
-							this.children = Children;
-
-							this.OnUpdated();
-							this.Service.NodesAdded(this.children.Values, this);
-
-							this.Service.PubSubClient.Subscribe(this.node, (sender2, e2) =>
-							{
-								if (!e2.Ok)
-									MainWindow.ErrorBox("Unable to subscribe to new items: " + e.ErrorText);
-
-								return Task.CompletedTask;
-							}, null);
-						}
-						else
-							MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get latest items." : e.ErrorText);
-
-						return Task.CompletedTask;
-
-					}, null);
-				}
+				if (this.nodeType == NodeType.leaf)
+					_ = this.LoadItems();
 				else
-				{
-					this.Service.Account.Client.SendServiceItemsDiscoveryRequest(this.PubSubClient.ComponentAddress, this.node, (Sender, e) =>
-					{
-						this.loadingChildren = false;
-						MainWindow.MouseDefault();
-
-						if (e.Ok)
-						{
-							this.Service.NodesRemoved(this.children.Values, this);
-
-							if (this.nodeType == NodeType.leaf)
-							{
-								List<string> ItemIds = [];
-
-								foreach (Item Item in e.Items)
-									ItemIds.Add(Item.Name);
-
-								this.Service.PubSubClient.GetItems(this.node, [.. ItemIds], (sender2, e2) =>
-								{
-									if (e2.Ok)
-									{
-										if (e2.Items.Length == ItemIds.Count)
-										{
-											foreach (Networking.XMPP.PubSub.PubSubItem Item in e2.Items)
-												Children[Item.ItemId] = new PubSubItem(this, this.jid, Item.Node, Item.ItemId, Item.Payload, Item.Publisher);
-
-											this.children = Children;
-
-											this.OnUpdated();
-											this.Service.NodesAdded(this.children.Values, this);
-										}
-										else
-										{
-											foreach (Item Item in e.Items)
-											{
-												this.Service.PubSubClient.GetItems(this.node, [Item.Name], (sender3, e3) =>
-												{
-													if (e3.Ok)
-													{
-														if (e3.Items.Length == 1)
-														{
-															Networking.XMPP.PubSub.PubSubItem Item2 = e3.Items[0];
-															TreeNode NewNode;
-
-															lock (Children)
-															{
-																NewNode = new PubSubItem(this, this.jid, Item2.Node, Item2.ItemId, Item2.Payload, Item2.Publisher);
-																Children[Item2.ItemId] = NewNode;
-																this.children = new SortedDictionary<string, TreeNode>(Children);
-															}
-
-															this.OnUpdated();
-															this.Service.NodesAdded([NewNode], this);
-														}
-													}
-													else
-														MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to get item." : e3.ErrorText);
-
-													return Task.CompletedTask;
-
-												}, Item);
-											}
-										}
-									}
-									else
-										MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to get items." : e2.ErrorText);
-
-									return Task.CompletedTask;
-
-								}, null);
-							}
-							else
-							{
-								foreach (Item Item in e.Items)
-								{
-									this.Service.Account.Client.SendServiceDiscoveryRequest(this.PubSubClient.ComponentAddress, Item.Node, (sender2, e2) =>
-									{
-										if (e2.Ok)
-										{
-											Item Item2 = (Item)e2.State;
-											string Jid = Item2.JID;
-											string Node = Item2.Node;
-											string Name = Item2.Name;
-											NodeType NodeType = NodeType.leaf;
-											TreeNode NewNode;
-
-											foreach (Identity Identity in e2.Identities)
-											{
-												if (Identity.Category == "pubsub")
-												{
-													if (!Enum.TryParse(Identity.Type, out NodeType))
-														NodeType = NodeType.leaf;
-
-													if (!string.IsNullOrEmpty(Identity.Name))
-														Name = Identity.Name;
-												}
-											}
-
-											lock (Children)
-											{
-												NewNode = new PubSubNode(this, Jid, Node, Name, NodeType);
-												Children[Item2.Node] = NewNode;
-												this.children = new SortedDictionary<string, TreeNode>(Children);
-											}
-
-											this.OnUpdated();
-											this.Service.NodesAdded([NewNode], this);
-										}
-										else
-											MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to get information." : e2.ErrorText);
-
-										return Task.CompletedTask;
-
-									}, Item);
-								}
-							}
-						}
-						else
-							MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get information." : e.ErrorText);
-
-						return Task.CompletedTask;
-
-					}, null);
-				}
+					_ = this.LoadNodes();
 			}
 
 			base.LoadChildren();
+		}
+
+		private async Task LoadNodes()
+		{
+			try
+			{
+				ServiceItemsDiscoveryEventArgs e = await this.GetReferences();
+
+				this.ChildrenReceived(await this.Service.GetNodes(this, e.Items));
+			}
+			catch (Exception ex)
+			{
+				this.ChildrenNotLoaded(ex.Message);
+			}
+			finally
+			{
+				this.loadingChildren = false;
+				MainWindow.MouseDefault();
+			}
+		}
+
+		private async Task LoadItems()
+		{
+			try
+			{
+				PubSubClient Client = this.PubSubClient;
+				SortedDictionary<string, TreeNode> Children = [];
+				List<Networking.XMPP.PubSub.PubSubItem> Items = [];
+				bool Subscribe = this.Service.SupportsLastPublished;
+
+				if (Subscribe)
+					Items.AddRange(await GetItems((Callback) => Client.GetLatestItems(this.node, 50, Callback, null)));
+				else
+				{
+					ServiceItemsDiscoveryEventArgs e = await this.GetReferences();
+					List<string> ItemIds = [];
+
+					foreach (Item Item in e.Items)
+						ItemIds.Add(Item.Name);
+
+					if (ItemIds.Count > 0)
+						Items.AddRange(await GetItems((Callback) => Client.GetItems(this.node, [.. ItemIds], Callback, null)));
+
+					if (Items.Count != ItemIds.Count)
+					{
+						// The service did not return all items. Get them one at a time.
+
+						List<Task<Networking.XMPP.PubSub.PubSubItem[]>> Requests = [];
+
+						foreach (string ItemId in ItemIds)
+							Requests.Add(GetItems((Callback) => Client.GetItems(this.node, [ItemId], Callback, null)));
+
+						Items.Clear();
+
+						foreach (Networking.XMPP.PubSub.PubSubItem[] Response in await Task.WhenAll(Requests))
+							Items.AddRange(Response);
+					}
+				}
+
+				foreach (Networking.XMPP.PubSub.PubSubItem Item in Items)
+					Children[Item.ItemId] = new PubSubItem(this, this.jid, Item.Node, Item.ItemId, Item.Payload, Item.Publisher);
+
+				this.ChildrenReceived(Children);
+
+				if (Subscribe)
+				{
+					await Client.Subscribe(this.node, (Sender, e) =>
+					{
+						if (!e.Ok)
+							MainWindow.ErrorBox("Unable to subscribe to new items: " + e.ErrorText);
+
+						return Task.CompletedTask;
+					}, null);
+				}
+			}
+			catch (Exception ex)
+			{
+				this.ChildrenNotLoaded(ex.Message);
+			}
+			finally
+			{
+				this.loadingChildren = false;
+				MainWindow.MouseDefault();
+			}
+		}
+
+		private async Task<ServiceItemsDiscoveryEventArgs> GetReferences()
+		{
+			ServiceItemsDiscoveryEventArgs e = await this.PubSubClient.Client.ServiceItemsDiscoveryAsync(this.PubSubClient.ComponentAddress, this.node);
+
+			if (!e.Ok)
+				throw new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get information." : e.ErrorText);
+
+			return e;
+		}
+
+		private static async Task<Networking.XMPP.PubSub.PubSubItem[]> GetItems(Func<EventHandlerAsync<ItemsEventArgs>, Task> Request)
+		{
+			TaskCompletionSource<Networking.XMPP.PubSub.PubSubItem[]> Response = new();
+
+			await Request((Sender, e) =>
+			{
+				if (e.Ok)
+					Response.TrySetResult(e.Items);
+				else
+					Response.TrySetException(new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get items." : e.ErrorText));
+
+				return Task.CompletedTask;
+			});
+
+			return await Response.Task;
+		}
+
+		private void ChildrenReceived(SortedDictionary<string, TreeNode> Children)
+		{
+			TreeNode[] Nodes = [.. Children.Values];
+
+			this.children = Children;
+
+			this.OnUpdated();
+			this.Service?.NodesAdded(Nodes, this);
 		}
 
 		protected override void UnloadChildren()
@@ -302,8 +270,9 @@ namespace Waher.Client.WPF.Model.PubSub
 
 			if (this.IsLoaded)
 			{
-				if (this.children is not null)
-					this.Service?.NodesRemoved(this.children.Values, this);
+				TreeNode[] Children = this.Children;
+				if (Children is not null)
+					this.Service?.NodesRemoved(Children, this);
 
 				this.children = new SortedDictionary<string, TreeNode>()
 				{
@@ -312,7 +281,7 @@ namespace Waher.Client.WPF.Model.PubSub
 
 				this.OnUpdated();
 
-				this.Service.PubSubClient.Unsubscribe(this.node, null, null);
+				this.PubSubClient?.Unsubscribe(this.node, null, null);
 			}
 		}
 
@@ -386,24 +355,10 @@ namespace Waher.Client.WPF.Model.PubSub
 				}
 				else
 				{
-					Item = new PubSubItem(this, e.Publisher, e.NodeName, e.ItemId, e.Item.InnerText, e.Publisher);
+					Item = new PubSubItem(this, this.jid, e.NodeName, e.ItemId, e.Item.InnerXml, e.Publisher);
 
-					if (this.children is null)
-						this.children = new SortedDictionary<string, TreeNode>() { { Item.Key, Item } };
-					else
-					{
-						lock (this.children)
-						{
-							this.children[Item.Key] = Item;
-						}
-					}
-
-					MainWindow.UpdateGui(() =>
-					{
-						this.Service?.Account?.View?.NodeAdded(this, Item);
-						this.OnUpdated();
-						return Task.CompletedTask;
-					});
+					this.AddChild(Item);
+					this.Service?.NodesAdded([Item], this);
 				}
 			}
 		}
@@ -411,39 +366,19 @@ namespace Waher.Client.WPF.Model.PubSub
 		internal void ItemRetracted(ItemNotificationEventArgs e)
 		{
 			if (this.TryGetChild(e.ItemId, out TreeNode N) && this.RemoveChild(N))
-			{
-				MainWindow.UpdateGui(() =>
-				{
-					this.Service?.Account?.View?.NodeRemoved(this, N);
-					this.OnUpdated();
-					return Task.CompletedTask;
-				});
-			}
+				this.Service?.NodesRemoved([N], this);
 		}
 
 		internal void Purged(NodeNotificationEventArgs _)
 		{
-			if (this.children is null)
+			TreeNode[] ToRemove = this.Children;
+
+			if (ToRemove is null || !this.IsLoaded)
 				return;
 
-			TreeNode[] ToRemove;
-
-			lock (this.children)
-			{
-				ToRemove = new TreeNode[this.children.Count];
-				this.children.Values.CopyTo(ToRemove, 0);
-				this.children = null;
-			}
-
-			MainWindow.UpdateGui(() =>
-			{
-				foreach (TreeNode Node in ToRemove)
-					this.Service?.Account?.View?.NodeRemoved(this, Node);
-
-				this.OnUpdated();
-
-				return Task.CompletedTask;
-			});
+			this.children = null;
+			this.Service?.NodesRemoved(ToRemove, this);
+			this.OnUpdated();
 		}
 
 		public override void AddContexMenuItems(ref string CurrentGroup, ContextMenu Menu)
@@ -507,7 +442,10 @@ namespace Waher.Client.WPF.Model.PubSub
 					MainWindow.ShowModal(() =>
 					{
 						if (!e2.Ok)
+						{
 							MainWindow.ErrorBox("Unable to get the affiliations for the node: " + e2.ErrorText);
+							return Task.CompletedTask;
+						}
 
 						AffiliationsForm Form = new(this.node)
 						{
@@ -596,13 +534,24 @@ namespace Waher.Client.WPF.Model.PubSub
 
 								if (e3.Ok)
 								{
+									NodeType PrevType = this.nodeType;
+
 									this.name = Form["pubsub#title"]?.ValueString ?? string.Empty;
 
-									if (!Enum.TryParse(Form["pubsub#node_type"]?.ValueString ?? string.Empty, out this.nodeType))
-										this.nodeType = NodeType.leaf;
+									if (Enum.TryParse(Form["pubsub#node_type"]?.ValueString ?? string.Empty, out NodeType Type))
+										this.nodeType = Type;
 
 									this.SetParameters();
 									this.OnUpdated();
+
+									if (this.nodeType != PrevType)
+									{
+										MainWindow.UpdateGui(() =>
+										{
+											this.UnloadChildren();
+											return Task.CompletedTask;
+										});
+									}
 								}
 								else
 									MainWindow.ErrorBox("Unable to update node: " + e3.ErrorText);

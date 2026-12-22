@@ -10,8 +10,9 @@
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem Name="Status"></StatusBarItem>
         </StatusBar>
-        <ScrollViewer Name="ReportView" HorizontalAlignment="Left" Margin="0,1,0,-1.4" Width="{Binding ElementName=DockPanel, Path=ActualWidth}"
-                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+        <ScrollViewer Name="ReportView" HorizontalAlignment="Stretch" Margin="0,1,0,-1.4"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                   ScrollChanged="ReportView_ScrollChanged">
             <StackPanel Name="ReportPanel"/>
         </ScrollViewer>
     </DockPanel>

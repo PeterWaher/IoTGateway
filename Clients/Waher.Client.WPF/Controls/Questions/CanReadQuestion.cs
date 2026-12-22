@@ -402,11 +402,16 @@ namespace Waher.Client.WPF.Controls.Questions
 
 			Request.OnStateChanged += this.Request_OnStateChanged;
 			Request.OnFieldsReceived += this.Request_OnFieldsReceived;
+
+			// The readout may have started, or even finished, before the event handlers were registered.
+
+			await this.Request_OnFieldsReceived(this, Request.ReadFields);
+			await this.Request_OnStateChanged(this, Request.State);
 		}
 
 		private async Task Request_OnStateChanged(object Sender, SensorDataReadoutState NewState)
 		{
-			if (NewState == SensorDataReadoutState.Done)
+			if (NewState == SensorDataReadoutState.Done || NewState == SensorDataReadoutState.Failure)
 			{
 				string[] Fields;
 
@@ -415,6 +420,9 @@ namespace Waher.Client.WPF.Controls.Questions
 					Fields = new string[this.fieldsSorted.Count];
 					this.fieldsSorted.Keys.CopyTo(Fields, 0);
 				}
+
+				if (Fields.Length == 0 && NewState == SensorDataReadoutState.Failure)
+					return;
 
 				this.availableFieldNames = Fields;
 				await Database.Update(this);
@@ -580,12 +588,16 @@ namespace Waher.Client.WPF.Controls.Questions
 			this.TokenButtonClick(Sender, e, true);
 		}
 
-		public override bool IsResolvedBy(Question Question)
+		public override bool Resolves(Question Question)
 		{
 			if (Question is CanReadQuestion CanReadQuestion)
 			{
-				if (this.JID != CanReadQuestion.JID)
+				if (!this.IsSameNode(CanReadQuestion) ||
+					(CanReadQuestion.categories & ~this.GetFieldType()) != 0 ||
+					!Includes(this.GetFields(), CanReadQuestion.fieldNames))
+				{
 					return false;
+				}
 
 				switch (this.range)
 				{
@@ -613,6 +625,29 @@ namespace Waher.Client.WPF.Controls.Questions
 			}
 			else
 				return false;
+		}
+
+		/// <summary>
+		/// If a rule includes everything that is requested.
+		/// </summary>
+		/// <param name="Names">Names the rule is restricted to. Without names, the rule is not restricted.</param>
+		/// <param name="Requested">Names requested. Without names, everything is requested.</param>
+		/// <returns>If everything requested is included in the rule.</returns>
+		internal static bool Includes(string[] Names, string[] Requested)
+		{
+			if (Names is null || Names.Length == 0)
+				return true;
+
+			if (Requested is null || Requested.Length == 0)
+				return false;
+
+			foreach (string Name in Requested)
+			{
+				if (Array.IndexOf(Names, Name) < 0)
+					return false;
+			}
+
+			return true;
 		}
 
 		internal static bool MatchesToken(string Token, string[] Tokens)

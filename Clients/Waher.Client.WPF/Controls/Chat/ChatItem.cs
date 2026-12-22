@@ -153,7 +153,7 @@ namespace Waher.Client.WPF.Controls.Chat
 			if (this.timer > DateTime.MinValue)
 				MainWindow.Scheduler?.Remove(this.timer);
 
-			this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddSeconds(1), this.Refresh, new object[] { ChatView, ++this.refreshNr });
+			this.timer = MainWindow.Scheduler?.Add(DateTime.Now.AddSeconds(1), this.Refresh, new object[] { ChatView, ++this.refreshNr }) ?? DateTime.MinValue;
 		}
 
 		private void Refresh(object P)
@@ -179,7 +179,7 @@ namespace Waher.Client.WPF.Controls.Chat
 					return;
 
 				await this.Update(s, Markdown);
-				ChatView.RefreshItem(this);
+				ChatView.ItemUpdated();
 			}
 			catch (Exception ex)
 			{
@@ -205,12 +205,19 @@ namespace Waher.Client.WPF.Controls.Chat
 			}
 		}
 
-		public Task Update(string Message, MarkdownDocument Markdown)
+		/// <summary>
+		/// Updates the message. The row showing the item is updated also. Has to be called from the GUI thread.
+		/// </summary>
+		/// <param name="Message">New message.</param>
+		/// <param name="Markdown">Parsed message, or null if not parsed as Markdown.</param>
+		public async Task Update(string Message, MarkdownDocument Markdown)
 		{
 			this.message = Message;
 			this.lastUpdated = DateTime.Now;
 
-			return this.ParseMarkdown(Markdown);
+			await this.ParseMarkdown(Markdown);
+
+			this.RaisePropertyChanged(nameof(this.Message), nameof(this.FormattedMessage));
 		}
 
 		/// <summary>
@@ -238,6 +245,7 @@ namespace Waher.Client.WPF.Controls.Chat
 			{
 				this.from = value;
 				this.fromStr = GetShortFrom(value);
+				this.RaisePropertyChanged(nameof(this.From), nameof(this.FromStr));
 			}
 		}
 
@@ -253,6 +261,9 @@ namespace Waher.Client.WPF.Controls.Chat
 
 		internal static string GetShortFrom(string From)
 		{
+			if (From is null)
+				return string.Empty;
+
 			int i = From.IndexOfAny(Content.CommonTypes.CRLF);
 			if (i >= 0)
 			{
@@ -273,9 +284,6 @@ namespace Waher.Client.WPF.Controls.Chat
 			}
 			else
 			{
-				if (From is null)
-					return string.Empty;
-
 				i = From.IndexOf('/');
 				if (i < 0)
 					return From;

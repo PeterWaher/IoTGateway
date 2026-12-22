@@ -121,7 +121,7 @@ namespace Waher.Client.WPF.Model.Muc
 					Networking.XMPP.Availability.Away => XmppAccountNode.away,
 					Networking.XMPP.Availability.Chat => XmppAccountNode.chat,
 					Networking.XMPP.Availability.DoNotDisturb => XmppAccountNode.busy,
-					Networking.XMPP.Availability.ExtendedAway => XmppAccountNode.away,
+					Networking.XMPP.Availability.ExtendedAway => XmppAccountNode.extendedAway,
 					Networking.XMPP.Availability.Online => XmppAccountNode.online,
 					_ => XmppAccountNode.offline,
 				};
@@ -177,10 +177,13 @@ namespace Waher.Client.WPF.Model.Muc
 
 		public override void Edit()
 		{
-			OccupantPrivilegesForm Form = new();
+			OccupantPrivilegesForm Form = new()
+			{
+				Owner = MainWindow.currentInstance
+			};
 
-			Form.Affiliation.SelectedIndex = (int)this.affiliation;
-			Form.Role.SelectedIndex = (int)this.role;
+			Form.Affiliation.SelectedIndex = (int)(this.affiliation ?? Networking.XMPP.MUC.Affiliation.None);
+			Form.Role.SelectedIndex = (int)(this.role ?? Networking.XMPP.MUC.Role.None);
 
 			if (string.IsNullOrEmpty(this.jid))
 				Form.Affiliation.IsEnabled = false;
@@ -354,17 +357,23 @@ namespace Waher.Client.WPF.Model.Muc
 
 		private void Ban_Click(object Sender, RoutedEventArgs e)
 		{
-			BanOccupantForm Form = new(this.nickName);
+			BanOccupantForm Form = new(this.nickName)
+			{
+				Owner = MainWindow.currentInstance
+			};
+
 			bool? b = Form.ShowDialog();
 
 			if (b.HasValue && b.Value)
 			{
-				this.MucClient.Ban(this.roomId, this.domain, this.jid, Form.Reason.Text, async (sender2, e2) =>
+				this.MucClient.Ban(this.roomId, this.domain, this.jid, Form.Reason.Text, (sender2, e2) =>
 				{
 					if (e2.Ok)
-						await this.Delete(this.Parent, null);
+						this.Service?.NodesRemoved([this], this.Parent);
 					else
 						MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to ban the occupant." : e2.ErrorText);
+
+					return Task.CompletedTask;
 				}, null);
 			}
 		}

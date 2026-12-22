@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
         FocusManager.FocusedElement="{Binding ElementName=FirstName}"
         Title="Register Legal Identity" Height="641" Width="300" WindowStartupLocation="CenterOwner">
-    <Grid Name="FormGrid" FocusManager.FocusedElement="{Binding ElementName=XmppServer}">
+    <Grid Name="FormGrid" FocusManager.FocusedElement="{Binding ElementName=FirstName}">
         <Label Content="First Name:" Height="28" HorizontalAlignment="Left" Margin="12,12,0,0" Name="label1" VerticalAlignment="Top" />
         <TextBox Height="23" HorizontalAlignment="Stretch" Margin="12,33,12,0" Name="FirstName" VerticalAlignment="Top" 
                  ToolTip="Enter the first name of the legal identity here."/>

@@ -39,10 +39,12 @@ namespace Waher.Client.WPF.Controls
 		private static Emoji1LocalFiles emoji1_24x24 = null;
 
 		private readonly Dictionary<string, Consolidator> threads = [];
+		private readonly ItemFeed<ListViewItem> items;
 		private readonly TreeNode node;
 		private DateTime timer = DateTime.MinValue;
 		private bool muc;
 		private bool consolidate = true;
+		private bool disposed = false;
 
 		public ChatView(TreeNode Node, bool Muc)
 		{
@@ -50,6 +52,7 @@ namespace Waher.Client.WPF.Controls
 			this.muc = Muc;
 
 			this.InitializeComponent();
+			this.items = new ItemFeed<ListViewItem>(this.ChatListView);
 
 			if (Muc)
 			{
@@ -57,7 +60,7 @@ namespace Waher.Client.WPF.Controls
 				this.FromColumn.Width = w;
 				this.ContentColumn.Width -= w;
 
-				this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(1), this.MucSelfPing, null);
+				this.timer = MainWindow.Scheduler?.Add(DateTime.Now.AddMinutes(1), this.MucSelfPing, null) ?? DateTime.MinValue;
 			}
 
 			this.DataContext = this;
@@ -93,6 +96,8 @@ namespace Waher.Client.WPF.Controls
 
 		public void Dispose()
 		{
+			this.disposed = true;
+
 			if (this.timer > DateTime.MinValue)
 			{
 				MainWindow.Scheduler?.Remove(this.timer);
@@ -211,7 +216,7 @@ namespace Waher.Client.WPF.Controls
 
 					s += Message;
 					await Item.Update(s, await MarkdownDocument.CreateAsync(s, GetMarkdownSettings()));
-					this.RefreshItem(Item);
+					this.items.ScrollToEnd(true);
 
 					return Markdown;    // Only the new rows are sent. The merged table is only shown here.
 				}
@@ -257,8 +262,8 @@ namespace Waher.Client.WPF.Controls
 						case ChatItemType.Received:
 							Consolidator Consolidation;
 
-							if (!this.consolidate)
-								break;
+							if (!this.consolidate || Markdown is null)
+								break;      // Only Markdown can be consolidated.
 
 							lock (this.threads)
 							{
@@ -271,7 +276,7 @@ namespace Waher.Client.WPF.Controls
 
 							await Consolidation.Add(ChatItem.GetShortFrom(From), Markdown);
 
-							Rec.UpdateTP = MainWindow.Scheduler.Add(DateTime.Now.AddMilliseconds(100), async (_) =>
+							Rec.UpdateTP = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(100), async (_) =>
 							{
 								StringBuilder sb = new();
 								bool First = true;
@@ -291,21 +296,17 @@ namespace Waher.Client.WPF.Controls
 
 								MainWindow.UpdateGui(async () =>
 								{
-									bool Added;
-
-									if (Added = (Rec.Item is null))
-										Rec.Item = await ChatItem.CreateAsync(Type, Timestamp, string.Empty, string.Empty, null, ThreadId, FgColor, BgColor);
-
+									Rec.Item ??= await ChatItem.CreateAsync(Type, Timestamp, string.Empty, string.Empty, null, ThreadId, FgColor, BgColor);
 									Rec.Item.From = sb.ToString();
 									await Rec.Item.Update(Message, Markdown);
 
-									if (Added)
-										Rec.ListViewIndex = this.AddListItem(Rec.Item);
+									if (this.IsListed(Rec.Item))
+										this.ItemUpdated();
 									else
-										this.ChatListView.Items[Rec.ListViewIndex] = CreateItem(Rec.Item);
+										this.AddListItem(Rec.Item);     // New item, or the list has been cleared.
 								});
 
-							}, null);
+							}, null) ?? DateTime.MinValue;
 
 							return;
 					}
@@ -323,16 +324,14 @@ namespace Waher.Client.WPF.Controls
 		{
 			public ChatItem Item = null;
 			public DateTime UpdateTP = DateTime.MinValue;
-			public int ListViewIndex;
 		}
 
-		private int AddListItem(ChatItem Item)
+		private void AddListItem(ChatItem Item)
 		{
-			ListViewItem ListViewItem = CreateItem(Item);
-			int Index = this.ChatListView.Items.Add(ListViewItem);
-			this.ChatListView.ScrollIntoView(ListViewItem);
+			// Items are added directly to the list, so the next message received can be merged with this one.
 
-			return Index;
+			this.ChatListView.Items.Add(CreateItem(Item));
+			this.items.ScrollToEnd(Item.Type == ChatItemType.Transmitted);
 		}
 
 		private static ListViewItem CreateItem(ChatItem Item)
@@ -340,30 +339,34 @@ namespace Waher.Client.WPF.Controls
 			return new ListViewItem()
 			{
 				Content = Item,
+				DataContext = Item,
 				Foreground = new SolidColorBrush(Item.ForegroundColor),
 				Background = new SolidColorBrush(Item.BackgroundColor),
 				Margin = new Thickness(0)
 			};
 		}
 
-		/// <summary>
-		/// Redraws an item in the list after its message has been updated, and scrolls to the end of the list.
-		/// </summary>
-		/// <param name="Item">Chat item.</param>
-		internal void RefreshItem(ChatItem Item)
+		private bool IsListed(ChatItem Item)
 		{
 			ItemCollection Items = this.ChatListView.Items;
 			int i = Items.Count;
 
 			while (--i >= 0)
 			{
-				if (Items[i] is ListViewItem Old && Old.Content == Item)
-				{
-					Items[i] = CreateItem(Item);    // A new container shows the new formatted message.
-					this.ChatListView.ScrollIntoView(Items[Items.Count - 1]);
-					return;
-				}
+				if (Items[i] is ListViewItem ListViewItem && ListViewItem.Content == Item)
+					return true;
 			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Called when a message in the list has been updated. The end of the list is kept in view, unless the user has
+		/// scrolled up, to view earlier messages.
+		/// </summary>
+		internal void ItemUpdated()
+		{
+			this.items.ScrollToEnd(false);
 		}
 
 		public async Task ChatMessageReceived(string Message, string From, string ThreadId, bool IsMarkdown, DateTime Timestamp, MainWindow MainWindow)
@@ -424,7 +427,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "html",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save chat session"
 			};
 
@@ -526,6 +529,7 @@ namespace Waher.Client.WPF.Controls
 
 		public async Task Load(XmlDocument Xml, string FileName)
 		{
+			List<ChatItem> Items = [];
 			MarkdownDocument Markdown;
 			XmlElement E;
 			DateTime Timestamp;
@@ -599,8 +603,15 @@ namespace Waher.Client.WPF.Controls
 					Markdown = null;
 				}
 
-				await this.AddItem(Type, Timestamp, E.InnerText, From, Markdown, ThreadId, ForegroundColor, BackgroundColor);
+				// Items are shown as they were saved. Responses have already been consolidated.
+
+				Items.Add(await ChatItem.CreateAsync(Type, Timestamp, E.InnerText, From, Markdown, ThreadId, ForegroundColor, BackgroundColor));
 			}
+
+			foreach (ChatItem Item in Items)
+				this.ChatListView.Items.Add(CreateItem(Item));
+
+			this.items.ScrollToEnd(false);
 		}
 
 		private void Input_PreviewKeyDown(object Sender, KeyEventArgs e)
@@ -653,7 +664,10 @@ namespace Waher.Client.WPF.Controls
 
 		private void MucSelfPing(object State)
 		{
-			this.timer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(1), this.MucSelfPing, null);
+			if (this.disposed)
+				return;
+
+			this.timer = MainWindow.Scheduler?.Add(DateTime.Now.AddMinutes(1), this.MucSelfPing, null) ?? DateTime.MinValue;
 
 			if (this.node is RoomNode RoomNode)
 			{
@@ -680,7 +694,10 @@ namespace Waher.Client.WPF.Controls
 
 		public bool ContainsThread(string ThreadId)
 		{
-			return this.threads.ContainsKey(ThreadId);
+			lock (this.threads)
+			{
+				return this.threads.ContainsKey(ThreadId);
+			}
 		}
 
 	}

@@ -56,15 +56,23 @@ namespace Waher.Client.WPF.Controls
 
 			this.table = new DataTable("SearchResult");
 
+			// Variable names can contain characters that have special meaning in a binding. Columns are therefore named by the
+			// table itself.
+
+			Dictionary<string, DataColumn> Columns = new Dictionary<string, DataColumn>();
+
 			foreach (Field Header in Headers)
-				this.table.Columns.Add(Header.Var);
+				Columns[Header.Var] = this.table.Columns.Add();
 
 			foreach (Dictionary<string, string> Record in Records)
 			{
 				DataRow Row = this.table.NewRow();
 
 				foreach (KeyValuePair<string, string> P in Record)
-					Row[P.Key] = P.Value;
+				{
+					if (Columns.TryGetValue(P.Key, out DataColumn Column))
+						Row[Column] = P.Value;
+				}
 
 				this.table.Rows.Add(Row);
 			}
@@ -82,7 +90,7 @@ namespace Waher.Client.WPF.Controls
 					GridView.Columns.Add(new GridViewColumn()
 					{
 						Header = Header.Label,
-						DisplayMemberBinding = new Binding(Header.Var)
+						DisplayMemberBinding = new Binding(Columns[Header.Var].ColumnName)
 					});
 				}
 			}
@@ -99,7 +107,8 @@ namespace Waher.Client.WPF.Controls
 
 		public void NewButton_Click(object Sender, RoutedEventArgs e)
 		{
-			this.table.Clear();
+			this.table?.Clear();
+			this.records = Array.Empty<Dictionary<string, string>>();
 		}
 
 		public void SaveButton_Click(object Sender, RoutedEventArgs e)
@@ -115,7 +124,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "html",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save Search Result"
 			};
 

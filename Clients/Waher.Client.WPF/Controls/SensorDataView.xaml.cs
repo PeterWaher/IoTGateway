@@ -31,7 +31,12 @@ namespace Waher.Client.WPF.Controls
 		private readonly TreeNode node;
 		private readonly Dictionary<string, bool> nodes = [];
 		private readonly Dictionary<string, bool> failed = [];
+		private readonly HashSet<object> received = new(ReferenceEqualityComparer.Instance);
 		private readonly bool subscription;
+		private SensorDataReadoutState state = SensorDataReadoutState.Requested;
+		private int nrFields = 0;
+		private bool widthsLoaded = false;
+		private bool disposed = false;
 
 		public SensorDataView(SensorDataClientRequest Request, TreeNode Node, bool Subscription)
 		{
@@ -42,24 +47,38 @@ namespace Waher.Client.WPF.Controls
 			this.InitializeComponent();
 
 			if (this.request is not null)
-			{
-				this.Request_OnErrorsReceived(this, Request.Errors);
-				this.request.OnErrorsReceived += this.Request_OnErrorsReceived;
-
-				this.Request_OnFieldsReceived(this, Request.ReadFields);
-				this.request.OnFieldsReceived += this.Request_OnFieldsReceived;
-
-				this.Request_OnStateChanged(this, Request.State);
-				this.request.OnStateChanged += this.Request_OnStateChanged;
-			}
+				this.RegisterEvents(this.request);
 		}
 
-		[Obsolete("Use DisposeAsync() instead.")]
-		public void Dispose()
+		private void RegisterEvents(SensorDataClientRequest Request)
+		{
+			Request.OnErrorsReceived += this.Request_OnErrorsReceived;
+			Request.OnFieldsReceived += this.Request_OnFieldsReceived;
+			Request.OnStateChanged += this.Request_OnStateChanged;
+
+			// The readout may already have started. What has been received so far is shown after the event handlers have been
+			// registered, so nothing is lost. Items reported again by an event are ignored.
+
+			this.Request_OnErrorsReceived(this, Request.Errors);
+			this.Request_OnFieldsReceived(this, Request.ReadFields);
+			this.Request_OnStateChanged(this, Request.State);
+		}
+
+		private void UnregisterEvents(SensorDataClientRequest Request)
+		{
+			Request.OnErrorsReceived -= this.Request_OnErrorsReceived;
+			Request.OnFieldsReceived -= this.Request_OnFieldsReceived;
+			Request.OnStateChanged -= this.Request_OnStateChanged;
+		}
+
+		/// <summary>
+		/// Is called when the view is closed. The GUI does not wait for the network.
+		/// </summary>
+		public async void Dispose()
 		{
 			try
 			{
-				this.DisposeAsync().Wait();
+				await this.DisposeAsync();
 			}
 			catch (Exception ex)
 			{
@@ -69,17 +88,14 @@ namespace Waher.Client.WPF.Controls
 
 		public async Task DisposeAsync()
 		{ 
-			if (this.request is not null)
-			{
-				if (this.request is SensorDataSubscriptionRequest Subscription)
-					await Subscription.Unsubscribe();
+			SensorDataClientRequest Request = this.request;
 
-				this.request.OnStateChanged -= this.Request_OnStateChanged;
-				this.request.OnFieldsReceived -= this.Request_OnFieldsReceived;
-				this.request.OnErrorsReceived -= this.Request_OnErrorsReceived;
-			}
+			this.disposed = true;
 
-			if (this.SensorDataListView.View is GridView GridView)
+			if (Request is not null)
+				this.UnregisterEvents(Request);
+
+			if (this.widthsLoaded && this.SensorDataListView.View is GridView GridView)
 			{
 				Registry.SetValue(MainWindow.registryKey, "SensorDataTimestampWidth", (int)GridView.Columns[0].Width, RegistryValueKind.DWord);
 				Registry.SetValue(MainWindow.registryKey, "SensorDataFieldWidth", (int)GridView.Columns[1].Width, RegistryValueKind.DWord);
@@ -90,6 +106,9 @@ namespace Waher.Client.WPF.Controls
 			}
 
 			this.Node?.ViewClosed();
+
+			if (Request is SensorDataSubscriptionRequest Subscription)
+				await Subscription.Unsubscribe();
 		}
 
 		public TreeNode Node => this.node;
@@ -120,6 +139,9 @@ namespace Waher.Client.WPF.Controls
 			{
 				foreach (ThingError Error in NewErrors)
 				{
+					if (!this.received.Add(Error))
+						continue;
+
 					Key = Error.Key;
 					if (LastKey is null || Key != LastKey)
 					{
@@ -154,6 +176,9 @@ namespace Waher.Client.WPF.Controls
 			{
 				foreach (Field Field in NewFields)
 				{
+					if (!this.received.Add(Field))
+						continue;
+
 					Key = Field.Thing.Key;
 					if (LastKey is null || Key != LastKey)
 					{
@@ -162,10 +187,11 @@ namespace Waher.Client.WPF.Controls
 					}
 
 					this.SensorDataListView.Items.Add(new FieldItem(Field));
+					this.nrFields++;
 				}
 
 				this.NodesTotalLabel.Content = this.nodes.Count.ToString();
-				this.FieldsLabel.Content = this.SensorDataListView.Items.Count.ToString();
+				this.FieldsLabel.Content = this.nrFields.ToString();
 			}
 		
 			return Task.CompletedTask;
@@ -177,9 +203,14 @@ namespace Waher.Client.WPF.Controls
 			return Task.CompletedTask;
 		}
 
-		private async Task OnStateChanged(object P)
+		private Task OnStateChanged(object P)
 		{
 			SensorDataReadoutState NewState = (SensorDataReadoutState)P;
+
+			if (NewState == SensorDataReadoutState.Accepted && this.state != SensorDataReadoutState.Requested)
+				return Task.CompletedTask;      // The response to the request can be processed after the first values.
+
+			this.state = NewState;
 
 			switch (NewState)
 			{
@@ -201,7 +232,7 @@ namespace Waher.Client.WPF.Controls
 
 				case SensorDataReadoutState.Done:
 					this.StateLabel.Content = "Done";
-					await this.Done();
+					this.Done();
 					break;
 
 				case SensorDataReadoutState.Cancelled:
@@ -210,16 +241,18 @@ namespace Waher.Client.WPF.Controls
 
 				case SensorDataReadoutState.Failure:
 					this.StateLabel.Content = "Failure";
-					await this.Done();
+					this.Done();
 					break;
 
 				default:
 					this.StateLabel.Content = NewState.ToString();
 					break;
 			}
+
+			return Task.CompletedTask;
 		}
 
-		private async Task Done()
+		private void Done()
 		{
 			lock (this.nodes)
 			{
@@ -227,13 +260,25 @@ namespace Waher.Client.WPF.Controls
 				this.NodesOkLabel.Content = this.nodes.Count - this.failed.Count;
 			}
 
-			if (this.subscription && this.request is not SensorDataSubscriptionRequest)
+			if (this.subscription && !this.disposed && this.request is not null and not SensorDataSubscriptionRequest)
+				this.Subscribe();
+		}
+
+		/// <summary>
+		/// Subscribes to new values, when the first readout is done. The GUI does not wait for the network.
+		/// </summary>
+		private async void Subscribe()
+		{
+			try
 			{
 				List<FieldSubscriptionRule> Rules = [];
 				Field Field;
 
-				foreach (FieldItem FieldItem in this.SensorDataListView.Items)
+				foreach (object Item in this.SensorDataListView.Items)
 				{
+					if (Item is not FieldItem FieldItem)
+						continue;       // Error
+
 					Field = FieldItem.Field;
 
 					if (Field is BooleanField B)
@@ -248,22 +293,36 @@ namespace Waher.Client.WPF.Controls
 						Rules.Add(new FieldSubscriptionRule(Field.Name, string.Empty, 1));
 				}
 
-				this.request.OnStateChanged -= this.Request_OnStateChanged;
-				this.request.OnFieldsReceived -= this.Request_OnFieldsReceived;
-				this.request.OnErrorsReceived -= this.Request_OnErrorsReceived;
+				this.UnregisterEvents(this.request);
 				this.request = null;
 
-				this.request = await this.node.SubscribeSensorDataMomentaryReadout([.. Rules]);
+				SensorDataSubscriptionRequest Subscription = await this.node.SubscribeSensorDataMomentaryReadout([.. Rules]);
+				if (Subscription is null)
+					return;
 
-				this.request.OnStateChanged += this.Request_OnStateChanged;
-				this.request.OnFieldsReceived += this.Request_OnFieldsReceived;
-				this.request.OnErrorsReceived += this.Request_OnErrorsReceived;
+				if (this.disposed)
+				{
+					await Subscription.Unsubscribe();   // The view was closed in the meantime.
+					return;
+				}
+
+				this.request = Subscription;
+				this.state = SensorDataReadoutState.Requested;
+				this.RegisterEvents(Subscription);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				this.StateLabel.Content = "Unable to subscribe: " + ex.Message;
 			}
 		}
 
 		public void NewButton_Click(object Sender, RoutedEventArgs e)
 		{
 			this.SensorDataListView.Items.Clear();
+			this.received.Clear();
+			this.nrFields = 0;
+			this.FieldsLabel.Content = "0";
 		}
 
 		public void SaveButton_Click(object Sender, RoutedEventArgs e)
@@ -279,7 +338,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "html",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save Sensor data readout"
 			};
 
@@ -326,8 +385,11 @@ namespace Waher.Client.WPF.Controls
 		{
 			List<Field> Fields = [];
 
-			foreach (FieldItem Item in this.SensorDataListView.Items)
-				Fields.Add(Item.Field);
+			foreach (object Item in this.SensorDataListView.Items)
+			{
+				if (Item is FieldItem FieldItem)
+					Fields.Add(FieldItem.Field);
+			}
 
 			w.WriteStartElement(sensorDataRoot, sensorDataNamespace);
 			w.WriteAttributeString("state", this.StateLabel.Content.ToString());
@@ -338,7 +400,7 @@ namespace Waher.Client.WPF.Controls
 			// TODO: Nr errors.
 
 			if (Fields.Count > 0)
-				SensorDataServerRequest.OutputFields(w, Fields, this.request.Id, true, null);
+				SensorDataServerRequest.OutputFields(w, Fields, this.request?.Id ?? string.Empty, true, null);
 
 			w.WriteEndElement();
 			w.Flush();
@@ -382,8 +444,10 @@ namespace Waher.Client.WPF.Controls
 			XSL.Validate(FileName, Xml, sensorDataRoot, sensorDataNamespace, schema1, schema2);
 
 			this.SensorDataListView.Items.Clear();
+			this.received.Clear();
 			this.nodes.Clear();
 			this.failed.Clear();
+			this.nrFields = 0;
 
 			this.StateLabel.Content = XML.Attribute(Xml.DocumentElement, "state", string.Empty);
 			this.NodesOkLabel.Content = XML.Attribute(Xml.DocumentElement, "nodesOk", string.Empty);
@@ -408,6 +472,7 @@ namespace Waher.Client.WPF.Controls
 							{
 								this.nodes[Field.Thing.Key] = true;
 								this.SensorDataListView.Items.Add(new FieldItem(Field));
+								this.nrFields++;
 							}
 						}
 
@@ -431,6 +496,11 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_Loaded(object Sender, RoutedEventArgs e)
 		{
+			if (this.widthsLoaded)
+				return;     // The view is loaded each time its tab is selected.
+
+			this.widthsLoaded = true;
+
 			if (this.SensorDataListView.View is GridView GridView)
 			{
 				object Value;

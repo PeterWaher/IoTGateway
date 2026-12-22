@@ -95,6 +95,7 @@ namespace Waher.Client.WPF.Model
 		private string passwordHashMethod;
 		private bool trustCertificate;
 		private bool connected = false;
+		private bool wasOnline = false;
 		private bool supportsSearch = false;
 		private bool allowInsecureAuthentication = false;
 		private readonly bool supportsHashes = true;
@@ -240,8 +241,6 @@ namespace Waher.Client.WPF.Model
 			this.socks5Proxy.OnOpen += this.Proxy_OnOpen;
 
 			this.rdpClient = new RemoteDesktopClient(this.client, this.e2eEncryption);
-
-			this.client.Connect();
 		}
 
 		private Task Client_OnErrorMessage(object _, MessageEventArgs e)
@@ -403,12 +402,40 @@ namespace Waher.Client.WPF.Model
 					bool ImmediateReconnect = this.connected;
 					this.connected = false;
 
-					if (ImmediateReconnect && this.client is not null)
-						await this.client.Reconnect();
+					if (ImmediateReconnect)
+						await this.Reconnect();
 					break;
 			}
 
 			this.OnUpdated();
+
+			bool Online = this.IsOnline;    // The state may have changed again since the event was raised.
+
+			if (this.wasOnline != Online)
+			{
+				this.wasOnline = Online;
+
+				TreeNode[] Children = this.Children;
+				if (Children is not null)
+				{
+					foreach (TreeNode Child in Children)
+					{
+						if (Child is XmppContact Contact)
+							Contact.PresenceChanged();
+						else if (Child is MucService MucService)
+							MucService.ConnectionChanged(Online);
+					}
+				}
+
+				if (Online)
+				{
+					MainWindow.UpdateGui(() =>
+					{
+						this.RetryLoading();
+						return Task.CompletedTask;
+					});
+				}
+			}
 		}
 
 		public TransportMethod Transport => this.transport;
@@ -473,6 +500,17 @@ namespace Waher.Client.WPF.Model
 				XmppClient Client = this.client;
 				this.client = null;
 
+				Client.OnStateChanged -= this.Client_OnStateChanged;
+				Client.OnError -= this.Client_OnError;
+				Client.OnPresence -= this.Client_OnPresence;
+				Client.OnPresenceSubscribe -= this.Client_OnPresenceSubscribe;
+				Client.OnPresenceUnsubscribe -= this.Client_OnPresenceUnsubscribe;
+				Client.OnRosterItemAdded -= this.Client_OnRosterItemUpdated;
+				Client.OnRosterItemRemoved -= this.Client_OnRosterItemRemoved;
+				Client.OnRosterItemUpdated -= this.Client_OnRosterItemUpdated;
+				Client.OnNormalMessage -= this.Client_OnNormalMessage;
+				Client.OnErrorMessage -= this.Client_OnErrorMessage;
+
 				// Waiting on the GUI thread for a task that continues on the GUI thread would deadlock, so the client
 				// is taken offline and disposed on the thread pool. The wait is limited, so a slow network cannot
 				// keep the GUI waiting.
@@ -485,10 +523,14 @@ namespace Waher.Client.WPF.Model
 		{
 			try
 			{
-				this.connectionTimer = MainWindow.Scheduler.Add(DateTime.Now.AddMinutes(1), this.CheckConnection, null);
+				XmppClient Client = this.client;
+				if (Client is null)
+					return;     // Node has been disposed.
 
-				if (this.client is not null && (this.client.State == XmppState.Offline || this.client.State == XmppState.Error || this.client.State == XmppState.Authenticating))
-					await this.client.Reconnect();
+				this.connectionTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMinutes(1), this.CheckConnection, null) ?? DateTime.MinValue;
+
+				if (Client.State == XmppState.Offline || Client.State == XmppState.Error || Client.State == XmppState.Authenticating)
+					await this.Reconnect();
 			}
 			catch (Exception ex)
 			{
@@ -571,7 +613,7 @@ namespace Waher.Client.WPF.Model
 		{
 			get
 			{
-				switch (this.client.State)
+				switch (this.client?.State ?? XmppState.Offline)
 				{
 					case XmppState.Offline:
 					default:
@@ -642,34 +684,22 @@ namespace Waher.Client.WPF.Model
 
 		private void CheckRoster()
 		{
-			SortedDictionary<string, TreeNode> Contacts = this.children;
-			Dictionary<string, TreeNode> Existing = [];
+			SortedDictionary<string, TreeNode> Contacts = this.GetOrCreateChildren();
+			HashSet<string> InRoster = [];
 			LinkedList<TreeNode> Added = null;
 			LinkedList<KeyValuePair<string, TreeNode>> Removed = null;
 			LinkedList<RosterItem> Resubscribe = null;
 			LinkedList<RosterItem> Reunsubscribe = null;
 
-			Contacts ??= [];
-
 			lock (Contacts)
 			{
 				foreach (RosterItem Item in this.client.Roster)
 				{
-					if (Contacts.TryGetValue(Item.BareJid, out TreeNode Contact))
-						Existing[Item.BareJid] = Contact;
-					else
-					{
-						if (Item.IsInGroup(ConcentratorGroupName))
-							Contact = new XmppConcentrator(this, this.client, Item.BareJid, Item.IsInGroup(EventsGroupName), Item.IsInGroup(RemoteDesktopGroupName));
-						else if (Item.IsInGroup(ActuatorGroupName))
-							Contact = new XmppActuator(this, this.client, Item.BareJid, Item.IsInGroup(SensorGroupName), Item.IsInGroup(EventsGroupName), Item.IsInGroup(RemoteDesktopGroupName));
-						else if (Item.IsInGroup(SensorGroupName))
-							Contact = new XmppSensor(this, this.client, Item.BareJid, Item.IsInGroup(EventsGroupName), Item.IsInGroup(RemoteDesktopGroupName));
-						else if (Item.IsInGroup(OtherGroupName))
-							Contact = new XmppOther(this, this.client, Item.BareJid, Item.IsInGroup(RemoteDesktopGroupName));
-						else
-							Contact = new XmppContact(this, this.client, Item.BareJid, Item.IsInGroup(RemoteDesktopGroupName));
+					InRoster.Add(Item.BareJid);
 
+					if (!Contacts.ContainsKey(Item.BareJid))
+					{
+						TreeNode Contact = this.CreateContact(Item);
 						Contacts[Item.BareJid] = Contact;
 
 						Added ??= [];
@@ -690,25 +720,19 @@ namespace Waher.Client.WPF.Model
 					}
 				}
 
-				if (this.children is null)
-					this.children = Contacts;
-				else
+				foreach (KeyValuePair<string, TreeNode> P in Contacts)
 				{
-					foreach (KeyValuePair<string, TreeNode> P in this.children)
+					if (P.Value is XmppContact Contact && !InRoster.Contains(Contact.BareJID))
 					{
-						if (P.Value is XmppContact Contact &&
-							!Existing.ContainsKey(Contact.BareJID))
-						{
-							Removed ??= new LinkedList<KeyValuePair<string, TreeNode>>();
-							Removed.AddLast(P);
-						}
+						Removed ??= new LinkedList<KeyValuePair<string, TreeNode>>();
+						Removed.AddLast(P);
 					}
+				}
 
-					if (Removed is not null)
-					{
-						foreach (KeyValuePair<string, TreeNode> P in Removed)
-							this.children.Remove(P.Key);
-					}
+				if (Removed is not null)
+				{
+					foreach (KeyValuePair<string, TreeNode> P in Removed)
+						Contacts.Remove(P.Key);
 				}
 			}
 
@@ -739,6 +763,23 @@ namespace Waher.Client.WPF.Model
 			this.OnUpdated();
 		}
 
+		private XmppContact CreateContact(RosterItem Item)
+		{
+			bool SupportsEvents = Item.IsInGroup(EventsGroupName);
+			bool SupportsRdp = Item.IsInGroup(RemoteDesktopGroupName);
+
+			if (Item.IsInGroup(ConcentratorGroupName))
+				return new XmppConcentrator(this, this.client, Item.BareJid, SupportsEvents, SupportsRdp);
+			else if (Item.IsInGroup(ActuatorGroupName))
+				return new XmppActuator(this, this.client, Item.BareJid, Item.IsInGroup(SensorGroupName), SupportsEvents, SupportsRdp);
+			else if (Item.IsInGroup(SensorGroupName))
+				return new XmppSensor(this, this.client, Item.BareJid, SupportsEvents, SupportsRdp);
+			else if (Item.IsInGroup(OtherGroupName))
+				return new XmppOther(this, this.client, Item.BareJid, SupportsRdp);
+			else
+				return new XmppContact(this, this.client, Item.BareJid, SupportsRdp);
+		}
+
 		public Controls.ConnectionView View
 		{
 			get { return this.connections.Owner.MainView; }
@@ -750,31 +791,28 @@ namespace Waher.Client.WPF.Model
 				this.CheckRoster();
 			else
 			{
-				XmppContact Contact;
+				TreeNode Node;
 				bool Added = false;
 
 				lock (this.children)
 				{
-					if (this.children.TryGetValue(Item.BareJid, out TreeNode Node))
+					if (this.children.TryGetValue(Item.BareJid, out Node))
 					{
-						if ((Contact = Node as XmppContact) is not null)
+						if (Node is XmppContact Contact)
 							Contact.RosterItem = Item;
 					}
 					else
 					{
-						Contact = new XmppContact(this, this.client, Item.BareJid, Item.IsInGroup(RemoteDesktopGroupName));
-						this.children[Item.BareJid] = Contact;
+						Node = this.CreateContact(Item);
+						this.children[Item.BareJid] = Node;
 						Added = true;
 					}
 				}
 
 				if (Added)
-				{
-					this.connections.Owner.MainView.NodeAdded(this, Contact);
-					this.OnUpdated();
-				}
+					this.connections.Owner.MainView.NodeAdded(this, Node);
 				else
-					Contact.OnUpdated();
+					Node.OnUpdated();
 
 				await this.CheckRosterItemSubscriptions(Item);
 			}
@@ -828,14 +866,16 @@ namespace Waher.Client.WPF.Model
 				this.CheckRoster();
 			else
 			{
-				bool Updated;
+				TreeNode Node;
 
 				lock (this.children)
 				{
-					Updated = this.children.Remove(Item.BareJid);
+					if (this.children.TryGetValue(Item.BareJid, out Node))
+						this.children.Remove(Item.BareJid);
 				}
 
-				this.OnUpdated();
+				if (Node is not null)
+					this.connections.Owner.MainView.NodeRemoved(this, Node);
 			}
 
 			return Task.CompletedTask;
@@ -843,162 +883,134 @@ namespace Waher.Client.WPF.Model
 
 		private async Task Client_OnPresence(object _, PresenceEventArgs e)
 		{
-			if (this.children is null)
-				this.CheckRoster();
-			else
+			RosterItem Item = this.client?.GetRosterItem(e.FromBareJID);
+
+			if (!this.TryGetChild(e.FromBareJID, out TreeNode Node) && Item is not null)
 			{
-				TreeNode Node;
+				// Contacts send their presence as soon as the client is online. It may be processed before the event telling the
+				// client is connected, which is when contacts are normally added.
 
-				lock (this.children)
-				{
-					if (!this.children.TryGetValue(e.FromBareJID, out Node))
-						Node = null;
-				}
+				this.CheckRoster();
+				this.TryGetChild(e.FromBareJID, out Node);
+			}
 
-				if (Node is not null)
-				{
+			if (Node is not null)
+			{
+				if (Node is XmppContact Contact)
+					Contact.PresenceChanged();
+				else
 					Node.OnUpdated();
 
-					if (e.Availability != Availability.Offline && Node.GetType() == typeof(XmppContact))
-						this.CheckType(Node, e.From);
-				}
-				else if (string.Compare(e.FromBareJID, this.client.BareJID, true) == 0)
-					this.client.Information("Presence from same bare JID. Ignored.");
-				else
-					this.client.Warning("Presence from node not found in roster: " + e.FromBareJID);
-
-				RosterItem Item = this.client?.GetRosterItem(e.FromBareJID);
-				if (Item is not null)
-					await this.CheckRosterItemSubscriptions(Item);
+				if (e.Availability != Availability.Offline && Node.GetType() == typeof(XmppContact))
+					this.CheckType(Node, e.From);
 			}
+			else if (string.Compare(e.FromBareJID, this.client?.BareJID, true) == 0)
+				this.client?.Information("Presence from same bare JID. Ignored.");
+			else
+				this.client?.Warning("Presence from node not found in roster: " + e.FromBareJID);
+
+			if (Item is not null)
+				await this.CheckRosterItemSubscriptions(Item);
 		}
 
 		internal void CheckType(TreeNode Node, string FullJid)
 		{
-			this.client.SendServiceDiscoveryRequest(FullJid, this.ServiceDiscoveryResponse, Node);
+			this.client?.SendServiceDiscoveryRequest(FullJid, this.ServiceDiscoveryResponse, Node);
 		}
 
 		private Task ServiceDiscoveryResponse(object _, ServiceDiscoveryEventArgs e)
 		{
 			if (e.Ok)
 			{
-				XmppContact Node = (XmppContact)e.State;
-				object OldTag;
+				XmppContact OldNode = (XmppContact)e.State;
+				XmppContact Node;
+				List<string> Groups;
+				bool SupportsRdp = e.HasFeature(RemoteDesktopClient.RemoteDesktopNamespace);
+				bool SupportsEvents = e.HasAnyFeature(SensorClient.NamespacesSensorEvents);
 
 				if (e.HasAnyFeature(ConcentratorServer.NamespacesConcentrator))
 				{
-					bool SupportsEvents = e.HasAnyFeature(SensorClient.NamespacesSensorEvents);
-					bool SupportsRdp = e.HasFeature(RemoteDesktopClient.RemoteDesktopNamespace);
-
-					OldTag = Node.Tag;
-					Node = new XmppConcentrator(Node.Parent, this.client, Node.BareJID, SupportsEvents, SupportsRdp)
-					{
-						Tag = OldTag
-					};
-
-					this.children[Node.Key] = Node;
-
-					List<string> Groups =
-					[
-						ConcentratorGroupName
-					];
-
-					if (SupportsEvents)
-						Groups.Add(EventsGroupName);
-
-					if (SupportsRdp)
-						Groups.Add(RemoteDesktopGroupName);
-
-					this.AddGroups(Node, [.. Groups]);
+					Node = new XmppConcentrator(this, this.client, OldNode.BareJID, SupportsEvents, SupportsRdp);
+					Groups = [ConcentratorGroupName];
 				}
 				else if (e.HasAnyFeature(ControlClient.NamespacesControl))
 				{
 					bool IsSensor = e.HasAnyFeature(SensorClient.NamespacesSensorData);
-					bool SupportsEvents = e.HasAnyFeature(SensorClient.NamespacesSensorEvents);
-					bool SupportsRdp = e.HasFeature(RemoteDesktopClient.RemoteDesktopNamespace);
 
-					OldTag = Node.Tag;
-					Node = new XmppActuator(Node.Parent, this.client, Node.BareJID, IsSensor, SupportsEvents, SupportsRdp)
-					{
-						Tag = OldTag
-					};
-
-					this.children[Node.Key] = Node;
-
-					List<string> Groups =
-					[
-						ActuatorGroupName
-					];
+					Node = new XmppActuator(this, this.client, OldNode.BareJID, IsSensor, SupportsEvents, SupportsRdp);
+					Groups = [ActuatorGroupName];
 
 					if (IsSensor)
 						Groups.Add(SensorGroupName);
-
-					if (SupportsEvents)
-						Groups.Add(EventsGroupName);
-
-					if (SupportsRdp)
-						Groups.Add(RemoteDesktopGroupName);
-
-					this.AddGroups(Node, [.. Groups]);
 				}
 				else if (e.HasAnyFeature(SensorClient.NamespacesSensorData))
 				{
-					bool SupportsEvents = e.HasAnyFeature(SensorClient.NamespacesSensorEvents);
-					bool SupportsRdp = e.HasFeature(RemoteDesktopClient.RemoteDesktopNamespace);
-
-					OldTag = Node.Tag;
-					Node = new XmppSensor(Node.Parent, this.client, Node.BareJID, SupportsEvents, SupportsRdp)
-					{
-						Tag = OldTag
-					};
-
-					this.children[Node.Key] = Node;
-
-					List<string> Groups =
-					[
-						SensorGroupName
-					];
-
-					if (SupportsEvents)
-						Groups.Add(EventsGroupName);
-
-					if (SupportsRdp)
-						Groups.Add(RemoteDesktopGroupName);
-
-					this.AddGroups(Node, [.. Groups]);
+					Node = new XmppSensor(this, this.client, OldNode.BareJID, SupportsEvents, SupportsRdp);
+					Groups = [SensorGroupName];
 				}
 				else
 				{
-					bool SupportsRdp = e.HasFeature(RemoteDesktopClient.RemoteDesktopNamespace);
-
-					OldTag = Node.Tag;
-					Node = new XmppOther(Node.Parent, this.client, Node.BareJID, SupportsRdp)
-					{
-						Tag = OldTag
-					};
-
-					this.children[Node.Key] = Node;
-
-					List<string> Groups =
-					[
-						OtherGroupName
-					];
-
-					if (SupportsRdp)
-						Groups.Add(RemoteDesktopGroupName);
-
-					this.AddGroups(Node, [.. Groups]);
+					Node = new XmppOther(this, this.client, OldNode.BareJID, SupportsRdp);
+					Groups = [OtherGroupName];
+					SupportsEvents = false;
 				}
 
-				this.OnUpdated();
+				if (SupportsEvents)
+					Groups.Add(EventsGroupName);
+
+				if (SupportsRdp)
+					Groups.Add(RemoteDesktopGroupName);
+
+				MainWindow.UpdateGui(() =>
+				{
+					if (this.ReplaceContact(OldNode, Node))
+						this.AddGroups(Node, [.. Groups]);
+
+					return Task.CompletedTask;
+				});
 			}
 
 			return Task.CompletedTask;
 		}
 
+		/// <summary>
+		/// Replaces a contact with a node of the type corresponding to its features. Has to be called from the GUI thread, so the
+		/// new node is not shown before it has received the state of the node it replaces.
+		/// </summary>
+		/// <param name="OldNode">Node to replace.</param>
+		/// <param name="NewNode">Node to replace it with.</param>
+		/// <returns>If the node was replaced.</returns>
+		private bool ReplaceContact(XmppContact OldNode, XmppContact NewNode)
+		{
+			SortedDictionary<string, TreeNode> Contacts = this.children;
+			if (Contacts is null)
+				return false;
+
+			NewNode.Tag = OldNode.Tag;
+
+			if (OldNode.DisplayableParameters is not null)
+				NewNode.Add(OldNode.DisplayableParameters.Ordered);
+
+			lock (Contacts)
+			{
+				if (!Contacts.TryGetValue(OldNode.Key, out TreeNode Current) || Current != OldNode)
+					return false;   // Removed, or already replaced, while waiting for the response.
+
+				Contacts[NewNode.Key] = NewNode;
+			}
+
+			this.View.NodeReplaced(this, OldNode, NewNode);
+
+			return true;
+		}
+
 		private void AddGroups(XmppContact Contact, params string[] GroupNames)
 		{
-			string[] Groups = Contact.RosterItem.Groups;
+			RosterItem Item = Contact.RosterItem;
+			if (Item is null)
+				return;     // Removed from the roster.
+
+			string[] Groups = Item.Groups;
 			bool Updated = false;
 			int c;
 
@@ -1017,7 +1029,7 @@ namespace Waher.Client.WPF.Model
 			if (Updated)
 			{
 				Array.Sort<string>(Groups);
-				this.client.UpdateRosterItem(Contact.BareJID, Contact.RosterItem.Name, Groups);
+				this.client?.UpdateRosterItem(Contact.BareJID, Item.Name, Groups);
 			}
 		}
 
@@ -1028,13 +1040,11 @@ namespace Waher.Client.WPF.Model
 			if (Item is not null && (Item.State == SubscriptionState.Both || Item.State == SubscriptionState.From))
 				await e.Accept();
 			else
-				MainWindow.UpdateGui(this.PresenceSubscribe, e);
+				MainWindow.ShowModal(() => this.PresenceSubscribe(e));
 		}
 
-		private async Task PresenceSubscribe(object P)
+		private async Task PresenceSubscribe(PresenceEventArgs e)
 		{
-			PresenceEventArgs e = (PresenceEventArgs)P;
-
 			switch (MessageBox.Show(this.connections.Owner, e.FromBareJID + " has requested to subscribe to your presence (become your friend). Do you accept?",
 				this.client.BareJID, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes))
 			{
@@ -1071,16 +1081,31 @@ namespace Waher.Client.WPF.Model
 
 		public override async Task Recycle(MainWindow Window)
 		{
-			if (this.children is not null)
+			TreeNode[] Children = this.Children;
+
+			if (Children is not null)
 			{
-				foreach (TreeNode Node in this.children.Values)
+				foreach (TreeNode Node in Children)
 				{
 					if (Node.CanRecycle)
 						await Node.Recycle(Window);
 				}
 			}
 
-			await this.client.Reconnect();
+			await this.Reconnect();
+		}
+
+		/// <summary>
+		/// Reconnects the client. This is not done on the GUI thread, since everything the client receives afterwards
+		/// would then also be read, parsed and processed on the GUI thread.
+		/// </summary>
+		private Task Reconnect()
+		{
+			XmppClient Client = this.client;
+			if (Client is null)
+				return Task.CompletedTask;
+
+			return Task.Run(() => Client.Reconnect());
 		}
 
 		public bool IsOnline
@@ -1152,14 +1177,24 @@ namespace Waher.Client.WPF.Model
 
 		public override void Added(MainWindow Window)
 		{
-			this.client.OnChatMessage += Window.OnChatMessage;
-			this.client.OnStateChanged += Window.OnStateChange;
+			XmppClient Client = this.client;
+
+			Client.OnChatMessage += Window.OnChatMessage;
+			Client.OnStateChanged += Window.OnStateChange;
+
+			// The client is connected when all event handlers have been registered, so nothing it receives is lost. It is
+			// not done on the GUI thread, for the same reason as in Reconnect().
+
+			Task.Run(() => Client.Connect());
 		}
 
 		public override void Removed(MainWindow Window)
 		{
-			this.client.OnChatMessage -= Window.OnChatMessage;
-			this.client.OnStateChanged -= Window.OnStateChange;
+			if (this.client is not null)
+			{
+				this.client.OnChatMessage -= Window.OnChatMessage;
+				this.client.OnStateChanged -= Window.OnStateChange;
+			}
 		}
 
 		public void SearchComponents()
@@ -1195,14 +1230,13 @@ namespace Waher.Client.WPF.Model
 					{
 						try
 						{
+							SortedDictionary<string, TreeNode> Children = this.GetOrCreateChildren();
 							XmppComponent Component = null;
 							ThingRegistry ThingRegistry = null;
 
-							this.children ??= [];
-
-							lock (this.children)
+							lock (Children)
 							{
-								if (this.children.ContainsKey(Item.JID))
+								if (Children.ContainsKey(Item.JID))
 									return;
 							}
 
@@ -1239,19 +1273,18 @@ namespace Waher.Client.WPF.Model
 							else
 								Component = new XmppComponent(this, Item.JID, Item.Name, Item.Node, e2.Features);
 
-							lock (this.children)
+							lock (Children)
 							{
-								if (this.children.ContainsKey(Item.JID))
+								if (Children.ContainsKey(Item.JID))
 								{
 									Component.Dispose();
 									return;
 								}
 
-								this.children[Item.JID] = Component;
+								Children[Item.JID] = Component;
 							}
 
 							this.connections.Owner.MainView.NodeAdded(this, Component);
-							this.OnUpdated();
 
 							if (ThingRegistry is not null && ThingRegistry.SupportsProvisioning)
 							{
@@ -1336,15 +1369,20 @@ namespace Waher.Client.WPF.Model
 
 		private Task ChangePassword(object _, DataForm Form)
 		{
-			string NewPassword = Form["Password"].ValueString;
+			return this.ChangePassword(Form["Password"].ValueString);
+		}
 
-			this.client.ChangePassword(NewPassword, (Sender, e) =>
+		private Task ChangePassword(string NewPassword)
+		{
+			return this.client.ChangePassword(NewPassword, (Sender, e) =>
 			{
 				if (e.Ok)
 				{
 					this.connections.Modified = true;
+					this.password = NewPassword;
 					this.passwordHash = string.Empty;
-					this.client.Reconnect(this.client.UserName, NewPassword);
+					this.passwordHashMethod = string.Empty;
+					this.client.Reconnect(this.client.UserName, this.password);
 
 					MainWindow.SuccessBox("Password successfully changed.");
 				}
@@ -1354,8 +1392,6 @@ namespace Waher.Client.WPF.Model
 				return Task.CompletedTask;
 
 			}, null);
-
-			return Task.CompletedTask;
 		}
 
 		private Task CancelChangePassword(object _, DataForm _2)
@@ -1523,30 +1559,14 @@ namespace Waher.Client.WPF.Model
 
 		private void ChangePassword_Click(object Sender, RoutedEventArgs e)
 		{
-			ChangePasswordForm Dialog = new();
+			ChangePasswordForm Dialog = new()
+			{
+				Owner = MainWindow.currentInstance
+			};
 			bool? Result = Dialog.ShowDialog();
 
 			if (Result.HasValue && Result.Value)
-			{
-				this.client.ChangePassword(Dialog.Password.Password, (sender2, e2) =>
-				{
-					if (e2.Ok)
-					{
-						this.connections.Modified = true;
-						this.password = Dialog.Password.Password;
-						this.passwordHash = string.Empty;
-						this.passwordHashMethod = string.Empty;
-						this.client.Reconnect(this.client.UserName, this.password);
-
-						MainWindow.SuccessBox("Password successfully changed.");
-					}
-					else
-						MainWindow.ErrorBox("Unable to change password.");
-
-					return Task.CompletedTask;
-
-				}, null);
-			}
+				this.ChangePassword(Dialog.Password.Password);
 		}
 
 		public override void Edit()
@@ -1584,6 +1604,7 @@ namespace Waher.Client.WPF.Model
 				if (!int.TryParse(Dialog.XmppPort.Text, out this.port))
 					this.port = XmppCredentials.DefaultPort;
 
+				this.connections.Modified = true;
 				this.OnUpdated();
 			}
 		}
@@ -1785,11 +1806,8 @@ namespace Waher.Client.WPF.Model
 			if (this.client is null || this.client.State != XmppState.Connected)
 				return false;
 
-			if (!Clipboard.ContainsText(TextDataFormat.Text))
-				return false;
-
-			string s = Clipboard.GetText(TextDataFormat.Text);
-			if (!s.StartsWith("xmpp:"))
+			string s = ClipboardText.Text;
+			if (string.IsNullOrEmpty(s) || !s.StartsWith("xmpp:"))
 				return false;
 
 			s = s[5..];

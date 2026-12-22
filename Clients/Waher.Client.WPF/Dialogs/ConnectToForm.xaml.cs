@@ -2,6 +2,7 @@
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Waher.Events;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.DataForms;
 using Waher.Client.WPF.Model;
@@ -44,6 +45,12 @@ namespace Waher.Client.WPF.Dialogs
 		private void CancelButton_Click(object Sender, RoutedEventArgs e)
 		{
 			this.DialogResult = false;
+		}
+
+		protected override void OnClosed(EventArgs e)
+		{
+			base.OnClosed(e);
+			this.CloseClient();     // The dialog may have been closed while connecting.
 		}
 
 		private async void ConnectButton_Click(object Sender, RoutedEventArgs e)
@@ -142,7 +149,7 @@ namespace Waher.Client.WPF.Dialogs
 					return;
 				}
 
-				await this.CloseClient();
+				this.CloseClient();
 				this.ConnectButton.IsEnabled = false;
 				this.XmppServer.IsEnabled = false;
 				this.ConnectionMethod.IsEnabled = false;
@@ -172,10 +179,12 @@ namespace Waher.Client.WPF.Dialogs
 				if (this.TrustServerCertificate.IsChecked.HasValue && this.TrustServerCertificate.IsChecked.Value)
 					Credentials.TrustServer = true;
 
-				this.client = new XmppClient(Credentials, "en", typeof(App).Assembly)
+				XmppClient Client = new(Credentials, "en", typeof(App).Assembly)
 				{
 					AllowQuickLogin = true
 				};
+
+				this.client = Client;
 
 				if (Create)
 				{
@@ -185,10 +194,12 @@ namespace Waher.Client.WPF.Dialogs
 
 				this.client.OnStateChanged += this.Client_OnStateChanged;
 				this.client.OnConnectionError += this.Client_OnConnectionError;
-				await this.client.Connect();
+
+				await Task.Run(() => Client.Connect());     // Certificates, for instance, are not validated on the GUI thread.
 			}
 			catch (Exception ex)
 			{
+				this.CloseClient();
 				MainWindow.ErrorBox(ex.Message);
 			}
 		}
@@ -204,14 +215,19 @@ namespace Waher.Client.WPF.Dialogs
 
 		private Task Client_OnStateChanged(object Sender, XmppState NewState)
 		{
-			MainWindow.UpdateGui(this.XmppStateChanged, NewState);
+			MainWindow.UpdateGui(() =>
+			{
+				if (Sender == this.client)      // Otherwise, the client has been closed.
+					this.XmppStateChanged(NewState);
+
+				return Task.CompletedTask;
+			});
+
 			return Task.CompletedTask;
 		}
 
-		private async Task XmppStateChanged(object P)
+		private void XmppStateChanged(XmppState NewState)
 		{
-			XmppState NewState = (XmppState)P;
-
 			switch (NewState)
 			{
 				case XmppState.Offline:
@@ -267,25 +283,37 @@ namespace Waher.Client.WPF.Dialogs
 					}
 
 					this.ConnectionState.Content = "Connected.";
-					await this.CloseClient();
+					this.CloseClient();
 					this.DialogResult = true;
 					break;
 
 				case XmppState.Error:
 					this.ConnectionState.Content = "Error.";
-					await this.CloseClient();
+					this.CloseClient();
 					break;
 
 			}
 		}
 
-		private async Task CloseClient()
+		private static async Task DisposeClient(XmppClient Client)
 		{
-			if (!(this.client is null))
+			try
+			{
+				await Client.OfflineAndDisposeAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		private void CloseClient()
+		{
+			if (this.client is not null)
 			{
 				XmppClient Client = this.client;
 				this.client = null;
-				await Client.OfflineAndDisposeAsync();
+				_ = DisposeClient(Client);      // Not awaited, since the GUI is updated from here.
 			}
 
 			this.ConnectButton.IsEnabled = true;
@@ -303,14 +331,14 @@ namespace Waher.Client.WPF.Dialogs
 
 		private Task Client_OnConnectionError(object _, Exception Exception)
 		{
-			MainWindow.UpdateGui(this.ShowError, Exception);
-			return Task.CompletedTask;
-		}
+			MainWindow.ShowModal(() =>
+			{
+				if (this.IsVisible)
+					MessageBox.Show(this, Exception.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
 
-		private Task ShowError(object P)
-		{
-			Exception ex = (Exception)P;
-			MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+				return Task.CompletedTask;
+			});
+
 			return Task.CompletedTask;
 		}
 

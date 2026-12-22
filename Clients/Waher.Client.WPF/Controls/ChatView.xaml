@@ -23,7 +23,7 @@
                          AcceptsReturn="True" PreviewKeyDown="Input_PreviewKeyDown" />
             </DockPanel>
         </StackPanel>
-        <ListView Name="ChatListView" HorizontalAlignment="Left" Margin="0,0,0,0" Width="{Binding ElementName=DockPanel, Path=ActualWidth}" 
+        <ListView Name="ChatListView" HorizontalAlignment="Stretch" Margin="0,0,0,0"
                   ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.CanContentScroll="False" PreviewMouseLeftButtonUp="ChatListView_PreviewMouseLeftButtonUp">
             <ListView.Resources>
                 <Style TargetType="{x:Type GridViewColumnHeader}">

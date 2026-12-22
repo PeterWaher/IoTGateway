@@ -10,6 +10,7 @@ using Waher.Client.WPF.Dialogs;
 using Waher.Client.WPF.Dialogs.Muc;
 using Waher.Content.Markdown;
 using Waher.Events;
+using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.DataForms;
 using Waher.Networking.XMPP.MUC;
 using Waher.Networking.XMPP.ServiceDiscovery;
@@ -30,7 +31,9 @@ namespace Waher.Client.WPF.Model.Muc
 		private string nickName;
 		private string password;
 		private bool entered;
-		private bool entering = false;
+		private bool recycled = false;
+		private bool enteringAgain = false;
+		private Task<bool> entering = null;
 
 		public RoomNode(TreeNode Parent, string RoomId, string Domain, string NickName, string Password, string Name, bool Entered)
 			: base(Parent)
@@ -41,6 +44,11 @@ namespace Waher.Client.WPF.Model.Muc
 			this.nickName = NickName;
 			this.password = Password;
 			this.entered = Entered;
+
+			this.children = new SortedDictionary<string, TreeNode>()
+			{
+				{ string.Empty, new Loading(this) }
+			};
 
 			this.SetParameters();
 		}
@@ -66,7 +74,7 @@ namespace Waher.Client.WPF.Model.Muc
 		public string Password => this.password;
 		public string Jid => this.roomId + "@" + this.domain;
 		public bool Entered => this.entered;
-		public bool Entering => this.entering;
+		public bool Entering => !(this.entering?.IsCompleted ?? true);
 		
 		public int NrOccupants
 		{
@@ -77,6 +85,12 @@ namespace Waher.Client.WPF.Model.Muc
 					return this.occupantByNick.Count;
 				}
 			}
+		}
+
+		public override void OnUpdated()
+		{
+			this.SetParameters();
+			base.OnUpdated();
 		}
 
 		private void SetParameters()
@@ -93,11 +107,6 @@ namespace Waher.Client.WPF.Model.Muc
 			if (!string.IsNullOrEmpty(this.nickName))
 				Parameters.Add(new StringParameter("NickName", "Nick-Name", this.nickName));
 
-			this.children = new SortedDictionary<string, TreeNode>()
-			{
-				{ string.Empty, new Loading(this) }
-			};
-
 			this.parameters = new DisplayableParameters([.. Parameters]);
 		}
 
@@ -106,7 +115,9 @@ namespace Waher.Client.WPF.Model.Muc
 
 		public override Task Recycle(MainWindow Window)
 		{
+			this.recycled |= this.entered;
 			this.entered = false;
+
 			return Task.CompletedTask;
 		}
 
@@ -171,79 +182,79 @@ namespace Waher.Client.WPF.Model.Muc
 		public override bool CanDelete => true;
 		public override bool CustomDeleteQuestion => true;
 
-		protected override async void LoadChildren()
+		protected override void LoadChildren()
+		{
+			if (!this.loadingChildren && !this.IsLoaded)
+			{
+				Mouse.OverrideCursor = Cursors.Wait;
+
+				this.loadingChildren = true;
+				this.ChildrenLoading();
+
+				_ = this.LoadOccupants();
+			}
+
+			base.LoadChildren();
+		}
+
+		private async Task LoadOccupants()
 		{
 			try
 			{
-				if (!this.loadingChildren && !this.IsLoaded)
+				if (!await this.AssertEntered(true))
+					throw new Exception("The room has not been entered.");
+
+				Mouse.OverrideCursor = Cursors.Wait;
+
+				TaskCompletionSource<OccupantListEventArgs> Response = new();
+
+				await this.MucClient.GetOccupants(this.roomId, this.domain, null, null, (Sender, e) =>
 				{
-					Mouse.OverrideCursor = Cursors.Wait;
-					this.loadingChildren = true;
+					Response.TrySetResult(e);
+					return Task.CompletedTask;
+				}, null);
 
-					if (!await this.AssertEntered(true))
+				OccupantListEventArgs e2 = await Response.Task;
+
+				// Normal occupants may not be allowed to get the list of occupants. Those present are known anyway, since the
+				// presence of each one of them is received when the room is entered.
+
+				if (e2.Ok)
+				{
+					foreach (MucOccupant Occupant in e2.Occupants)
 					{
-						this.loadingChildren = false;
-						MainWindow.MouseDefault();
-						return;
+						if (!string.IsNullOrEmpty(Occupant.NickName))
+							this.GetOccupantNode(Occupant.NickName, Occupant.Affiliation, Occupant.Role, Occupant.Jid);
 					}
+				}
+				else if (this.NrOccupants == 0)
+					throw new Exception(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to get occupants." : e2.ErrorText);
 
-					this.MucClient?.GetOccupants(this.roomId, this.domain, null, null, (Sender, e) =>
-					{
-						this.loadingChildren = false;
-						MainWindow.MouseDefault();
+				OccupantNode[] Occupants;
 
-						this.Service.NodesRemoved(this.children.Values, this);
+				lock (this.occupantByNick)
+				{
+					Occupants = [.. this.occupantByNick.Values];
 
-						if (e.Ok)
-						{
-							SortedDictionary<string, TreeNode> Children = [];
+					SortedDictionary<string, TreeNode> Children = [];
 
-							lock (this.occupantByNick)
-							{
-								foreach (KeyValuePair<string, OccupantNode> P in this.occupantByNick)
-									Children[P.Key] = P.Value;
-							}
+					foreach (OccupantNode Occupant in Occupants)
+						Children[Occupant.Key] = Occupant;
 
-							foreach (MucOccupant Occupant in e.Occupants)
-							{
-								Children[Occupant.Jid] = this.CreateOccupantNode(Occupant.RoomId, Occupant.Domain, Occupant.NickName,
-									Occupant.Affiliation, Occupant.Role, Occupant.Jid);
-							}
-
-							this.children = new SortedDictionary<string, TreeNode>(Children);
-							this.OnUpdated();
-							this.Service.NodesAdded(Children.Values, this);
-						}
-						else
-							MainWindow.ShowStatus(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get occupants." : e.ErrorText);
-
-						return Task.CompletedTask;
-
-					}, null);
+					this.children = Children;
 				}
 
-				base.LoadChildren();
+				this.OnUpdated();
+				this.Service?.NodesAdded(Occupants, this);
 			}
 			catch (Exception ex)
 			{
-				this.loadingChildren = false;
-				MainWindow.ErrorBox(ex.Message);
+				this.ChildrenNotLoaded(ex.Message);
 			}
-		}
-
-		internal OccupantNode CreateOccupantNode(string RoomId, string Domain, string NickName, Affiliation Affiliation, Role Role, string Jid)
-		{
-			lock (this.occupantByNick)
+			finally
 			{
-				if (!this.occupantByNick.TryGetValue(NickName, out OccupantNode Node))
-				{
-					Node = new OccupantNode(this, RoomId, Domain, NickName, Affiliation, Role, Jid);
-
-					lock (this.occupantByNick)
-						this.occupantByNick[NickName] = Node;
-				}
-
-				return Node;
+				this.loadingChildren = false;
+				MainWindow.MouseDefault();
 			}
 		}
 
@@ -253,19 +264,119 @@ namespace Waher.Client.WPF.Model.Muc
 
 			if (this.IsLoaded)
 			{
-				if (this.children is not null)
-					this.Service?.NodesRemoved(this.children.Values, this);
+				TreeNode[] Children = this.Children;
 
 				this.children = new SortedDictionary<string, TreeNode>()
 				{
 					{ string.Empty, new Loading(this) }
 				};
 
+				if (Children is not null)
+				{
+					// Occupants are only removed from the tree. The room still keeps track of who is present, since their presence
+					// is not received again when the room is expanded the next time.
+
+					this.Service?.NodesRemoved(Children, this);
+
+					lock (this.occupantByNick)
+					{
+						foreach (TreeNode Child in Children)
+						{
+							if (Child is OccupantNode Occupant && Occupant.Availability == Availability.Offline)
+								this.occupantByNick.Remove(Occupant.NickName);
+						}
+					}
+				}
+
 				this.OnUpdated();
 			}
 		}
 
-		internal async void EnterIfNotAlready(bool ForwardPresence)
+		/// <summary>
+		/// Is called when the connection to the service has been lost, or has been re-established. The room has to be entered again
+		/// when there is a new connection, or no more messages or presence will be received.
+		/// </summary>
+		/// <param name="Online">If the account is online.</param>
+		internal void ConnectionChanged(bool Online)
+		{
+			if (!this.entered && !this.recycled)
+				return;
+
+			if (Online)
+				_ = this.EnterAgain();
+			else
+			{
+				OccupantNode[] Occupants;
+
+				lock (this.occupantByNick)
+				{
+					Occupants = [.. this.occupantByNick.Values];
+				}
+
+				foreach (OccupantNode Occupant in Occupants)
+				{
+					Occupant.Availability = Availability.Offline;
+					Occupant.OnUpdated();
+				}
+			}
+		}
+
+		private async Task EnterAgain()
+		{
+			this.enteringAgain = true;
+			try
+			{
+				UserPresenceEventArgs e = await this.MucClient.EnterRoomAsync(this.roomId, this.domain, this.nickName, this.password);
+
+				if (e.Ok)
+					await this.Service.MucClient_OccupantPresence(this, e);
+
+				this.entered = e.Ok;    // If not ok, the user is asked how to enter the room, the next time it is selected.
+			}
+			catch (Exception ex)
+			{
+				this.entered = false;
+				Log.Exception(ex);
+			}
+			finally
+			{
+				this.recycled = false;
+				this.enteringAgain = false;
+			}
+		}
+
+		/// <summary>
+		/// If the room is being entered again, after the connection to the service was lost.
+		/// </summary>
+		internal bool EnteringAgain => this.enteringAgain;
+
+		/// <summary>
+		/// Is called when the room has been entered from the service node.
+		/// </summary>
+		/// <param name="NickName">Nick-name used in the room.</param>
+		/// <param name="Password">Password used to enter the room.</param>
+		internal void SetEntered(string NickName, string Password)
+		{
+			this.nickName = NickName;
+			this.password = Password;
+			this.entered = true;
+
+			this.OnUpdated();
+		}
+
+		internal void EnterIfNotAlready(bool ForwardPresence)
+		{
+			if (!this.entered)
+			{
+				MainWindow.UpdateGui(() =>
+				{
+					_ = this.TryEnter(ForwardPresence);
+					return Task.CompletedTask;
+				});
+			}
+		}
+
+		private async Task TryEnter(bool ForwardPresence)
 		{
 			try
 			{
@@ -277,112 +388,124 @@ namespace Waher.Client.WPF.Model.Muc
 			}
 		}
 
-		private async Task<bool> AssertEntered(bool ForwardPresence)
+		/// <summary>
+		/// Makes sure the room has been entered. Has to be called from the GUI thread.
+		/// </summary>
+		/// <param name="ForwardPresence">If the presence received when entering the room should be forwarded to the service node.</param>
+		/// <returns>If the room has been entered.</returns>
+		private Task<bool> AssertEntered(bool ForwardPresence)
 		{
-			if (!this.entered && !this.entering)
+			if (this.entered)
+				return Task.FromResult(true);
+
+			if (!this.Entering)
+				this.entering = this.Enter(ForwardPresence);
+
+			return this.entering;
+		}
+
+		private async Task<bool> Enter(bool ForwardPresence)
+		{
+			try
 			{
-				this.entering = true;
+				UserPresenceEventArgs e = null;
 
-				try
+				Mouse.OverrideCursor = Cursors.Wait;
+
+				if (string.IsNullOrEmpty(this.nickName))
 				{
-					UserPresenceEventArgs e;
-					EnterRoomForm Form = null;
+					ServiceDiscoveryEventArgs e2 = await this.MucClient.GetMyNickNameAsync(this.roomId, this.domain);
 
-					Mouse.OverrideCursor = Cursors.Wait;
-
-					if (string.IsNullOrEmpty(this.nickName))
+					if (e2.Ok)
 					{
-						ServiceDiscoveryEventArgs e2 = await this.MucClient.GetMyNickNameAsync(this.roomId, this.domain);
-
-						if (e2.Ok)
+						foreach (Identity Id in e2.Identities)
 						{
-							foreach (Identity Id in e2.Identities)
+							if (Id.Category == "conference" && Id.Type == "text")
 							{
-								if (Id.Category == "conference" && Id.Type == "text")
-								{
-									this.nickName = Id.Name;
-									this.OnUpdated();
-									break;
-								}
+								this.nickName = Id.Name;
+								this.OnUpdated();
+								break;
 							}
 						}
 					}
+				}
 
-					if (string.IsNullOrEmpty(this.nickName))
-						e = null;
-					else
-						e = await this.MucClient.EnterRoomAsync(this.roomId, this.domain, this.nickName, this.password);
+				string NickName = this.nickName;
+				string Password = this.password;
 
-					while (!(e?.Ok ?? false))
+				if (!string.IsNullOrEmpty(NickName))
+					e = await this.MucClient.EnterRoomAsync(this.roomId, this.domain, NickName, Password);
+
+				while (!(e?.Ok ?? false))
+				{
+					TaskCompletionSource<bool> InputReceived = new();
+
+					MainWindow.MouseDefault();
+					MainWindow.ShowModal(() =>
 					{
-						TaskCompletionSource<bool> InputReceived = new();
-
-						if (Form is null)
+						try
 						{
-							Form = new EnterRoomForm(this.roomId, this.domain)
+							// A dialog can only be shown once. A new dialog is shown each time the user has to try again.
+
+							EnterRoomForm Form = new(this.roomId, this.domain)
 							{
 								Owner = MainWindow.currentInstance
 							};
 
-							Form.NickName.Text = this.nickName;
-							Form.Password.Password = this.password;
-						}
+							Form.NickName.Text = NickName;
+							Form.Password.Password = Password;
 
-						MainWindow.MouseDefault();
-						MainWindow.ShowModal(() =>
-						{
 							bool? Result = Form.ShowDialog();
+
+							NickName = Form.NickName.Text;
+							Password = Form.Password.Password;
+
 							InputReceived.TrySetResult(Result.HasValue && Result.Value);
-							return Task.CompletedTask;
-						});
-
-						if (!await InputReceived.Task)
+						}
+						catch (Exception ex)
 						{
-							this.entered = false;
-							return false;
+							InputReceived.TrySetException(ex);
 						}
 
-						Mouse.OverrideCursor = Cursors.Wait;
-						e = await this.MucClient.EnterRoomAsync(this.roomId, this.domain, Form.NickName.Text, Form.Password.Password);
-						if (!e.Ok)
-							MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to enter room." : e.ErrorText);
-					}
+						return Task.CompletedTask;
+					});
 
-					if (Form is not null)
-					{
-						string Prefix = this.MucClient.Client.BareJID + "." + this.roomId + "@" + this.domain;
-						bool Updated = false;
+					if (!await InputReceived.Task)
+						return false;
 
-						if (this.nickName != Form.NickName.Text)
-						{
-							this.nickName = Form.NickName.Text;
-							await RuntimeSettings.SetAsync(Prefix + ".Nick", this.nickName);
-							Updated = true;
-						}
+					Mouse.OverrideCursor = Cursors.Wait;
 
-						if (this.password != Form.Password.Password)
-						{
-							this.password = Form.Password.Password;
-							await RuntimeSettings.SetAsync(Prefix + ".Pwd", this.password);
-							Updated = true;
-						}
-
-						if (Updated)
-							this.OnUpdated();
-					}
-
-					if (ForwardPresence)
-						await this.Service.MucClient_OccupantPresence(this, e);
-
-					this.entered = true;
+					e = await this.MucClient.EnterRoomAsync(this.roomId, this.domain, NickName, Password);
+					if (!e.Ok)
+						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to enter room." : e.ErrorText);
 				}
-				finally
+
+				string Prefix = this.MucClient.Client.BareJID + "." + this.roomId + "@" + this.domain;
+
+				if (this.nickName != NickName)
 				{
-					this.entering = false;
+					this.nickName = NickName;
+					await RuntimeSettings.SetAsync(Prefix + ".Nick", this.nickName);
+					this.OnUpdated();
 				}
-			}
 
-			return true;
+				if (this.password != Password)
+				{
+					this.password = Password;
+					await RuntimeSettings.SetAsync(Prefix + ".Pwd", this.password);
+				}
+
+				if (ForwardPresence)
+					await this.Service.MucClient_OccupantPresence(this, e);
+
+				this.entered = true;
+
+				return true;
+			}
+			finally
+			{
+				MainWindow.MouseDefault();
+			}
 		}
 
 		public override async void Edit()
@@ -392,15 +515,21 @@ namespace Waher.Client.WPF.Model.Muc
 				if (!await this.AssertEntered(true))
 					return;
 
-				DataForm ConfigurationForm = await this.MucClient.GetRoomConfigurationAsync(this.roomId, this.domain, (Sender, e) =>
+				await this.MucClient.GetRoomConfiguration(this.roomId, this.domain, (Sender, e) =>
+				{
+					if (e.Ok)
+						MainWindow.currentInstance!.ShowDataForm(e.Form);
+					else
+						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get room configuration." : e.ErrorText);
+
+					return Task.CompletedTask;
+				}, (Sender, e) =>
 				{
 					if (e.Ok)
 						this.OnUpdated();
 
 					return Task.CompletedTask;
 				}, null);
-
-				MainWindow.currentInstance.ShowDataForm(ConfigurationForm);
 			}
 			catch (Exception ex)
 			{
@@ -495,6 +624,9 @@ namespace Waher.Client.WPF.Model.Muc
 
 		public override bool RemoveChild(TreeNode Node)
 		{
+			if (!base.RemoveChild(Node))
+				return false;
+
 			if (Node is OccupantNode OccupantNode)
 			{
 				lock (this.occupantByNick)
@@ -503,7 +635,7 @@ namespace Waher.Client.WPF.Model.Muc
 				}
 			}
 
-			return base.RemoveChild(Node);
+			return true;
 		}
 
 		private OccupantNode AddOccupantNode(string RoomId, string Domain, string NickName, Affiliation? Affiliation, Role? Role, string Jid)
@@ -513,35 +645,14 @@ namespace Waher.Client.WPF.Model.Muc
 			lock (this.occupantByNick)
 			{
 				this.occupantByNick[NickName] = Node;
+
+				if (!this.IsLoaded)
+					return Node;
+
+				this.AddChild(Node);
 			}
 
-			if (this.IsLoaded)
-			{
-				if (this.children is null)
-					this.children = new SortedDictionary<string, TreeNode>() { { Node.Key, Node } };
-				else
-				{
-					lock (this.children)
-					{
-						this.children[Node.Key] = Node;
-					}
-				}
-
-				MainWindow.UpdateGui(() =>
-				{
-					this.Service?.Account?.View?.NodeAdded(this, Node);
-
-					if (Node.Children is not null)
-					{
-						foreach (TreeNode Node2 in Node.Children)
-							this.Service?.Account?.View?.NodeAdded(Node, Node2);
-					}
-
-					this.OnUpdated();
-		
-					return Task.CompletedTask;
-				});
-			}
+			this.Service?.NodesAdded([Node], this);
 
 			return Node;
 		}
@@ -703,6 +814,7 @@ namespace Waher.Client.WPF.Model.Muc
 
 							this.nickName = e2.UserName;
 							RuntimeSettings.Set(Prefix + ".Nick", this.nickName);
+							this.OnUpdated();
 
 							this.EnterIfNotAlready(true);
 						}
@@ -791,20 +903,20 @@ namespace Waher.Client.WPF.Model.Muc
 		{
 			if (e.Ok)
 			{
-				OccupantListForm Form = new((string)e.State, e.Occupants)
-				{
-					Owner = MainWindow.currentInstance
-				};
-
 				MainWindow.ShowModal(() =>
 				{
+					OccupantListForm Form = new((string)e.State, e.Occupants)
+					{
+						Owner = MainWindow.currentInstance
+					};
+
 					bool? b = Form.ShowDialog();
 					if (b.HasValue && b.Value)
 					{
 						this.MucClient.ConfigureOccupants(this.roomId, this.domain, Form.GetChanges(), (sender2, e2) =>
 						{
 							if (!e2.Ok)
-								MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to apply changes." : e.ErrorText);
+								MainWindow.ErrorBox(string.IsNullOrEmpty(e2.ErrorText) ? "Unable to apply changes." : e2.ErrorText);
 
 							return Task.CompletedTask;
 						}, null);

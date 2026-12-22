@@ -25,7 +25,7 @@ namespace Waher.Client.WPF.Model.PubSub
 		private readonly string node = null;
 		private readonly string itemId = null;
 		private string payload = null;
-		private string publisher = null;
+		private readonly string publisher = null;
 		private string title = null;
 		private string summary = null;
 		private string link = null;
@@ -46,7 +46,7 @@ namespace Waher.Client.WPF.Model.PubSub
 			XmlElement E;
 
 			this.payload = Payload;
-			this.publisher = null;
+			this.published = null;
 			this.title = null;
 			this.summary = null;
 			this.link = null;

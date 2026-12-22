@@ -31,7 +31,7 @@ namespace Waher.Client.WPF.Model
 					return false;
 
 				XmppClient Client = Node.Client;
-				RosterItem Item = Client[this.BareJID];
+				RosterItem Item = Client?[this.BareJID];
 
 				return Item is not null && Item.HasLastPresence && Item.LastPresence.IsOnline;
 			}

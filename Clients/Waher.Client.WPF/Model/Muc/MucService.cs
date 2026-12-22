@@ -101,14 +101,33 @@ namespace Waher.Client.WPF.Model.Muc
 
 		public override async Task Recycle(MainWindow Window)
 		{
-			if (this.children is not null)
+			TreeNode[] Children = this.Children;
+
+			if (Children is not null)
 			{
-				foreach (TreeNode Node in this.children.Values)
+				foreach (TreeNode Node in Children)
 				{
 					if (Node.CanRecycle)
 						await Node.Recycle(Window);
 				}
 			}
+		}
+
+		/// <summary>
+		/// Is called when the connection to the service has been lost, or has been re-established.
+		/// </summary>
+		/// <param name="Online">If the account is online.</param>
+		internal void ConnectionChanged(bool Online)
+		{
+			RoomNode[] Rooms;
+
+			lock (this.roomByJid)
+			{
+				Rooms = [.. this.roomByJid.Values];
+			}
+
+			foreach (RoomNode Room in Rooms)
+				Room.ConnectionChanged(Online);
 		}
 
 		public override string ToolTip => "Multi-User Chat Service";
@@ -122,68 +141,69 @@ namespace Waher.Client.WPF.Model.Muc
 				Mouse.OverrideCursor = Cursors.Wait;
 
 				this.loadingChildren = true;
-				this.Account.Client.SendServiceItemsDiscoveryRequest(this.mucClient.ComponentAddress, async (Sender, e) =>
-				{
-					this.loadingChildren = false;
-					MainWindow.MouseDefault();
+				this.ChildrenLoading();
 
-					if (e.Ok)
-					{
-						SortedDictionary<string, TreeNode> Children = [];
-
-						this.NodesRemoved(this.children.Values, this);
-
-						lock (this.roomByJid)
-						{
-							foreach (KeyValuePair<string, RoomNode> P in this.roomByJid)
-								Children[P.Key] = P.Value;
-						}
-
-						foreach (Item Item in e.Items)
-						{
-							string RoomId;
-							string Domain;
-							int i = Item.JID.IndexOf('@');
-
-							if (i < 0)
-							{
-								RoomId = string.Empty;
-								Domain = Item.JID;
-							}
-							else
-							{
-								RoomId = Item.JID[..i];
-								Domain = Item.JID[(i + 1)..];
-							}
-
-							string Jid = RoomId + "@" + Domain;
-
-							string Prefix = this.mucClient.Client.BareJID + "." + Jid;
-							string NickName = await RuntimeSettings.GetAsync(Prefix + ".Nick", string.Empty);
-							string Password = await RuntimeSettings.GetAsync(Prefix + ".Pwd", string.Empty);
-
-							lock (this.roomByJid)
-							{
-								if (!this.roomByJid.TryGetValue(Jid, out RoomNode Node))
-								{
-									Node = new RoomNode(this, RoomId, Domain, NickName, Password, Item.Name, false);
-									this.roomByJid[Jid] = Node;
-									Children[Item.JID] = Node;
-								}
-							}
-						}
-
-						this.children = new SortedDictionary<string, TreeNode>(Children);
-						this.OnUpdated();
-						this.NodesAdded(Children.Values, this);
-					}
-					else
-						MainWindow.ErrorBox(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get rooms." : e.ErrorText);
-
-				}, null);
+				_ = this.LoadRooms();
 			}
 
 			base.LoadChildren();
+		}
+
+		private async Task LoadRooms()
+		{
+			try
+			{
+				ServiceItemsDiscoveryEventArgs e = await this.mucClient.Client.ServiceItemsDiscoveryAsync(this.mucClient.ComponentAddress);
+
+				if (!e.Ok)
+					throw new Exception(string.IsNullOrEmpty(e.ErrorText) ? "Unable to get rooms." : e.ErrorText);
+
+				foreach (Item Item in e.Items)
+				{
+					string RoomId;
+					string Domain;
+					int i = Item.JID.IndexOf('@');
+
+					if (i < 0)
+					{
+						RoomId = string.Empty;
+						Domain = Item.JID;
+					}
+					else
+					{
+						RoomId = Item.JID[..i];
+						Domain = Item.JID[(i + 1)..];
+					}
+
+					await this.GetRoomNode(RoomId, Domain, Item.Name);
+				}
+
+				RoomNode[] Rooms;
+
+				lock (this.roomByJid)
+				{
+					Rooms = [.. this.roomByJid.Values];
+
+					SortedDictionary<string, TreeNode> Children = [];
+
+					foreach (RoomNode Room in Rooms)
+						Children[Room.Key] = Room;
+
+					this.children = Children;
+				}
+
+				this.OnUpdated();
+				this.NodesAdded(Rooms, this);
+			}
+			catch (Exception ex)
+			{
+				this.ChildrenNotLoaded(ex.Message);
+			}
+			finally
+			{
+				this.loadingChildren = false;
+				MainWindow.MouseDefault();
+			}
 		}
 
 		public override bool CanAddChildren => true;
@@ -265,42 +285,50 @@ namespace Waher.Client.WPF.Model.Muc
 
 		private RoomNode AddRoomNode(string RoomId, string Domain, string NickName, string Password, string Name, bool Entered)
 		{
-			RoomNode Node = new(this, RoomId, Domain, NickName, Password, Name, Entered);
+			string Jid = RoomId + "@" + Domain;
+			RoomNode Node;
 
 			lock (this.roomByJid)
 			{
-				this.roomByJid[RoomId + "@" + Domain] = Node;
-			}
-
-			if (this.IsLoaded)
-			{
-				if (this.children is null)
-					this.children = new SortedDictionary<string, TreeNode>() { { Node.Key, Node } };
-				else
+				if (this.roomByJid.TryGetValue(Jid, out Node))
 				{
-					lock (this.children)
-					{
-						this.children[Node.Key] = Node;
-					}
+					// The room keeps its state in the tree.
+
+					if (Entered)
+						Node.SetEntered(NickName, Password);
+
+					return Node;
 				}
 
-				MainWindow.UpdateGui(() =>
-				{
-					this.Account?.View?.NodeAdded(this, Node);
+				Node = new RoomNode(this, RoomId, Domain, NickName, Password, Name, Entered);
+				this.roomByJid[Jid] = Node;
 
-					foreach (TreeNode Node2 in Node.Children)
-						this.Account?.View?.NodeAdded(Node, Node2);
+				if (!this.IsLoaded)
+					return Node;
 
-					this.OnUpdated();
-				
-					return Task.CompletedTask;
-				});
+				this.AddChild(Node);
 			}
+
+			this.NodesAdded([Node], this);
 
 			return Node;
 		}
 
 		private Task MucClient_RoomInvitationReceived(object Sender, RoomInvitationMessageEventArgs e)
+		{
+			return this.mucClient.GetRoomInformation(e.RoomId, e.Domain, (sender2, e2) =>
+			{
+				MainWindow.ShowModal(() =>
+				{
+					ShowInvitationForm(e, e2);
+					return Task.CompletedTask;
+				});
+
+				return Task.CompletedTask;
+			}, null);
+		}
+
+		private static void ShowInvitationForm(RoomInvitationMessageEventArgs e, RoomInformationEventArgs e2)
 		{
 			RoomInvitationReceivedForm Form = new()
 			{
@@ -312,46 +340,30 @@ namespace Waher.Client.WPF.Model.Muc
 				RoomJid = e.RoomId + "@" + e.Domain
 			};
 
-			this.mucClient.GetRoomInformation(e.RoomId, e.Domain, (sender2, e2) =>
+			if (e2.Ok)
 			{
-				if (e2.Ok)
+				foreach (Identity Id in e2.Identities)
 				{
-					foreach (Identity Id in e2.Identities)
+					if (Id.Category == "conference" && Id.Type == "text")
 					{
-						if (Id.Category == "conference" && Id.Type == "text")
-						{
-							Form.RoomName = Id.Name;
-							break;
-						}
+						Form.RoomName = Id.Name;
+						break;
 					}
-
-					Form.MembersOnly = e2.MembersOnly;
-					Form.Moderated = e2.Moderated;
-					Form.NonAnonymous = e2.NonAnonymous;
-					Form.Open = e2.Open;
-					Form.PasswordProtected = e2.PasswordProtected;
-					Form.Persistent = e2.Persistent;
-					Form.Public = e2.Public;
-					Form.SemiAnonymous = e2.SemiAnonymous;
-					Form.Temporary = e2.Temporary;
-					Form.Unmoderated = e2.Unmoderated;
-					Form.Unsecured = e2.Unsecured;
 				}
 
-				MainWindow.UpdateGui(() =>
-				{
-					ShowInvitationForm(Form, e, e2);
-					return Task.CompletedTask;
-				});
+				Form.MembersOnly = e2.MembersOnly;
+				Form.Moderated = e2.Moderated;
+				Form.NonAnonymous = e2.NonAnonymous;
+				Form.Open = e2.Open;
+				Form.PasswordProtected = e2.PasswordProtected;
+				Form.Persistent = e2.Persistent;
+				Form.Public = e2.Public;
+				Form.SemiAnonymous = e2.SemiAnonymous;
+				Form.Temporary = e2.Temporary;
+				Form.Unmoderated = e2.Unmoderated;
+				Form.Unsecured = e2.Unsecured;
+			}
 
-				return Task.CompletedTask;
-			}, null);
-
-			return Task.CompletedTask;
-		}
-
-		private static void ShowInvitationForm(RoomInvitationReceivedForm Form, RoomInvitationMessageEventArgs e, RoomInformationEventArgs e2)
-		{
 			bool? b = Form.ShowDialog();
 
 			if (b.HasValue)
@@ -368,28 +380,7 @@ namespace Waher.Client.WPF.Model.Muc
 									string.IsNullOrEmpty(e3.ErrorText) ? "Unable to process invitation." : e3.ErrorText,
 									"Error", MessageBoxButton.OK, MessageBoxImage.Error);
 
-								RoomInvitationReceivedForm Form2 = new()
-								{
-									Owner = MainWindow.currentInstance,
-									InviteTo = XmppClient.GetBareJID(e.To),
-									InviteFrom = XmppClient.GetBareJID(e.InviteFrom),
-									InvitationReason = e.Reason,
-									RoomName = Form.RoomName,
-									RoomJid = e.RoomId + "@" + e.Domain,
-									MembersOnly = e2.MembersOnly,
-									Moderated = e2.Moderated,
-									NonAnonymous = e2.NonAnonymous,
-									Open = e2.Open,
-									PasswordProtected = e2.PasswordProtected,
-									Persistent = e2.Persistent,
-									Public = e2.Public,
-									SemiAnonymous = e2.SemiAnonymous,
-									Temporary = e2.Temporary,
-									Unmoderated = e2.Unmoderated,
-									Unsecured = e2.Unsecured
-								};
-
-								ShowInvitationForm(Form2, e, e2);
+								ShowInvitationForm(e, e2);
 
 								return Task.CompletedTask;
 							});
@@ -426,7 +417,12 @@ namespace Waher.Client.WPF.Model.Muc
 			return Task.CompletedTask;
 		}
 
-		private async Task<RoomNode> GetRoomNode(string RoomId, string Domain)
+		private Task<RoomNode> GetRoomNode(string RoomId, string Domain)
+		{
+			return this.GetRoomNode(RoomId, Domain, string.Empty);
+		}
+
+		private async Task<RoomNode> GetRoomNode(string RoomId, string Domain, string Name)
 		{
 			RoomNode Result;
 			string Jid = RoomId + "@" + Domain;
@@ -441,9 +437,7 @@ namespace Waher.Client.WPF.Model.Muc
 			string NickName = await RuntimeSettings.GetAsync(Prefix + ".Nick", string.Empty);
 			string Password = await RuntimeSettings.GetAsync(Prefix + ".Pwd", string.Empty);
 
-			Result = this.AddRoomNode(RoomId, Domain, NickName, Password, string.Empty, false);
-
-			return Result;
+			return this.AddRoomNode(RoomId, Domain, NickName, Password, Name, false);
 		}
 
 		private async Task MucClient_RoomOccupantMessage(object Sender, RoomOccupantMessageEventArgs e)
@@ -511,159 +505,169 @@ namespace Waher.Client.WPF.Model.Muc
 		{
 			RoomNode RoomNode = await this.GetRoomNode(e.RoomId, e.Domain);
 			OccupantNode OccupantNode = RoomNode.GetOccupantNode(e.NickName, e.Affiliation, e.Role, e.FullJid);
-			ChatView View = null;
 
 			if (!OccupantNode.Availability.HasValue || e.Availability != OccupantNode.Availability.Value)
 			{
 				OccupantNode.Availability = e.Availability;
 				OccupantNode.OnUpdated();
 
-				View = MainWindow.currentInstance!.FindRoomView(e.From, XmppClient.GetBareJID(e.To));
-
-				if (View is not null)
+				if (!RoomNode.EnteringAgain)    // Occupants were only shown as offline because the connection was lost.
 				{
-					switch (OccupantNode.Availability)
+					switch (e.Availability)
 					{
 						case Availability.Online:
-							View.Event("Online.", e.NickName, string.Empty);
+							ShowEvent(e, "Online.");
 							break;
 
 						case Availability.Offline:
-							View.Event("Offline.", e.NickName, string.Empty);
+							ShowEvent(e, "Offline.");
 							break;
 
 						case Availability.Away:
-							View.Event("Away.", e.NickName, string.Empty);
+							ShowEvent(e, "Away.");
 							break;
 
 						case Availability.Chat:
-							View.Event("Ready to chat.", e.NickName, string.Empty);
+							ShowEvent(e, "Ready to chat.");
 							break;
 
 						case Availability.DoNotDisturb:
-							View.Event("Busy.", e.NickName, string.Empty);
+							ShowEvent(e, "Busy.");
 							break;
 
 						case Availability.ExtendedAway:
-							View.Event("Away (extended).", e.NickName, string.Empty);
+							ShowEvent(e, "Away (extended).");
 							break;
 					}
 				}
 			}
 
-			await this.MucClient_RoomPresence(Sender, e, View);
+			await this.MucClient_RoomPresence(Sender, e);
 		}
 
-		private Task MucClient_RoomPresence(object Sender, UserPresenceEventArgs e)
+		/// <summary>
+		/// Shows an event in the chat view of a room, if there is one. Tabs are only available on the GUI thread.
+		/// </summary>
+		/// <param name="e">Presence received from the room.</param>
+		/// <param name="Message">Message to show.</param>
+		private static void ShowEvent(UserPresenceEventArgs e, string Message)
 		{
-			return this.MucClient_RoomPresence(Sender, e, null);
+			MainWindow.UpdateGui(() =>
+			{
+				ChatView View = MainWindow.currentInstance!.FindRoomView(e.From, XmppClient.GetBareJID(e.To));
+				View?.Event(Message, e.NickName, string.Empty);
+
+				return Task.CompletedTask;
+			});
 		}
 
-		private async Task MucClient_RoomPresence(object _, UserPresenceEventArgs e, ChatView View)
+		private Task MucClient_RoomPresence(object _, UserPresenceEventArgs e)
 		{
 			if ((e.MucStatus?.Length ?? 0) > 0 || e.RoomDestroyed)
 			{
-				RoomNode RoomNode = await this.GetRoomNode(e.RoomId, e.Domain);
-
-				View ??= MainWindow.currentInstance!.FindRoomView(e.From, XmppClient.GetBareJID(e.To));
-
-				if (View is not null)
+				foreach (MucStatus Status in e.MucStatus ?? [])
 				{
-					foreach (MucStatus Status in e.MucStatus ?? [])
+					switch (Status)
 					{
-						switch (Status)
-						{
-							case MucStatus.AffiliationChanged:
-								if (e.Affiliation.HasValue)
-									View.Event("New affiliation: " + e.Affiliation.ToString(), e.NickName, string.Empty);
-								break;
+						case MucStatus.AffiliationChanged:
+							if (e.Affiliation.HasValue)
+								ShowEvent(e, "New affiliation: " + e.Affiliation.ToString());
+							break;
 
-							case MucStatus.LoggingEnabled:
-								View.Event("This room logs messages.", e.NickName, string.Empty);
-								break;
+						case MucStatus.LoggingEnabled:
+							ShowEvent(e, "This room logs messages.");
+							break;
 
-							case MucStatus.LoggingDisabled:
-								View.Event("This room does not log messages.", e.NickName, string.Empty);
-								break;
+						case MucStatus.LoggingDisabled:
+							ShowEvent(e, "This room does not log messages.");
+							break;
 
-							case MucStatus.NickModified:
-								View.Event("Nick-name changed.", e.NickName, string.Empty);
-								break;
+						case MucStatus.NickModified:
+							ShowEvent(e, "Nick-name changed.");
+							break;
 
-							case MucStatus.RoomNonAnonymous:
-								View.Event("This room does not anonymous.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RoomNonAnonymous:
+							ShowEvent(e, "This room is not anonymous.");
+							break;
 
-							case MucStatus.RoomSemiAnonymous:
-								View.Event("This room is semi-anonymous.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RoomSemiAnonymous:
+							ShowEvent(e, "This room is semi-anonymous.");
+							break;
 
-							case MucStatus.RoomAnonymous:
-								View.Event("This room does anonymous.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RoomAnonymous:
+							ShowEvent(e, "This room is anonymous.");
+							break;
 
-							case MucStatus.FullJidVisisble:
-								View.Event("All participants in this room have access to the full JID of each other.", e.NickName, string.Empty);
-								break;
+						case MucStatus.FullJidVisisble:
+							ShowEvent(e, "All participants in this room have access to the full JID of each other.");
+							break;
 
-							case MucStatus.ShowsUnavailableMembers:
-								View.Event("This room displays unavailable members.", e.NickName, string.Empty);
-								break;
+						case MucStatus.ShowsUnavailableMembers:
+							ShowEvent(e, "This room displays unavailable members.");
+							break;
 
-							case MucStatus.DoesNotShowUnavailableMembers:
-								View.Event("This room hieds unavailable members.", e.NickName, string.Empty);
-								break;
+						case MucStatus.DoesNotShowUnavailableMembers:
+							ShowEvent(e, "This room hides unavailable members.");
+							break;
 
-							case MucStatus.NonPrivacyRelatedConfigurationChange:
-								View.Event("A configuration that does not affect privacy changed.", e.NickName, string.Empty);
-								break;
+						case MucStatus.NonPrivacyRelatedConfigurationChange:
+							ShowEvent(e, "A configuration that does not affect privacy changed.");
+							break;
 
-							case MucStatus.OwnPresence:
-								break;
+						case MucStatus.OwnPresence:
+							break;
 
-							case MucStatus.Created:
-								View.Event("Room created.", e.NickName, string.Empty);
-								break;
+						case MucStatus.Created:
+							ShowEvent(e, "Room created.");
+							break;
 
-							case MucStatus.Banned:
-								View.Event("Banned from the room.", e.NickName, string.Empty);
-								break;
+						case MucStatus.Banned:
+							ShowEvent(e, "Banned from the room.");
+							break;
 
-							case MucStatus.NewRoomNickName:
-								View.Event("New room nick-name.", e.NickName, string.Empty);
-								break;
+						case MucStatus.NewRoomNickName:
+							ShowEvent(e, "New room nick-name.");
+							break;
 
-							case MucStatus.Kicked:
-								View.Event("Temporarily kicked from the room.", e.NickName, string.Empty);
-								break;
+						case MucStatus.Kicked:
+							ShowEvent(e, "Temporarily kicked from the room.");
+							break;
 
-							case MucStatus.RemovedDueToAffiliationChange:
-								View.Event("Removed from the room due to an affiliation change.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RemovedDueToAffiliationChange:
+							ShowEvent(e, "Removed from the room due to an affiliation change.");
+							break;
 
-							case MucStatus.RemovedDueToNonMembership:
-								View.Event("Removed from the room, since no longer member.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RemovedDueToNonMembership:
+							ShowEvent(e, "Removed from the room, since no longer member.");
+							break;
 
-							case MucStatus.RemovedDueToSystemShutdown:
-								View.Event("Removed from the room due to system shutdown.", e.NickName, string.Empty);
-								break;
+						case MucStatus.RemovedDueToSystemShutdown:
+							ShowEvent(e, "Removed from the room due to system shutdown.");
+							break;
 
-							case MucStatus.RemovedDueToFailure:
-								View.Event("Removed from the room due to technical problems.", e.NickName, string.Empty);
-								break;
-						}
+						case MucStatus.RemovedDueToFailure:
+							ShowEvent(e, "Removed from the room due to technical problems.");
+							break;
 					}
 				}
 
 				if (e.RoomDestroyed)
 				{
-					View?.Event("Room has been destroyed on the host.", e.NickName, string.Empty);
+					ShowEvent(e, "Room has been destroyed on the host.");
 
-					RoomNode.Parent.RemoveChild(RoomNode);
-					RoomNode.Parent.OnUpdated();
+					RoomNode RoomNode;
+
+					lock (this.roomByJid)
+					{
+						if (!this.roomByJid.TryGetValue(e.RoomId + "@" + e.Domain, out RoomNode))
+							return Task.CompletedTask;
+					}
+
+					this.NodesRemoved([RoomNode], this);
 				}
 			}
+
+			return Task.CompletedTask;
 		}
 
 		private async Task MucClient_RoomDestroyed(object Sender, UserPresenceEventArgs e)
@@ -688,14 +692,24 @@ namespace Waher.Client.WPF.Model.Muc
 		private async Task MucClient_RoomMessage(object Sender, RoomMessageEventArgs e)
 		{
 			await this.GetRoomNode(e.RoomId, e.Domain);
-			ChatView View = MainWindow.currentInstance!.FindRoomView(e.From, XmppClient.GetBareJID(e.To));
 			MainWindow.ParseChatMessage(e, out string Message, out bool IsMarkdown, out DateTime Timestamp);
 
-			if (IsMarkdown)
-				View?.Event(Message, string.Empty, await MarkdownDocument.CreateAsync(Message, ChatView.GetMarkdownSettings()), Timestamp, e.ThreadID);
-			else
-				View?.Event(Message, string.Empty, e.ThreadID);
-		}
+			MarkdownDocument Markdown = null;
 
+			if (IsMarkdown)
+				Markdown = await MarkdownDocument.CreateAsync(Message, ChatView.GetMarkdownSettings());
+
+			MainWindow.UpdateGui(() =>
+			{
+				ChatView View = MainWindow.currentInstance!.FindRoomView(e.From, XmppClient.GetBareJID(e.To));
+
+				if (IsMarkdown)
+					View?.Event(Message, string.Empty, Markdown, Timestamp, e.ThreadID);
+				else
+					View?.Event(Message, string.Empty, e.ThreadID);
+
+				return Task.CompletedTask;
+			});
+		}
 	}
 }

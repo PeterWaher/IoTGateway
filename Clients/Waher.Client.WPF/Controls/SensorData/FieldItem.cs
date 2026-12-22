@@ -133,7 +133,7 @@ namespace Waher.Client.WPF.Controls.SensorData
 						}
 					}
 
-					this.statusString = Output.ToString();
+					this.statusString = Output?.ToString() ?? string.Empty;
 				}
 
 				return this.statusString;
@@ -175,7 +175,7 @@ namespace Waher.Client.WPF.Controls.SensorData
 						}
 					}
 
-					this.typeString = Output.ToString();
+					this.typeString = Output?.ToString() ?? string.Empty;
 				}
 
 				return this.typeString;

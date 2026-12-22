@@ -184,7 +184,7 @@ namespace Waher.Client.WPF.Controls.Questions
 			this.Process(true, RuleRange.Caller);
 		}
 
-		public override bool IsResolvedBy(Question Question)
+		public override bool Resolves(Question Question)
 		{
 			if (Question is IsFriendQuestion IsFriendQuestion)
 			{

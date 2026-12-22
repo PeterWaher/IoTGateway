@@ -98,12 +98,17 @@ namespace Waher.Client.WPF.Controls
 				{
 					IElement Ans;
 
+					async Task ShowResult(IElement Result)
+					{
+						Func<UIElement> CreateBlock = await this.RenderResult(Result);
+
+						await this.Dispatcher.InvokeAsync(() =>
+							ResultBlock = this.ShowResult(ScriptBlock, ResultBlock, CreateBlock));
+					};
+
 					Task Preview(object sender2, PreviewEventArgs e2)
 					{
-						this.Dispatcher.Invoke(async () =>
-							ResultBlock = await this.ShowResult(ResultBlock, e2.Preview, ScriptBlock));
-
-						return Task.CompletedTask;
+						return ShowResult(e2.Preview);
 					};
 
 					this.variables.OnPreview += Preview;
@@ -126,10 +131,7 @@ namespace Waher.Client.WPF.Controls
 
 					this.variables["Ans"] = Ans;
 
-					MainWindow.UpdateGui(async () =>
-					{
-						ResultBlock = await this.ShowResult(ResultBlock, Ans, ScriptBlock);
-					});
+					await ShowResult(Ans);
 				}
 				catch (Exception ex)
 				{
@@ -139,34 +141,33 @@ namespace Waher.Client.WPF.Controls
 			});
 		}
 
-		private async Task<UIElement> ShowResult(UIElement ResultBlock, IElement Ans, TextBlock ScriptBlock)
+		/// <summary>
+		/// Renders a result. Rendering graphs and tables may take time. It is therefore done by the thread executing the script,
+		/// and not by the GUI thread.
+		/// </summary>
+		/// <param name="Result">Result to render.</param>
+		/// <returns>Method that creates the block showing the result. It has to be called from the GUI thread.</returns>
+		private async Task<Func<UIElement>> RenderResult(IElement Result)
 		{
 			try
 			{
-				if (Ans is Graph G)
+				if (Result is Graph G)
 				{
 					PixelInformation Pixels = G.CreatePixels(this.variables, out object[] States);
-					return this.AddImageBlock(ScriptBlock, Pixels, G, States, ResultBlock);
+					byte[] Bin = Pixels.EncodeAsPng();
+
+					return () => this.CreateImageBlock(Bin, Pixels.Width, Pixels.Height, G, States);
 				}
-				else if (Ans.AssociatedObjectValue is SKImage Img)
-					return this.AddImageBlock(ScriptBlock, PixelInformation.FromImage(Img), null, null, ResultBlock);
-				else if (Ans.AssociatedObjectValue is Exception ex)
+				else if (Result.AssociatedObjectValue is SKImage Img)
 				{
-					UIElement Last = ResultBlock ?? ScriptBlock;
+					PixelInformation Pixels = PixelInformation.FromImage(Img);
+					byte[] Bin = Pixels.EncodeAsPng();
 
-					ex = Log.UnnestException(ex);
-
-					if (ex is AggregateException ex2)
-					{
-						foreach (Exception ex3 in ex2.InnerExceptions)
-							Last = this.AddTextBlock(Last, ex3.Message, Colors.Red, FontWeights.Bold, null, ex3);
-					}
-					else
-						Last = this.AddTextBlock(ScriptBlock, ex.Message, Colors.Red, FontWeights.Bold, ResultBlock, ex);
-
-					return Last;
+					return () => this.CreateImageBlock(Bin, Pixels.Width, Pixels.Height, null, null);
 				}
-				else if (Ans.AssociatedObjectValue is ObjectMatrix M && !(M.ColumnNames is null))
+				else if (Result.AssociatedObjectValue is Exception ex)
+					return () => CreateErrorBlock(ex);
+				else if (Result.AssociatedObjectValue is ObjectMatrix M && !(M.ColumnNames is null))
 				{
 					StringBuilder Markdown = new StringBuilder();
 
@@ -208,65 +209,97 @@ namespace Waher.Client.WPF.Controls
 					MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown.ToString(), ChatView.GetMarkdownSettings());
 					string XAML = await Doc.GenerateXAML(ChatView.GetXamlSettings());
 
-					if (XamlReader.Parse(XAML) is UIElement Parsed)
-						return this.AddBlock(ScriptBlock, Parsed);
-
-					return null;
+					return () =>
+					{
+						FrameworkElement Table = (FrameworkElement)XamlReader.Parse(XAML);
+						Table.Tag = Result;
+						return Table;
+					};
 				}
 				else
-					return this.AddTextBlock(ScriptBlock, Ans.ToString(), Colors.Red, FontWeights.Normal, ResultBlock, Ans);
+				{
+					string s = Result.ToString();
+					return () => CreateTextBlock(s, Colors.Red, FontWeights.Normal, Result);
+				}
 			}
 			catch (Exception ex)
 			{
-				ex = Log.UnnestException(ex);
-				Ans = new ObjectValue(ex);
-				this.variables["Ans"] = Ans;
-
-				if (ex is AggregateException ex2)
-				{
-					foreach (Exception ex3 in ex2.InnerExceptions)
-						ScriptBlock = this.AddTextBlock(ScriptBlock, ex3.Message, Colors.Red, FontWeights.Bold, null, ex3);
-				}
-				else
-					this.AddTextBlock(ScriptBlock, ex.Message, Colors.Red, FontWeights.Bold, ResultBlock, ex);
-
-				return null;
+				this.variables["Ans"] = new ObjectValue(Log.UnnestException(ex));
+				return () => CreateErrorBlock(ex);
 			}
 		}
 
-		private TextBlock AddTextBlock(UIElement ScriptBlock, string s, Color cl, FontWeight Weight, UIElement ResultBlock, object Tag)
+		/// <summary>
+		/// Shows a result below the script. Has to be called from the GUI thread.
+		/// </summary>
+		/// <param name="ScriptBlock">Block showing the script.</param>
+		/// <param name="PreviewBlock">Block showing a preview of the result, if any. It is replaced by the result.</param>
+		/// <param name="CreateBlock">Method that creates the block showing the result.</param>
+		/// <returns>Block showing the result.</returns>
+		private UIElement ShowResult(TextBlock ScriptBlock, UIElement PreviewBlock, Func<UIElement> CreateBlock)
 		{
-			if (ResultBlock is TextBlock TextBlock)
-			{
-				TextBlock.Text = s;
-				TextBlock.Tag = Tag;
-			}
-			else
-			{
-				TextBlock = new TextBlock()
-				{
-					Text = s,
-					FontFamily = new FontFamily("Courier New"),
-					Foreground = new SolidColorBrush(cl),
-					TextWrapping = TextWrapping.Wrap,
-					FontWeight = Weight,
-					Tag = Tag
-				};
+			UIElement ResultBlock;
 
-				this.AddBlock(ScriptBlock, TextBlock);
+			try
+			{
+				ResultBlock = CreateBlock();
+			}
+			catch (Exception ex)
+			{
+				ResultBlock = CreateErrorBlock(ex);
 			}
 
-			return TextBlock;
-		}
+			if (PreviewBlock is not null)
+				this.HistoryPanel.Children.Remove(PreviewBlock);
 
-		private UIElement AddBlock(UIElement ScriptBlock, UIElement ResultBlock)
-		{
-			if (ScriptBlock is null)
-				this.HistoryPanel.Children.Add(ResultBlock);
-			else
-				this.HistoryPanel.Children.Insert(this.HistoryPanel.Children.IndexOf(ScriptBlock) + 1, ResultBlock);
+			this.AddBlock(this.HistoryPanel.Children.IndexOf(ScriptBlock) + 1, ResultBlock);
 
 			return ResultBlock;
+		}
+
+		private static TextBlock CreateErrorBlock(Exception ex)
+		{
+			ex = Log.UnnestException(ex);
+
+			if (ex is AggregateException ex2)
+			{
+				StringBuilder sb = new StringBuilder();
+
+				foreach (Exception ex3 in ex2.InnerExceptions)
+				{
+					if (sb.Length > 0)
+						sb.AppendLine();
+
+					sb.Append(ex3.Message);
+				}
+
+				return CreateTextBlock(sb.ToString(), Colors.Red, FontWeights.Bold, ex);
+			}
+			else
+				return CreateTextBlock(ex.Message, Colors.Red, FontWeights.Bold, ex);
+		}
+
+		private static TextBlock CreateTextBlock(string s, Color cl, FontWeight Weight, object Tag)
+		{
+			return new TextBlock()
+			{
+				Text = s,
+				FontFamily = new FontFamily("Courier New"),
+				Foreground = new SolidColorBrush(cl),
+				TextWrapping = TextWrapping.Wrap,
+				FontWeight = Weight,
+				Tag = Tag
+			};
+		}
+
+		private void AddBlock(int Index, UIElement Block)
+		{
+			bool AtEnd = this.HistoryScrollViewer.VerticalOffset >= this.HistoryScrollViewer.ScrollableHeight - 1;
+
+			this.HistoryPanel.Children.Insert(Index, Block);
+
+			if (AtEnd)
+				this.HistoryScrollViewer.ScrollToBottom();      // Otherwise, the user is viewing earlier results.
 		}
 
 		private void TextBlock_PreviewMouseDown(object Sender, MouseButtonEventArgs e)
@@ -277,10 +310,9 @@ namespace Waher.Client.WPF.Controls
 			e.Handled = true;
 		}
 
-		private UIElement AddImageBlock(UIElement ScriptBlock, PixelInformation Pixels, Graph Graph, object[] States, UIElement ResultBlock)
+		private Image CreateImageBlock(byte[] Bin, int Width, int Height, Graph Graph, object[] States)
 		{
 			BitmapImage BitmapImage;
-			byte[] Bin = Pixels.EncodeAsPng();
 
 			using (MemoryStream ms = new MemoryStream(Bin))
 			{
@@ -291,27 +323,15 @@ namespace Waher.Client.WPF.Controls
 				BitmapImage.EndInit();
 			}
 
-			if (ResultBlock is Image ImageBlock)
+			Image ImageBlock = new Image()
 			{
-				ImageBlock.Source = BitmapImage;
-				ImageBlock.Width = Pixels.Width;
-				ImageBlock.Height = Pixels.Height;
-				ImageBlock.Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Pixels.Width, Pixels.Height, Graph, States);
-			}
-			else
-			{
-				ImageBlock = new Image()
-				{
-					Source = BitmapImage,
-					Width = Pixels.Width,
-					Height = Pixels.Height,
-					Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Pixels.Width, Pixels.Height, Graph, States)
-				};
+				Source = BitmapImage,
+				Width = Width,
+				Height = Height,
+				Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Width, Height, Graph, States)
+			};
 
-				ImageBlock.PreviewMouseDown += this.ImageBlock_PreviewMouseDown;
-
-				this.HistoryPanel.Children.Insert(this.HistoryPanel.Children.IndexOf(ScriptBlock) + 1, ImageBlock);
-			}
+			ImageBlock.PreviewMouseDown += this.ImageBlock_PreviewMouseDown;
 
 			return ImageBlock;
 		}
@@ -346,7 +366,7 @@ namespace Waher.Client.WPF.Controls
 				{
 					Title = "Save Image",
 					DefaultExt = ImageCodec.FileExtensionPng,
-					Filter = "PNG files (*.png)|*.png|All Image files (*.bmp, *.gif, *.jpg, *.jpeg, *.png, *.tif, *.tiff)|*.bmp, *.gif, *.jpg, *.jpeg, *.png, *.tif, *.tiff|All files (*.*)|*.*",
+					Filter = "PNG files (*.png)|*.png|All Image files (*.bmp, *.gif, *.jpg, *.jpeg, *.png, *.tif, *.tiff)|*.bmp;*.gif;*.jpg;*.jpeg;*.png;*.tif;*.tiff|All files (*.*)|*.*",
 					OverwritePrompt = true
 				};
 
@@ -409,7 +429,7 @@ namespace Waher.Client.WPF.Controls
 		{
 			MainWindow.UpdateGui(() =>
 			{
-				this.AddTextBlock(null, Output, Colors.Blue, FontWeights.Normal, null, false);
+				this.AddBlock(this.HistoryPanel.Children.Count, CreateTextBlock(Output, Colors.Blue, FontWeights.Normal, false));
 				return Task.CompletedTask;
 			});
 		}
@@ -432,7 +452,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "html",
-				Filter = "Script Files (*.xml)|*.xml|Script Files (*.script)|*.script|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "Script Files (*.xml)|*.xml|Script Files (*.script)|*.script|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save Script"
 			};
 
@@ -472,7 +492,7 @@ namespace Waher.Client.WPF.Controls
 							{
 								foreach (Object Obj in this.HistoryPanel.Children)
 								{
-									if (Obj is TextBlock TextBlock && TextBlock.Tag is bool b && b)
+									if (Obj is TextBlock TextBlock && TextBlock.Tag is Waher.Script.Expression)
 									{
 										string s = TextBlock.Text.TrimEnd();
 										if (!string.IsNullOrEmpty(s) && !s.EndsWith(";"))
@@ -509,8 +529,10 @@ namespace Waher.Client.WPF.Controls
 				{
 					if (TextBlock.Tag is Waher.Script.Expression Exp)
 						w.WriteElementString("Expression", Exp.Script);
-					else if (TextBlock.Tag is Exception ex)
-						w.WriteElementString("Error", ex.Message);
+					else if (TextBlock.Tag is Exception)
+						w.WriteElementString("Error", TextBlock.Text);
+					else if (TextBlock.Tag is IElement)
+						w.WriteElementString("Result", TextBlock.Text);
 					else if (TextBlock.Tag is bool b)
 					{
 						if (b)
@@ -530,6 +552,8 @@ namespace Waher.Client.WPF.Controls
 						w.WriteEndElement();
 					}
 				}
+				else if (Object is FrameworkElement Table && Table.Tag is IElement Result)
+					w.WriteElementString("Result", Result.ToString());
 			}
 
 			w.WriteEndElement();
@@ -590,7 +614,7 @@ namespace Waher.Client.WPF.Controls
 					switch (E.LocalName)
 					{
 						case "Expression":
-							Waher.Script.Expression Exp = new Waher.Script.Expression(this.Input.Text);
+							Waher.Script.Expression Exp = new Waher.Script.Expression(E.InnerText);
 
 							TextBlock ScriptBlock = new TextBlock()
 							{
@@ -606,43 +630,20 @@ namespace Waher.Client.WPF.Controls
 							break;
 
 						case "Error":
-							this.AddTextBlock(null, E.InnerText, Colors.Red, FontWeights.Bold, null, new Exception(E.InnerText));
+							this.HistoryPanel.Children.Add(CreateTextBlock(E.InnerText, Colors.Red, FontWeights.Bold, new Exception(E.InnerText)));
 							break;
 
 						case "Result":
-							this.AddTextBlock(null, E.InnerText, Colors.Red, FontWeights.Normal, null, true);
+							this.HistoryPanel.Children.Add(CreateTextBlock(E.InnerText, Colors.Red, FontWeights.Normal, true));
 							break;
 
 						case "Print":
-							this.AddTextBlock(null, E.InnerText, Colors.Blue, FontWeights.Normal, null, false);
+							this.HistoryPanel.Children.Add(CreateTextBlock(E.InnerText, Colors.Blue, FontWeights.Normal, false));
 							break;
 
 						case "Image":
-							BitmapImage BitmapImage;
-							byte[] Bin = Convert.FromBase64String(E.InnerText);
-							int Width = XML.Attribute(E, "width", 0);
-							int Height = XML.Attribute(E, "height", 0);
-
-							using (MemoryStream ms = new MemoryStream(Convert.FromBase64String(E.InnerText)))
-							{
-								BitmapImage = new BitmapImage();
-								BitmapImage.BeginInit();
-								BitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-								BitmapImage.StreamSource = ms;
-								BitmapImage.EndInit();
-							}
-
-							Image ImageBlock = new System.Windows.Controls.Image()
-							{
-								Source = BitmapImage,
-								Width = Width,
-								Height = Height,
-								Tag = new Tuple<byte[], int, int, Graph, object[]>(Bin, Width, Height, null, null)
-							};
-
-							ImageBlock.PreviewMouseDown += this.ImageBlock_PreviewMouseDown;
-
-							this.HistoryPanel.Children.Add(ImageBlock);
+							this.HistoryPanel.Children.Add(this.CreateImageBlock(Convert.FromBase64String(E.InnerText),
+								XML.Attribute(E, "width", 0), XML.Attribute(E, "height", 0), null, null));
 							break;
 					}
 				}

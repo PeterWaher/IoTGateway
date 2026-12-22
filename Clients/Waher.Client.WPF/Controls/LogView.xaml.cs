@@ -12,7 +12,6 @@ using Waher.Client.WPF.Controls.Logs;
 using Waher.Content.Xml;
 using Waher.Content.Xsl;
 using Waher.Events;
-using System.Threading.Tasks;
 
 namespace Waher.Client.WPF.Controls
 {
@@ -22,6 +21,7 @@ namespace Waher.Client.WPF.Controls
 	public partial class LogView : UserControl, ITabView
 	{
 		private readonly string identifier;
+		private readonly ItemFeed<LogItem> feed;
 		private LogSink sink;
 
 		/// <summary>
@@ -34,6 +34,8 @@ namespace Waher.Client.WPF.Controls
 			this.identifier = Identifier;
 
 			this.InitializeComponent();
+
+			this.feed = new ItemFeed<LogItem>(this.LogListView);
 
 			if (Register)
 			{
@@ -61,17 +63,13 @@ namespace Waher.Client.WPF.Controls
 			}
 		}
 
-		public void Add(LogItem Item)
+		/// <summary>
+		/// Adds items to the view. Can be called from any thread.
+		/// </summary>
+		/// <param name="Items">Log items.</param>
+		public void Add(params LogItem[] Items)
 		{
-			MainWindow.UpdateGui(this.AddItem, Item);
-		}
-
-		private Task AddItem(object P)
-		{
-			this.LogListView.Items.Add(P);
-			this.LogListView.ScrollIntoView(P);
-
-			return Task.CompletedTask;
+			this.feed.Add(Items);
 		}
 
 		public void NewButton_Click(object Sender, RoutedEventArgs e)
@@ -92,7 +90,7 @@ namespace Waher.Client.WPF.Controls
 				CheckPathExists = true,
 				CreatePrompt = false,
 				DefaultExt = "xml",
-				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html,*.htm|All Files (*.*)|*.*",
+				Filter = "XML Files (*.xml)|*.xml|HTML Files (*.html,*.htm)|*.html;*.htm|All Files (*.*)|*.*",
 				Title = "Save log file"
 			};
 
@@ -269,6 +267,8 @@ namespace Waher.Client.WPF.Controls
 
 			this.LogListView.Items.Clear();
 
+			List<LogItem> Items = [];
+
 			foreach (XmlNode N in Xml.DocumentElement.ChildNodes)
 			{
 				E = N as XmlElement;
@@ -285,8 +285,8 @@ namespace Waher.Client.WPF.Controls
 				string Actor = XML.Attribute(E, "actor");
 				string Module = XML.Attribute(E, "module");
 				string Facility = XML.Attribute(E, "facility");
-				StringBuilder Message = new();
-				StringBuilder StackTrace = null;
+				List<string> Message = [];
+				List<string> StackTrace = [];
 				List<KeyValuePair<string, object>> Tags = [];
 
 				foreach (XmlNode N2 in E.ChildNodes)
@@ -305,7 +305,7 @@ namespace Waher.Client.WPF.Controls
 									continue;
 
 								if (E3.LocalName == "Row")
-									Message.AppendLine(E3.InnerText);
+									Message.Add(E3.InnerText);
 							}
 							break;
 
@@ -317,8 +317,6 @@ namespace Waher.Client.WPF.Controls
 							break;
 
 						case "StackTrace":
-							StackTrace ??= new StringBuilder();
-
 							foreach (XmlNode N3 in E2.ChildNodes)
 							{
 								E3 = N3 as XmlElement;
@@ -326,28 +324,30 @@ namespace Waher.Client.WPF.Controls
 									continue;
 
 								if (E3.LocalName == "Row")
-									StackTrace.AppendLine(E3.InnerText);
+									StackTrace.Add(E3.InnerText);
 							}
 							break;
 					}
 				}
 
-				Event Event = new(Timestamp, Type, Message.ToString(), Object, Actor, EventId, Level, Facility, Module,
-					StackTrace?.ToString() ?? string.Empty, [.. Tags]);
+				Event Event = new(Timestamp, Type, string.Join(Environment.NewLine, Message), Object, Actor, EventId, Level, Facility, Module,
+					string.Join(Environment.NewLine, StackTrace), [.. Tags]);
 
-				this.Add(new LogItem(Event));
+				Items.Add(new LogItem(Event));
 			}
+
+			this.Add([.. Items]);
 		}
 
 		private void UserControl_SizeChanged(object Sender, SizeChangedEventArgs e)
 		{
 			if (this.LogListView.View is GridView GridView)
 			{
-				double w = this.ActualWidth;
+				double w = this.ActualWidth - SystemParameters.VerticalScrollBarWidth - 8;
 				int i;
 
 				for (i = 0; i < 6; i++)
-					w -= (GridView.Columns[i].ActualWidth + SystemParameters.VerticalScrollBarWidth + 8);
+					w -= GridView.Columns[i].ActualWidth;
 
 				GridView.Columns[6].Width = Math.Max(w, 10);
 			}

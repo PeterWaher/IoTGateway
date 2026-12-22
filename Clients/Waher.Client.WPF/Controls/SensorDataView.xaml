@@ -7,7 +7,7 @@
              mc:Ignorable="d" 
              d:DesignHeight="300" d:DesignWidth="930" SizeChanged="UserControl_SizeChanged" Loaded="UserControl_Loaded">
     <DockPanel>
-        <StatusBar Name="StatusBar" VerticalAlignment="Bottom" Width="{Binding ElementName=DockPanel, Path=ActualWidth}" DockPanel.Dock="Bottom">
+        <StatusBar Name="StatusBar" VerticalAlignment="Bottom" DockPanel.Dock="Bottom">
             <StatusBarItem Name="ReadoutState" HorizontalAlignment="Left">
                 <DockPanel>
                     <Label>Status:</Label>
@@ -31,7 +31,7 @@
                 </DockPanel>
             </StatusBarItem>
         </StatusBar>
-        <ListView Name="SensorDataListView" HorizontalAlignment="Left" Margin="0,0,0,0" Width="{Binding ElementName=DockPanel, Path=ActualWidth}" 
+        <ListView Name="SensorDataListView" HorizontalAlignment="Stretch" Margin="0,0,0,0"
                   ScrollViewer.VerticalScrollBarVisibility="Visible">
             <ListView.Resources>
                 <Style TargetType="{x:Type GridViewColumnHeader}">

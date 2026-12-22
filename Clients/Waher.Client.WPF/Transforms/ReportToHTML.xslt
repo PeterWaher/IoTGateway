@@ -145,6 +145,7 @@
 									</xsl:choose>
 									<xsl:text>;font-family:Courier New</xsl:text>
 								</xsl:attribute>
+								<xsl:value-of select="."/>
 							</div>
 						</xsl:when>
 						<xsl:when test="name()='Object'">

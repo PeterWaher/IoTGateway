@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -109,7 +108,13 @@ namespace Waher.Client.WPF.Controls.Questions
 		}
 
 		public abstract void PopulateDetailsDialog(QuestionView QuestionView, ProvisioningClient ProvisioningClient);
-		public abstract bool IsResolvedBy(Question Question);
+
+		/// <summary>
+		/// If the answer given to this question also resolves another question.
+		/// </summary>
+		/// <param name="Question">Question that has not been answered.</param>
+		/// <returns>If the question is resolved by the answer given to this question.</returns>
+		public abstract bool Resolves(Question Question);
 
 		protected void AddJidName(string JID, ProvisioningClient ProvisioningClient, TextBlock TextBlock)
 		{
@@ -157,54 +162,10 @@ namespace Waher.Client.WPF.Controls.Questions
 
 		public async Task Processed(QuestionView QuestionView)
 		{
-			MainWindow.UpdateGui(() =>
-			{
-				int i = QuestionView.QuestionListView.SelectedIndex;
-				int c;
+			Question[] Questions = await QuestionView.Dispatcher.InvokeAsync(() => QuestionView.QuestionAnswered(this));
 
-				QuestionView.Details.Children.Clear();
-				QuestionView.QuestionListView.Items.Remove(this);
-
-				c = QuestionView.QuestionListView.Items.Count;
-				if (c == 0)
-					MainWindow.currentInstance.CloseTab_Executed(this, null);
-				else if (i < c)
-					QuestionView.QuestionListView.SelectedIndex = i;
-
-				return Task.CompletedTask;
-			});
-
-			await Database.Delete(this);
-
-			LinkedList<Question> ToRemove = null;
-
-			foreach (Question Question in QuestionView.QuestionListView.Items)
-			{
-				if (Question.IsResolvedBy(this))
-				{
-					if (ToRemove is null)
-						ToRemove = new LinkedList<Question>();
-
-					ToRemove.AddLast(Question);
-				}
-			}
-
-			if (ToRemove is not null)
-			{
-				MainWindow.UpdateGui(() =>
-				{
-					foreach (Question Question in ToRemove)
-						QuestionView.QuestionListView.Items.Remove(Question);
-
-					if (QuestionView.QuestionListView.Items.Count == 0)
-						MainWindow.currentInstance.CloseTab_Executed(this, null);
-
-					return Task.CompletedTask;
-				});
-
-				foreach (Question Question in ToRemove)
-					await Database.Delete(Question);
-			}
+			foreach (Question Question in Questions)
+				await Database.Delete(Question);
 		}
 	}
 }

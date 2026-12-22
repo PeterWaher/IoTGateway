@@ -13,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
+using System.Windows.Threading;
 using System.Xml;
 using Waher.Client.WPF.Controls;
 using Waher.Client.WPF.Controls.Chat;
@@ -94,6 +95,8 @@ namespace Waher.Client.WPF
 		private static string appDataFolder = null;
 		private static FilesProvider databaseProvider = null;
 		private static Scheduler scheduler = new();
+		private const int maxUpdateTime = 50;       // Milliseconds
+
 		private static readonly LinkedList<GuiUpdateTask> guiUpdateQueue = new();
 		private static readonly LinkedList<GuiUpdateTask> dialogQueue = new();
 
@@ -356,48 +359,16 @@ namespace Waher.Client.WPF
 			this.CurrentTab?.NewButton_Click(Sender, e);
 		}
 
+		/// <summary>
+		/// Is called when another node has been selected in the connection view.
+		/// </summary>
 		internal void SelectionChanged()
 		{
-			TreeNode Node = this.SelectedNode;
+			this.SelectedNode?.SelectionChanged();
 
-			if (Node is null)
-			{
-				this.AddButton.IsEnabled = false;
-				this.EditButton.IsEnabled = false;
-				this.DeleteButton.IsEnabled = false;
-				this.MoveUpButton.IsEnabled = false;
-				this.MoveDownButton.IsEnabled = false;
-				this.RefreshButton.IsEnabled = false;
-				this.SniffButton.IsEnabled = false;
-				this.ChatButton.IsEnabled = false;
-				this.ReadMomentaryButton.IsEnabled = false;
-				this.ReadDetailedButton.IsEnabled = false;
-				this.ConfigureButton.IsEnabled = false;
-				this.SubscribeMomentaryButton.IsEnabled = false;
-				this.SearchButton.IsEnabled = false;
-				this.CopyButton.IsEnabled = false;
-				this.PasteButton.IsEnabled = false;
-			}
-			else
-			{
-				Node.SelectionChanged();
+			// Buttons and menu items are enabled or disabled by checking if their commands can be executed on the selected node.
 
-				this.AddButton.IsEnabled = Node.CanAddChildren;
-				this.EditButton.IsEnabled = Node.CanEdit;
-				this.DeleteButton.IsEnabled = Node.CanDelete;
-				this.MoveUpButton.IsEnabled = Node.CanMoveUp;
-				this.MoveDownButton.IsEnabled = Node.CanMoveDown;
-				this.RefreshButton.IsEnabled = Node.CanRecycle;
-				this.SniffButton.IsEnabled = Node.IsSniffable;
-				this.ChatButton.IsEnabled = Node.CanChat;
-				this.ReadMomentaryButton.IsEnabled = Node.CanReadSensorData;
-				this.ReadDetailedButton.IsEnabled = Node.CanReadSensorData;
-				this.ConfigureButton.IsEnabled = Node.CanConfigure;
-				this.SubscribeMomentaryButton.IsEnabled = Node.CanSubscribeToSensorData;
-				this.SearchButton.IsEnabled = Node.CanSearch;
-				this.CopyButton.IsEnabled = Node.CanCopy;
-				this.PasteButton.IsEnabled = Node.CanPaste;
-			}
+			CommandManager.InvalidateRequerySuggested();
 		}
 
 		private TreeNode SelectedNode
@@ -451,13 +422,20 @@ namespace Waher.Client.WPF
 			e.CanExecute = (Node is not null && Node.CanRecycle);
 		}
 
-		private void Refresh_Executed(object Sender, ExecutedRoutedEventArgs e)
+		private async void Refresh_Executed(object Sender, ExecutedRoutedEventArgs e)
 		{
-			TreeNode Node = this.SelectedNode;
-			if (Node is null || !Node.CanRecycle)
-				return;
+			try
+			{
+				TreeNode Node = this.SelectedNode;
+				if (Node is null || !Node.CanRecycle)
+					return;
 
-			Node.Recycle(this);
+				await Node.Recycle(this);
+			}
+			catch (Exception ex)
+			{
+				ErrorBox(ex.Message);
+			}
 		}
 
 		private void Delete_CanExecute(object Sender, CanExecuteRoutedEventArgs e)
@@ -466,7 +444,7 @@ namespace Waher.Client.WPF
 			e.CanExecute = (Node is not null && Node.CanDelete);
 		}
 
-		private void Delete_Executed(object Sender, ExecutedRoutedEventArgs e)
+		private async void Delete_Executed(object Sender, ExecutedRoutedEventArgs e)
 		{
 			TreeNode Node = this.SelectedNode;
 			if (Node is null || !Node.CanDelete)
@@ -478,7 +456,7 @@ namespace Waher.Client.WPF
 			{
 				try
 				{
-					Node.Delete(Node.Parent, (sender2, e2) => this.MainView.NodeRemoved(Node.Parent, Node));
+					await Node.Delete(Node.Parent, (sender2, e2) => this.MainView.NodeRemoved(Node.Parent, Node));
 				}
 				catch (Exception ex)
 				{
@@ -591,7 +569,11 @@ namespace Waher.Client.WPF
 
 				if ((Node is not null && View.Node == Node) || (!string.IsNullOrEmpty(Identifier) && View.Identifier == Identifier))
 				{
-					Tab.Focus();
+					// Custom views are updated when messages are received. The user may be working with something else.
+
+					if (!Custom)
+						Tab.Focus();
+
 					return View;
 				}
 			}
@@ -621,10 +603,7 @@ namespace Waher.Client.WPF
 					continue;
 
 				if (View.Identifier is not null && View.Identifier == Identifier)
-				{
-					Tab.Focus();
 					return View;
-				}
 			}
 
 			TabItem TabItem = NewTab(Identifier);
@@ -671,7 +650,7 @@ namespace Waher.Client.WPF
 			e.CanExecute = this.Tabs.SelectedIndex > 0;
 		}
 
-		internal void CloseTab_Executed(object Sender, ExecutedRoutedEventArgs e)
+		private void CloseTab_Executed(object Sender, ExecutedRoutedEventArgs e)
 		{
 			int i = this.Tabs.SelectedIndex;
 			if (i > 0)
@@ -751,7 +730,7 @@ namespace Waher.Client.WPF
 				{
 					if (N is XmppAccountNode Account)
 					{
-						i = (int)Account.Client.State;
+						i = (int)(Account.Client?.State ?? XmppState.Offline);
 
 						if (ByState.TryGetValue(i, out int j))
 							j++;
@@ -945,10 +924,7 @@ namespace Waher.Client.WPF
 							RoomNode0 is RoomNode RoomNode)
 						{
 							if (!RoomNode.TryGetChild(Resource, out ContactNode))
-							{
-								ContactNode = RoomNode.CreateOccupantNode(Account, Domain, Resource,
-									Networking.XMPP.MUC.Affiliation.None, Role.None, string.Empty);
-							}
+								ContactNode = RoomNode.GetOccupantNode(Resource, null, null, null);
 
 							TabItem TabItem2 = NewTab(FromBareJid);
 							this.Tabs.Items.Add(TabItem2);
@@ -1080,6 +1056,9 @@ namespace Waher.Client.WPF
 
 		private void Tabs_SelectionChanged(object Sender, SelectionChangedEventArgs e)
 		{
+			if (e.OriginalSource != this.Tabs)
+				return;     // Selection changed in a control on one of the tabs.
+
 			if (this.Tabs.SelectedItem is TabItem Item)
 			{
 				if (Item.Content is ChatView View)
@@ -1207,17 +1186,8 @@ namespace Waher.Client.WPF
 			Node.Configure();
 		}
 
-		public void ShowDataForm(DataForm Form)
+		public async void ShowDataForm(DataForm Form)
 		{
-			UpdateGui(this.ShowForm, Form);
-		}
-
-		internal async Task ShowForm(object P)
-		{
-			Mouse.OverrideCursor = null;
-
-			DataForm Form = (DataForm)P;
-
 			/*string Xml = File.ReadAllText("../../../../Networking/Waher.Networking.XMPP.Test/Data/TestForm.xml");
 			XmlDocument Doc = new XmlDocument()
 			{
@@ -1226,19 +1196,17 @@ namespace Waher.Client.WPF
 			Doc.LoadXml(Xml);
 			Form = new DataForm(Form.Client, Doc.DocumentElement, null, null, Form.From, Form.To);*/
 
-			await ShowParameterDialog(Form);
-		}
-
-		internal Task ShowError(object P)
-		{
-			Mouse.OverrideCursor = null;
-
-			if (P is IqResultEventArgs e)
-				System.Windows.MessageBox.Show(this, e.ErrorText, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-			else
-				System.Windows.MessageBox.Show(this, P.ToString(), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-
-			return Task.CompletedTask;
+			try
+			{
+				MouseDefault();
+				await ShowParameterDialog(Form);
+			}
+			catch (Exception ex)
+			{
+				ex = Log.UnnestException(ex);
+				Log.Exception(ex);
+				ErrorBox(ex.Message);
+			}
 		}
 
 		private void Search_CanExecute(object Sender, CanExecuteRoutedEventArgs e)
@@ -1326,7 +1294,9 @@ namespace Waher.Client.WPF
 					{
 						UpdateGui(() =>
 						{
-							QuestionView ??= this.CreateQuestionTab(Owner, ProvisioningClient);
+							// The tab may have been created, or closed, while questions were being loaded.
+
+							QuestionView = this.FindQuestionTab(Owner, ProvisioningClient) ?? this.CreateQuestionTab(Owner, ProvisioningClient);
 
 							foreach (Question Question2 in Questions)
 								QuestionView.NewQuestion(Question2);
@@ -1432,11 +1402,18 @@ namespace Waher.Client.WPF
 		private static void CloseImage_MouseLeftButtonDown(object Sender, MouseButtonEventArgs e)
 		{
 			if (Sender is Image { Tag: TabItem Item })
-			{
-				currentInstance?.Tabs?.Items.Remove(Item);
-				if (Item.Content is not null && Item.Content is IDisposable Disposable)
-					Disposable.Dispose();
-			}
+				CloseTabItem(Item);
+		}
+
+		/// <summary>
+		/// Closes a tab.
+		/// </summary>
+		/// <param name="Item">Tab to close.</param>
+		internal static void CloseTabItem(TabItem Item)
+		{
+			currentInstance?.Tabs?.Items.Remove(Item);
+			if (Item.Content is not null && Item.Content is IDisposable Disposable)
+				Disposable.Dispose();
 		}
 
 		public static void ErrorBox(string ErrorMessage)
@@ -1591,8 +1568,10 @@ namespace Waher.Client.WPF
 		{
 			try
 			{
+				DateTime Resumed = DateTime.Now;
 				GuiUpdateTask Rec = null;
 				GuiUpdateTask Prev;
+				bool SlowPipeline = false;
 
 				while (true)
 				{
@@ -1625,8 +1604,19 @@ namespace Waher.Client.WPF
 
 					if ((TS = (Rec.Ended - Rec.Started)).TotalSeconds >= 1)
 						Log.Notice("GUI update method is slow: " + TS.ToString(), Rec.Name, Prev?.Name);
-					else if ((TS = (Rec.Ended - Rec.Requested)).TotalSeconds >= 1)
+					else if (!SlowPipeline && (TS = (Rec.Ended - Rec.Requested)).TotalSeconds >= 1)
+					{
+						SlowPipeline = true;    // Reported once. Each notice reported may result in another update.
 						Log.Notice("GUI update pipeline is slow: " + TS.ToString(), Rec.Name, Prev?.Name);
+					}
+
+					if ((Rec.Ended - Resumed).TotalMilliseconds >= maxUpdateTime)
+					{
+						// Lets the GUI respond to the user, and show what has been updated, before continuing with the queue.
+
+						await Dispatcher.Yield(DispatcherPriority.Background);
+						Resumed = DateTime.Now;
+					}
 				}
 			}
 			catch (Exception ex)

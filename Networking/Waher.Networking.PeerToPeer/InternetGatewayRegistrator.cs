@@ -198,14 +198,17 @@ namespace Waher.Networking.PeerToPeer
 				this.searchTimer?.Dispose();
 				this.searchTimer = null;
 
-				if (!this.upnpHandlerRegistered)
+				lock (upnpClientLock)
 				{
-					lock (upnpClientLock)
-					{
-						upnpClientRefCount++;
-						upnpClient ??= new UPnPClient(this.sniffers);
+					if (this.disposed)
+						return;
 
+					if (!this.upnpHandlerRegistered)
+					{
+						upnpClient ??= new UPnPClient(this.sniffers);
 						upnpClient.OnDeviceFound += this.UpnpClient_OnDeviceFound;
+
+						upnpClientRefCount++;   // Counted after creating the client, as creation might fail.
 						this.upnpHandlerRegistered = true;
 					}
 				}

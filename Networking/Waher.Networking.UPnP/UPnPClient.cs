@@ -34,7 +34,7 @@ namespace Waher.Networking.UPnP
 		public UPnPClient(params ISniffer[] Sniffers)
 			: base(false, Sniffers)
 		{
-			Dictionary<AddressFamily, bool> GenIncoming = new Dictionary<AddressFamily, bool>();
+			Dictionary<AddressFamily, UdpClient> GenIncoming = new Dictionary<AddressFamily, UdpClient>();
 			UdpClient Outgoing;
 			UdpClient Incoming;
 
@@ -44,6 +44,7 @@ namespace Waher.Networking.UPnP
 					continue;
 
 				IPInterfaceProperties Properties = Interface.GetIPProperties();
+				HashSet<AddressFamily> GenJoined = new HashSet<AddressFamily>();
 				IPAddress MulticastAddress;
 
 				foreach (UnicastIPAddressInformation UnicastAddress in Properties.UnicastAddresses)
@@ -81,15 +82,25 @@ namespace Waher.Networking.UPnP
 					else
 						continue;
 
-					Outgoing.EnableBroadcast = true;
-					Outgoing.MulticastLoopback = false;
-					Outgoing.Ttl = 30;
-					Outgoing.Client.Bind(new IPEndPoint(UnicastAddress.Address, 0));
+					try
+					{
+						Outgoing.EnableBroadcast = true;
+						Outgoing.MulticastLoopback = false;
+						Outgoing.Ttl = 30;
+						Outgoing.Client.Bind(new IPEndPoint(UnicastAddress.Address, 0));
 
-					if (IsMulticastAddress(MulticastAddress))
-						Outgoing.JoinMulticastGroup(MulticastAddress);
-					else
-						this.Warning("Address provided is not a multi-cast address.");
+						this.JoinMulticastGroup(Outgoing, MulticastAddress, UnicastAddress.Address, Properties);
+					}
+					catch (Exception ex)
+					{
+						Outgoing.Dispose();
+
+						Log.Warning("Unable to search for UPnP devices on network interface: " + ex.Message,
+							new KeyValuePair<string, object>("Interface", Interface.Name),
+							new KeyValuePair<string, object>("Address", UnicastAddress.Address.ToString()));
+
+						continue;
+					}
 
 					IPEndPoint EP = new IPEndPoint(MulticastAddress, ssdpPort);
 					lock (this.ssdpOutgoing)
@@ -119,21 +130,14 @@ namespace Waher.Networking.UPnP
 						Incoming = null;
 					}
 
-					if (!GenIncoming.ContainsKey(Outgoing.Client.AddressFamily))
+					if (!GenIncoming.TryGetValue(Outgoing.Client.AddressFamily, out Incoming))
 					{
-						GenIncoming[Outgoing.Client.AddressFamily] = true;
-
 						try
 						{
 							Incoming = new UdpClient(ssdpPort, Outgoing.Client.AddressFamily)
 							{
 								MulticastLoopback = false
 							};
-
-							if (IsMulticastAddress(MulticastAddress))
-								Incoming.JoinMulticastGroup(MulticastAddress);
-							else
-								this.Warning("Address provided is not a multi-cast address.");
 
 							this.BeginReceiveIncoming(Incoming);
 
@@ -146,9 +150,37 @@ namespace Waher.Networking.UPnP
 						{
 							Incoming = null;
 						}
+
+						GenIncoming[Outgoing.Client.AddressFamily] = Incoming;
+					}
+
+					if (!(Incoming is null) && GenJoined.Add(Outgoing.Client.AddressFamily))
+					{
+						try
+						{
+							this.JoinMulticastGroup(Incoming, MulticastAddress, UnicastAddress.Address, Properties);
+						}
+						catch (Exception)
+						{
+							// Ignore
+						}
 					}
 				}
 			}
+		}
+
+		private void JoinMulticastGroup(UdpClient Client, IPAddress MulticastAddress, IPAddress LocalAddress,
+			IPInterfaceProperties Properties)
+		{
+			// The network interface must be specified. If not, the operating system selects one for the multicast address,
+			// regardless of what address the client is bound to. Joining fails, if that interface is not connected.
+
+			if (!IsMulticastAddress(MulticastAddress))
+				this.Warning("Address provided is not a multi-cast address.");
+			else if (LocalAddress.AddressFamily == AddressFamily.InterNetworkV6)
+				Client.JoinMulticastGroup(Properties.GetIPv6Properties().Index, MulticastAddress);
+			else
+				Client.JoinMulticastGroup(MulticastAddress, LocalAddress);
 		}
 
 		private async void BeginReceiveOutgoing(UdpClient Client)   // Starts parallel task

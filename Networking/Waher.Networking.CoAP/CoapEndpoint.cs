@@ -288,6 +288,8 @@ namespace Waher.Networking.CoAP
 			: base(false, Sniffers)
 		{
 			LinkedList<KeyValuePair<int, bool>> Ports = new LinkedList<KeyValuePair<int, bool>>();
+			Dictionary<IPEndPoint, UdpClient> GenIncoming = new Dictionary<IPEndPoint, UdpClient>();
+			HashSet<string> GenJoined = new HashSet<string>();
 			UdpClient Outgoing;
 			UdpClient Incoming;
 
@@ -328,6 +330,8 @@ namespace Waher.Networking.CoAP
 
 					AddressFamily AddressFamily = Address.AddressFamily;
 					bool IsLoopback = IPAddress.IsLoopback(Address);
+					string InterfaceName = Profile.NetworkAdapter.NetworkAdapterId.ToString();
+					IPInterfaceProperties Properties = null;    // Not available.
 					IPAddress MulticastAddress;
 #else
 			foreach (NetworkInterface Interface in NetworkInterface.GetAllNetworkInterfaces())
@@ -351,6 +355,7 @@ namespace Waher.Networking.CoAP
 					IPAddress Address = UnicastAddress.Address;
 					AddressFamily AddressFamily = Address.AddressFamily;
 					bool IsLoopback = Interface.NetworkInterfaceType == NetworkInterfaceType.Loopback;
+					string InterfaceName = Interface.Name;
 #endif
 					if (AddressFamily == AddressFamily.InterNetwork && Socket.OSSupportsIPv4)
 						MulticastAddress = IPAddress.Parse("224.0.1.187");
@@ -384,15 +389,36 @@ namespace Waher.Networking.CoAP
 								continue;
 							}
 
-							Outgoing.EnableBroadcast = !Encrypted;
-							Outgoing.Client.Bind(new IPEndPoint(Address, 0));
+							try
+							{
+								Outgoing.EnableBroadcast = !Encrypted;
+								Outgoing.Client.Bind(new IPEndPoint(Address, 0));
+							}
+							catch (Exception ex)
+							{
+								Outgoing.Dispose();
+
+								Log.Warning("Unable to use network interface for CoAP: " + ex.Message,
+									new KeyValuePair<string, object>("Interface", InterfaceName),
+									new KeyValuePair<string, object>("Address", Address.ToString()));
+
+								continue;
+							}
 
 							if (!Encrypted)
 							{
-								if (IsMulticastAddress(MulticastAddress))
-									Outgoing.JoinMulticastGroup(MulticastAddress);
-								else
-									this.Warning("Address provided is not a multi-cast address.");
+								try
+								{
+									this.JoinMulticastGroup(Outgoing, MulticastAddress, Address, Properties);
+								}
+								catch (Exception ex)
+								{
+									// Unicast messages can still be sent on the interface.
+
+									Log.Warning("Unable to join CoAP multicast group on network interface: " + ex.Message,
+										new KeyValuePair<string, object>("Interface", InterfaceName),
+										new KeyValuePair<string, object>("Address", Address.ToString()));
+								}
 							}
 
 							IPEndPoint EP = new IPEndPoint(MulticastAddress, Port);
@@ -473,32 +499,47 @@ namespace Waher.Networking.CoAP
 
 							if (!Encrypted)
 							{
-								try
+								IPEndPoint GenEndPoint = new IPEndPoint(AddressFamily == AddressFamily.InterNetworkV6 ?
+									IPAddress.IPv6Any : IPAddress.Any, Port);
+
+								if (!GenIncoming.TryGetValue(GenEndPoint, out Incoming))
 								{
-									Incoming = new UdpClient(Port, AddressFamily)
+									try
 									{
-										//DontFragment = true,
-										MulticastLoopback = false
-									};
+										Incoming = new UdpClient(Port, AddressFamily)
+										{
+											//DontFragment = true,
+											MulticastLoopback = false
+										};
 
-									if (IsMulticastAddress(MulticastAddress))
-										Incoming.JoinMulticastGroup(MulticastAddress);
-									else
-										this.Warning("Address provided is not a multi-cast address.");
+										IncomingClient = new IncomingUdpClient()
+										{
+											Endpoint = this,
+											Client = Incoming,
+											IsLoopback = false
+										};
 
-									IncomingClient = new IncomingUdpClient()
+										IncomingClient.BeginReceive();
+										this.coapIncoming.AddLast(IncomingClient);
+									}
+									catch (Exception)
 									{
-										Endpoint = this,
-										Client = Incoming,
-										IsLoopback = false
-									};
+										Incoming = null;
+									}
 
-									IncomingClient.BeginReceive();
-									this.coapIncoming.AddLast(IncomingClient);
+									GenIncoming[GenEndPoint] = Incoming;
 								}
-								catch (Exception)
+
+								if (!(Incoming is null) && GenJoined.Add(InterfaceName + " " + GenEndPoint.ToString()))
 								{
-									Incoming = null;
+									try
+									{
+										this.JoinMulticastGroup(Incoming, MulticastAddress, Address, Properties);
+									}
+									catch (Exception)
+									{
+										// Ignore
+									}
 								}
 							}
 						}
@@ -509,6 +550,26 @@ namespace Waher.Networking.CoAP
 			this.scheduler = new Scheduler();
 
 			this.Register(new CoreResource(this));
+		}
+
+		private void JoinMulticastGroup(UdpClient Client, IPAddress MulticastAddress, IPAddress LocalAddress,
+			IPInterfaceProperties Properties)
+		{
+			// The network interface must be specified. If not, the operating system selects one for the multicast address,
+			// regardless of what address the client is bound to. Joining fails, if that interface is not connected.
+
+			if (!IsMulticastAddress(MulticastAddress))
+				this.Warning("Address provided is not a multi-cast address.");
+			else if (LocalAddress.AddressFamily == AddressFamily.InterNetworkV6)
+			{
+				// If interface properties are not available, the scope ID is used. It contains the index of the interface
+				// for link-local addresses, and 0 for others, in which case the operating system selects the interface.
+
+				Client.JoinMulticastGroup(Properties?.GetIPv6Properties().Index ?? (int)LocalAddress.ScopeId,
+					MulticastAddress);
+			}
+			else
+				Client.JoinMulticastGroup(MulticastAddress, LocalAddress);
 		}
 
 		private DtlsOverUdp CreateDtls(UdpClient Client, ISniffer[] Sniffers)

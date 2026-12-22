@@ -42,7 +42,8 @@ namespace Waher.Mcp.Models
 			foreach (string FileName in Directory.GetFiles(ModelsFolder, "*.mcp",
 				SearchOption.TopDirectoryOnly))
 			{
-				await Result.Load(FileName);
+				if (IsMcpFile(FileName))
+					await Result.Load(FileName);
 			}
 
 			Result.StartWatcher();
@@ -81,6 +82,15 @@ namespace Waher.Mcp.Models
 			this.watcher.Renamed += this.FileRenamed;
 			this.watcher.Deleted += this.FileDeleted;
 			this.watcher.Changed += this.FileUpdated;
+		}
+
+		private static bool IsMcpFile(string FileName)
+		{
+			string s = Path.GetExtension(FileName);
+			if (s.StartsWith('.'))
+				s = s.Substring(1);
+
+			return string.Compare(s, "mcp", true) == 0;
 		}
 
 		private async Task Load(string FileName)
@@ -145,7 +155,8 @@ namespace Waher.Mcp.Models
 
 		private void FileCreated(object sender, FileSystemEventArgs e)
 		{
-			this.processor?.Queue(new FileCreatedRec(e.FullPath, this));
+			if (IsMcpFile(e.FullPath))
+				this.processor?.Queue(new FileCreatedRec(e.FullPath, this));
 		}
 
 		private class FileCreatedRec : WorkItem
@@ -193,7 +204,8 @@ namespace Waher.Mcp.Models
 
 		private void FileDeleted(object sender, FileSystemEventArgs e)
 		{
-			this.processor?.Queue(new FileDeletedRec(e.FullPath, this));
+			if (IsMcpFile(e.FullPath))
+				this.processor?.Queue(new FileDeletedRec(e.FullPath, this));
 		}
 
 		private class FileDeletedRec : WorkItem
@@ -236,7 +248,15 @@ namespace Waher.Mcp.Models
 
 		private void FileRenamed(object sender, RenamedEventArgs e)
 		{
-			this.processor?.Queue(new FileRenamedRec(e.OldFullPath, e.FullPath, this));
+			if (IsMcpFile(e.OldFullPath))
+			{
+				if (IsMcpFile(e.FullPath))
+					this.processor?.Queue(new FileRenamedRec(e.OldFullPath, e.FullPath, this));
+				else
+					this.processor?.Queue(new FileDeletedRec(e.OldFullPath, this));
+			}
+			else if (IsMcpFile(e.FullPath))
+				this.processor?.Queue(new FileCreatedRec(e.FullPath, this));
 		}
 
 		private class FileRenamedRec : WorkItem
@@ -294,7 +314,8 @@ namespace Waher.Mcp.Models
 
 		private void FileUpdated(object sender, FileSystemEventArgs e)
 		{
-			this.processor?.Queue(new FileUpdatedRec(e.FullPath, this));
+			if (IsMcpFile(e.FullPath))
+				this.processor?.Queue(new FileUpdatedRec(e.FullPath, this));
 		}
 
 		private class FileUpdatedRec : WorkItem
@@ -312,9 +333,6 @@ namespace Waher.Mcp.Models
 			{
 				try
 				{
-					McpServerModel Model = await McpServerModel.Create(this.fileName,
-						this.manager.server, this.manager.snifferSet);
-
 					lock (this.manager.models)
 					{
 						if (this.manager.models.TryGetValue(this.fileName,
@@ -327,10 +345,25 @@ namespace Waher.Mcp.Models
 							this.manager.server.Unregister(Prev);
 							Prev.Dispose();
 						}
+					}
 
-						this.manager.models[Model.FileName] = Model;
+					McpServerModel Model = await McpServerModel.Create(this.fileName,
+						this.manager.server, this.manager.snifferSet);
 
-						Log.Notice("Starting MCP server model.", this.fileName);
+					lock (this.manager.models)
+					{
+						if (this.manager.models.ContainsKey(Model.FileName))
+						{
+							Model.Dispose();
+							this.manager.server.Unregister(Model);
+							Log.Error("MCP server model conflict.", this.fileName);
+						}
+						else
+						{
+							this.manager.models[Model.FileName] = Model;
+
+							Log.Notice("Starting MCP server model.", this.fileName);
+						}
 					}
 				}
 				catch (Exception ex)

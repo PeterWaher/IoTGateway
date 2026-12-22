@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Waher.Networking.HTTP;
 using Waher.Persistence;
@@ -61,13 +62,22 @@ namespace Waher.IoTGateway.Setup.Databases
 					Types.SetProperty(MongoClientSettings, "Credential", MongoCredential);
 				}
 
-				IDatabaseProvider MongoDBProvider = Types.CreateObject("Waher.Persistence.MongoDB.MongoDBProvider", MongoClientSettings,
-					MongoDBSettings.Database, MongoDBSettings.DefaultCollection) as IDatabaseProvider;
-
-				Database.Register(MongoDBProvider, true);
+				Database.Register(CreateProvider(MongoClientSettings, MongoDBSettings.Database, MongoDBSettings.DefaultCollection,
+					Convert.FromBase64String(MongoDBSettings.EncryptionKey)), true);
 			}
 
 			return Task.CompletedTask;
+		}
+
+		private static IDatabaseProvider CreateProvider(object MongoClientSettings, string DatabaseName, string DefaultCollection,
+			byte[] EncryptionKey)
+		{
+			object Options = Types.CreateObject("Waher.Persistence.MongoDB.MongoDBProviderOptions");
+			Types.SetProperty(Options, "GuidObjectIds", true);    // Same representation of Object IDs as in the internal database.
+			Types.SetProperty(Options, "EncryptionKey", EncryptionKey);
+
+			return (IDatabaseProvider)Types.CreateObject("Waher.Persistence.MongoDB.MongoDBProvider", MongoClientSettings,
+				DatabaseName, DefaultCollection, Options);
 		}
 
 		private static void SetServer(object Settings, string HostName, int? Port)
@@ -111,14 +121,16 @@ namespace Waher.IoTGateway.Setup.Databases
 				!Form.TryGetValue("PortNumber", out Obj) ||
 				!(Obj is string PortNumberString) ||
 				!(Settings is MongoDBSettings MongoDBSettings) ||
-				(Form.TryGetValue("UseTls", out object UseTls) && !(UseTls is bool)))
+				(Form.TryGetValue("UseTls", out object UseTls) && !(UseTls is bool)) ||
+				(Form.TryGetValue("EncryptionKey", out object EncryptionKey) && !(EncryptionKey is string)))
 			{
 				throw new BadRequestException();
 			}
 
 			(string Message, string _, string _) = await this.Test(HostName, DatabaseName, 
 				DefaultCollection, UserName, Password, PortNumberString, 
-				(bool?)UseTls ?? MongoDBSettings.UseTls, Save, MongoDBSettings);
+				(bool?)UseTls ?? MongoDBSettings.UseTls, (string)EncryptionKey ?? MongoDBSettings.EncryptionKey,
+				Save, MongoDBSettings);
 
 			if (!string.IsNullOrEmpty(Message))
 				throw new BadRequestException(Message);
@@ -154,8 +166,13 @@ namespace Waher.IoTGateway.Setup.Databases
 		/// </summary>
 		public const string MONGO_DB_PORT = nameof(MONGO_DB_PORT);
 
+		/// <summary>
+		/// Environment variable name for the Base64-encoded 32-byte key used to encrypt sensitive properties stored in MongoDB.
+		/// </summary>
+		public const string MONGO_DB_ENCRYPTION_KEY = nameof(MONGO_DB_ENCRYPTION_KEY);
+
 		private async Task<(string, string, string)> Test(string HostName, string DatabaseName, string DefaultCollection, string UserName, string Password,
-			string PortNumberString, bool UseTls, bool Save, MongoDBSettings Settings)
+			string PortNumberString, bool UseTls, string EncryptionKey, bool Save, MongoDBSettings Settings)
 		{
 			try
 			{
@@ -167,6 +184,25 @@ namespace Waher.IoTGateway.Setup.Databases
 					return ("Invalid Port Number.", MONGO_DB_PORT, PortNumberString);
 				else
 					PortNumber = i;
+
+				byte[] Key;
+
+				if (string.IsNullOrEmpty(EncryptionKey))
+					Key = Gateway.NextBytes(32);
+				else
+				{
+					try
+					{
+						Key = Convert.FromBase64String(EncryptionKey);
+					}
+					catch (FormatException)
+					{
+						Key = null;
+					}
+
+					if (Key?.Length != 32)
+						return ("Invalid encryption key. It must be a Base64-encoded 32-byte key.", MONGO_DB_ENCRYPTION_KEY, string.Empty);
+				}
 
 				object MongoClientSettings = Types.CreateObject("MongoDB.Driver.MongoClientSettings");
 				Types.SetProperty(MongoClientSettings, "ApplicationName", Gateway.ApplicationName);
@@ -201,6 +237,23 @@ namespace Waher.IoTGateway.Setup.Databases
 				await (Task)Types.CallStatic("Waher.Persistence.MongoDB.MongoDBProvider", "TestConnection",
 					MongoClientSettings, DatabaseName);
 
+				IDatabaseProvider Provider = CreateProvider(MongoClientSettings, DatabaseName, DefaultCollection, Key);
+				try
+				{
+					// If the database is already in use, it must be possible to read the configurations stored in it.
+
+					await Provider.Find<SystemConfiguration>(0, int.MaxValue);
+				}
+				catch (CryptographicException)
+				{
+					return ("The database is already in use, and contains information encrypted with another key. Provide the encryption key " +
+						"used by the installation that stored the information, or use another database.", MONGO_DB_ENCRYPTION_KEY, string.Empty);
+				}
+				finally
+				{
+					(Provider as IDisposable)?.Dispose();
+				}
+
 				if (Save)
 				{
 					Settings.Host = HostName;
@@ -210,6 +263,7 @@ namespace Waher.IoTGateway.Setup.Databases
 					Settings.Password = Password;
 					Settings.Database = DatabaseName;
 					Settings.DefaultCollection = DefaultCollection;
+					Settings.EncryptionKey = EncryptionKey;
 				}
 			}
 			catch (Exception ex)
@@ -236,17 +290,19 @@ namespace Waher.IoTGateway.Setup.Databases
 
 			if (!Configuration.TryGetEnvironmentVariable(MONGO_DB_NAME, true, out string Name) ||
 				!Configuration.TryGetEnvironmentVariable(MONGO_DB_USER, true, out string User) ||
-				!Configuration.TryGetEnvironmentVariable(MONGO_DB_PASSWORD, true, out string Password) ||
-				!Configuration.TryGetEnvironmentVariable(MONGO_DB_PORT, true, out string Port))
+				!Configuration.TryGetEnvironmentVariable(MONGO_DB_PASSWORD, true, out string Password))
 			{
 				return false;
 			}
+
+			Configuration.TryGetEnvironmentVariable(MONGO_DB_PORT, false, out string Port);
+			Configuration.TryGetEnvironmentVariable(MONGO_DB_ENCRYPTION_KEY, false, out string EncryptionKey);
 
 			if (!Configuration.TryGetEnvironmentVariable(MONGO_DB_DEFAULT, false, out string Default))
 				Default = "Default";
 
 			(string Message, string Parameter, string Value) = await this.Test(Host, Name, Default, User, Password, Port,
-				MongoDBSettings.UseTls, true, MongoDBSettings);
+				MongoDBSettings.UseTls, EncryptionKey, true, MongoDBSettings);
 
 			if (!string.IsNullOrEmpty(Message))
 			{

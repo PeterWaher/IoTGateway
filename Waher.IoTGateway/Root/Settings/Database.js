@@ -37,7 +37,7 @@
     xhttp.send(Control.value);
 }
 
-function TestSettings(Save)
+function TestSettings(Save, GoToNext)
 {
     var xhttp = new XMLHttpRequest();
     xhttp.onreadystatechange = function ()
@@ -52,7 +52,15 @@ function TestSettings(Save)
                 document.getElementById("Restart").style.display = xhttp.responseText === "2" ? "block" : "none";
 
                 if (Save)
-                    Next();
+                {
+                    if (GoToNext)
+                        Next();
+                    else
+                    {
+                        document.getElementById("Ok").style.display = "none";
+                        Popup.Alert("Database settings have been successfully updated.");
+                    }
+                }
             }
             else
             {

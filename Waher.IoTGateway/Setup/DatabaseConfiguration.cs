@@ -144,7 +144,12 @@ namespace Waher.IoTGateway.Setup
 			IDatabasePlugin Plugin = this.DatabasePlugin;
 
 			if (!(Plugin is null))
+			{
+				if (this.databasePluginSettings?.GenerateMissingValues() ?? false)
+					await this.UpdateInDatabase();
+
 				await Plugin.ConfigureSettings(this.databasePluginSettings);
+			}
 		}
 
 		/// <summary>
@@ -184,6 +189,11 @@ namespace Waher.IoTGateway.Setup
 		/// Minimum required privilege for a user to be allowed to change the configuration defined by the class.
 		/// </summary>
 		protected override string ConfigPrivilege => "Admin.Data.Database";
+
+		/// <summary>
+		/// If the service needs to be restarted, before another database can be used.
+		/// </summary>
+		private static bool RestartRequired => Database.Locked || !Gateway.Configuring;
 
 		private async Task SelectDatabase(HttpRequest Request, HttpResponse Response)
 		{
@@ -262,7 +272,7 @@ namespace Waher.IoTGateway.Setup
 				{ "html", Html },
 				{ "isDone", this.Step >= 1 },
 				{ "hasSettings", HasSettings },
-				{ "restart", Database.Locked }
+				{ "restart", RestartRequired }
 			}, false));
 		}
 
@@ -300,12 +310,16 @@ namespace Waher.IoTGateway.Setup
 			if (Save)
 			{
 				this.Step = 1;
-				await Gateway.InternalDatabase.Update(this);
+
+				if (Gateway.Configuring)
+					await Gateway.InternalDatabase.Update(this);
+				else
+					await this.MakeCompleted();    // Another database can have been selected.
 			}
 
 			Response.ContentType = PlainTextCodec.DefaultContentType;
 
-			if (Database.Locked)
+			if (RestartRequired)
 				await Response.Write("2");
 			else
 				await Response.Write("1");

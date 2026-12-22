@@ -43,6 +43,7 @@ namespace Waher.IoTGateway.Setup
 		/// </summary>
 		protected readonly bool mapObjectIds;
 
+		private readonly HashSet<string> mappedObjectIds;
 		private readonly string fileName;
 		private readonly int objectIdByteCount;
 		private long nrCollections = 0;
@@ -66,11 +67,13 @@ namespace Waher.IoTGateway.Setup
 			if ((this.objectIdByteCount = Database.Provider.ObjectIdByteCount) < 16)
 			{
 				this.objectIdMap = ObjectIdMap ?? new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+				this.mappedObjectIds = new HashSet<string>(this.objectIdMap.Values);
 				this.mapObjectIds = true;
 			}
 			else
 			{
 				this.objectIdMap = null;
+				this.mappedObjectIds = null;
 				this.mapObjectIds = false;
 			}
 		}
@@ -295,71 +298,42 @@ namespace Waher.IoTGateway.Setup
 			this.typeName = TypeName;
 			this.nrObjects++;
 
-			return Task.FromResult(ObjectId);
+			return Task.FromResult(this.objectId);
 		}
 
+		/// <summary>
+		/// Maps an Object ID in the backup file to an Object ID that can be used in the database. If the database uses Object IDs with
+		/// less than 16 bytes, they are represented as GUIDs, where the last bytes are zero.
+		/// </summary>
+		/// <param name="ObjectId">Object ID in backup file.</param>
+		/// <returns>Object ID to use in database.</returns>
 		private string MapObjectId(string ObjectId)
 		{
-			if (this.mapObjectIds)
-			{
-				string ObjectId0 = ObjectId;
+			if (!this.mapObjectIds || string.IsNullOrEmpty(ObjectId))
+				return ObjectId;
 
-				if (!this.objectIdMap.TryGetValue(ObjectId0, out ObjectId))
-				{
-					byte[] A;
-					int i, c;
+			if (this.objectIdMap.TryGetValue(ObjectId, out string MappedId))
+				return MappedId;
 
-					if (System.Guid.TryParse(ObjectId0, out Guid Guid))
-						A = Guid.ToByteArray();
-					else
-						A = Hashes.StringToBinary(ObjectId0);
+			byte[] A;
 
-					if (!(A is null) && (c = A.Length) != this.objectIdByteCount)
-					{
-						if (c > this.objectIdByteCount)
-						{
-							if (c == 16)
-							{
-								for (i = this.objectIdByteCount; i < c; i++)
-									A[i] = 0;
+			if (System.Guid.TryParse(ObjectId, out Guid Guid))
+				A = Guid.ToByteArray();
+			else
+				A = Hashes.StringToBinary(ObjectId);
 
-								ObjectId = new Guid(A).ToString();
-							}
-							else
-							{
-								Array.Resize(ref A, this.objectIdByteCount);
-								ObjectId = Hashes.BinaryToString(A);
-							}
-						}
-						else
-						{
-							Array.Resize(ref A, this.objectIdByteCount);
+			if (A is null)
+				return ObjectId;
 
-							if (this.objectIdByteCount == 16)
-								ObjectId = new Guid(A).ToString();
-							else
-								ObjectId = Hashes.BinaryToString(A);
-						}
+			Array.Resize(ref A, this.objectIdByteCount);    // Truncates Object ID, if necessary.
+			Array.Resize(ref A, 16);    // Appends zeroes.
 
-						while (this.objectIdMap.ContainsKey(ObjectId))
-						{
-							if (this.objectIdByteCount == 16)
-								ObjectId = Guid.NewGuid().ToString();
-							else
-							{
-								A = Gateway.NextBytes(this.objectIdByteCount);
-								ObjectId = Hashes.BinaryToString(A);
-							}
-						}
+			while (!this.mappedObjectIds.Add(MappedId = new Guid(A).ToString()))
+				Gateway.NextBytes(this.objectIdByteCount).CopyTo(A, 0);    // Truncated Object ID already in use.
 
-						this.objectIdMap[ObjectId0] = ObjectId;
-					}
-					else
-						ObjectId = ObjectId0;
-				}
-			}
+			this.objectIdMap[ObjectId] = MappedId;
 
-			return ObjectId;
+			return MappedId;
 		}
 
 		/// <summary>

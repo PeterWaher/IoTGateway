@@ -1,4 +1,5 @@
-﻿using Waher.Content;
+﻿using System;
+using Waher.Content;
 using Waher.Persistence;
 using Waher.Persistence.Attributes;
 
@@ -14,6 +15,7 @@ namespace Waher.IoTGateway.Setup.Databases
 		private string defaultCollection = "Default";
 		private string userName = string.Empty;
 		private string password = string.Empty;
+		private string encryptionKey = string.Empty;
 		private int? port = null;
 		private bool useTls = false;
 
@@ -96,8 +98,33 @@ namespace Waher.IoTGateway.Setup.Databases
 		}
 
 		/// <summary>
+		/// Base64-encoded 32-byte key, used to encrypt sensitive properties before they are stored in the database. Installations
+		/// sharing the same database must use the same key. If empty, a new key is generated when the database is configured.
+		/// </summary>
+		[Encrypted(64)]
+		public string EncryptionKey
+		{
+			get => this.encryptionKey;
+			set => this.encryptionKey = value;
+		}
+
+		/// <summary>
 		/// Array of properties that are encrypted.
 		/// </summary>
-		public string[] EncryptedProperties => new string[] { nameof(this.Password) };
+		public string[] EncryptedProperties => new string[] { nameof(this.Password), nameof(this.EncryptionKey) };
+
+		/// <summary>
+		/// Generates values for settings that are required, but have not been provided.
+		/// </summary>
+		/// <returns>If settings were changed, and need to be saved before they are used.</returns>
+		public override bool GenerateMissingValues()
+		{
+			if (!string.IsNullOrEmpty(this.encryptionKey))
+				return false;
+
+			this.encryptionKey = Convert.ToBase64String(Gateway.NextBytes(32));
+
+			return true;
+		}
 	}
 }

@@ -51,15 +51,15 @@ foreach PluginType in Waher.Runtime.Inventory.Types.GetTypesImplementingInterfac
 </div>
 
 <p id="Fail" class="error" style="display:none">Unable to connect to database. Check settings and try again.</p>
-<p id="Ok" class="message" style="display:none">Database connection successful. Press the Next button to save settings and continue.</p>
+<p id="Ok" class="message" style="display:none">Database connection successful. Press the {{Configuring?"Next button to save settings and continue":"OK button to save settings"}}.</p>
 <p id="Restart" class="error" style="display:none">You will need to restart the service or computer before the changes come into effect.</p>
 
 <p>
-<button id="TestButton" type='button' onclick='TestSettings(false)' style='display:{{HasSettings?"inline":"none"}}'>Test</button>
+<button id="TestButton" type='button' onclick='TestSettings(false,false)' style='display:{{HasSettings?"inline":"none"}}'>Test</button>
 {{if Configuring then ]]
-<button id='NextButton' type='button' onclick='TestSettings(true)' style='display:((Config.Step>0?"inline":"none"))'>Next</button>
+<button id='NextButton' type='button' onclick='TestSettings(true,true)' style='display:((Config.Step>0?"inline":"none"))'>Next</button>
 [[ else ]]
-<button id='NextButton' type='button' onclick='TestSettings(true)' style='display:((Config.Step>0?"inline":"none"))'>OK</button>
+<button id='NextButton' type='button' onclick='TestSettings(true,false)' style='display:((Config.Step>0?"inline":"none"))'>OK</button>
 [[}}
 </p>
 

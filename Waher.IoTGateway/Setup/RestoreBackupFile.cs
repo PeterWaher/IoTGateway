@@ -87,24 +87,7 @@ namespace Waher.IoTGateway.Setup
 		/// <returns>If export can continue.</returns>
 		public override async Task<bool> EndCollection()
 		{
-			int c = this.objects.Count;
-			if (c > 0)
-			{
-				try
-				{
-					await Database.Provider.Insert(this.objects);
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-					this.nrObjectsFailed += this.objects.Count;
-				}
-
-				this.objects.Clear();
-
-				this.nrObjectsInBulk += c;
-			}
-
+			await this.InsertObjects();
 			await Database.EndBulk();
 
 			return await base.EndCollection();
@@ -144,22 +127,10 @@ namespace Waher.IoTGateway.Setup
 				this.objects.Add(this.obj);
 				this.obj = null;
 
-				int c = this.objects.Count;
-				if (c >= 100)
+				if (this.objects.Count >= 100)
 				{
-					try
-					{
-						await Database.Provider.Insert(this.objects);
-					}
-					catch (Exception ex)
-					{
-						Log.Exception(ex);
-						this.nrObjectsFailed += this.objects.Count;
-					}
+					await this.InsertObjects();
 
-					this.objects.Clear();
-
-					this.nrObjectsInBulk += c;
 					if (this.nrObjectsInBulk >= 1000)
 					{
 						await Database.EndBulk();
@@ -170,6 +141,39 @@ namespace Waher.IoTGateway.Setup
 			}
 
 			return await base.EndObject();
+		}
+
+		private async Task InsertObjects()
+		{
+			int c = this.objects.Count;
+			if (c == 0)
+				return;
+
+			try
+			{
+				await Database.Provider.Insert(this.objects);
+			}
+			catch (Exception)
+			{
+				// An object that cannot be inserted should not affect the other objects.
+
+				foreach (GenericObject Obj in this.objects)
+				{
+					try
+					{
+						if (await Database.Provider.TryLoadObject<GenericObject>(this.collectionName, Obj.ObjectId) is null)
+							await Database.Provider.Insert(new object[] { Obj });    // Object already has an Object ID.
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+						this.nrObjectsFailed++;
+					}
+				}
+			}
+
+			this.objects.Clear();
+			this.nrObjectsInBulk += c;
 		}
 
 		/// <summary>
@@ -243,7 +247,7 @@ namespace Waher.IoTGateway.Setup
 			if (!await base.StartEntry(ObjectId, TypeName, EntryType, EntryTimestamp))
 				return false;
 
-			this.obj = new GenericObject(this.collectionName, TypeName, string.IsNullOrEmpty(ObjectId) ? Guid.Empty : Guid.Parse(ObjectId));
+			this.obj = new GenericObject(this.collectionName, TypeName, string.IsNullOrEmpty(this.objectId) ? Guid.Empty : Guid.Parse(this.objectId));
 			this.entryType = EntryType;
 			
 			return true;
@@ -259,22 +263,30 @@ namespace Waher.IoTGateway.Setup
 				await Database.Provider.Clear(this.collectionName);
 			else if (!(this.obj is null))
 			{
-				GenericObject Obj2 = await Database.Provider.TryLoadObject<GenericObject>(this.collectionName, this.objectId);
-
-				switch (this.entryType)
+				try
 				{
-					case EntryType.New:
-					case EntryType.Update:
-						if (Obj2 is null)
-							await Database.Provider.Insert(this.obj);
-						else if (!Obj2.Equals(this.obj))
-							await Database.Provider.Update(this.obj);
-						break;
+					GenericObject Obj2 = await Database.Provider.TryLoadObject<GenericObject>(this.collectionName, this.objectId);
 
-					case EntryType.Delete:
-						if (!(Obj2 is null))
-							await Database.Provider.Delete(Obj2);
-						break;
+					switch (this.entryType)
+					{
+						case EntryType.New:
+						case EntryType.Update:
+							if (Obj2 is null)
+								await Database.Provider.Insert(new object[] { this.obj });    // Object already has an Object ID.
+							else if (!Obj2.Equals(this.obj))
+								await Database.Provider.Update(this.obj);
+							break;
+
+						case EntryType.Delete:
+							if (!(Obj2 is null))
+								await Database.Provider.Delete(Obj2);
+							break;
+					}
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+					this.nrObjectsFailed++;
 				}
 
 				this.obj = null;

@@ -200,14 +200,22 @@ namespace Waher.IoTGateway.Setup
 			this.updated = DateTime.Now;
 
 			if (!ReloadConfiguration)
-			{
-				if (this.Priority <= 0)
-					await Gateway.InternalDatabase.Update(this);
-				else
-					await Database.Update(this);
-			}
+				await this.UpdateInDatabase();
 
 			this.completionSource?.TrySetResult(ReloadConfiguration);
+		}
+
+		/// <summary>
+		/// Updates the configuration in the database where it is stored. Configurations that precede, or perform, the selection of
+		/// database (i.e. with a non-positive <see cref="Priority"/>) are stored in the internal database. All others are stored in
+		/// the selected database.
+		/// </summary>
+		internal Task UpdateInDatabase()
+		{
+			if (this.Priority <= 0)
+				return Gateway.InternalDatabase.Update(this);
+			else
+				return Database.Update(this);
 		}
 
 		/// <summary>

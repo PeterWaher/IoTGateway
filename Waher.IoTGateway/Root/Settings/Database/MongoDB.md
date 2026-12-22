@@ -40,4 +40,9 @@ Login: /Login.md
 <input id="Password" name="Password" type="password" value="{{Settings.Password}}"/>
 </p>
 
+<p>
+<label for="EncryptionKey">Encryption Key:</label> (Leave empty to generate a new key)  
+<input id="EncryptionKey" name="EncryptionKey" type="text" autocomplete="off" value="{{Settings.EncryptionKey}}"/>
+</p>
+
 </fieldset>

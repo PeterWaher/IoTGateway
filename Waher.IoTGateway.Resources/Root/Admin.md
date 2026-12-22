@@ -5,6 +5,7 @@ Author: Peter Waher
 Copyright: /Copyright.md
 Master: /Master.md
 CSS: /Admin.cssx
+JavaScript: /Events.js
 JavaScript: /TargetBlank.js
 JavaScript: /Sniffers/Sniffer.js
 UserVariable: User

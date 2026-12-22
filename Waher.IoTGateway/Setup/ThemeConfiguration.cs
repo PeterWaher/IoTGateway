@@ -62,14 +62,8 @@ namespace Waher.IoTGateway.Setup
 			string Host = DomainSettings.IsAlternativeDomain(HostReference.Host);
 			if (string.IsNullOrEmpty(Host))
 				return this.themeId;
-
-			lock (themeDefinitions)
-			{
-				if (themeDefinitions.TryGetValue(Host, out ThemeDefinition Def))
-					return Def.Id;
-				else
-					return this.themeId;
-			}
+			else
+				return Theme.GetTheme(Host)?.Id ?? this.themeId;
 		}
 
 		/// <summary>
@@ -295,8 +289,42 @@ namespace Waher.IoTGateway.Setup
 				new KeyValuePair<string, object>("cssUrl", Def.CSSX),
 			}, false), true, "User");
 
+			// Other tabs are reloaded, as they can contain theme-dependent content apart from
+			// their style sheets.
+
+			await ClientEvents.PushEvent(GetOtherTabIDs(TabID, Def), "Reload", string.Empty);
+
 			Response.StatusCode = 200;
 			Response.StatusMessage = "OK";
+		}
+
+		/// <summary>
+		/// Gets the Tab IDs of other open tabs, that display pages using a given theme.
+		/// </summary>
+		/// <param name="TabID">Tab ID of the tab where the theme was selected.</param>
+		/// <param name="Definition">Theme definition.</param>
+		/// <returns>Tab IDs</returns>
+		private static string[] GetOtherTabIDs(string TabID, ThemeDefinition Definition)
+		{
+			List<string> Result = new List<string>();
+
+			foreach (string TabID2 in ClientEvents.GetTabIDs())
+			{
+				if (TabID2 == TabID)
+					continue;
+
+				Uri Uri = ClientEvents.GetTabIDInformation(TabID2)?.Uri;
+				if (Uri is null)
+					continue;
+
+				string Host = DomainSettings.IsAlternativeDomain(Uri.Host);
+				ThemeDefinition Def = string.IsNullOrEmpty(Host) ? Theme.CurrentTheme : Theme.GetTheme(Host);
+
+				if (Def == Definition)
+					Result.Add(TabID2);
+			}
+
+			return Result.ToArray();
 		}
 
 		/// <summary>

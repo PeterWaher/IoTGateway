@@ -24,6 +24,8 @@ using Waher.Runtime.Inventory;
 using Waher.Security.SHA3;
 using static System.Environment;
 
+#nullable enable
+
 namespace Waher.Utility.Install
 {
 	/// <summary>
@@ -118,13 +120,13 @@ namespace Waher.Utility.Install
 				Dictionary<string, bool> ExcludeCategories = new(StringComparer.InvariantCultureIgnoreCase);
 				LinkedList<KeyValuePair<string, string>> Packages = new();
 				List<string> ManifestFiles = new();
-				string ProgramDataFolder = null;
-				string AlternativeDataFolder = null;
-				string ServerApplication = null;
-				string AppFolder = null;
-				string PackageFile = null;
-				string DockerFile = null;
-				string EnvironmentFile = null;
+				string? ProgramDataFolder = null;
+				string? AlternativeDataFolder = null;
+				string? ServerApplication = null;
+				string? AppFolder = null;
+				string? PackageFile = null;
+				string? DockerFile = null;
+				string? EnvironmentFile = null;
 				string Key = string.Empty;
 				string Suffix = string.Empty;
 				string ServiceName = string.Empty;
@@ -381,8 +383,8 @@ namespace Waher.Utility.Install
 
 				if (string.IsNullOrEmpty(DockerFile))
 				{
-					Mutex GatewayRunning = null;
-					Mutex StartingServer = null;
+					Mutex? GatewayRunning = null;
+					Mutex? StartingServer = null;
 					bool GatewayRunningLocked = false;
 					bool StartingServerLocked = false;
 
@@ -468,7 +470,7 @@ namespace Waher.Utility.Install
 					if (Packages.First is not null)
 						throw new Exception("Docker files are generated from manifest files, not package files.");
 
-					if (string.IsNullOrEmpty(ServerApplication))
+					if (string.IsNullOrEmpty(ServerApplication) || AppFolder is null)
 						throw new Exception("Missing server application.");
 
 					AppFolder = AppFolder.Replace(Path.DirectorySeparatorChar, '/');
@@ -607,7 +609,7 @@ namespace Waher.Utility.Install
 						DockerOutput.WriteLine();
 					}
 
-					string DockerFileFolder = Path.GetDirectoryName(Path.GetFullPath(DockerFile));
+					string DockerFileFolder = GetFolderName(Path.GetFullPath(DockerFile));
 					Dictionary<string, Dictionary<string, string>> FilesPerDestinationFolder = [];
 					bool HasContentFiles = false;
 
@@ -639,6 +641,9 @@ namespace Waher.Utility.Install
 
 					if (HasContentFiles && AlternativeDataFolder != ProgramDataFolder)
 					{
+						if (ProgramDataFolder is null)
+							throw new Exception("Missing program data folder.");
+
 						WriteCommand(DockerOutput, "RUN", "cp", new string[]
 						{
 							"-ru", AlternativeDataFolder + ".", ProgramDataFolder
@@ -721,7 +726,7 @@ namespace Waher.Utility.Install
 
 		private static void WriteCommand(StreamWriter DockerOutput, string DockerCommand,
 			string Command, string[] Arguments, string AppFolder, string ServerApplication,
-			string ProgramDataFolder, string AlternativeDataFolder)
+			string? ProgramDataFolder, string AlternativeDataFolder)
 		{
 			DockerOutput.Write(DockerCommand);
 			DockerOutput.Write(" [\"");
@@ -776,7 +781,7 @@ namespace Waher.Utility.Install
 		/// <param name="ServerApplication">Server application.</param>
 		/// <param name="Timeout">Maximum time to wait, in milliseconds.</param>
 		/// <param name="Verbose">If waiting should be reported on the console.</param>
-		private static void WaitForServerToExit(string ServerApplication, int Timeout, bool Verbose)
+		private static void WaitForServerToExit(string? ServerApplication, int Timeout, bool Verbose)
 		{
 			if (string.IsNullOrEmpty(ServerApplication))
 				return;
@@ -830,7 +835,7 @@ namespace Waher.Utility.Install
 				{
 					if (!Result.HasValue && P.Id != CurrentProcessId)
 					{
-						string FileName = GetProcessFileName(P);
+						string? FileName = GetProcessFileName(P);
 
 						if (string.IsNullOrEmpty(FileName))
 						{
@@ -885,7 +890,7 @@ namespace Waher.Utility.Install
 		/// </summary>
 		/// <param name="P">Process.</param>
 		/// <returns>File name, or null if not available.</returns>
-		private static string GetProcessFileName(Process P)
+		private static string? GetProcessFileName(Process P)
 		{
 			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 			{
@@ -938,9 +943,9 @@ namespace Waher.Utility.Install
 		/// A loaded assembly stays locked until the utility exits, and could then not be replaced or removed.
 		/// </summary>
 		/// <param name="FileName">File name.</param>
-		/// <param name="References">Names of referenced assemblies, or null if the file is not an assembly.</param>
+		/// <param name="References">Names of referenced assemblies. Empty if the file is not an assembly.</param>
 		/// <returns>Assembly name, or null if the file is not an assembly.</returns>
-		private static AssemblyName ReadAssemblyName(string FileName, out AssemblyName[] References)
+		private static AssemblyName? ReadAssemblyName(string FileName, out AssemblyName[] References)
 		{
 			using PEReader Reader = new(File.OpenRead(FileName));
 
@@ -960,8 +965,20 @@ namespace Waher.Utility.Install
 				}
 			}
 
-			References = null;
+			References = Array.Empty<AssemblyName>();
 			return null;
+		}
+
+		/// <summary>
+		/// Gets the name of the folder containing a file.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		/// <returns>Folder name. Empty, if the file name does not contain a folder.</returns>
+		/// <exception cref="Exception">If the file name refers to a root folder.</exception>
+		private static string GetFolderName(string FileName)
+		{
+			return Path.GetDirectoryName(FileName) ??
+				throw new Exception("Not a valid file name: " + FileName);
 		}
 
 		public static AssemblyName GetAssemblyName(string ServerApplication)
@@ -1001,7 +1018,7 @@ namespace Waher.Utility.Install
 			return DepsJsonFileName + ".deps.json";
 		}
 
-		public static void Install(string ManifestFile, string ServerApplication, string ProgramDataFolder, bool ContentOnly,
+		public static void Install(string ManifestFile, string? ServerApplication, string? ProgramDataFolder, bool ContentOnly,
 			Dictionary<string, bool> ExcludeCategories)
 		{
 			// Same code as for custom action InstallManifest in Waher.IoTGateway.Installers
@@ -1026,9 +1043,9 @@ namespace Waher.Utility.Install
 			if (!File.Exists(ServerApplication))
 				throw new Exception("Server application not found: " + ServerApplication);
 
-			Dictionary<string, object> Deps;
-			AssemblyName ServerName;
-			string DepsJsonFileName;
+			Dictionary<string, object>? Deps;
+			AssemblyName? ServerName;
+			string? DepsJsonFileName;
 
 			if (ContentOnly)
 			{
@@ -1060,8 +1077,8 @@ namespace Waher.Utility.Install
 			}
 
 			XmlElement Module = LoadManifestFile(ManifestFile);
-			string SourceFolder = Path.GetDirectoryName(ManifestFile);
-			string AppFolder = Path.GetDirectoryName(ServerApplication);
+			string SourceFolder = GetFolderName(ManifestFile);
+			string AppFolder = GetFolderName(ServerApplication);
 			string DestManifestFileName = Path.Combine(AppFolder, Path.GetFileName(ManifestFile));
 
 			CopyFileWithOptions(ManifestFile, DestManifestFileName, null, CopyOptions.Always);
@@ -1105,11 +1122,11 @@ namespace Waher.Utility.Install
 						if (SourceFileName.EndsWith(".exe", StringComparison.CurrentCultureIgnoreCase) ||
 							SourceFileName.EndsWith(".dll", StringComparison.CurrentCultureIgnoreCase))
 						{
-							AssemblyName AN = ReadAssemblyName(SourceFileName, out AssemblyName[] References);
-							if (AN is null)
+							AssemblyName? AN = ReadAssemblyName(SourceFileName, out AssemblyName[] References);
+							if (AN?.Name is null || AN.Version is null)
 								continue;   // Not an assembly that needs to be registered in the deps.json file.
 
-							if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)
+							if (Deps is not null && Deps.TryGetValue("targets", out object? Obj) && Obj is Dictionary<string, object> Targets)
 							{
 								foreach (KeyValuePair<string, object> P in Targets)
 								{
@@ -1117,9 +1134,9 @@ namespace Waher.Utility.Install
 									{
 										foreach (KeyValuePair<string, object> P2 in Target)
 										{
-											if (P2.Key.StartsWith(ServerName.Name + "/") &&
+											if (P2.Key.StartsWith(ServerName?.Name + "/") &&
 												P2.Value is Dictionary<string, object> App &&
-												App.TryGetValue("dependencies", out object Obj2) &&
+												App.TryGetValue("dependencies", out object? Obj2) &&
 												Obj2 is Dictionary<string, object> Dependencies)
 											{
 												Dependencies[AN.Name] = AN.Version.ToString();
@@ -1130,7 +1147,10 @@ namespace Waher.Utility.Install
 										Dictionary<string, object> Dependencies2 = new();
 
 										foreach (AssemblyName Dependency in References)
-											Dependencies2[Dependency.Name] = Dependency.Version.ToString();
+										{
+											if (Dependency.Name is not null && Dependency.Version is not null)
+												Dependencies2[Dependency.Name] = Dependency.Version.ToString();
+										}
 
 										Dictionary<string, object> Runtime = new()
 										{
@@ -1146,7 +1166,7 @@ namespace Waher.Utility.Install
 								}
 							}
 
-							if (Deps is not null && Deps.TryGetValue("libraries", out object Obj3) && Obj3 is Dictionary<string, object> Libraries)
+							if (Deps is not null && Deps.TryGetValue("libraries", out object? Obj3) && Obj3 is Dictionary<string, object> Libraries)
 							{
 								foreach (KeyValuePair<string, object> P in Libraries)
 								{
@@ -1171,7 +1191,7 @@ namespace Waher.Utility.Install
 
 			CopyContent(SourceFolder, AppFolder, ProgramDataFolder, Module, ExcludeCategories);
 
-			if (!ContentOnly)
+			if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
 			{
 				Log.Informational("Encoding JSON");
 				string s = JSON.Encode(Deps, true);
@@ -1181,7 +1201,7 @@ namespace Waher.Utility.Install
 			}
 		}
 
-		private static bool CopyFileWithOptions(string From, string To, string To2, CopyOptions CopyOptions)
+		private static bool CopyFileWithOptions(string From, string To, string? To2, CopyOptions CopyOptions)
 		{
 			if (!File.Exists(From))
 				throw new FileNotFoundException("File not found: " + From);
@@ -1279,7 +1299,7 @@ namespace Waher.Utility.Install
 		private static void FileCopyWithRetries(string FromFileName, string ToFileName)
 		{
 			DateTime Start = DateTime.Now;
-			IOException LastException = null;
+			IOException? LastException = null;
 
 			do
 			{
@@ -1417,7 +1437,7 @@ namespace Waher.Utility.Install
 			return Result;
 		}
 
-		public static void Uninstall(string ManifestFile, string ServerApplication, string ProgramDataFolder, bool Remove, bool ContentOnly,
+		public static void Uninstall(string ManifestFile, string? ServerApplication, string? ProgramDataFolder, bool Remove, bool ContentOnly,
 			Dictionary<string, bool> ExcludeCategories)
 		{
 			// Same code as for custom action UninstallManifest in Waher.IoTGateway.Installers
@@ -1442,9 +1462,9 @@ namespace Waher.Utility.Install
 			if (!File.Exists(ServerApplication))
 				throw new Exception("Server application not found: " + ServerApplication);
 
-			Dictionary<string, object> Deps;
-			AssemblyName ServerName;
-			string DepsJsonFileName;
+			Dictionary<string, object>? Deps;
+			AssemblyName? ServerName;
+			string? DepsJsonFileName;
 
 			if (ContentOnly)
 			{
@@ -1476,7 +1496,7 @@ namespace Waher.Utility.Install
 			}
 
 			XmlElement Module = LoadManifestFile(ManifestFile);
-			string AppFolder = Path.GetDirectoryName(ServerApplication);
+			string AppFolder = GetFolderName(ServerApplication);
 
 			Log.Informational("App folder: " + AppFolder);
 
@@ -1499,7 +1519,7 @@ namespace Waher.Utility.Install
 						else
 							Log.Informational("Application file: " + FileName, string.Empty, string.Empty, "FileCopy");
 
-						AssemblyName AN = null;
+						AssemblyName? AN = null;
 
 						if (AppFileName.EndsWith(".exe", StringComparison.CurrentCultureIgnoreCase) ||
 							AppFileName.EndsWith(".dll", StringComparison.CurrentCultureIgnoreCase))
@@ -1507,11 +1527,11 @@ namespace Waher.Utility.Install
 							AN = ReadAssemblyName(AppFileName, out _);
 						}
 
-						if (AN is not null)
+						if (AN?.Name is not null && AN.Version is not null)
 						{
 							string Key = AN.Name + "/" + AN.Version.ToString();
 
-							if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)
+							if (Deps is not null && Deps.TryGetValue("targets", out object? Obj) && Obj is Dictionary<string, object> Targets)
 							{
 								Targets.Remove(Key);
 
@@ -1521,9 +1541,9 @@ namespace Waher.Utility.Install
 									{
 										foreach (KeyValuePair<string, object> P2 in Target)
 										{
-											if (P2.Key.StartsWith(ServerName.Name + "/") &&
+											if (P2.Key.StartsWith(ServerName?.Name + "/") &&
 												P2.Value is Dictionary<string, object> App &&
-												App.TryGetValue("dependencies", out object Obj2) &&
+												App.TryGetValue("dependencies", out object? Obj2) &&
 												Obj2 is Dictionary<string, object> Dependencies)
 											{
 												Dependencies.Remove(AN.Name);
@@ -1534,7 +1554,7 @@ namespace Waher.Utility.Install
 								}
 							}
 
-							if (Deps is not null && Deps.TryGetValue("libraries", out object Obj3) && Obj3 is Dictionary<string, object> Libraries)
+							if (Deps is not null && Deps.TryGetValue("libraries", out object? Obj3) && Obj3 is Dictionary<string, object> Libraries)
 							{
 								foreach (KeyValuePair<string, object> P in Libraries)
 								{
@@ -1561,7 +1581,7 @@ namespace Waher.Utility.Install
 				}
 			}
 
-			if (!ContentOnly)
+			if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
 			{
 				Log.Informational("Encoding JSON");
 				string s = JSON.Encode(Deps, true);
@@ -1597,11 +1617,11 @@ namespace Waher.Utility.Install
 			byte[] Digest = H.ComputeVariable(Encoding.UTF8.GetBytes(LocalName + ":" + Key + ":" + typeof(Program).Namespace));
 			byte[] AesKey = new byte[32];
 			byte[] IV = new byte[16];
-			Aes Aes = null;
-			FileStream fs = null;
-			ICryptoTransform AesTransform = null;
-			CryptoStream Encrypted = null;
-			GZipStream Compressed = null;
+			Aes? Aes = null;
+			FileStream? fs = null;
+			ICryptoTransform? AesTransform = null;
+			CryptoStream? Encrypted = null;
+			GZipStream? Compressed = null;
 
 			Buffer.BlockCopy(Digest, 0, AesKey, 0, 32);
 			Buffer.BlockCopy(Digest, 32, IV, 0, 16);
@@ -1637,7 +1657,7 @@ namespace Waher.Utility.Install
 				foreach (string ManifestFile in ManifestFiles)
 				{
 					XmlElement Module = LoadManifestFile(ManifestFile);
-					string SourceFolder = Path.GetDirectoryName(ManifestFile);
+					string SourceFolder = GetFolderName(ManifestFile);
 
 					Log.Informational("Source folder: " + SourceFolder);
 
@@ -1899,14 +1919,14 @@ namespace Waher.Utility.Install
 				throw new Exception("Folder not found: " + AltFolder);
 		}
 
-		private static void InstallPackage(LinkedList<KeyValuePair<string, string>> Packages, string ServerApplication,
-			string ProgramDataFolder, bool ContentOnly, bool ServerExists)
+		private static void InstallPackage(LinkedList<KeyValuePair<string, string>> Packages, string? ServerApplication,
+			string? ProgramDataFolder, bool ContentOnly, bool ServerExists)
 		{
 			foreach (KeyValuePair<string, string> Package in Packages)
 				InstallPackage(Package.Key, Package.Value, ServerApplication, ProgramDataFolder, ContentOnly, ServerExists);
 		}
 
-		public static void InstallPackage(string PackageFile, string Key, string ServerApplication, string ProgramDataFolder,
+		public static void InstallPackage(string PackageFile, string Key, string? ServerApplication, string? ProgramDataFolder,
 			bool ContentOnly, bool ServerExists)
 		{
 			if (string.IsNullOrEmpty(PackageFile))
@@ -1917,8 +1937,8 @@ namespace Waher.Utility.Install
 			InstallPackage(PackageFile, fs, Key, ServerApplication, ProgramDataFolder, ContentOnly, ServerExists);
 		}
 
-		public static void InstallPackage(string FileName, Stream Encrypted, string Key, string ServerApplication,
-			string ProgramDataFolder, bool ContentOnly, bool ServerExists)
+		public static void InstallPackage(string FileName, Stream Encrypted, string Key, string? ServerApplication,
+			string? ProgramDataFolder, bool ContentOnly, bool ServerExists)
 		{
 			string LocalName = Path.GetFileName(FileName);
 			SHAKE256 H = new(384);
@@ -1941,7 +1961,7 @@ namespace Waher.Utility.Install
 			InstallPackage(Decrypted, ServerApplication, ProgramDataFolder, ContentOnly, ServerExists);
 		}
 
-		public static void InstallPackage(Stream Decrypted, string ServerApplication, string ProgramDataFolder,
+		public static void InstallPackage(Stream Decrypted, string? ServerApplication, string? ProgramDataFolder,
 			bool ContentOnly, bool ServerExists)
 		{
 			// Same code as for custom action InstallManifest in Waher.IoTGateway.Installers
@@ -1963,9 +1983,9 @@ namespace Waher.Utility.Install
 			if (ServerExists && !File.Exists(ServerApplication))
 				throw new Exception("Server application not found: " + ServerApplication);
 
-			Dictionary<string, object> Deps;
-			string DepsJsonFileName;
-			AssemblyName ServerName;
+			Dictionary<string, object>? Deps;
+			string? DepsJsonFileName;
+			AssemblyName? ServerName;
 
 			if (ContentOnly || !ServerExists)
 			{
@@ -1998,7 +2018,7 @@ namespace Waher.Utility.Install
 
 			Log.Informational("Loading package file.");
 
-			GZipStream Decompressed = null;
+			GZipStream? Decompressed = null;
 			byte[] Buffer = new byte[65536];
 
 			try
@@ -2015,7 +2035,7 @@ namespace Waher.Utility.Install
 				if (Encoding.ASCII.GetString(Bin) != "IoTGatewayPackage")
 					throw new Exception("Invalid package file.");
 
-				string AppFolder = Path.GetDirectoryName(ServerApplication);
+				string AppFolder = GetFolderName(ServerApplication);
 				string ExternalFolder = AppFolder;
 
 				Log.Informational("App folder: " + AppFolder);
@@ -2082,7 +2102,7 @@ namespace Waher.Utility.Install
 
 									if (b == 2)
 									{
-										AssemblyName AN;
+										AssemblyName? AN;
 										AssemblyName[] References;
 
 										try
@@ -2092,14 +2112,14 @@ namespace Waher.Utility.Install
 										catch (Exception)
 										{
 											AN = null;
-											References = null;
+											References = Array.Empty<AssemblyName>();
 										}
 
-										if (AN is null)
+										if (AN?.Name is null || AN.Version is null)
 											break;  // Ignore. Not a valid assembly that needs to be registered in the deps.json file.
 
 										if (Deps is not null &&
-											Deps.TryGetValue("targets", out object Obj) &&
+											Deps.TryGetValue("targets", out object? Obj) &&
 											Obj is Dictionary<string, object> Targets)
 										{
 											foreach (KeyValuePair<string, object> P in Targets)
@@ -2108,9 +2128,9 @@ namespace Waher.Utility.Install
 												{
 													foreach (KeyValuePair<string, object> P2 in Target)
 													{
-														if (P2.Key.StartsWith(ServerName.Name + "/") &&
+														if (P2.Key.StartsWith(ServerName?.Name + "/") &&
 															P2.Value is Dictionary<string, object> App &&
-															App.TryGetValue("dependencies", out object Obj2) &&
+															App.TryGetValue("dependencies", out object? Obj2) &&
 															Obj2 is Dictionary<string, object> Dependencies)
 														{
 															Dependencies[AN.Name] = AN.Version.ToString();
@@ -2121,7 +2141,10 @@ namespace Waher.Utility.Install
 													Dictionary<string, object> Dependencies2 = new();
 
 													foreach (AssemblyName Dependency in References)
-														Dependencies2[Dependency.Name] = Dependency.Version.ToString();
+													{
+														if (Dependency.Name is not null && Dependency.Version is not null)
+															Dependencies2[Dependency.Name] = Dependency.Version.ToString();
+													}
 
 													Dictionary<string, object> Runtime = new()
 													{
@@ -2138,7 +2161,7 @@ namespace Waher.Utility.Install
 										}
 
 										if (Deps is not null &&
-											Deps.TryGetValue("libraries", out object Obj3) &&
+											Deps.TryGetValue("libraries", out object? Obj3) &&
 											Obj3 is Dictionary<string, object> Libraries)
 										{
 											foreach (KeyValuePair<string, object> P in Libraries)
@@ -2211,7 +2234,7 @@ namespace Waher.Utility.Install
 		private static void CopyFile(Stream Input, string OutputFileName, CopyOptions CopyOptions, ulong Bytes, FileAttributes Attr,
 			DateTime CreationTimeUtc, DateTime LastAccessTimeUtc, DateTime LastWriteTimeUtc, byte[] Buffer)
 		{
-			string Folder = Path.GetDirectoryName(OutputFileName);
+			string? Folder = Path.GetDirectoryName(OutputFileName);
 
 			if (!string.IsNullOrEmpty(Folder) && !Directory.Exists(Folder))
 			{
@@ -2300,7 +2323,7 @@ namespace Waher.Utility.Install
 			}
 
 			DateTime Start = DateTime.Now;
-			IOException LastException = null;
+			IOException? LastException = null;
 
 			do
 			{
@@ -2342,14 +2365,14 @@ namespace Waher.Utility.Install
 			}
 		}
 
-		private static void UninstallPackage(LinkedList<KeyValuePair<string, string>> Packages, string ServerApplication,
-			string ProgramDataFolder, bool Remove, bool ContentOnly)
+		private static void UninstallPackage(LinkedList<KeyValuePair<string, string>> Packages, string? ServerApplication,
+			string? ProgramDataFolder, bool Remove, bool ContentOnly)
 		{
 			foreach (KeyValuePair<string, string> Package in Packages)
 				UninstallPackage(Package.Key, Package.Value, ServerApplication, ProgramDataFolder, Remove, ContentOnly);
 		}
 
-		public static void UninstallPackage(string PackageFile, string Key, string ServerApplication, string ProgramDataFolder,
+		public static void UninstallPackage(string PackageFile, string Key, string? ServerApplication, string? ProgramDataFolder,
 			bool Remove, bool ContentOnly)
 		{
 			// Same code as for custom action InstallManifest in Waher.IoTGateway.Installers
@@ -2374,9 +2397,9 @@ namespace Waher.Utility.Install
 			if (!File.Exists(ServerApplication))
 				throw new Exception("Server application not found: " + ServerApplication);
 
-			Dictionary<string, object> Deps;
-			string DepsJsonFileName;
-			AssemblyName ServerName;
+			Dictionary<string, object>? Deps;
+			string? DepsJsonFileName;
+			AssemblyName? ServerName;
 
 			if (ContentOnly)
 			{
@@ -2415,11 +2438,11 @@ namespace Waher.Utility.Install
 			byte[] AesKey = new byte[32];
 			byte[] IV = new byte[16];
 			byte[] Buffer = new byte[65536];
-			Aes Aes = null;
-			FileStream fs = null;
-			ICryptoTransform AesTransform = null;
-			CryptoStream Decrypted = null;
-			GZipStream Decompressed = null;
+			Aes? Aes = null;
+			FileStream? fs = null;
+			ICryptoTransform? AesTransform = null;
+			CryptoStream? Decrypted = null;
+			GZipStream? Decompressed = null;
 
 			System.Buffer.BlockCopy(Digest, 0, AesKey, 0, 32);
 			System.Buffer.BlockCopy(Digest, 32, IV, 0, 16);
@@ -2447,7 +2470,7 @@ namespace Waher.Utility.Install
 				if (Encoding.ASCII.GetString(Bin) != "IoTGatewayPackage")
 					throw new Exception("Invalid package file.");
 
-				string AppFolder = Path.GetDirectoryName(ServerApplication);
+				string AppFolder = GetFolderName(ServerApplication);
 
 				Log.Informational("App folder: " + AppFolder);
 
@@ -2478,13 +2501,13 @@ namespace Waher.Utility.Install
 								{
 									FileName = Path.Combine(AppFolder, RelativeName);
 
-									AssemblyName AN = b == 2 ? ReadAssemblyName(FileName, out _) : null;
+									AssemblyName? AN = b == 2 ? ReadAssemblyName(FileName, out _) : null;
 
-									if (AN is not null)
+									if (AN?.Name is not null && AN.Version is not null)
 									{
 										Key = AN.Name + "/" + AN.Version.ToString();
 
-										if (Deps is not null && Deps.TryGetValue("targets", out object Obj) && Obj is Dictionary<string, object> Targets)
+										if (Deps is not null && Deps.TryGetValue("targets", out object? Obj) && Obj is Dictionary<string, object> Targets)
 										{
 											Targets.Remove(Key);
 
@@ -2494,9 +2517,9 @@ namespace Waher.Utility.Install
 												{
 													foreach (KeyValuePair<string, object> P2 in Target)
 													{
-														if (P2.Key.StartsWith(ServerName.Name + "/") &&
+														if (P2.Key.StartsWith(ServerName?.Name + "/") &&
 															P2.Value is Dictionary<string, object> App &&
-															App.TryGetValue("dependencies", out object Obj2) &&
+															App.TryGetValue("dependencies", out object? Obj2) &&
 															Obj2 is Dictionary<string, object> Dependencies)
 														{
 															Dependencies.Remove(AN.Name);
@@ -2508,7 +2531,7 @@ namespace Waher.Utility.Install
 										}
 
 										if (Deps is not null &&
-											Deps.TryGetValue("libraries", out object Obj3) &&
+											Deps.TryGetValue("libraries", out object? Obj3) &&
 											Obj3 is Dictionary<string, object> Libraries)
 										{
 											foreach (KeyValuePair<string, object> P in Libraries)
@@ -2578,7 +2601,7 @@ namespace Waher.Utility.Install
 			XmlSchema Schema = XSL.LoadSchema(typeof(Program).Namespace + ".Schema.ModuleManifest.xsd", Assembly.GetExecutingAssembly());
 			XSL.Validate(ManifestFile, Manifest, "Module", "http://waher.se/Schema/ModuleManifest.xsd", Schema);
 
-			return Manifest["Module"];
+			return Manifest["Module"] ?? throw new Exception("Invalid manifest file: " + ManifestFile);
 		}
 
 		/// <summary>
@@ -2605,7 +2628,7 @@ namespace Waher.Utility.Install
 				throw new Exception("Program Data folder for Docker image not specified.");
 
 			XmlElement Module = LoadManifestFile(ManifestFile);
-			string SourceFolder = Path.GetDirectoryName(ManifestFile);
+			string SourceFolder = GetFolderName(ManifestFile);
 			string DestManifestFileName = Path.Combine(AppFolder, Path.GetFileName(ManifestFile));
 
 			PrepareCopyFile(ManifestFile, Path.GetFileName(ManifestFile), DestManifestFileName, DockerFileFolder, FilesPerDestinationFolder);
@@ -2654,12 +2677,12 @@ namespace Waher.Utility.Install
 			string DockerFileFolder, Dictionary<string, Dictionary<string, string>> FilesPerDestinationFolder)
 		{
 			string RelativeSourcePath = Path.GetRelativePath(DockerFileFolder, SourcePath).Replace(Path.DirectorySeparatorChar, '/');
-			string DestinationPath = Path.GetDirectoryName(DestFileName).Replace(Path.DirectorySeparatorChar, '/');
+			string DestinationPath = GetFolderName(DestFileName).Replace(Path.DirectorySeparatorChar, '/');
 
 			if (!DestinationPath.EndsWith('/'))
 				DestinationPath += "/";
 
-			if (!FilesPerDestinationFolder.TryGetValue(DestinationPath, out Dictionary<string, string> Files))
+			if (!FilesPerDestinationFolder.TryGetValue(DestinationPath, out Dictionary<string, string>? Files))
 			{
 				Files = [];
 				FilesPerDestinationFolder[DestinationPath] = Files;

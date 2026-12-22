@@ -70,15 +70,16 @@ Configuration of the specific provider depends on the type of provider selected,
 
 ### MongoDB
 
-| Environment Variable   | Description                                                                                              |
-|:-----------------------|:---------------------------------------------------------------------------------------------------------|
-| `GATEWAY_DB_PROVIDER`  | `Waher.IoTGateway.Setup.Databases.MongoDBDatabase`                                                       |
-| `MONGO_DB_HOST`        | Host name of MongoDB database service.                                                                   |
-| `MONGO_DB_NAME`        | Name of database to connect to.                                                                          |
-| `MONGO_DB_DEFAULT`     | Optional name of default collection. If not provided, the default collection name will be `Default`.     |
-| `MONGO_DB_USER`        | User name to use when connecting to MongoDB database service.                                            |
-| `MONGO_DB_PASSWORD`    | Password to authenticate user.                                                                           |
-| `MONGO_DB_PORT`        | Optional port number used in connnection. If not provided, the library default port number will be used. |
+| Environment Variable      | Description                                                                                                                                                                                  |
+|:--------------------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GATEWAY_DB_PROVIDER`     | `Waher.IoTGateway.Setup.Databases.MongoDBDatabase`                                                                                                                                           |
+| `MONGO_DB_HOST`           | Host name of MongoDB database service.                                                                                                                                                       |
+| `MONGO_DB_NAME`           | Name of database to connect to.                                                                                                                                                              |
+| `MONGO_DB_DEFAULT`        | Optional name of default collection. If not provided, the default collection name will be `Default`.                                                                                         |
+| `MONGO_DB_USER`           | User name to use when connecting to MongoDB database service.                                                                                                                                |
+| `MONGO_DB_PASSWORD`       | Password to authenticate user.                                                                                                                                                               |
+| `MONGO_DB_PORT`           | Optional port number used in connnection. If not provided, the library default port number will be used.                                                                                     |
+| `MONGO_DB_ENCRYPTION_KEY` | Optional Base64-encoded 32-byte key used to encrypt sensitive information in the database. If not provided, a key will be generated. Installations sharing a database must use the same key. |
 
 
 Personal Data Processing Configuration

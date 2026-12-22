@@ -115,33 +115,35 @@ namespace Waher.Security.DTLS
 					this.isWriting = true;
 			}
 
-			try
+			while (!(Packet is null))
 			{
-				while (!(Packet is null))
+				try
 				{
 					await this.client.SendAsync(Packet, Packet.Length, RemoteEndpoint);
-					if (this.disposed)
-						return;
+				}
+				catch (Exception ex)
+				{
+					// The packets after it are still sent.
+					this.Exception(ex);
+				}
 
-					lock (this.outputQueue)
+				if (this.disposed)
+					return;
+
+				lock (this.outputQueue)
+				{
+					if (this.outputQueue.First is null)
 					{
-						if (this.outputQueue.First is null)
-						{
-							this.isWriting = false;
-							Packet = null;
-						}
-						else
-						{
-							Packet = this.outputQueue.First.Value.Key;
-							RemoteEndpoint = this.outputQueue.First.Value.Value;
-							this.outputQueue.RemoveFirst();
-						}
+						this.isWriting = false;
+						Packet = null;
+					}
+					else
+					{
+						Packet = this.outputQueue.First.Value.Key;
+						RemoteEndpoint = this.outputQueue.First.Value.Value;
+						this.outputQueue.RemoveFirst();
 					}
 				}
-			}
-			catch (Exception ex)
-			{
-				this.Exception(ex);
 			}
 		}
 

@@ -7,7 +7,6 @@ using Waher.Content;
 using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Events;
-using Waher.Runtime.Collections;
 using Waher.Runtime.Threading;
 using Waher.Script.Objects;
 using Waher.Script.Units;
@@ -34,6 +33,7 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 		private readonly ConcentratorClient client;
 		private bool isDone = false;
 		private bool paused = true;
+		private bool processing = false;
 		private int seqNr = 0;
 		private string title = string.Empty;
 		private readonly List<QueryItem> result = new List<QueryItem>();
@@ -165,18 +165,9 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 		/// </summary>
 		public async Task ResumeAsync()
 		{
-			ChunkedList<MessageEventArgs> ToDo = null;
-
 			await this.syncObj.BeginWrite();
 			try
 			{
-				if (!(this.queuedMessages is null))
-				{
-					ToDo = new ChunkedList<MessageEventArgs>();
-					ToDo.AddRange(this.queuedMessages.Values);
-					this.queuedMessages = null;
-				}
-
 				this.paused = false;
 			}
 			finally
@@ -184,19 +175,18 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 				await this.syncObj.EndWrite();
 			}
 
-			if (!(ToDo is null))
-			{
-				foreach (MessageEventArgs Message in ToDo)
-					await this.Process(Message);
-			}
+			Task _ = Task.Run(() => this.ProcessQueued());
 		}
 
 		internal async Task Process(MessageEventArgs e)
 		{
 			int SequenceNr = XML.Attribute(e.Content, "seqNr", 0);
 
-			int ExpectedSeqNr = this.SequenceNr + 1;
-			if (SequenceNr < ExpectedSeqNr)
+			if (await this.Queue(SequenceNr, e))
+			{
+				Task _ = Task.Run(() => this.ProcessQueued());
+			}
+			else
 			{
 				Log.Warning("Dropping query progress message with old sequence number.",
 					new KeyValuePair<string, object>("NodeID", this.nodeID),
@@ -205,31 +195,31 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 					new KeyValuePair<string, object>("Command", this.command),
 					new KeyValuePair<string, object>("QueryID", this.queryId),
 					new KeyValuePair<string, object>("SequenceNr", SequenceNr));
-				return;
 			}
+		}
 
-			if (SequenceNr == ExpectedSeqNr && !this.paused)
+		/// <summary>
+		/// Processes queued messages, one at a time, and in the order of their sequence numbers. Processing is done in parallel
+		/// with the client. If messages are already being processed, nothing is done, as the task processing them also processes
+		/// messages queued in the meantime.
+		/// </summary>
+		private async Task ProcessQueued()
+		{
+			MessageEventArgs e = await this.PopQueued(true);
+
+			while (!(e is null))
 			{
-				this.NextSequenceNr();
-				await this.ProcessQueryProgress(e);
-
-				if (await this.HasQueued())
+				try
 				{
-					ExpectedSeqNr++;
-
-					e = await this.PopQueued(ExpectedSeqNr);
-					while (!(e is null))
-					{
-						await this.ProcessQueryProgress(e);
-						ExpectedSeqNr++;
-						e = await this.PopQueued(ExpectedSeqNr);
-					}
+					await this.ProcessQueryProgress(e);
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
 				}
 
-				return;
+				e = await this.PopQueued(false);
 			}
-			else
-				await this.Queue(SequenceNr, e);
 		}
 
 		private async Task ProcessQueryProgress(MessageEventArgs e)
@@ -746,15 +736,26 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 			}
 		}
 
-		internal async Task Queue(int SequenceNr, MessageEventArgs e)
+		/// <summary>
+		/// Queues a message for processing.
+		/// </summary>
+		/// <param name="SequenceNr">Sequence number of message.</param>
+		/// <param name="e">Message</param>
+		/// <returns>If the message was queued (true), or if it has an old sequence number (false).</returns>
+		private async Task<bool> Queue(int SequenceNr, MessageEventArgs e)
 		{
 			await this.syncObj.BeginWrite();
 			try
 			{
+				if (SequenceNr <= this.seqNr)
+					return false;
+
 				if (this.queuedMessages is null)
 					this.queuedMessages = new SortedDictionary<int, MessageEventArgs>();
 
 				this.queuedMessages[SequenceNr] = e;
+
+				return true;
 			}
 			finally
 			{
@@ -762,44 +763,33 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 			}
 		}
 
-		internal async Task<bool> HasQueued()
+		/// <summary>
+		/// Gets the next message to process from the queue.
+		/// </summary>
+		/// <param name="Start">If processing is to be started (true), or is being continued (false).</param>
+		/// <returns>Next message to process, or null if the next message has not been received, if reception is paused, or if
+		/// another task is processing messages.</returns>
+		private async Task<MessageEventArgs> PopQueued(bool Start)
 		{
 			await this.syncObj.BeginWrite();
 			try
 			{
-				return (this.queuedMessages?.Count ?? 0) > 0;
-			}
-			finally
-			{
-				await this.syncObj.EndWrite();
-			}
-		}
-
-		internal int SequenceNr => this.seqNr;
-
-		internal void NextSequenceNr()
-		{
-			this.seqNr++;
-		}
-
-		internal async Task<MessageEventArgs> PopQueued(int ExpectedSequenceNr)
-		{
-			await this.syncObj.BeginWrite();
-			try
-			{
-				if (this.queuedMessages is null)
+				if (Start && (this.paused || this.processing))
 					return null;
 
-				if (this.queuedMessages.TryGetValue(ExpectedSequenceNr, out MessageEventArgs E))
+				if (!(this.queuedMessages is null) &&
+					this.queuedMessages.TryGetValue(this.seqNr + 1, out MessageEventArgs e))
 				{
-					this.queuedMessages.Remove(ExpectedSequenceNr);
-					if (this.queuedMessages.Count == 0)
-						this.queuedMessages = null;
+					this.seqNr++;
+					this.queuedMessages.Remove(this.seqNr);
+					this.processing = true;
 
-					return E;
+					return e;
 				}
-				else
-					return null;
+
+				this.processing = false;
+
+				return null;
 			}
 			finally
 			{
@@ -812,8 +802,11 @@ namespace Waher.Networking.XMPP.Concentrator.Queries
 		/// <summary>
 		/// If events raised from the communication layer are decoupled, i.e. executed
 		/// in parallel with the source that raised them.
+		///
+		/// Note: Query results are processed in parallel with the client. The events are however raised one at a time, since the
+		/// order of the results is important.
 		/// </summary>
-		public bool DecoupledEvents => true;
+		public bool DecoupledEvents => false;
 
 		/// <summary>
 		/// Called to inform the viewer of something.

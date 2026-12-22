@@ -2743,6 +2743,29 @@ namespace Waher.Networking.XMPP.Concentrator
 			}, null);
 		}
 
+		private async Task UnregisterProvisionedDescendants(INode Node)
+		{
+			LinkedList<INode> Nodes = new LinkedList<INode>();
+			Nodes.AddLast(Node);
+
+			while (!(Nodes.First is null))
+			{
+				IEnumerable<INode> ChildNodes = await Nodes.First.Value.ChildNodes;
+				Nodes.RemoveFirst();
+
+				if (ChildNodes is null)
+					continue;
+
+				foreach (INode ChildNode in ChildNodes)
+				{
+					if (ChildNode is ILifeCycleManagement LifeCycleManagement && LifeCycleManagement.IsProvisioned)
+						await this.UnregisterNode(LifeCycleManagement);
+
+					Nodes.AddLast(ChildNode);
+				}
+			}
+		}
+
 		private async Task<MetaDataTag[]> GetTags(INode Node, KeyValuePair<string, object>[] MetaData, bool IncludeKey)
 		{
 			List<MetaDataTag> Result = new List<MetaDataTag>();
@@ -2850,8 +2873,13 @@ namespace Waher.Networking.XMPP.Concentrator
 					new KeyValuePair<string, object>("Partition", Node.Partition)
 			};
 
-			if (!(this.thingRegistryClient is null) && Node is ILifeCycleManagement LifeCycleManagement)
-				await this.UnregisterNode(LifeCycleManagement);
+			if (!(this.thingRegistryClient is null))
+			{
+				if (Node is ILifeCycleManagement LifeCycleManagement)
+					await this.UnregisterNode(LifeCycleManagement);
+
+				await this.UnregisterProvisionedDescendants(Node);	// Destroying the node also destroys its descendants.
+			}
 
 			if (!(Parent is null))
 				await Parent.RemoveAsync(Node);

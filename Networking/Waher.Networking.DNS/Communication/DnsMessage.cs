@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
 using Waher.Networking.DNS.Enumerations;
 using Waher.Networking.DNS.ResourceRecords;
 
@@ -17,7 +18,10 @@ namespace Waher.Networking.DNS.Communication
 		private readonly bool truncation;
 		private readonly bool recursionDesired;
 		private readonly bool recursionAvailable;
+		private readonly bool authenticData;
+		private readonly bool checkingDisabled;
 		private readonly RCode rCode;
+		private readonly OPT edns = null;
 		private readonly Question[] questions;
 		private readonly ResourceRecord[] answer;
 		private readonly ResourceRecord[] authority;
@@ -44,7 +48,10 @@ namespace Waher.Networking.DNS.Communication
 
 				b = (byte)ms.ReadByte();
 				this.recursionAvailable = (b & 128) != 0;
-				this.rCode = (RCode)(b & 15);	// The bits above it are RA, Z, AD and CD.
+				this.authenticData = (b & 32) != 0;     // RFC 4035, section 3.2.3.
+				this.checkingDisabled = (b & 16) != 0;  // RFC 4035, section 3.2.2.
+
+				int Code = b & 15;   // The bits above it are RA, Z, AD and CD.
 
 				ushort QDCOUNT = DnsClient.ReadUInt16(ms);
 				ushort ANCOUNT = DnsClient.ReadUInt16(ms);
@@ -65,7 +72,31 @@ namespace Waher.Networking.DNS.Communication
 
 				this.answer = DnsClient.ReadResourceRecords(ms, ANCOUNT);
 				this.authority = DnsClient.ReadResourceRecords(ms, NSCOUNT);
-				this.additional = DnsClient.ReadResourceRecords(ms, ARCOUNT);
+				ResourceRecord[] Additional = DnsClient.ReadResourceRecords(ms, ARCOUNT);
+
+				// The OPT pseudo-record describes the message, not the domain: it is kept apart from the other
+				// records (RFC 6891, section 6.1.1). Its time to live field is not a time to live, so it must
+				// not shorten how long the records are cached.
+
+				List<ResourceRecord> Records = new List<ResourceRecord>(Additional.Length);
+
+				foreach (ResourceRecord RR in Additional)
+				{
+					if (RR is OPT Opt)
+					{
+						if (this.edns is null)
+							this.edns = Opt;
+					}
+					else
+						Records.Add(RR);
+				}
+
+				this.additional = Records.Count == Additional.Length ? Additional : Records.ToArray();
+
+				if (!(this.edns is null))
+					Code |= this.edns.ExtendedRCode << 4;    // RFC 6891, section 6.1.3.
+
+				this.rCode = (RCode)Code;
 			}
 		}
 
@@ -110,9 +141,28 @@ namespace Waher.Networking.DNS.Communication
 		public bool RecursionAvailable => this.recursionAvailable;
 
 		/// <summary>
-		/// Response code
+		/// Authentic Data (AD): the server validated all records in the answer and authority sections with DNSSEC
+		/// (RFC 4035, section 3.2.3). Only a validating resolver that is trusted, and reached over a secure channel,
+		/// can vouch for that.
+		/// </summary>
+		public bool AuthenticData => this.authenticData;
+
+		/// <summary>
+		/// Checking Disabled (CD): DNSSEC validation was not wanted (RFC 4035, section 3.2.2).
+		/// </summary>
+		public bool CheckingDisabled => this.checkingDisabled;
+
+		/// <summary>
+		/// Response code. If the message has an <see cref="Edns"/> record, its upper bits come from it
+		/// (RFC 6891, section 6.1.3).
 		/// </summary>
 		public RCode RCode => this.rCode;
+
+		/// <summary>
+		/// EDNS(0) pseudo-record of the message, if any (RFC 6891). It is not included in
+		/// <see cref="Additional"/>.
+		/// </summary>
+		public OPT Edns => this.edns;
 
 		/// <summary>
 		/// Question section

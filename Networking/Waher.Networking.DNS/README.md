@@ -47,6 +47,23 @@ var addresses = await DnsResolver.LookupIP4Addresses("example.org");
 var mailHosts = await DnsResolver.LookupMailExchange("example.org");
 ```
 
+## DNSSEC
+
+The library does not validate DNSSEC signatures itself. It can ask the DNS server it uses, which must be a validating resolver, whether it validated a response:
+
+```csharp
+using Waher.Networking.DNS;
+using Waher.Networking.DNS.Communication;
+using Waher.Networking.DNS.Enumerations;
+
+DnsResponse response = await DnsResolver.Query("example.org", QTYPE.A, QCLASS.IN, true);
+bool validated = response.AuthenticData;
+```
+
+The last argument sets the DNSSEC OK (DO) bit of an EDNS(0) record in the request. The response then includes the signatures (`RRSIG` records) of the records it contains, and `AuthenticData` tells whether the server set the Authentic Data (AD) flag. The flag is only accepted from the default server, or the DoH server if one is used, and never for truncated responses. It can only be trusted as far as that server, and the channel to it, can: prefer a DoH endpoint of a validating resolver, or a validating resolver on the same host. `DS`, `DNSKEY`, `RRSIG` and `TLSA` records are parsed.
+
+For DANE, `DnsResolver.TryLookupTlsa("example.org", 443, "tcp")` returns only validated TLSA records. An empty array means there are none that can be used, and null means the look-up failed: a DANE client must then not connect.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.DNS)

@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Text;
 using Waher.Networking.DNS.Communication;
 using Waher.Networking.DNS.Enumerations;
 using Waher.Persistence.Attributes;
@@ -97,6 +98,9 @@ namespace Waher.Networking.DNS.ResourceRecords
 			long EndPos = Data.Position + RDLENGTH;
 			ResourceRecord Response;
 
+			if (EndPos > Data.Length)
+				throw new IOException("Unexpected end of stream.");
+
 			switch (TYPE)
 			{
 				case TYPE.A: Response = new A(NAME, TYPE, CLASS, TTL, Data); break;
@@ -117,11 +121,19 @@ namespace Waher.Networking.DNS.ResourceRecords
 				case TYPE.TXT: Response = new TXT(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
 				case TYPE.AAAA: Response = new AAAA(NAME, TYPE, CLASS, TTL, Data); break;
 				case TYPE.SRV: Response = new SRV(NAME, TYPE, CLASS, TTL, Data); break;
+				case TYPE.OPT: Response = new OPT(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
+				case TYPE.DS: Response = new DS(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
+				case TYPE.RRSIG: Response = new RRSIG(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
+				case TYPE.DNSKEY: Response = new DNSKEY(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
+				case TYPE.TLSA: Response = new TLSA(NAME, TYPE, CLASS, TTL, Data, EndPos); break;
 
 				default:
 					Response = null;    // Unrecognized Resource Record.
 					break;
 			}
+
+			if (Data.Position > EndPos)
+				throw new IOException("Resource record data shorter than its fields.");
 
 			Data.Position = EndPos;
 
@@ -133,6 +145,24 @@ namespace Waher.Networking.DNS.ResourceRecords
 		{
 			return this.name + "\t" + this.type.ToString() + "\t" + this._class.ToString() +
 				"\t" + this.ttl.ToString();
+		}
+
+		/// <summary>
+		/// Converts binary data to a hexadecimal string, as in the presentation format of DS and TLSA records.
+		/// </summary>
+		/// <param name="Data">Binary data.</param>
+		/// <returns>Hexadecimal string, in upper case.</returns>
+		protected static string ToHex(byte[] Data)
+		{
+			if (Data is null)
+				return string.Empty;
+
+			StringBuilder sb = new StringBuilder(Data.Length * 2);
+
+			foreach (byte b in Data)
+				sb.Append(b.ToString("X2"));
+
+			return sb.ToString();
 		}
 
 	}

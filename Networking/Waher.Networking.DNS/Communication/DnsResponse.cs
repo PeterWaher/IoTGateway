@@ -23,6 +23,8 @@ namespace Waher.Networking.DNS.Communication
 		private ResourceRecord[] authority = null;
 		private ResourceRecord[] additional = null;
 		private byte[] raw = null;
+		private bool dnssecOk = false;
+		private bool authenticData = false;
 
 		/// <summary>
 		/// Stored DNS Query
@@ -118,6 +120,30 @@ namespace Waher.Networking.DNS.Communication
 			set => this.raw = value;
 		}
 
+		/// <summary>
+		/// If DNSSEC records were asked for (the DNSSEC OK bit was set in the request). The response then includes
+		/// the signatures (RRSIG records) of the records it contains, if the zone is signed.
+		/// </summary>
+		[DefaultValue(false)]
+		public bool DnsSecOk
+		{
+			get => this.dnssecOk;
+			set => this.dnssecOk = value;
+		}
+
+		/// <summary>
+		/// If the default DNS server (or the DNS over HTTPS server, if one is used) validated the response with
+		/// DNSSEC, and set the Authentic Data (AD) flag (RFC 4035, section 3.2.3). Never set for responses from
+		/// other servers, such as authoritative name servers met when following referrals, or for truncated
+		/// responses. The flag can only be trusted as far as the server, and the channel to it, can.
+		/// </summary>
+		[DefaultValue(false)]
+		public bool AuthenticData
+		{
+			get => this.authenticData;
+			set => this.authenticData = value;
+		}
+
 		/// <inheritdoc/>
 		public override string ToString()
 		{
@@ -131,6 +157,10 @@ namespace Waher.Networking.DNS.Communication
 			sb.AppendLine(this._class.ToString());
 			sb.Append("Expires: ");
 			sb.AppendLine(this.expires.ToString());
+			sb.Append("DNSSEC OK: ");
+			sb.AppendLine(this.dnssecOk.ToString());
+			sb.Append("Authentic Data: ");
+			sb.AppendLine(this.authenticData.ToString());
 
 			Append(sb, "Answer", this.answer);
 			Append(sb, "Authority", this.authority);

@@ -96,6 +96,26 @@
 		SRV = 33,
 
 		/// <summary>
+		/// Delegation Signer (RFC 4034)
+		/// </summary>
+		DS = 43,
+
+		/// <summary>
+		/// DNSSEC signature over a set of resource records (RFC 4034)
+		/// </summary>
+		RRSIG = 46,
+
+		/// <summary>
+		/// DNSSEC public key of a zone (RFC 4034)
+		/// </summary>
+		DNSKEY = 48,
+
+		/// <summary>
+		/// TLS certificate association, used by DANE (RFC 6698)
+		/// </summary>
+		TLSA = 52,
+
+		/// <summary>
 		/// A request for a transfer of an entire zone
 		/// </summary>
 		AXFR = 252,

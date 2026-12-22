@@ -325,12 +325,37 @@ namespace Waher.Networking.DNS.Communication
 		public Task SendRequest(OpCode OpCode, bool Recursive, Question[] Questions,
 			IPEndPoint Destination, EventHandlerAsync<DnsMessageEventArgs> Callback, object State)
 		{
-			byte[] Packet = EncodeRequest(OpCode, Recursive, Questions, out ushort ID);
+			return this.SendRequest(OpCode, Recursive, false, Questions, Destination, Callback, State);
+		}
+
+		/// <summary>
+		/// Sends a DNS Request
+		/// </summary>
+		/// <param name="OpCode">OpCode</param>
+		/// <param name="Recursive">If recursive evaluation is desired.
+		/// (Recursive evaluation is optional on behalf of the DNS server.</param>
+		/// <param name="DnsSecOk">If DNSSEC records are wanted in the response. The request then carries an EDNS(0)
+		/// record with the DNSSEC OK (DO) bit set (RFC 3225), and a validating resolver reports, in
+		/// <see cref="DnsMessage.AuthenticData"/>, if it validated the response.</param>
+		/// <param name="Questions">Questions</param>
+		/// <param name="Destination">Destination. If null, default destination is assumed.</param>
+		/// <param name="Callback">Method to call when response is returned.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		public Task SendRequest(OpCode OpCode, bool Recursive, bool DnsSecOk, Question[] Questions,
+			IPEndPoint Destination, EventHandlerAsync<DnsMessageEventArgs> Callback, object State)
+		{
+			byte[] Packet = EncodeRequest(OpCode, Recursive, DnsSecOk, Questions, out ushort ID);
 
 			return this.BeginTransmit(ID, true, Packet, Destination, Callback, State);
 		}
 
-		private static byte[] EncodeRequest(OpCode OpCode, bool Recursive, Question[] Questions, out ushort ID)
+		/// <summary>
+		/// Largest UDP payload, in bytes, announced in EDNS(0) requests. 1232 bytes avoids IP fragmentation on
+		/// most networks (DNS Flag Day 2020).
+		/// </summary>
+		public const ushort EdnsUdpPayloadSize = 1232;
+
+		private static byte[] EncodeRequest(OpCode OpCode, bool Recursive, bool DnsSecOk, Question[] Questions, out ushort ID)
 		{
 			using MemoryStream Request = new MemoryStream();
 			ID = DnsResolver.NextID;
@@ -354,7 +379,7 @@ namespace Waher.Networking.DNS.Communication
 			WriteUInt16((ushort)c, Request);    // Query Count
 			WriteUInt16(0, Request);            // Answer Count
 			WriteUInt16(0, Request);            // Authoritative Count
-			WriteUInt16(0, Request);            // Additional Count
+			WriteUInt16(DnsSecOk ? (ushort)1 : (ushort)0, Request);  // Additional Count
 
 			Dictionary<string, ushort> NamePositions = new Dictionary<string, ushort>();
 
@@ -363,6 +388,21 @@ namespace Waher.Networking.DNS.Communication
 				WriteName(Q.QNAME, Request, NamePositions);
 				WriteUInt16((ushort)Q.QTYPE, Request);
 				WriteUInt16((ushort)Q.QCLASS, Request);
+			}
+
+			if (DnsSecOk)
+			{
+				// OPT pseudo-record (RFC 6891, section 6.1.2): root name, type, UDP payload size in place of the
+				// class, then extended response code (0), version (0) and flags in place of the time to live,
+				// and no options.
+
+				Request.WriteByte(0);
+				WriteUInt16((ushort)TYPE.OPT, Request);
+				WriteUInt16(EdnsUdpPayloadSize, Request);
+				Request.WriteByte(0);
+				Request.WriteByte(0);
+				WriteUInt16(OPT.DnsSecOkFlag, Request);
+				WriteUInt16(0, Request);
 			}
 
 			return Request.ToArray();
@@ -377,12 +417,30 @@ namespace Waher.Networking.DNS.Communication
 		/// <param name="Questions">Questions</param>
 		/// <param name="Destination">Destination. If null, default destination is assumed.</param>
 		/// <param name="Timeout">Timeout, in milliseconds.</param>
-		public async Task<DnsMessage> SendRequestAsync(OpCode OpCode, bool Recursive,
+		public Task<DnsMessage> SendRequestAsync(OpCode OpCode, bool Recursive,
+			Question[] Questions, IPEndPoint Destination, int Timeout)
+		{
+			return this.SendRequestAsync(OpCode, Recursive, false, Questions, Destination, Timeout);
+		}
+
+		/// <summary>
+		/// Sends a DNS Request
+		/// </summary>
+		/// <param name="OpCode">OpCode</param>
+		/// <param name="Recursive">If recursive evaluation is desired.
+		/// (Recursive evaluation is optional on behalf of the DNS server.</param>
+		/// <param name="DnsSecOk">If DNSSEC records are wanted in the response. The request then carries an EDNS(0)
+		/// record with the DNSSEC OK (DO) bit set (RFC 3225), and a validating resolver reports, in
+		/// <see cref="DnsMessage.AuthenticData"/>, if it validated the response.</param>
+		/// <param name="Questions">Questions</param>
+		/// <param name="Destination">Destination. If null, default destination is assumed.</param>
+		/// <param name="Timeout">Timeout, in milliseconds.</param>
+		public async Task<DnsMessage> SendRequestAsync(OpCode OpCode, bool Recursive, bool DnsSecOk,
 			Question[] Questions, IPEndPoint Destination, int Timeout)
 		{
 			TaskCompletionSource<DnsMessage> Result = new TaskCompletionSource<DnsMessage>();
 			DateTime TP = DateTime.MinValue;
-			byte[] Packet = EncodeRequest(OpCode, Recursive, Questions, out ushort ID);
+			byte[] Packet = EncodeRequest(OpCode, Recursive, DnsSecOk, Questions, out ushort ID);
 
 			await this.BeginTransmit(ID, true, Packet, Destination, (Sender, e) =>
 			{
@@ -489,8 +547,21 @@ namespace Waher.Networking.DNS.Communication
 		/// <param name="Timeout">Timeout, in milliseconds.</param>
 		public Task<DnsMessage> QueryAsync(Question[] Questions, IPEndPoint Destination, int Timeout)
 		{
+			return this.QueryAsync(Questions, Destination, Timeout, false);
+		}
+
+		/// <summary>
+		/// Execute a DNS query.
+		/// </summary>
+		/// <param name="Questions">Questions</param>
+		/// <param name="Destination">Destination. If null, default destination is assumed.</param>
+		/// <param name="Timeout">Timeout, in milliseconds.</param>
+		/// <param name="DnsSecOk">If DNSSEC records are wanted in the response, and the DNSSEC OK (DO) bit is set
+		/// in the request (RFC 3225).</param>
+		public Task<DnsMessage> QueryAsync(Question[] Questions, IPEndPoint Destination, int Timeout, bool DnsSecOk)
+		{
 			// Recursion desired: without it, a recursive resolver, such as the default destination, answers from its cache only.
-			return this.SendRequestAsync(OpCode.Query, true, Questions, Destination, Timeout);
+			return this.SendRequestAsync(OpCode.Query, true, DnsSecOk, Questions, Destination, Timeout);
 		}
 
 		private static Question[] ToQuestions(string QNAME, QTYPE[] QTYPEs, QCLASS QCLASS)
@@ -521,6 +592,37 @@ namespace Waher.Networking.DNS.Communication
 
 			return Result;
 		}
+
+		/// <summary>
+		/// Reads the rest of the data of a resource record.
+		/// </summary>
+		/// <param name="Data">Message, positioned in the data of the record.</param>
+		/// <param name="EndPos">Where the data of the record ends.</param>
+		/// <returns>The bytes left of the record.</returns>
+		/// <exception cref="IOException">If the fields read so far went past the end of the record.</exception>
+		internal static byte[] ReadBytes(Stream Data, long EndPos)
+		{
+			long c = EndPos - Data.Position;
+			if (c < 0)
+				throw new IOException("Resource record data shorter than its fields.");
+
+			byte[] Result = new byte[c];
+			Data.ReadAll(Result, 0, (int)c);
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Reads a time stamp, in seconds since 1970-01-01 UTC, as in RRSIG records (RFC 4034, section 3.1.5).
+		/// </summary>
+		/// <param name="Data">Message.</param>
+		/// <returns>Time stamp, in UTC.</returns>
+		internal static DateTime ReadTimestamp(Stream Data)
+		{
+			return unixEpoch.AddSeconds(ReadUInt32(Data));
+		}
+
+		private static readonly DateTime unixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
 		internal static string ReadName(Stream Data)
 		{

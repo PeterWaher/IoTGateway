@@ -23,9 +23,14 @@ namespace Waher.Networking.DNS
 	/// RFC 1034: https://tools.ietf.org/html/rfc1034: DOMAIN NAMES - CONCEPTS AND FACILITIES
 	/// RFC 1035: https://tools.ietf.org/html/rfc1035: DOMAIN NAMES - IMPLEMENTATION AND SPECIFICATION
 	/// RFC 2782: https://tools.ietf.org/html/rfc2782: A DNS RR for specifying the location of services (DNS SRV)
+	/// RFC 3225: https://tools.ietf.org/html/rfc3225: Indicating Resolver Support of DNSSEC
 	/// RFC 3596: https://tools.ietf.org/html/rfc3596: DNS Extensions to Support IP Version 6
+	/// RFC 4034: https://tools.ietf.org/html/rfc4034: Resource Records for the DNS Security Extensions
+	/// RFC 4035: https://tools.ietf.org/html/rfc4035: Protocol Modifications for the DNS Security Extensions
 	/// RFC 5321: https://tools.ietf.org/html/rfc5321: Simple Mail Transfer Protocol (section 5.1: Locating the Target Host)
 	/// RFC 5782: https://tools.ietf.org/html/rfc5782: DNS Blacklists and Whitelists
+	/// RFC 6698: https://tools.ietf.org/html/rfc6698: The DNS-Based Authentication of Named Entities (DANE) Transport Layer Security (TLS) Protocol: TLSA
+	/// RFC 6891: https://tools.ietf.org/html/rfc6891: Extension Mechanisms for DNS (EDNS(0))
 	/// RFC 7208: https://tools.ietf.org/html/rfc7208: Sender Policy Framework (SPF) for Authorizing Use of Domains in Email, Version 1
 	/// RFC 8484: https://tools.ietf.org/html/rfc8484: DNS Queries over HTTPS (DoH)
 	/// </summary>
@@ -325,7 +330,7 @@ namespace Waher.Networking.DNS
 
 					Thread?.NewState("Query");
 
-					DnsResponse Response = await TryQuery(Name, TYPE, CLASS, Timeout, Destination, false, Thread);
+					DnsResponse Response = await TryQuery(Name, TYPE, CLASS, Timeout, Destination, false, false, Thread);
 					string CName = null;
 
 					if (Response is null)
@@ -437,9 +442,40 @@ namespace Waher.Networking.DNS
 		/// <param name="Thread">Optional profiling thread.</param>
 		/// <returns>Answer to the query</returns>
 		/// <exception cref="IOException">If the domain name could not be resolved for the TYPE and CLASS provided.</exception>
-		public static async Task<DnsResponse> Query(string Name, QTYPE TYPE, QCLASS CLASS, ProfilerThread Thread)
+		public static Task<DnsResponse> Query(string Name, QTYPE TYPE, QCLASS CLASS, ProfilerThread Thread)
 		{
-			DnsResponse Result = await TryQuery(Name, TYPE, CLASS, Thread)
+			return Query(Name, TYPE, CLASS, false, Thread);
+		}
+
+		/// <summary>
+		/// Queries a DNS name.
+		/// </summary>
+		/// <param name="Name">Domain Name to resolve</param>
+		/// <param name="TYPE">Resource Record Type of interest.</param>
+		/// <param name="CLASS">Resource Record Class of interest.</param>
+		/// <param name="DnsSecOk">If DNSSEC records (signatures) are wanted in the response, and the default DNS
+		/// server is asked to report if it validated the response. See <see cref="DnsResponse.AuthenticData"/>.</param>
+		/// <returns>Answer to the query</returns>
+		/// <exception cref="IOException">If the domain name could not be resolved for the TYPE and CLASS provided.</exception>
+		public static Task<DnsResponse> Query(string Name, QTYPE TYPE, QCLASS CLASS, bool DnsSecOk)
+		{
+			return Query(Name, TYPE, CLASS, DnsSecOk, null);
+		}
+
+		/// <summary>
+		/// Queries a DNS name.
+		/// </summary>
+		/// <param name="Name">Domain Name to resolve</param>
+		/// <param name="TYPE">Resource Record Type of interest.</param>
+		/// <param name="CLASS">Resource Record Class of interest.</param>
+		/// <param name="DnsSecOk">If DNSSEC records (signatures) are wanted in the response, and the default DNS
+		/// server is asked to report if it validated the response. See <see cref="DnsResponse.AuthenticData"/>.</param>
+		/// <param name="Thread">Optional profiling thread.</param>
+		/// <returns>Answer to the query</returns>
+		/// <exception cref="IOException">If the domain name could not be resolved for the TYPE and CLASS provided.</exception>
+		public static async Task<DnsResponse> Query(string Name, QTYPE TYPE, QCLASS CLASS, bool DnsSecOk, ProfilerThread Thread)
+		{
+			DnsResponse Result = await TryQuery(Name, TYPE, CLASS, DnsSecOk, Thread)
 				?? throw new GenericException("Domain name not found: " + Name,
 				null, Name, null, null, null, null, null,
 				new KeyValuePair<string, object>("Name", Name),
@@ -471,6 +507,35 @@ namespace Waher.Networking.DNS
 		/// <returns>Answer to the query, if able, null otherwise.</returns>
 		public static Task<DnsResponse> TryQuery(string Name, QTYPE TYPE, QCLASS CLASS, ProfilerThread Thread)
 		{
+			return TryQuery(Name, TYPE, CLASS, false, Thread);
+		}
+
+		/// <summary>
+		/// Tries to query a DNS name.
+		/// </summary>
+		/// <param name="Name">Domain Name to resolve</param>
+		/// <param name="TYPE">Resource Record Type of interest.</param>
+		/// <param name="CLASS">Resource Record Class of interest.</param>
+		/// <param name="DnsSecOk">If DNSSEC records (signatures) are wanted in the response, and the default DNS
+		/// server is asked to report if it validated the response. See <see cref="DnsResponse.AuthenticData"/>.</param>
+		/// <returns>Answer to the query, if able, null otherwise.</returns>
+		public static Task<DnsResponse> TryQuery(string Name, QTYPE TYPE, QCLASS CLASS, bool DnsSecOk)
+		{
+			return TryQuery(Name, TYPE, CLASS, DnsSecOk, null);
+		}
+
+		/// <summary>
+		/// Tries to query a DNS name.
+		/// </summary>
+		/// <param name="Name">Domain Name to resolve</param>
+		/// <param name="TYPE">Resource Record Type of interest.</param>
+		/// <param name="CLASS">Resource Record Class of interest.</param>
+		/// <param name="DnsSecOk">If DNSSEC records (signatures) are wanted in the response, and the default DNS
+		/// server is asked to report if it validated the response. See <see cref="DnsResponse.AuthenticData"/>.</param>
+		/// <param name="Thread">Optional profiling thread.</param>
+		/// <returns>Answer to the query, if able, null otherwise.</returns>
+		public static Task<DnsResponse> TryQuery(string Name, QTYPE TYPE, QCLASS CLASS, bool DnsSecOk, ProfilerThread Thread)
+		{
 			lock (synchObject)
 			{
 				if (nestingDepth == 0 && networkChanged)
@@ -488,7 +553,7 @@ namespace Waher.Networking.DNS
 
 			try
 			{
-				return TryQuery(Name, TYPE, CLASS, 2000, null, true, Thread);
+				return TryQuery(Name, TYPE, CLASS, 2000, null, true, DnsSecOk, Thread);
 			}
 			finally
 			{
@@ -500,7 +565,7 @@ namespace Waher.Networking.DNS
 		}
 
 		private static async Task<DnsResponse> TryQuery(string Name, QTYPE TYPE, QCLASS CLASS, int Timeout, IPEndPoint Destination,
-			bool ReturnRaw, ProfilerThread Thread)
+			bool ReturnRaw, bool DnsSecOk, ProfilerThread Thread)
 		{
 			DnsResponse Response;
 			DnsMessage Message;
@@ -520,6 +585,8 @@ namespace Waher.Networking.DNS
 						await Database.Delete(Response);
 						Response = null;
 					}
+					else if (!(Response is null) && DnsSecOk && !Response.DnsSecOk)
+						Response = null;    // Asked without DNSSEC: no signatures, and not validated. Replaced below.
 				}
 				catch (Exception ex)
 				{
@@ -559,7 +626,7 @@ namespace Waher.Networking.DNS
 
 				try
 				{
-					Message = await Client.SendRequestAsync(OpCode.Query, true, new Question[]
+					Message = await Client.SendRequestAsync(OpCode.Query, true, DnsSecOk, new Question[]
 					{
 						new Question(Name, TYPE, CLASS)
 					}, Destination, Timeout);
@@ -603,7 +670,12 @@ namespace Waher.Networking.DNS
 					Authority = CheckTtl(ref Ttl, Message?.Authority),
 					Additional = CheckTtl(ref Ttl, Message?.Additional),
 					Raw = Message?.Binary,
-					Expires = DateTime.Now.AddSeconds(Ttl)
+					Expires = DateTime.Now.AddSeconds(Ttl),
+					DnsSecOk = DnsSecOk,
+
+					// Only the default server is trusted to validate. Any server can set the flag, such as an
+					// authoritative server met when following a referral. A truncated response may lack records.
+					AuthenticData = Destination is null && !(Message is null) && Message.AuthenticData && !Message.Truncation
 				};
 
 				if (Save && Database.HasProvider)
@@ -1358,6 +1430,86 @@ namespace Waher.Networking.DNS
 			}
 
 			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Looks up the TLSA records of a TLS service, for DANE (RFC 6698, RFC 7671). Only records that the default
+		/// DNS server (or the DNS over HTTPS server, if one is used) validated with DNSSEC are returned: records that
+		/// are not validated must not be used (RFC 6698, section 4.1). Validation can only be trusted as far as that
+		/// server, and the channel to it, can.
+		/// </summary>
+		/// <param name="HostName">Host name of the server.</param>
+		/// <param name="Port">Port number of the service.</param>
+		/// <param name="Protocol">Protocol name. Example: "tcp", "udp", etc.</param>
+		/// <returns>Validated TLSA records. Empty if there are none that can be used: the name has none, or the
+		/// response was not validated (the zone is not signed, or the server does not validate).</returns>
+		/// <exception cref="IOException">If the look-up failed. The server may have found the records bogus: a
+		/// DANE client must then not connect (RFC 7671, section 4).</exception>
+		public static async Task<TLSA[]> LookupTlsa(string HostName, int Port, string Protocol)
+		{
+			return await TryLookupTlsa(HostName, Port, Protocol)
+				?? throw new IOException("Unable to look up TLSA records for port " + Port.ToString() + " of " + HostName + ".");
+		}
+
+		/// <summary>
+		/// Tries to look up the TLSA records of a TLS service, for DANE (RFC 6698, RFC 7671). Only records that the
+		/// default DNS server (or the DNS over HTTPS server, if one is used) validated with DNSSEC are returned:
+		/// records that are not validated must not be used (RFC 6698, section 4.1). Validation can only be trusted
+		/// as far as that server, and the channel to it, can.
+		/// </summary>
+		/// <param name="HostName">Host name of the server.</param>
+		/// <param name="Port">Port number of the service.</param>
+		/// <param name="Protocol">Protocol name. Example: "tcp", "udp", etc.</param>
+		/// <returns>Validated TLSA records. Empty if there are none that can be used: the name has none, or the
+		/// response was not validated (the zone is not signed, or the server does not validate). Null if the look-up
+		/// failed. The server may have found the records bogus: a DANE client must then not connect (RFC 7671,
+		/// section 4).</returns>
+		public static async Task<TLSA[]> TryLookupTlsa(string HostName, int Port, string Protocol)
+		{
+			string Name = "_" + Port.ToString() + "._" + Protocol.ToLower() + "." + HostName;
+			DnsResponse Response;
+
+			try
+			{
+				Response = await TryQuery(Name, QTYPE.TLSA, QCLASS.IN, true);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+
+			if (!IsAnswered(Response))
+				return null;
+
+			if (!Response.AuthenticData || Response.Answer is null)
+				return Array.Empty<TLSA>();
+
+			List<TLSA> Result = new List<TLSA>();
+
+			foreach (ResourceRecord RR in Response.Answer)
+			{
+				if (RR is TLSA TLSA)
+					Result.Add(TLSA);
+			}
+
+			return Result.ToArray();
+		}
+
+		// If a server answered the question in full: with records, without them, or saying that the name does not
+		// exist. Not if it failed, such as when a validating server finds the records bogus (SERVFAIL), if no
+		// response arrived, or if the response was truncated: records may be missing, and are not fetched over TCP.
+		private static bool IsAnswered(DnsResponse Response)
+		{
+			byte[] Raw = Response?.Raw;
+			if (Raw is null || Raw.Length < 4)
+				return false;
+
+			if ((Raw[2] & 2) != 0)	// TC
+				return false;
+
+			RCode Code = (RCode)(Raw[3] & 15);
+
+			return Code == RCode.NoError || Code == RCode.NXDomain;
 		}
 
 		/// <summary>

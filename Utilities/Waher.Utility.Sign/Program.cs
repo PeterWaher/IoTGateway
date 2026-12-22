@@ -43,6 +43,7 @@ namespace Waher.Utility.Sign
         /// </summary>
         static int Main(string[] args)
         {
+            IE2eEndpoint Template = null;
             IE2eEndpoint Endpoint = null;
             string OutputFileName = null;
             string CurrentDirectory = Directory.GetCurrentDirectory();
@@ -73,9 +74,10 @@ namespace Waher.Utility.Sign
                                 throw new Exception("Missing cipher name.");
 
                             s = args[i++];
-                            if (!E2eEndpoint.TryCreateEndpoint(s, E2eEndpoint.IoTHarmonizationE2ECurrent, out Endpoint))
+                            if (!E2eEndpoint.TryGetEndpoint(s, E2eEndpoint.IoTHarmonizationE2ECurrent, out Template))
                                 throw new Exception("Algorithm not recognized: " + s);
 
+                            Endpoint = null;    // Random keys are created when first used, unless -pub or -priv gives the keys.
                             break;
 
                         case "-l":
@@ -106,8 +108,7 @@ namespace Waher.Utility.Sign
                             break;
 
                         case "-keys":
-                            if (Endpoint is null)
-                                throw new Exception("No cipher has been selected.");
+                            Endpoint = GetEndpoint(Template, Endpoint);
 
                             if (Output is null)
                                 ConsoleOut.WriteLine("Public Key: " + Endpoint.PublicKeyBase64);
@@ -136,7 +137,7 @@ namespace Waher.Utility.Sign
                             break;
 
                         case "-pub":
-                            if (Endpoint is null)
+                            if (Template is null)
                                 throw new Exception("No cipher has been selected.");
 
                             if (i >= c)
@@ -153,11 +154,11 @@ namespace Waher.Utility.Sign
                                 throw new Exception("Invalid public key.");
                             }
 
-                            Endpoint = Endpoint.CreatePublic(Bin);
+                            Endpoint = Template.CreatePublic(Bin);
                             break;
 
                         case "-priv":
-                            if (Endpoint is null)
+                            if (Template is null)
                                 throw new Exception("No cipher has been selected.");
 
                             if (i >= c)
@@ -174,7 +175,7 @@ namespace Waher.Utility.Sign
                                 throw new Exception("Invalid private key.");
                             }
 
-                            Endpoint = Endpoint.CreatePrivate(Bin);
+                            Endpoint = Template.CreatePrivate(Bin);
                             break;
 
                         case "-o":
@@ -207,8 +208,7 @@ namespace Waher.Utility.Sign
                             break;
 
                         case "-s":
-                            if (Endpoint is null)
-                                throw new Exception("No cipher has been selected.");
+                            Endpoint = GetEndpoint(Template, Endpoint);
 
                             if (i >= c)
                                 throw new Exception("Missing input file name.");
@@ -250,8 +250,7 @@ namespace Waher.Utility.Sign
                             break;
 
                         case "-v":
-                            if (Endpoint is null)
-                                throw new Exception("No cipher has been selected.");
+                            Endpoint = GetEndpoint(Template, Endpoint);
 
                             if (i >= c)
                                 throw new Exception("Missing input file name.");
@@ -339,6 +338,20 @@ namespace Waher.Utility.Sign
 
                 ConsoleOut.Flush(true);
             }
+        }
+
+        /// <summary>
+        /// Gets the cipher object to use. If no keys have been given, a cipher object with random keys is created.
+        /// </summary>
+        /// <param name="Template">Cipher selected using -c, or null if none.</param>
+        /// <param name="Endpoint">Cipher object created so far, or null if none.</param>
+        /// <returns>Cipher object.</returns>
+        private static IE2eEndpoint GetEndpoint(IE2eEndpoint Template, IE2eEndpoint Endpoint)
+        {
+            if (Template is null)
+                throw new Exception("No cipher has been selected.");
+
+            return Endpoint ?? Template.Create(Template.SecurityStrength);
         }
     }
 }

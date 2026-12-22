@@ -958,7 +958,7 @@ abbr:hover::after
     display: block;
     padding: 0.25em 0.5em;
     background: ¤Blend(ButtonColor,BackgroundColor,0.75)¤;
-    border: 1px solid ¤ButtonColor¤
+    border: 1px solid ¤ButtonColor¤;
     color:¤TextColor¤;
     content: attr(data-title);
     z-index: 1;

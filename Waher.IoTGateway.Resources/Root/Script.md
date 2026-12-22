@@ -1443,7 +1443,7 @@ how to construct a [Sparkline](https://en.wikipedia.org/wiki/Sparkline) graph:
 	y:=[foreach i in x do y0:=y0+Uniform(-1,1)];
 	GraphWidth:=200;
 	GraphHeight:=25;
-	Sparkline:=plot2dline(x,y,"Black",1)+scatter2d(100,y[y.Length-1],"Red",2);
+	Sparkline:=plot2dline(x,y,Theme.TextColor,1)+scatter2d(100,y[y.Length-1],Theme.NegColor,2);
 	Sparkline.ShowXAxis:=false;
 	Sparkline.ShowYAxis:=false;
 	Sparkline.ShowGrid:=false;
@@ -1455,7 +1455,7 @@ y0:=0;
 y:=[foreach i in x do y0:=y0+Uniform(-1,1)];
 GraphWidth:=200;
 GraphHeight:=25;
-Sparkline:=plot2dline(x,y,"Black",1)+scatter2d(100,y[y.Length-1],"Red",2);
+Sparkline:=plot2dline(x,y,Theme.TextColor,1)+scatter2d(100,y[y.Length-1],Theme.NegColor,2);
 Sparkline.ShowXAxis:=false;
 Sparkline.ShowYAxis:=false;
 Sparkline.ShowGrid:=false;

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Networking;
 using Waher.Networking.Sniffers;
@@ -22,6 +23,7 @@ namespace Waher.Things.Xmpp
     public class XmppBrokerNode : IpHostPort, ICommunicationLayer, IEncryptedProperties
 	{
 		private readonly Dictionary<CaseInsensitiveString, RosterItemNode> roster = new Dictionary<CaseInsensitiveString, RosterItemNode>();
+		private readonly SemaphoreSlim rosterLock = new SemaphoreSlim(1, 1);
 		private string userName = string.Empty;
 		private string password = string.Empty;
 		private string passwordMechanism = string.Empty;
@@ -489,6 +491,24 @@ namespace Waher.Things.Xmpp
 		#region Roster
 
 		/// <summary>
+		/// Begins processing roster items. The XMPP client raises events in parallel, and nodes can be removed at any time. Roster
+		/// items are processed one at a time, to avoid creating multiple nodes for the same roster item, or keeping nodes for roster
+		/// items that have been removed. Call <see cref="EndProcessRoster"/> when done.
+		/// </summary>
+		internal Task BeginProcessRoster()
+		{
+			return this.rosterLock.WaitAsync();
+		}
+
+		/// <summary>
+		/// Ends processing roster items.
+		/// </summary>
+		internal void EndProcessRoster()
+		{
+			this.rosterLock.Release();
+		}
+
+		/// <summary>
 		/// Gets a roster item.
 		/// </summary>
 		/// <param name="BareJID">Bare JID of item.</param>
@@ -541,6 +561,25 @@ namespace Waher.Things.Xmpp
 		}
 
 		/// <summary>
+		/// Gets all nodes representing a roster item. Normally, there is only one, but earlier versions could create multiple nodes
+		/// for the same roster item.
+		/// </summary>
+		/// <param name="BareJID">Bare JID of item.</param>
+		/// <returns>Nodes representing the roster item.</returns>
+		private async Task<RosterItemNode[]> GetRosterItems(string BareJID)
+		{
+			List<RosterItemNode> Result = new List<RosterItemNode>();
+
+			foreach (INode Node in await this.ChildNodes)
+			{
+				if (Node is RosterItemNode Item && string.Compare(Item.BareJID, BareJID, true) == 0)
+					Result.Add(Item);
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
 		/// Adds a new child to the node.
 		/// </summary>
 		/// <param name="Child">New child to add.</param>
@@ -574,22 +613,28 @@ namespace Waher.Things.Xmpp
 		}
 
 		/// <summary>
-		/// Removes a child from the node.
+		/// Removes a child from the node. If the child is the last node representing a roster item, the roster item is also removed
+		/// from the roster of the XMPP account.
 		/// </summary>
 		/// <param name="Child">Child to remove.</param>
 		/// <returns>If the Child node was found and removed.</returns>
 		public override async Task<bool> RemoveAsync(INode Child)
 		{
-			if (!await base.RemoveAsync(Child))
-				return false;
-
 			if (Child is RosterItemNode Item)
 			{
-				lock (this.roster)
+				await this.BeginProcessRoster();
+				try
 				{
-					this.roster.Remove(Item.BareJID);
+					return await this.RemoveRosterItem(Item);
+				}
+				finally
+				{
+					this.EndProcessRoster();
 				}
 			}
+
+			if (!await base.RemoveAsync(Child))
+				return false;
 
 			if (Child is XmppExtensionNode Extension)
 			{
@@ -608,6 +653,81 @@ namespace Waher.Things.Xmpp
 			}
 
 			return true;
+		}
+
+		private async Task<bool> RemoveRosterItem(RosterItemNode Item)
+		{
+			RosterItemNode OtherItem = null;
+			bool Found = false;
+
+			foreach (RosterItemNode Item2 in await this.GetRosterItems(Item.BareJID))
+			{
+				if (Item2.ObjectId == Item.ObjectId)
+					Found = true;
+				else
+					OtherItem = Item2;
+			}
+
+			if (!Found)
+				return false;	// Already removed. A new node with the same Node ID may have been added since then.
+
+			if (!await base.RemoveAsync(Item))
+				return false;
+
+			lock (this.roster)
+			{
+				if (this.roster.TryGetValue(Item.BareJID, out RosterItemNode Item2) && Item2.ObjectId == Item.ObjectId)
+				{
+					if (OtherItem is null)
+						this.roster.Remove(Item.BareJID);
+					else
+						this.roster[Item.BareJID] = OtherItem;
+				}
+			}
+
+			if (OtherItem is null)
+			{
+				try
+				{
+					XmppBroker Broker = await this.GetBroker();
+					XmppClient Client = Broker.Client;
+
+					if (!(Client?[Item.BareJID] is null))
+					{
+						await Client.RemoveRosterItem(Item.BareJID, async (Sender, e) =>
+						{
+							if (!e.Ok)
+								await this.LogErrorAsync("Unable to remove " + Item.BareJID + " from the roster: " + e.ErrorText);
+						}, null);
+					}
+					else if (Client is null || !Client.HasRoster)
+						await this.LogErrorAsync("Unable to remove " + Item.BareJID + " from the roster: Roster not available.");
+				}
+				catch (Exception ex)
+				{
+					await this.LogErrorAsync(ex.Message);
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Destroys all nodes representing a roster item, and removes the roster item from the roster, if it is still there.
+		/// Must be called between <see cref="BeginProcessRoster"/> and <see cref="EndProcessRoster"/>.
+		/// </summary>
+		/// <param name="BareJID">Bare JID of item.</param>
+		/// <param name="Message">Message to log on the nodes, before they are destroyed. Can be null.</param>
+		internal async Task DestroyRosterItem(string BareJID, string Message)
+		{
+			foreach (RosterItemNode Item in await this.GetRosterItems(BareJID))
+			{
+				if (!string.IsNullOrEmpty(Message))
+					await Item.LogInformationAsync(Message);
+
+				if (await this.RemoveRosterItem(Item))
+					await Item.DestroyAsync();
+			}
 		}
 
 		#endregion

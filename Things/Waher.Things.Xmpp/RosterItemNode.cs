@@ -1,6 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Networking.XMPP;
+using Waher.Persistence;
+using Waher.Persistence.Filters;
 using Waher.Runtime.Language;
 using Waher.Things.Attributes;
 using Waher.Things.DisplayableParameters;
@@ -137,17 +140,19 @@ namespace Waher.Things.Xmpp
 		/// </summary>
 		public override async Task DestroyAsync()
 		{
-			await base.DestroyAsync();
-
-			if (await this.GetParent() is XmppBrokerNode BrokerNode)
+			if (this.ObjectId != Guid.Empty)
 			{
-				XmppBroker Broker = await BrokerNode.GetBroker();
-				XmppClient Client = Broker.Client;
-				RosterItem Item = Client[this.BareJID];
+				// Earlier versions could store a roster item multiple times, using the same Node ID. Only one of them is loaded.
+				// If the others are not deleted, one of them would be loaded instead, after the next restart.
 
-				if (!(Item is null))
-					await Client.RemoveRosterItem(this.BareJID);
+				foreach (MeteringNode Node in await Database.Find<MeteringNode>(new FilterFieldEqualTo("NodeId", this.NodeId)))
+				{
+					if (Node is RosterItemNode && Node.ObjectId != this.ObjectId)
+						await Database.Delete(Node);
+				}
 			}
+
+			await base.DestroyAsync();
 		}
 	}
 }

@@ -7,6 +7,7 @@ using Waher.Content.Json;
 using Waher.Content.Text;
 using Waher.Events;
 using Waher.Networking.HTTP;
+using Waher.Networking.HTTP.HTTP2;
 using Waher.Networking.HTTP.WebSockets;
 using Waher.Persistence.Serialization;
 using Waher.Runtime.Cache;
@@ -181,14 +182,15 @@ namespace Waher.IoTGateway
 				return;
 			}
 
-			TabQueue Queue = Register(Request, Response, null, Location, TabID);
+			TabQueue Queue = Register(Request, Response, Location, TabID);
 			StringBuilder Json = null;
+			bool OutOfSync = Request.Header["X-PageOutOfSync"] == "1";
 
 			SetTransparentCorsHeaders(this, Request, Response);
 
 			Response.ContentType = JsonCodec.DefaultContentType;
 
-			if (!await Queue.SyncObj.TryBeginWrite(10000))
+			if (!await Queue.TryBeginWrite())
 			{
 				await Response.SendResponse(new InternalServerErrorException("Unable to get access to queue."));
 				return;
@@ -196,7 +198,19 @@ namespace Waher.IoTGateway
 
 			try
 			{
-				if (!(Queue.Queue.First is null))
+				Queue.WebSocket = null;		// Tab uses long-polling, or is about to be reloaded.
+
+				if (OutOfSync)
+				{
+					// The client reloads the page when it receives the response. Queued events
+					// are kept, and returned to the reloaded page when it registers. Events
+					// pushed until then are queued.
+
+					Json = new StringBuilder("[");
+					Queue.Response = null;
+					timeoutByTabID.Remove(TabID);
+				}
+				else if (!(Queue.Queue.First is null))
 				{
 					foreach (string Event in Queue.Queue)
 					{
@@ -210,34 +224,36 @@ namespace Waher.IoTGateway
 
 					Queue.Queue.Clear();
 					Queue.Response = null;
+					timeoutByTabID.Remove(TabID);
 				}
 				else
+				{
 					Queue.Response = Response;
+					Queue.ResponseOverTcp = !(Response.ClientConnection is null);
+					timeoutByTabID[TabID] = Queue;
+				}
 			}
 			finally
 			{
-				await Queue.SyncObj.EndWrite();
+				await Queue.EndWrite();
 			}
 
 			if (!(Json is null))
 			{
-				timeoutByTabID.Remove(TabID);
-
 				Json.Append(']');
 				await Response.Write(Json.ToString());
 				await Response.SendResponse();
 				await Response.DisposeAsync();
 			}
-			else
-				timeoutByTabID[TabID] = Queue;
 		}
 
-		private static TabQueue Register(HttpRequest Request, HttpResponse Response, WebSocket Socket, string Location, string TabID)
+		private static TabQueue Register(HttpRequest Request, HttpResponse Response, string Location, string TabID)
 		{
 			Uri Uri = new Uri(Location);
 			string Resource = Uri.LocalPath;
 			(string, string, string)[] Query = null;
-			SessionVariables Session = Request.Session;
+			string HttpSessionID = GetSessionId(Request, Response);
+			SessionVariables Session = Request.Server?.GetSession(HttpSessionID, false) ?? Request.Session;
 			string s;
 
 			if (!string.IsNullOrEmpty(Uri.Query))
@@ -263,94 +279,73 @@ namespace Waher.IoTGateway
 				}
 			}
 
-			if (eventsByTabID.TryGetValue(TabID, out TabQueue Queue) && 
-				!string.IsNullOrEmpty(Queue.SessionID) &&
-				!(Queue.SyncObj is null))
-			{
-				Queue.WebSocket = Socket;
-				Queue.Uri = Uri;
-				Queue.Query = Query;
-			}
-			else
-			{
-				string HttpSessionID = GetSessionId(Request, Response);
-
-				TabQueue Queue2 = new TabQueue(TabID, HttpSessionID, Session, false)
-				{
-					WebSocket = Socket,
-					Uri = Uri,
-					Query = Query
-				};
-
-				if (!(Queue is null))
-				{
-					while (!(Queue.Queue.First is null))
-					{
-						Queue2.Queue.AddLast(Queue.Queue.First.Value);
-						Queue.Queue.RemoveFirst();
-					}
-				}
-
-				Queue = Queue2;
-				eventsByTabID[TabID] = Queue;
-			}
-
-			lock (locationByTabID)
-			{
-				if (!locationByTabID.TryGetValue(TabID, out s) || s != Resource)
-					locationByTabID[TabID] = Resource;
-			}
-
-			lock (tabIdsByLocation)
-			{
-				if (!tabIdsByLocation.TryGetValue(Resource, out Dictionary<string, (string, string, string)[]> TabIds))
-				{
-					TabIds = new Dictionary<string, (string, string, string)[]>();
-					tabIdsByLocation[Resource] = TabIds;
-				}
-
-				TabIds[TabID] = Query;
-			}
-
+			TabQueue Queue;
+			bool Created;
+			string PrevResource;
 			Type UserType;
 			object UserObject;
+			object PrevUserObject;
 
-			if (!(Session is null) &&
-				Session.TryGetVariable(" User ", out Variable UserVariable) &&
-				!((UserObject = UserId(UserVariable.ValueObject)) is null))
+			if (Session is null ||
+				!Session.TryGetVariable(" User ", out Variable UserVariable) ||
+				(UserObject = UserId(UserVariable.ValueObject)) is null)
 			{
-				lock (usersByTabID)
+				UserObject = null;
+			}
+
+			lock (eventsByTabID)	// Registrations and removals of tabs are synchronized. See Remove().
+			{
+				Created = !eventsByTabID.TryGetValue(TabID, out Queue) || Queue.SyncObj is null;
+
+				if (Created)
 				{
-					if (!usersByTabID.TryGetValue(TabID, out object Obj2) || !Obj2.Equals(UserObject))
-						usersByTabID[TabID] = UserObject;
+					Queue = new TabQueue(TabID, HttpSessionID, Session, false);
+					eventsByTabID[TabID] = Queue;
+				}
+				else
+					Queue.LastActivity = DateTime.Now;
+
+				lock (locationByTabID)
+				{
+					if (!locationByTabID.TryGetValue(TabID, out PrevResource) || PrevResource == Resource)
+						PrevResource = null;
+
+					locationByTabID[TabID] = Resource;
 				}
 
-				UserType = UserObject.GetType();
-
-				lock (tabIdsByUser)
+				lock (tabIdsByLocation)
 				{
-					if (!tabIdsByUser.TryGetValue(UserType, out Dictionary<object, Dictionary<string, (string, string, string)[]>> UserObjects))
+					Dictionary<string, (string, string, string)[]> TabIds;
+
+					if (!(PrevResource is null) &&
+						tabIdsByLocation.TryGetValue(PrevResource, out TabIds) &&
+						TabIds.Remove(TabID) && TabIds.Count == 0)
 					{
-						UserObjects = new Dictionary<object, Dictionary<string, (string, string, string)[]>>();
-						tabIdsByUser[UserType] = UserObjects;
+						tabIdsByLocation.Remove(PrevResource);
 					}
 
-					if (!UserObjects.TryGetValue(UserObject, out Dictionary<string, (string, string, string)[]> TabIds))
+					if (!tabIdsByLocation.TryGetValue(Resource, out TabIds))
 					{
 						TabIds = new Dictionary<string, (string, string, string)[]>();
-						UserObjects[UserObject] = TabIds;
+						tabIdsByLocation[Resource] = TabIds;
 					}
 
 					TabIds[TabID] = Query;
 				}
-			}
-			else
-			{
+
 				lock (usersByTabID)
 				{
-					if (!usersByTabID.TryGetValue(TabID, out UserObject))
-						UserObject = null;
+					if (!usersByTabID.TryGetValue(TabID, out PrevUserObject) || PrevUserObject.Equals(UserObject))
+						PrevUserObject = null;
+
+					if (UserObject is null)
+						usersByTabID.Remove(TabID);
+					else
+						usersByTabID[TabID] = UserObject;
 				}
+
+				if (!(PrevUserObject is null))
+					RemoveUserTab(PrevUserObject, TabID);	// Only this tab is removed from the user. Other tabs of the same user remain.
 
 				if (!(UserObject is null))
 				{
@@ -358,14 +353,34 @@ namespace Waher.IoTGateway
 
 					lock (tabIdsByUser)
 					{
-						if (tabIdsByUser.TryGetValue(UserType, out Dictionary<object, Dictionary<string, (string, string, string)[]>> UserObjects))
+						if (!tabIdsByUser.TryGetValue(UserType, out Dictionary<object, Dictionary<string, (string, string, string)[]>> UserObjects))
 						{
-							if (UserObjects.Remove(UserObject) && UserObjects.Count == 0)
-								tabIdsByUser.Remove(UserType);
+							UserObjects = new Dictionary<object, Dictionary<string, (string, string, string)[]>>();
+							tabIdsByUser[UserType] = UserObjects;
 						}
+
+						if (!UserObjects.TryGetValue(UserObject, out Dictionary<string, (string, string, string)[]> TabIds))
+						{
+							TabIds = new Dictionary<string, (string, string, string)[]>();
+							UserObjects[UserObject] = TabIds;
+						}
+
+						TabIds[TabID] = Query;
 					}
 				}
 			}
+
+			if (!Created)
+			{
+				// Upgrades queues created by KeepTabAlive(), and follows sessions that have been
+				// recreated (for instance after a timeout, or after sessions have been cleared).
+				// Events already in the queue are kept.
+
+				Queue.SetSession(HttpSessionID, Session);
+			}
+
+			Queue.Uri = Uri;
+			Queue.Query = Query;
 
 			return Queue;
 		}
@@ -401,64 +416,157 @@ namespace Waher.IoTGateway
 
 		internal static async Task RegisterWebSocket(WebSocket Socket, string Location, string TabID)
 		{
-			TabQueue Queue = Register(Socket.HttpRequest, Socket.HttpResponse, Socket, Location, TabID);
-			LinkedList<string> ToSend = null;
+			TabQueue Queue = Register(Socket.HttpRequest, Socket.HttpResponse, Location, TabID);
 
-			if (!await Queue.SyncObj.TryBeginWrite(10000))
+			if (!await Queue.TryBeginWrite())
 				throw new InternalServerErrorException("Unable to get access to queue.");
 
 			try
 			{
-				if (!(Queue.Queue.First is null))
+				// Queued events are sent before the web socket is assigned to the queue, so that
+				// events pushed concurrently are not delivered before them.
+
+				while (!(Queue.Queue.First is null))
 				{
-					ToSend = new LinkedList<string>();
+					if (!await Socket.Send(Queue.Queue.First.Value, 4096))
+						break;
 
-					foreach (string s2 in Queue.Queue)
-						ToSend.AddLast(s2);
+					Queue.Queue.RemoveFirst();
+				}
 
-					Queue.Queue.Clear();
+				if (Queue.Queue.First is null)
+				{
+					Queue.WebSocket = Socket;
+					StartWebSocketKeepAliveLocked(Queue);
+				}
+				else if (Queue.WebSocket == Socket)
+					Queue.WebSocket = null;		// Web socket closed. Remaining events are kept in the queue.
+			}
+			finally
+			{
+				await Queue.EndWrite();
+			}
+		}
+
+		/// <summary>
+		/// Registers activity from a tab connected through a web socket.
+		/// </summary>
+		/// <param name="TabID">Tab ID</param>
+		/// <returns>If the tab has a connection on which it receives events. If false,
+		/// the tab needs to be registered again.</returns>
+		internal static bool Ping(string TabID)
+		{
+			if (!eventsByTabID.TryGetValue(TabID, out TabQueue Queue) || Queue.SyncObj is null)
+				return false;
+
+			Queue.LastActivity = DateTime.Now;
+			Queue.Ping();
+
+			return !(Queue.WebSocket is null) || !(Queue.Response is null);
+		}
+
+		internal static async Task UnregisterWebSocket(WebSocket Socket, string TabID)
+		{
+			if (!eventsByTabID.TryGetValue(TabID, out TabQueue Queue) || !await Queue.TryBeginWrite())
+				return;
+
+			try
+			{
+				// Only the current web socket of the tab is unregistered. An older web socket can be
+				// closed after the tab has registered a new one, for instance after a reload.
+				//
+				// The tab itself remains registered until it registers again, or until its queue times
+				// out. Events pushed in the meantime (for instance while the page is reloaded) are
+				// queued, and delivered when the tab registers again.
+
+				if (Queue.WebSocket == Socket)
+				{
+					Queue.WebSocket = null;
+					Queue.LastActivity = DateTime.Now;
 				}
 			}
 			finally
 			{
-				await Queue.SyncObj.EndWrite();
-			}
-
-			if (!(ToSend is null))
-			{
-				foreach (string s2 in ToSend)
-					await Socket.Send(s2, 4096);
+				await Queue.EndWrite();
 			}
 		}
 
-		internal static void Ping(string TabID)
+		/// <summary>
+		/// Number of seconds a client connected through a web socket can be silent, before the
+		/// server checks the connection by sending an empty event (NOP) to it.
+		/// </summary>
+		private const int WebSocketProbeIntervalSeconds = 5 * TabIdCacheTimeoutSeconds;
+
+		private static void StartWebSocketKeepAliveLocked(TabQueue Queue)
 		{
-			if (eventsByTabID.TryGetValue(TabID, out TabQueue TabQueue))
-				TabQueue.Ping();
+			if (!Queue.WebSocketKeepAlive)
+			{
+				Queue.WebSocketKeepAlive = Gateway.ScheduleEvent(KeepWebSocketAlive,
+					DateTime.Now.AddSeconds(TabIdCacheTimeoutSecondsHalf), Queue) != DateTime.MinValue;
+			}
 		}
 
-		internal static async Task UnregisterWebSocket(WebSocket Socket, string Location, string TabID)
+		/// <summary>
+		/// Keeps the queue of a tab alive while the tab is connected through a web socket, even if
+		/// the client does not ping the server, for instance because the browser throttles timers
+		/// in hidden tabs, or has frozen the page.
+		/// </summary>
+		/// <param name="State">Tab queue.</param>
+		private static async Task KeepWebSocketAlive(object State)
 		{
-			if (eventsByTabID.TryGetValue(TabID, out TabQueue Queue) && Queue.WebSocket == Socket)
+			if (!(State is TabQueue Queue))
+				return;
+
+			try
 			{
-				if (!await Queue.SyncObj.TryBeginWrite(10000))
-					throw new InternalServerErrorException("Unable to get access to queue.");
+				DateTime Now = DateTime.Now;
+				WebSocket Socket;
+
+				if (!await Queue.TryBeginWrite())
+				{
+					if (!(Queue.SyncObj is null))
+						Gateway.ScheduleEvent(KeepWebSocketAlive, Now.AddSeconds(TabIdCacheTimeoutSecondsHalf), Queue);
+
+					return;
+				}
 
 				try
 				{
-					Queue.WebSocket = null;
+					Socket = Queue.WebSocket;
+
+					if (Socket is null)
+						Queue.WebSocketKeepAlive = false;
 				}
 				finally
 				{
-					await Queue.SyncObj.EndWrite();
+					await Queue.EndWrite();
 				}
 
-				if (Queue.KeepAliveUntil > DateTime.Now)
+				if (Socket is null ||
+					!eventsByTabID.TryGetValue(Queue.TabID, out TabQueue Queue2) ||	// Keeps the queue alive.
+					Queue2 != Queue)
+				{
 					return;
-			}
+				}
 
-			Uri Uri = new Uri(Location);
-			Remove(TabID, Uri.LocalPath);
+				Queue.Ping();
+
+				if (Now.Subtract(Queue.LastActivity).TotalSeconds >= WebSocketProbeIntervalSeconds &&
+					Now.Subtract(Queue.LastProbe).TotalSeconds >= WebSocketProbeIntervalSeconds)
+				{
+					// If the connection has been lost without being closed, sending data
+					// to it eventually fails, and the web socket is closed.
+
+					Queue.LastProbe = Now;
+					await Socket.Send("{\"type\":\"NOP\"}", 4096);
+				}
+
+				Gateway.ScheduleEvent(KeepWebSocketAlive, Now.AddSeconds(TabIdCacheTimeoutSecondsHalf), Queue);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		/// <summary>
@@ -469,10 +577,17 @@ namespace Waher.IoTGateway
 		/// point in time, unless it reconnects again.</param>
 		public static void KeepTabAlive(string TabID, DateTime KeepAliveUntil)
 		{
-			if (!eventsByTabID.TryGetValue(TabID, out TabQueue Queue))
+			TabQueue Queue;
+
+			lock (eventsByTabID)	// Registrations and removals of tabs are synchronized. See Remove().
 			{
-				Queue = new TabQueue(TabID, string.Empty, new SessionVariables(), true);
-				eventsByTabID[TabID] = Queue;
+				if (!eventsByTabID.TryGetValue(TabID, out Queue) || Queue.SyncObj is null)
+				{
+					Queue = new TabQueue(TabID, string.Empty, new SessionVariables(), true);
+					eventsByTabID[TabID] = Queue;
+				}
+				else
+					Queue.LastActivity = DateTime.Now;	// Events pushed to the tab are queued, at least until the queue times out.
 			}
 
 			DateTime Now = DateTime.Now;
@@ -526,14 +641,25 @@ namespace Waher.IoTGateway
 		{
 			if (e.Reason == RemovedReason.NotUsed)
 			{
-				HttpResponse Response = e.Value.Response;
+				TabQueue Queue = e.Value;
+				HttpResponse Response;
+				bool Locked = await Queue.TryBeginWrite();	// Avoids writing to a response, to which an event is being written.
+
+				try
+				{
+					Response = Queue.Response;
+					Queue.Response = null;
+				}
+				finally
+				{
+					if (Locked)
+						await Queue.EndWrite();
+				}
 
 				if (!(Response is null))
 				{
 					try
 					{
-						e.Value.Response = null;
-
 						await Response.Write("[{\"type\":\"NOP\"}]");
 						await Response.SendResponse();
 					}
@@ -559,59 +685,68 @@ namespace Waher.IoTGateway
 		private static async Task QueueCacheItem_Removed(object Sender, CacheItemEventArgs<string, TabQueue> e)
 		{
 			TabQueue Queue = e.Value;
-			string TabID = Queue.TabID;
 
-			Remove(TabID, null);
+			Remove(Queue);
 			await Queue.DisposeAsync();
 		}
 
-		private static void Remove(string TabID, string Resource)
+		private static void Remove(TabQueue Queue)
 		{
+			string TabID = Queue.TabID;
 			string Location;
 			object User;
 
-			lock (locationByTabID)
+			lock (eventsByTabID)	// Registrations and removals of tabs are synchronized. See Register().
 			{
-				if (locationByTabID.TryGetValue(TabID, out Location) && (Resource is null || Location == Resource))
-					locationByTabID.Remove(TabID);
-				else
-					Location = null;
-			}
+				if (eventsByTabID.TryGetValue(TabID, out TabQueue Queue2) && Queue2 != Queue)
+					return;		// Tab has registered again, using a new queue.
 
-			if (!(Location is null))
-			{
-				lock (tabIdsByLocation)
+				lock (locationByTabID)
 				{
-					if (tabIdsByLocation.TryGetValue(Location, out Dictionary<string, (string, string, string)[]> TabIDs))
+					if (locationByTabID.TryGetValue(TabID, out Location))
+						locationByTabID.Remove(TabID);
+					else
+						Location = null;
+				}
+
+				if (!(Location is null))
+				{
+					lock (tabIdsByLocation)
 					{
-						if (TabIDs.Remove(TabID) && TabIDs.Count == 0)
-							tabIdsByLocation.Remove(Location);
+						if (tabIdsByLocation.TryGetValue(Location, out Dictionary<string, (string, string, string)[]> TabIDs))
+						{
+							if (TabIDs.Remove(TabID) && TabIDs.Count == 0)
+								tabIdsByLocation.Remove(Location);
+						}
 					}
 				}
-			}
 
-			lock (usersByTabID)
-			{
-				if (usersByTabID.TryGetValue(TabID, out User))
-					usersByTabID.Remove(TabID);
-				else
-					User = null;
-			}
-
-			if (!(User is null))
-			{
-				Type UserType = User.GetType();
-
-				lock (tabIdsByUser)
+				lock (usersByTabID)
 				{
-					if (tabIdsByUser.TryGetValue(UserType, out Dictionary<object, Dictionary<string, (string, string, string)[]>> UserObjects) &&
-						UserObjects.TryGetValue(User, out Dictionary<string, (string, string, string)[]> TabIDs))
+					if (usersByTabID.TryGetValue(TabID, out User))
+						usersByTabID.Remove(TabID);
+					else
+						User = null;
+				}
+
+				if (!(User is null))
+					RemoveUserTab(User, TabID);
+			}
+		}
+
+		private static void RemoveUserTab(object User, string TabID)
+		{
+			Type UserType = User.GetType();
+
+			lock (tabIdsByUser)
+			{
+				if (tabIdsByUser.TryGetValue(UserType, out Dictionary<object, Dictionary<string, (string, string, string)[]>> UserObjects) &&
+					UserObjects.TryGetValue(User, out Dictionary<string, (string, string, string)[]> TabIDs))
+				{
+					if (TabIDs.Remove(TabID) && TabIDs.Count == 0 &&
+						UserObjects.Remove(User) && UserObjects.Count == 0)
 					{
-						if (TabIDs.Remove(TabID) && TabIDs.Count == 0 &&
-							UserObjects.Remove(User) && UserObjects.Count == 0)
-						{
-							tabIdsByUser.Remove(UserType);
-						}
+						tabIdsByUser.Remove(UserType);
 					}
 				}
 			}
@@ -1236,7 +1371,10 @@ namespace Waher.IoTGateway
 		public static TabInformation GetTabIDInformation(string TabID)
 		{
 			if (eventsByTabID.TryGetValue(TabID, out TabQueue Queue))
+			{
+				Queue.RefreshSession();
 				return new TabInformation(Queue);
+			}
 			else
 				return null;
 		}
@@ -1302,8 +1440,12 @@ namespace Waher.IoTGateway
 			public MultiReadSingleWriteObject SyncObj;
 			public LinkedList<string> Queue = new LinkedList<string>();
 			public HttpResponse Response = null;
+			public bool ResponseOverTcp = false;	// If Response is sent over a TCP connection (and not over HTTPX, for instance).
 			public Uri Uri = null;
 			public DateTime KeepAliveUntil = DateTime.MinValue;
+			public DateTime LastActivity = DateTime.Now;	// Last registration, poll or ping from the client, or when its web socket was closed.
+			public DateTime LastProbe = DateTime.MinValue;
+			public bool WebSocketKeepAlive = false;
 			public (string, string, string)[] Query = null;
 			private bool disposeSession;
 
@@ -1314,6 +1456,85 @@ namespace Waher.IoTGateway
 				this.SessionID = SessionID;
 				this.Session = Session;
 				this.disposeSession = DisposeSession;
+			}
+
+			/// <summary>
+			/// Sets the session of the tab.
+			/// </summary>
+			/// <param name="SessionID">Session ID</param>
+			/// <param name="Session">Session variables.</param>
+			public void SetSession(string SessionID, SessionVariables Session)
+			{
+				if (Session is null || (Session == this.Session && SessionID == this.SessionID))
+					return;
+
+				SessionVariables Prev = this.disposeSession ? this.Session : null;
+
+				this.SessionID = SessionID;
+				this.Session = Session;
+				this.disposeSession = false;
+
+				Prev?.Dispose();
+			}
+
+			/// <summary>
+			/// Updates the reference to the session, if the session has been recreated under the
+			/// same session ID, for instance after a timeout, or after sessions have been cleared.
+			/// </summary>
+			/// <returns>If the reference was updated.</returns>
+			public bool RefreshSession()
+			{
+				if (this.disposeSession || string.IsNullOrEmpty(this.SessionID))
+					return false;
+
+				SessionVariables Session = Gateway.HttpServer?.GetSession(this.SessionID, false);
+				if (Session is null || Session == this.Session)
+					return false;
+
+				this.Session = Session;
+				return true;
+			}
+
+			/// <summary>
+			/// Tries to get exclusive access to the queue.
+			/// </summary>
+			/// <returns>If access was granted. False is returned if the queue has been disposed,
+			/// or if access could not be granted in time.</returns>
+			public async Task<bool> TryBeginWrite()
+			{
+				MultiReadSingleWriteObject Obj = this.SyncObj;
+
+				if (Obj is null)
+					return false;
+
+				try
+				{
+					return await Obj.TryBeginWrite(10000);
+				}
+				catch (ObjectDisposedException)
+				{
+					return false;
+				}
+			}
+
+			/// <summary>
+			/// Ends exclusive access to the queue.
+			/// </summary>
+			public async Task EndWrite()
+			{
+				MultiReadSingleWriteObject Obj = this.SyncObj;
+
+				if (!(Obj is null))
+				{
+					try
+					{
+						await Obj.EndWrite();
+					}
+					catch (ObjectDisposedException)
+					{
+						// Queue has been disposed.
+					}
+				}
 			}
 
 			public WebSocket WebSocket
@@ -1344,7 +1565,7 @@ namespace Waher.IoTGateway
 			{
 				this.WebSocket = null;
 
-				await this.SyncObj.TryBeginWrite(10000);
+				await this.TryBeginWrite();
 
 				this.SyncObj?.Dispose();
 				this.SyncObj = null;
@@ -1361,14 +1582,17 @@ namespace Waher.IoTGateway
 			private Task Ping(object Sender, WebSocketEventArgs e)
 			{
 				eventsByTabID.Ping(this.TabID);
+				this.LastActivity = DateTime.Now;
 				this.Ping();
 				return Task.CompletedTask;
 			}
 
+			/// <summary>
+			/// Keeps the session of the tab alive.
+			/// </summary>
 			public void Ping()
 			{
-				if (!string.IsNullOrEmpty(this.SessionID))
-					Gateway.HttpServer?.GetSession(this.SessionID, false);
+				this.RefreshSession();	// Getting the session keeps it alive.
 			}
 		}
 
@@ -1471,66 +1695,17 @@ namespace Waher.IoTGateway
 
 				foreach (string TabID in TabIDs)
 				{
-					if (!(TabID is null) && eventsByTabID.TryGetValue(TabID, out TabQueue Queue))
+					if (TabID is null || !eventsByTabID.TryGetValue(TabID, out TabQueue Queue))
+						continue;
+
+					try
 					{
-						if (!string.IsNullOrEmpty(UserVariable))
-						{
-							if (!Queue.Session.TryGetVariable(UserVariable, out Variable v) ||
-								!(v.ValueObject is IUser User))
-							{
-								continue;
-							}
-
-							if (!(Privileges is null))
-							{
-								bool HasPrivileges = true;
-
-								foreach (string Privilege in Privileges)
-								{
-									if (!User.HasPrivilege(Privilege))
-									{
-										HasPrivileges = false;
-										break;
-									}
-								}
-
-								if (!HasPrivileges)
-									continue;
-							}
-						}
-
-						if (await Queue.SyncObj.TryBeginWrite(10000))
-						{
-							try
-							{
-								if (!(Queue.WebSocket is null))
-									await Queue.WebSocket.Send(Json.ToString(), 4096);
-								else if (!(Queue.Response is null))
-								{
-									try
-									{
-										await Queue.Response.Write("[" + Json.ToString() + "]");
-										await Queue.Response.SendResponse();
-										await Queue.Response.DisposeAsync();
-										Queue.Response = null;
-									}
-									catch (Exception)
-									{
-										// Ignore
-									}
-								}
-								else
-									Queue.Queue.AddLast(s);
-							}
-							finally
-							{
-								if (!(Queue.SyncObj is null))
-									await Queue.SyncObj.EndWrite();
-							}
-						}
-
-						timeoutByTabID.Remove(TabID);
-						Result++;
+						if (await PushEvent(Queue, s, UserVariable, Privileges))
+							Result++;
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);	// Event is still pushed to the remaining tabs.
 					}
 				}
 			}
@@ -1540,6 +1715,122 @@ namespace Waher.IoTGateway
 			}
 
 			return Result;
+		}
+
+		private static async Task<bool> PushEvent(TabQueue Queue, string Event, string UserVariable, string[] Privileges)
+		{
+			if (!string.IsNullOrEmpty(UserVariable) &&
+				!HasUser(Queue.Session, UserVariable, Privileges) &&
+				!(Queue.RefreshSession() && HasUser(Queue.Session, UserVariable, Privileges)))
+			{
+				return false;
+			}
+
+			if (!await Queue.TryBeginWrite())
+				return !(Queue.SyncObj is null);
+
+			bool Expired = false;
+
+			try
+			{
+				WebSocket Socket = Queue.WebSocket;
+				HttpResponse Response;
+
+				if (!(Socket is null))
+				{
+					if (!await Socket.Send(Event, 4096))
+					{
+						// Web socket closed. Event is delivered when the tab registers again.
+
+						Queue.WebSocket = null;
+						Queue.LastActivity = DateTime.Now;
+						Queue.Queue.AddLast(Event);
+					}
+				}
+				else if (!((Response = Queue.Response) is null))
+				{
+					Queue.Response = null;
+					timeoutByTabID.Remove(Queue.TabID);
+
+					try
+					{
+						if (HasDisconnected(Queue, Response))
+							Queue.Queue.AddLast(Event);	// Event is returned when the tab polls again.
+						else
+						{
+							await Response.Write("[" + Event + "]");
+							await Response.SendResponse();
+						}
+					}
+					catch (Exception)
+					{
+						Queue.Queue.AddLast(Event);	// Event is returned when the tab polls again.
+					}
+					finally
+					{
+						await Response.DisposeAsync();
+					}
+				}
+				else
+				{
+					lock (eventsByTabID)	// Registrations and removals of tabs are synchronized. See Register().
+					{
+						if (Queue.KeepAliveUntil < DateTime.Now &&
+							DateTime.Now.Subtract(Queue.LastActivity).TotalSeconds >= TabIdCacheTimeoutSeconds)
+						{
+							// The tab has not been heard from, and is not kept alive. Pushing events to
+							// it does not keep it alive.
+
+							eventsByTabID.Remove(new KeyValuePair<string, TabQueue>(Queue.TabID, Queue));
+							Expired = true;
+						}
+						else
+							Queue.Queue.AddLast(Event);
+					}
+				}
+			}
+			finally
+			{
+				await Queue.EndWrite();
+			}
+
+			return !Expired;
+		}
+
+		/// <summary>
+		/// Checks if the client waiting for a long-polling response is known to have disconnected,
+		/// for instance after leaving the page.
+		/// </summary>
+		/// <param name="Queue">Tab queue.</param>
+		/// <param name="Response">Pending response.</param>
+		/// <returns>If the client has disconnected.</returns>
+		private static bool HasDisconnected(TabQueue Queue, HttpResponse Response)
+		{
+			if (Response.Request?.Http2Stream?.State == StreamState.Closed)
+				return true;	// HTTP/2 stream reset by the client.
+
+			return Queue.ResponseOverTcp && !(Response.ClientConnection?.Connected ?? false);
+		}
+
+		private static bool HasUser(SessionVariables Session, string UserVariable, string[] Privileges)
+		{
+			if (Session is null ||
+				!Session.TryGetVariable(UserVariable, out Variable v) ||
+				!(v.ValueObject is IUser User))
+			{
+				return false;
+			}
+
+			if (!(Privileges is null))
+			{
+				foreach (string Privilege in Privileges)
+				{
+					if (!User.HasPrivilege(Privilege))
+						return false;
+				}
+			}
+
+			return true;
 		}
 
 	}

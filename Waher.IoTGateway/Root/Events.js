@@ -215,11 +215,83 @@ function CheckEventsWS(TabID)
 
 	var EventSocket = new WebSocket(Uri, ["ls"]);
 	var PingTimer = null;
+	var ResumeTimer = null;
+	var Deferred = null;
 	var Opened = false;
+	var Registered = false;
+	var Closed = false;
 
-	EventSocket.onopen = async function ()
+	function Register()
 	{
-		Opened = true;
+		EventSocket.send(JSON.stringify({
+			"cmd": "Register",
+			"tabId": TabID,
+			"location": window.location.href
+		}));
+
+		Registered = true;
+	}
+
+	function Unregister()
+	{
+		if (Registered && EventSocket.readyState === WebSocket.OPEN)
+		{
+			console.log("Unregistering Tab.");
+
+			EventSocket.send(JSON.stringify({
+				"cmd": "Unregister"
+			}));
+		}
+
+		Registered = false;
+	}
+
+	function RemoveListeners()
+	{
+		window.removeEventListener("beforeunload", PageLeaving);
+		window.removeEventListener("pagehide", PageHidden);
+		document.removeEventListener("visibilitychange", VisibilityChanged);
+	}
+
+	function Reconnect()
+	{
+		RemoveListeners();
+
+		if (EventCheckingEnabled)
+		{
+			if (Opened)
+			{
+				// Events pushed while disconnected are queued by the server, and delivered
+				// to the page when it has been reloaded.
+
+				PageOutOfSync = true;
+				CheckEventsWS(TabID);
+			}
+			else
+				CheckEventsXHTTP(TabID);
+		}
+	}
+
+	function ConnectionLost()
+	{
+		if (Closed)
+			return;
+
+		Closed = true;
+		Registered = false;
+
+		if (PingTimer)
+		{
+			window.clearInterval(PingTimer);
+			PingTimer = null;
+		}
+
+		if (!ResumeTimer)	// While leaving the page, reconnection waits until it is known that the page remains.
+			Reconnect();
+	}
+
+	async function Start()
+	{
 		if (PageOutOfSync)
 		{
 			console.log("Websocket reopened. Reloading page to synchronize content.");
@@ -231,44 +303,72 @@ function CheckEventsWS(TabID)
 
 		console.log("Websocket opened. Registring Tab for client events: " + TabID);
 
-		EventSocket.send(JSON.stringify({
-			"cmd": "Register",
-			"tabId": TabID,
-			"location": window.location.href
-		}));
+		Register();
 
-		PingTimer = window.setInterval(function ()
+		if (Deferred)
 		{
-			if (EventSocket && EventSocket.readyState === WebSocket.OPEN)
-			{
-				console.log("Ping");
+			// Events received while the page was being left, before the server received the
+			// request to unregister the Tab.
 
-				EventSocket.send(JSON.stringify({
-					"cmd": "Ping"
-				}));
-			}
-			else
-			{
-				if (PingTimer)
-				{
-					window.clearInterval(PingTimer);
-					PingTimer = null;
-				}
+			var Events = Deferred;
+			Deferred = null;
 
-				if (EventCheckingEnabled)
+			for (var Event of Events)
+				EvaluateEvent(Event);
+		}
+
+		if (!PingTimer)
+		{
+			PingTimer = window.setInterval(function ()
+			{
+				if (EventSocket.readyState === WebSocket.OPEN)
 				{
-					PageOutOfSync = true;
-					CheckEventsWS(TabID);
+					if (Registered)
+					{
+						console.log("Ping");
+
+						EventSocket.send(JSON.stringify({
+							"cmd": "Ping"
+						}));
+					}
 				}
+				else
+					ConnectionLost();
+			}, 10000);
+		}
+	}
+
+	function PageLeaving()
+	{
+		if (Closed || ResumeTimer)
+			return;
+
+		// Events pushed while the next page loads are queued by the server, and delivered to
+		// the next page. If the page remains (for instance if a file is downloaded, or if the
+		// navigation is cancelled), client events are resumed.
+
+		Unregister();
+
+		ResumeTimer = window.setTimeout(async function ()
+		{
+			ResumeTimer = null;
+
+			if (Closed)
+				Reconnect();
+			else if (EventSocket.readyState === WebSocket.OPEN)
+			{
+				console.log("Page remains. Resuming client events.");
+				await Start();
 			}
 		}, 10000);
-	};
+	}
 
-	window.onbeforeunload = function ()
+	function PageHidden()
 	{
 		console.log("Unloading page.");
 
 		EventCheckingEnabled = false;
+		Closed = true;
 
 		if (PingTimer)
 		{
@@ -276,18 +376,45 @@ function CheckEventsWS(TabID)
 			PingTimer = null;
 		}
 
-		if (EventSocket && EventSocket.readyState === WebSocket.OPEN)
+		if (ResumeTimer)
 		{
-			console.log("Unregistering Tab.");
-
-			EventSocket.send(JSON.stringify({
-				"cmd": "Unregister"
-			}));
-
-			EventSocket.close(1000, "Page closed.");
-			EventSocket = null;
+			window.clearTimeout(ResumeTimer);
+			ResumeTimer = null;
 		}
+
+		RemoveListeners();
+		Unregister();
+
+		if (EventSocket.readyState === WebSocket.OPEN)
+			EventSocket.close(1000, "Page closed.");
+	}
+
+	function VisibilityChanged()
+	{
+		if (document.visibilityState === "visible" && Registered &&
+			EventSocket.readyState === WebSocket.OPEN)
+		{
+			// Timers of hidden pages may be throttled. Registering the Tab again makes
+			// sure the server has not lost track of it while pings were delayed.
+
+			console.log("Page visible. Registering Tab again.");
+			Register();
+		}
+	}
+
+	EventSocket.onopen = async function ()
+	{
+		Opened = true;
+
+		if (Closed)
+			EventSocket.close(1000, "Page closed.");
+		else if (!ResumeTimer)	// If the page is being left, the connection is used only if the page remains.
+			await Start();
 	};
+
+	window.addEventListener("beforeunload", PageLeaving);
+	window.addEventListener("pagehide", PageHidden);
+	document.addEventListener("visibilitychange", VisibilityChanged);
 
 	EventSocket.onmessage = async function (event)
 	{
@@ -315,36 +442,114 @@ function CheckEventsWS(TabID)
 			console.log(s);
 		}
 
+		if (Closed)
+			return;		// Page closed.
+
+		if (ResumeTimer)
+		{
+			// Page is being left. Events are processed only if the page remains, so that they
+			// do not interfere with the navigation.
+
+			if (!Deferred)
+				Deferred = [];
+
+			Deferred.push(Event);
+			return;
+		}
+
 		EvaluateEvent(Event);
 	};
 
 	EventSocket.onerror = function ()
 	{
 		console.log("Connection error.");
+		ConnectionLost();
+	};
 
-		if (PingTimer)
-		{
-			window.clearInterval(PingTimer);
-			PingTimer = null;
-		}
-
-		if (EventCheckingEnabled)
-		{
-			if (Opened)
-				PageOutOfSync = true;
-
-			CheckEventsXHTTP(TabID);
-		}
+	EventSocket.onclose = function ()
+	{
+		console.log("Connection closed.");
+		ConnectionLost();
 	};
 }
 
 function CheckEventsXHTTP(TabID)
 {
 	var xhttp = new XMLHttpRequest();
+	var ResumeTimer = null;
+	var Stopped = false;
+
+	function SendRequest()
+	{
+		Stopped = false;
+
+		xhttp.open("POST", "/ClientEvents", true);
+		xhttp.setRequestHeader("Content-Type", "text/plain");
+		xhttp.setRequestHeader("X-TabID", TabID);
+
+		if (PageOutOfSync)
+			xhttp.setRequestHeader("X-PageOutOfSync", "1");	// Server responds directly, and keeps queued events for the reloaded page.
+
+		xhttp.send(window.location.href);
+	}
+
+	function StopRequest()
+	{
+		Stopped = true;
+		xhttp.abort();
+	}
+
+	function PageLeaving()
+	{
+		if (!EventCheckingEnabled || ResumeTimer)
+			return;
+
+		// The pending request is stopped, so that events pushed while the next page loads are
+		// queued by the server, and delivered to the next page. If the page remains (for
+		// instance if a file is downloaded, or if the navigation is cancelled), client events
+		// are resumed.
+
+		console.log("Pausing client events.");
+
+		StopRequest();
+
+		ResumeTimer = window.setTimeout(function ()
+		{
+			ResumeTimer = null;
+
+			if (EventCheckingEnabled)
+			{
+				console.log("Page remains. Resuming client events.");
+				SendRequest();
+			}
+		}, 10000);
+	}
+
+	function PageHidden()
+	{
+		console.log("Unloading page.");
+
+		EventCheckingEnabled = false;
+
+		if (ResumeTimer)
+		{
+			window.clearTimeout(ResumeTimer);
+			ResumeTimer = null;
+		}
+
+		window.removeEventListener("beforeunload", PageLeaving);
+		window.removeEventListener("pagehide", PageHidden);
+
+		StopRequest();
+	}
+
 	xhttp.onreadystatechange = async function ()
 	{
 		if (xhttp.readyState === 4)
 		{
+			if (Stopped)
+				return;		// Request stopped while the page is being left.
+
 			if (xhttp.status === 200)
 			{
 				if (PageOutOfSync)
@@ -385,14 +590,10 @@ function CheckEventsXHTTP(TabID)
 				}
 				finally
 				{
-					if (EventCheckingEnabled)
+					if (EventCheckingEnabled && !ResumeTimer)	// While leaving the page, requests are resumed only if the page remains.
 					{
 						console.log("Ping");
-
-						xhttp.open("POST", "/ClientEvents", true);
-						xhttp.setRequestHeader("Content-Type", "text/plain");
-						xhttp.setRequestHeader("X-TabID", TabID);
-						xhttp.send(window.location.href);
+						SendRequest();
 					}
 				}
 			}
@@ -407,24 +608,23 @@ function CheckEventsXHTTP(TabID)
 						console.log("Reconnecting");
 
 						PageOutOfSync = true;
-						xhttp.open("POST", "/ClientEvents", true);
-						xhttp.setRequestHeader("Content-Type", "text/plain");
-						xhttp.setRequestHeader("X-TabID", TabID);
-						xhttp.send(window.location.href);
+
+						if (EventCheckingEnabled && !ResumeTimer)
+							SendRequest();
 					}, 5000);
 				}
 			}
 		};
 	};
 
+	window.addEventListener("beforeunload", PageLeaving);
+	window.addEventListener("pagehide", PageHidden);
+
 	EventCheckingEnabled = true;
 
 	console.log("Connecting to server for client events using XML/HTTP-Request.");
 
-	xhttp.open("POST", "/ClientEvents", true);
-	xhttp.setRequestHeader("Content-Type", "text/plain");
-	xhttp.setRequestHeader("X-TabID", TabID);
-	xhttp.send(window.location.href);
+	SendRequest();
 }
 
 function EvaluateEvent(Event)
@@ -775,6 +975,20 @@ if (document.readyState === "loading")
 }
 
 CheckEvents(TabID);
+
+window.addEventListener("pageshow", async function (Event)
+{
+	if (Event.persisted)
+	{
+		// Page restored from the back/forward cache. Its connection for client events was
+		// closed when the page was hidden.
+
+		console.log("Page restored. Reloading page to synchronize content.");
+
+		await ClearCacheAsync(null);
+		Reload(null);
+	}
+});
 
 window.FormDataStore = window.FormDataStore || FormDataStoreHandler();
 

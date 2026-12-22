@@ -83,8 +83,20 @@ namespace Waher.IoTGateway
 						break;
 
 					case "Ping":
-						if (e.Socket.Tag is Info Info)
-							ClientEvents.Ping(Info.TabID);
+						if (e.Socket.Tag is Info Info && !ClientEvents.Ping(Info.TabID))
+						{
+							// The tab has no connection for receiving events, for instance because its queue
+							// has timed out, or has been recreated by KeepTabAlive(). The tab is registered again.
+
+							try
+							{
+								await ClientEvents.RegisterWebSocket(e.Socket, Info.Location, Info.TabID);
+							}
+							catch (Exception ex)
+							{
+								Log.Exception(ex);
+							}
+						}
 						break;
 				}
 			}
@@ -113,7 +125,7 @@ namespace Waher.IoTGateway
 			{
 				if (Socket.Tag is Info Info)
 				{
-					await ClientEvents.UnregisterWebSocket(Socket, Info.Location, Info.TabID);
+					await ClientEvents.UnregisterWebSocket(Socket, Info.TabID);
 					Socket.Tag = null;
 				}
 			}

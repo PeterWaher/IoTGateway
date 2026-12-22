@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- When only theme files have changed, build acceleration copies them to bin and skips PostBuild, so they never reach the gateway. -->
+    <AccelerateBuildsInVisualStudio>false</AccelerateBuildsInVisualStudio>
     <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
     <PackageReadmeFile>README.md</PackageReadmeFile>
 		<IncludeSymbols>true</IncludeSymbols>

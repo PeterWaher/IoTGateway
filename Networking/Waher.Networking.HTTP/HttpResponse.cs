@@ -1483,7 +1483,7 @@ namespace Waher.Networking.HTTP
 
 			if (!await (this.responseStream?.SendAsync(ConstantBuffer, Data, 0, Data.Length, (Sender, e) =>
 			{
-				Result.TrySetResult(true);
+				Result.TrySetResult(e.Ok);
 				return Task.CompletedTask;
 			}, null) ?? Task.FromResult(false)))
 			{

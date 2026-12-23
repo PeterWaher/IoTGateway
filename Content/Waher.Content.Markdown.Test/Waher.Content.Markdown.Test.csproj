@@ -1303,6 +1303,7 @@
     <ProjectReference Include="..\Waher.Content.Emoji\Waher.Content.Emoji.csproj" />
     <ProjectReference Include="..\Waher.Content.Images\Waher.Content.Images.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Contracts\Waher.Content.Markdown.Contracts.csproj" />
+    <ProjectReference Include="..\Waher.Content.Markdown.GraphViz\Waher.Content.Markdown.GraphViz.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.JavaScript\Waher.Content.Markdown.JavaScript.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Latex\Waher.Content.Markdown.Latex.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Wpf\Waher.Content.Markdown.Wpf.csproj" />

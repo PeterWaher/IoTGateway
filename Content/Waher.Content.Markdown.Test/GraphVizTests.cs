@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -137,12 +137,12 @@ namespace Waher.Content.Markdown.Test
 			CollectionAssert.AreEqual(Expected, Image);	// #00FF00 in images
 		}
 
-		private static Task Test(string GraphText, stringFgColor, string ExpectedColors)
+		private static Task Test(string GraphText, string FgColor, string ExpectedColors)
 		{
 			return Test(GraphText, FgColor, null, ExpectedColors);
 		}
 
-		private static async Task Test(string GraphText, stringFgColor, stringBgColor, string ExpectedColors)
+		private static async Task Test(string GraphText, string FgColor, string BgColor, string ExpectedColors)
 		{
 			XmlDocument Doc = await DrawSvg("dot", GraphText, FgColor, BgColor);
 
@@ -171,7 +171,7 @@ namespace Waher.Content.Markdown.Test
 			});
 		}
 
-		private static async Task<XmlDocument> DrawSvg(string Language, string GraphText, stringFgColor, stringBgColor)
+		private static async Task<XmlDocument> DrawSvg(string Language, string GraphText, string FgColor, string BgColor)
 		{
 			byte[] Bin = await Draw(Language, GraphText, ResultType.Svg, FgColor, BgColor);
 			XmlDocument Doc = new();
@@ -182,7 +182,7 @@ namespace Waher.Content.Markdown.Test
 			return Doc;
 		}
 
-		private static async Task<byte[]> Draw(string Language, string GraphText, ResultType Type, stringFgColor, stringBgColor)
+		private static async Task<byte[]> Draw(string Language, string GraphText, ResultType Type, string FgColor, string BgColor)
 		{
 			Variables Variables = new();
 

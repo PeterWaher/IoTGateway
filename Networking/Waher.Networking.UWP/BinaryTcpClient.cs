@@ -69,6 +69,7 @@ namespace Waher.Networking
 		private bool remoteCertificateValid = false;
 		private bool disposeWhenDone = false;
 		private bool cancelRead = false;
+		private byte[] unread = null;  // Received data that has not been processed. Only set or cleared while synchObj is locked.
 
 		private class Rec
 		{
@@ -695,6 +696,7 @@ namespace Waher.Networking
 			CancellationTokenSource PrevCancel;
 			CancellationToken CancelToken;
 #endif
+			byte[] Packet;
 			int NrRead;
 			bool Continue = true;
 
@@ -721,23 +723,34 @@ namespace Waher.Networking
 						CancelToken = NewCancel.Token;
 						this.currentCancelReading = NewCancel;
 #endif
+						Packet = this.unread;
+						this.unread = null;
 					}
 
 #if WINDOWS_UWP
-					IBuffer DataRead = await InputStream.ReadAsync(this.buffer, BufferSize, InputStreamOptions.Partial);
-					if (DataRead.Length == 0)
-						break;
-
-					CryptographicBuffer.CopyToByteArray(DataRead, out byte[] Packet);
 					if (Packet is null)
-						break;
+					{
+						IBuffer DataRead = await InputStream.ReadAsync(this.buffer, BufferSize, InputStreamOptions.Partial);
+						if (DataRead.Length == 0)
+							break;
+
+						CryptographicBuffer.CopyToByteArray(DataRead, out Packet);
+						if (Packet is null)
+							break;
+					}
 
 					NrRead = Packet.Length;
 #else
 					NetworkingModule.RegisterToken(this.id, NewCancel);
 					PrevCancel?.Dispose();
 
-					NrRead = await Stream.ReadAsync(this.buffer, 0, BufferSize, CancelToken);
+					if (Packet is null)
+					{
+						Packet = this.buffer;
+						NrRead = await Stream.ReadAsync(Packet, 0, BufferSize, CancelToken);
+					}
+					else
+						NrRead = Packet.Length;
 #endif
 					if (this.disposing || this.disposed || NetworkingModule.Stopping)
 						break;
@@ -756,11 +769,7 @@ namespace Waher.Networking
 
 					try
 					{
-#if WINDOWS_UWP
 						Continue = await this.BinaryDataReceived(false, Packet, 0, NrRead);
-#else
-						Continue = await this.BinaryDataReceived(false, this.buffer, 0, NrRead);
-#endif
 					}
 					catch (Exception ex)
 					{
@@ -860,6 +869,28 @@ namespace Waher.Networking
 				return true;
 			else
 				return await h(this, ConstantBuffer, Buffer, Offset, Count);
+		}
+
+		/// <summary>
+		/// Returns received data that has not been processed. Can be called while processing received data. If reading is
+		/// paused, and the connection is upgraded to TLS, the data is used as the start of the TLS handshake. Otherwise,
+		/// it is received again.
+		/// </summary>
+		/// <param name="Buffer">Binary Data Buffer</param>
+		/// <param name="Offset">Start index of first byte that has not been processed.</param>
+		/// <param name="Count">Number of bytes that have not been processed.</param>
+		protected void Unread(byte[] Buffer, int Offset, int Count)
+		{
+			if (Count <= 0)
+				return;
+
+			byte[] Data = new byte[Count];
+			Array.Copy(Buffer, Offset, Data, 0, Count);
+
+			lock (this.synchObj)
+			{
+				this.unread = Data;
+			}
 		}
 
 		/// <summary>
@@ -1685,6 +1716,9 @@ namespace Waher.Networking
 				if (this.upgraded)
 					throw new InvalidOperationException("Connection already upgraded.");
 
+				if (!(this.unread is null))
+					throw new InvalidOperationException("Data has already been received.");
+
 				this.domainName = DomainName;
 				this.upgrading = true;
 				this.trustRemoteEndPoint = TrustRemoteEndPoint;
@@ -1952,7 +1986,7 @@ namespace Waher.Networking
 						Options.ApplicationProtocols.Add(new SslApplicationProtocol(AlpnProtocol));
 				}
 
-				SslStream SslStream = new SslStream(this.stream, true, this.ValidateCertificateRequired);
+				SslStream SslStream = new SslStream(this.GetHandshakeStream(), true, this.ValidateCertificateRequired);
 				this.stream = SslStream;
 
 				CancellationTokenSource Cancel = new CancellationTokenSource();
@@ -2402,7 +2436,7 @@ namespace Waher.Networking
 						break;
 				}
 
-				SslStream SslStream = new SslStream(this.stream, true, Options.RemoteCertificateValidationCallback);
+				SslStream SslStream = new SslStream(this.GetHandshakeStream(), true, Options.RemoteCertificateValidationCallback);
 				this.stream = SslStream;
 
 				CancellationTokenSource Cancel = new CancellationTokenSource();
@@ -2426,6 +2460,119 @@ namespace Waher.Networking
 				this.trustRemoteEndPoint = false;
 				this.upgrading = false;
 			}
+		}
+
+		private Stream GetHandshakeStream()
+		{
+			byte[] Data;
+
+			lock (this.synchObj)
+			{
+				Data = this.unread;
+				this.unread = null;
+			}
+
+			if (Data is null)
+				return this.stream;
+			else
+				return new UnreadStream(Data, this.stream);
+		}
+
+		/// <summary>
+		/// Returns data that has already been received, before continuing with the underlying stream.
+		/// </summary>
+		private class UnreadStream : Stream
+		{
+			private readonly Stream stream;
+			private byte[] data;
+			private int pos = 0;
+
+			public UnreadStream(byte[] Data, Stream Stream)
+			{
+				this.data = Data;
+				this.stream = Stream;
+			}
+
+			public override bool CanRead => this.stream.CanRead;
+			public override bool CanSeek => false;
+			public override bool CanTimeout => this.stream.CanTimeout;
+			public override bool CanWrite => this.stream.CanWrite;
+			public override long Length => throw new NotSupportedException();
+
+			public override long Position
+			{
+				get => throw new NotSupportedException();
+				set => throw new NotSupportedException();
+			}
+
+			public override int ReadTimeout
+			{
+				get => this.stream.ReadTimeout;
+				set => this.stream.ReadTimeout = value;
+			}
+
+			public override int WriteTimeout
+			{
+				get => this.stream.WriteTimeout;
+				set => this.stream.WriteTimeout = value;
+			}
+
+			private int ReadData(Span<byte> Buffer)
+			{
+				int Count = Math.Min(Buffer.Length, this.data.Length - this.pos);
+
+				new Span<byte>(this.data, this.pos, Count).CopyTo(Buffer);
+				this.pos += Count;
+
+				if (this.pos >= this.data.Length)
+					this.data = null;
+
+				return Count;
+			}
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				if (this.data is null)
+					return this.stream.Read(buffer, offset, count);
+				else
+					return this.ReadData(new Span<byte>(buffer, offset, count));
+			}
+
+			public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				if (this.data is null)
+					return this.stream.ReadAsync(buffer, offset, count, cancellationToken);
+				else
+					return Task.FromResult(this.ReadData(new Span<byte>(buffer, offset, count)));
+			}
+
+			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+			{
+				if (this.data is null)
+					return this.stream.ReadAsync(buffer, cancellationToken);
+				else
+					return new ValueTask<int>(this.ReadData(buffer.Span));
+			}
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				this.stream.Write(buffer, offset, count);
+			}
+
+			public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				return this.stream.WriteAsync(buffer, offset, count, cancellationToken);
+			}
+
+			public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+			{
+				return this.stream.WriteAsync(buffer, cancellationToken);
+			}
+
+			public override void Flush() => this.stream.Flush();
+			public override Task FlushAsync(CancellationToken cancellationToken) => this.stream.FlushAsync(cancellationToken);
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+			public override void SetLength(long value) => throw new NotSupportedException();
 		}
 #endif
 		/// <summary>

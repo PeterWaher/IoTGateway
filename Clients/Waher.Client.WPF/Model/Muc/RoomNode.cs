@@ -33,6 +33,7 @@ namespace Waher.Client.WPF.Model.Muc
 		private bool entered;
 		private bool recycled = false;
 		private bool enteringAgain = false;
+		private DateTime enteredAgain = DateTime.MinValue;
 		private Task<bool> entering = null;
 
 		public RoomNode(TreeNode Parent, string RoomId, string Domain, string NickName, string Password, string Name, bool Entered)
@@ -341,14 +342,16 @@ namespace Waher.Client.WPF.Model.Muc
 			finally
 			{
 				this.recycled = false;
+				this.enteredAgain = DateTime.Now;
 				this.enteringAgain = false;
 			}
 		}
 
 		/// <summary>
-		/// If the room is being entered again, after the connection to the service was lost.
+		/// If the room is being entered again, or has recently been entered again, after the connection to the service was lost. Presence
+		/// from the occupants is processed in parallel, and may be processed after the room has been entered.
 		/// </summary>
-		internal bool EnteringAgain => this.enteringAgain;
+		internal bool EnteringAgain => this.enteringAgain || DateTime.Now.Subtract(this.enteredAgain).TotalSeconds < 10;
 
 		/// <summary>
 		/// Is called when the room has been entered from the service node.

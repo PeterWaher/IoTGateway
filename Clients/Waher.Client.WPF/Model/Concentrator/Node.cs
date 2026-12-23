@@ -18,6 +18,7 @@ using Waher.Networking.XMPP.Concentrator;
 using Waher.Networking.XMPP.Control;
 using Waher.Networking.XMPP.DataForms;
 using Waher.Networking.XMPP.Sensor;
+using Waher.Networking.XMPP.StanzaErrors;
 using Waher.Things;
 using Waher.Things.SensorData;
 using Waher.Networking.XMPP.Events;
@@ -340,6 +341,8 @@ namespace Waher.Client.WPF.Model.Concentrator
 
 					if (!this.IsLoaded)
 						this.ChildrenNotLoaded(ex.Message);
+					else if (ex is StanzaWaitExceptionException)
+						this.DataSource?.UpdateFailed();
 
 					return Task.CompletedTask;
 				});

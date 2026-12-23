@@ -215,7 +215,7 @@ namespace Waher.Client.WPF.Model.Concentrator
 				this.LoadingDone();
 
 				if (this.IsLoaded)
-					this.outdated = true;   // Nodes are updated when the subscription is renewed.
+					this.UpdateFailed();
 				else
 				{
 					this.UnsubscribeFromEvents();
@@ -297,6 +297,26 @@ namespace Waher.Client.WPF.Model.Concentrator
 			{
 				this.outdated = true;
 				this.SubscribeToEvents(true);
+			}
+		}
+
+		/// <summary>
+		/// Is called when nodes shown could not be updated, for instance because the concentrator did not respond in time. Nodes are updated
+		/// when the subscription is renewed, which is done within a minute.
+		/// </summary>
+		internal void UpdateFailed()
+		{
+			if (!this.subscribed)
+				return;
+
+			DateTime Renewal = DateTime.Now.AddMinutes(1);
+
+			this.outdated = true;
+
+			if (this.timer > Renewal)
+			{
+				MainWindow.Scheduler?.Remove(this.timer);
+				this.timer = MainWindow.Scheduler?.Add(Renewal, this.SubscribeToEvents, false) ?? DateTime.MinValue;
 			}
 		}
 
@@ -730,9 +750,9 @@ namespace Waher.Client.WPF.Model.Concentrator
 				await this.GetNodes((Callback) => ConcentratorClient.GetNodes(FullJid, References, true, false,
 					"en", string.Empty, string.Empty, string.Empty, Callback, null), this.ParametersReceived);
 			}
-			catch (ItemNotFoundException)
+			catch (Exception ex) when (ex is ItemNotFoundException || ex is InternalServerErrorException)
 			{
-				// One of the nodes has just been removed, so none was returned. The others are requested again, in smaller groups.
+				// If one of the nodes has just been removed, or cannot be read, none is returned. The others are requested again, in smaller groups.
 
 				int c = References.Length / 2;
 
@@ -741,6 +761,12 @@ namespace Waher.Client.WPF.Model.Concentrator
 					await this.GetParameters(References[..c]);
 					await this.GetParameters(References[c..]);
 				}
+				else if (ex is InternalServerErrorException)
+					Log.Exception(ex, References[0].NodeId);
+			}
+			catch (StanzaWaitExceptionException)
+			{
+				this.UpdateFailed();
 			}
 			catch (Exception ex)
 			{

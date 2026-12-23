@@ -25,6 +25,7 @@ namespace Waher.Client.WPF.Model.Muc
 		private Affiliation? affiliation;
 		private Role? role;
 		private Availability? availability;
+		private Availability? receivedAvailability;
 
 		public OccupantNode(TreeNode Parent, string RoomId, string Domain, string NickName, Affiliation? Affiliation, Role? Role, string Jid)
 			: base(Parent)
@@ -36,6 +37,7 @@ namespace Waher.Client.WPF.Model.Muc
 			this.affiliation = Affiliation;
 			this.role = Role;
 			this.availability = null;
+			this.receivedAvailability = null;
 
 			this.SetParameters();
 		}
@@ -66,6 +68,16 @@ namespace Waher.Client.WPF.Model.Muc
 		{
 			get => this.availability;
 			set => this.availability = value;
+		}
+
+		/// <summary>
+		/// Availability last received from the room. Differs from <see cref="Availability"/> when the connection to the service has been
+		/// lost, since occupants are shown as offline until their presence is received again.
+		/// </summary>
+		internal Availability? ReceivedAvailability
+		{
+			get => this.receivedAvailability;
+			set => this.receivedAvailability = value;
 		}
 
 		public override void OnUpdated()

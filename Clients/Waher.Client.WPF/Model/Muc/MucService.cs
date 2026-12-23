@@ -508,10 +508,14 @@ namespace Waher.Client.WPF.Model.Muc
 
 			if (!OccupantNode.Availability.HasValue || e.Availability != OccupantNode.Availability.Value)
 			{
+				// Occupants are shown as offline when the connection is lost. Those with the same availability as before have not changed.
+
+				bool Changed = !RoomNode.EnteringAgain || e.Availability != OccupantNode.ReceivedAvailability;
+
 				OccupantNode.Availability = e.Availability;
 				OccupantNode.OnUpdated();
 
-				if (!RoomNode.EnteringAgain)    // Occupants were only shown as offline because the connection was lost.
+				if (Changed)
 				{
 					switch (e.Availability)
 					{
@@ -541,6 +545,8 @@ namespace Waher.Client.WPF.Model.Muc
 					}
 				}
 			}
+
+			OccupantNode.ReceivedAvailability = e.Availability;
 
 			await this.MucClient_RoomPresence(Sender, e);
 		}

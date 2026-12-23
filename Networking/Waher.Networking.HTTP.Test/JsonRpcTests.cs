@@ -2,6 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Events.Console;
@@ -70,6 +73,12 @@ namespace Waher.Networking.HTTP.Test
 			protected static int Sub(int a = 1, int b = 2)
 			{
 				return a - b;
+			}
+
+			[JsonRpcMethod]
+			protected static int Refuse()
+			{
+				throw new ForbiddenException("Refused.");
 			}
 		}
 
@@ -390,6 +399,50 @@ namespace Waher.Networking.HTTP.Test
 			object Result = await this.client.Request(Method, Version, MethodName);
 
 			Assert.AreEqual(ExpectedResult, Result);
+		}
+
+		[TestMethod]
+		[DataRow("Add", "[3,4]", false)]
+		[DataRow("Add", "[\"a\",\"b\"]", true)]
+		[DataRow("X", "[3,4]", true)]
+		[DataRow("Refuse", "[]", true)]
+		public async Task Test_15_Connection_Can_Be_Used_After_Error(string MethodName, string Parameters,
+			bool ExpectError)
+		{
+			int NrConnections = 0;
+
+			using SocketsHttpHandler Handler = new()
+			{
+				ConnectCallback = async (Context, Cancel) =>
+				{
+					Socket Socket = new(SocketType.Stream, ProtocolType.Tcp);
+					NrConnections++;
+					await Socket.ConnectAsync(Context.DnsEndPoint, Cancel);
+					return new NetworkStream(Socket, true);
+				}
+			};
+			using HttpClient Client = new(Handler);
+			Client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+
+			string Response = await Post(Client, MethodName, Parameters);
+			Assert.AreEqual(ExpectError, Response.Contains("\"error\""), Response);
+
+			// If the server responds twice, or closes the connection, it does so directly after the response.
+
+			await Task.Delay(100);
+
+			Response = await Post(Client, "Add", "[5,6]");
+			Assert.Contains("11", Response);
+			Assert.AreEqual(1, NrConnections, "The server closed the connection.");
+		}
+
+		private static async Task<string> Post(HttpClient Client, string MethodName, string Parameters)
+		{
+			using StringContent Content = new("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + MethodName +
+				"\",\"params\":" + Parameters + "}", Encoding.UTF8, "application/json");
+			using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/endpoint", Content);
+
+			return await Response.Content.ReadAsStringAsync();
 		}
 
 		// TODO: Server-sent Events (SSE) over HTTP/1

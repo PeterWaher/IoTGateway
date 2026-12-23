@@ -11,10 +11,13 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
+using Waher.Content.Markdown;
+using Waher.Content.Markdown.Model;
 using Waher.Events;
 using Waher.Events.Console;
 using Waher.Mcp.Events;
 using Waher.Mcp.Files;
+using Waher.Mcp.Publish;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.OAuth;
@@ -37,16 +40,25 @@ namespace Waher.Networking.HTTP.Test
 		private const string BaseUrl = "http://localhost:8081";
 		private const string EventLogResource = "/MCP/Events";
 		private const string FilesResource = "/MCP/Files";
+		private const string PublishResource = "/MCP/Publish";
 		private const string ProtocolVersion = "2025-11-25";
 		private const string TestUserName = "User";
 		private const string TestPassword = "Password";
 		private const string PromptUserName = "PromptUser";
 		private const string PromptPassword = "PromptPassword";
+		private const string PublishUserName = "PublishUser";
+		private const string PublishPassword = "PublishPassword";
+		private const string LimitedPublishUserName = "LimitedPublishUser";
+
+		private const string PageHeaders = "Title: Test\r\nUserVariable: User\r\nPrivilege: Test\r\n";
+		private const string LoginScript = "AuthenticateSession(Request,\"User\");Authorize(User,\"Test\");";
 
 		private const string EventToolsScope = "MCP:EventLog:Tools";
 		private const string EventPromptsScope = "MCP:EventLog:Prompts";
 		private const string FilesToolsScope = "MCP:Files:Tools";
 		private const string FilesResourcesScope = "MCP:Files:Resources";
+		private const string PublishToolsScope = "MCP:Publish:Tools";
+		private const string PublishResourcesScope = "MCP:Publish:Resources";
 		private const string AllScopes = EventToolsScope + " " + EventPromptsScope + " " +
 			FilesToolsScope + " " + FilesResourcesScope;
 
@@ -59,6 +71,7 @@ namespace Waher.Networking.HTTP.Test
 		private OAuth2Environment environment = null;
 		private TestEventLogMcpServer eventLogServer = null;
 		private FileStorageMcpServer fileStorageServer = null;
+		private PublishMcpServer publishServer = null;
 		private string fileStorageRoot = null;
 		private string accessToken = null;
 
@@ -103,7 +116,7 @@ namespace Waher.Networking.HTTP.Test
 			{
 				foreach (string Audience in e.Audience)
 				{
-					if (Audience == TestUserName || Audience == PromptUserName)
+					if (this.users.ContainsKey(Audience))
 					{
 						e.Acceptable = true;
 						break;
@@ -193,7 +206,9 @@ namespace Waher.Networking.HTTP.Test
 					[
 						Prefix + EventPromptsScope.Replace(':', '.'),
 						Prefix + "MCP.EventLog.Prompts.FindSensitiveInfo"
-					]) }
+					]) },
+				{ PublishUserName, new UserWithAllPrivileges(PublishUserName, PublishPassword) },
+				{ LimitedPublishUserName, new UserWithLimitedScript(LimitedPublishUserName, PublishPassword) }
 			};
 
 			this.accessToken = await Login(AllScopes);
@@ -212,6 +227,12 @@ namespace Waher.Networking.HTTP.Test
 			{
 				this.fileStorageServer.Dispose();
 				this.fileStorageServer = null;
+			}
+
+			if (this.publishServer is not null)
+			{
+				this.publishServer.Dispose();
+				this.publishServer = null;
 			}
 
 			this.eventLogServer = null;
@@ -971,6 +992,421 @@ namespace Waher.Networking.HTTP.Test
 			Assert.IsTrue(ErrorText.Contains("Unavailable", StringComparison.OrdinalIgnoreCase),
 				ErrorText);
 			Assert.AreEqual("Original contents.", this.ReadEditableFile());
+		}
+
+		[TestMethod]
+		public async Task Test_029_Resources_In_Subfolders()
+		{
+			this.WriteFile("Contents of file in subfolder.", TestUserName, "Sub folder", "My file.txt");
+
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			string Uri = BaseUrl + FilesResource + "/Sub+folder/My+file.txt";
+
+			Assert.Contains(Uri, await GetResourceUris(Connection));
+			Assert.AreEqual("Contents of file in subfolder.", await ReadTextResource(Connection, Uri));
+		}
+
+		[TestMethod]
+		[DataRow("/../Other/Secret.txt")]
+		[DataRow("/%2E%2E/Other/Secret.txt")]
+		[DataRow("/..%2FOther%2FSecret.txt")]
+		[DataRow("/..%5COther%5CSecret.txt")]
+		[DataRow("/x/../../Other/Secret.txt")]
+		[DataRow("/ROOT/Other/Secret.txt")]
+		public async Task Test_030_Resources_Of_Other_Users_Are_Rejected(string ResourcePath)
+		{
+			this.WriteFile("Secret of other user.", "Other", "Secret.txt");
+
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			await this.AssertNotReadable(Connection, BaseUrl + FilesResource + ResourcePath);
+		}
+
+		[TestMethod]
+		[DataRow(".", "/Other/Secret.txt")]
+		[DataRow("Other.", "/Secret.txt")]
+		public async Task Test_031_Names_Of_Users_Give_No_Access_To_Other_Folders(string UserName,
+			string ResourcePath)
+		{
+			this.WriteFile("Secret of other user.", "Other", "Secret.txt");
+			this.users[UserName] = new UserWithAllPrivileges(UserName, TestPassword);
+
+			string AccessToken = await Login(UserName, TestPassword, FilesToolsScope + " " + FilesResourcesScope);
+
+			await using McpConnection Connection = await Connect(FilesResource, AccessToken, []);
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("resources/list", []);
+			Assert.DoesNotContain("Secret.txt", Response.Body);
+			Assert.AreNotEqual(HttpStatusCode.OK, Response.StatusCode, Response.Body);
+
+			Response = await Connection.CallRawAsync("resources/read",
+				new Dictionary<string, object>()
+				{
+					{ "uri", BaseUrl + FilesResource + ResourcePath }
+				});
+			Assert.DoesNotContain("Secret of other user.", Response.Body);
+			Assert.AreNotEqual(HttpStatusCode.OK, Response.StatusCode, Response.Body);
+
+			await AssertToolFails(Connection, "SearchFiles", new Dictionary<string, object>()
+			{
+				{ "Pattern", "*.*" }
+			});
+
+			await AssertToolFails(Connection, "CreateTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", "New.txt" },
+				{ "Content", "New file" },
+				{ "AppendCrLf", false }
+			});
+
+			Assert.IsEmpty(Directory.GetFiles(this.fileStorageRoot, "New.txt", SearchOption.AllDirectories));
+		}
+
+		[TestMethod]
+		[DataRow("")]
+		[DataRow(".")]
+		[DataRow("..")]
+		[DataRow("../User")]
+		[DataRow("..\\User")]
+		[DataRow("User/x")]
+		[DataRow("User.")]
+		public void Test_032_Folders_Of_Users(string UserName)
+		{
+			Assert.AreEqual(Path.Combine(Path.GetFullPath(this.fileStorageRoot), TestUserName),
+				this.fileStorageServer.GetUserFolder(TestUserName));
+
+			Assert.ThrowsExactly<ForbiddenException>(() => this.fileStorageServer.GetUserFolder(UserName));
+		}
+
+		[TestMethod]
+		public async Task Test_033_Create_First_File_Of_User()
+		{
+			const string UserName = "NewUser";
+
+			this.users[UserName] = new UserWithAllPrivileges(UserName, TestPassword);
+
+			await using McpConnection Connection = await Connect(FilesResource,
+				await Login(UserName, TestPassword, FilesToolsScope + " " + FilesResourcesScope), []);
+
+			AssertMcpOperationSucceeded(await CallTool(Connection, "CreateTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", "New.txt" },
+				{ "Content", "New file" },
+				{ "AppendCrLf", false }
+			}));
+
+			Assert.AreEqual("New file", File.ReadAllText(Path.Combine(this.fileStorageRoot, UserName, "New.txt")));
+		}
+
+		[TestMethod]
+		public async Task Test_034_Published_Files()
+		{
+			await using McpConnection Connection = await this.ConnectToPublishServer();
+
+			CollectionAssert.AreEquivalent(new string[]
+			{
+				BaseUrl + "/Page.txt",
+				BaseUrl + "/Sub+folder/Page.txt"
+			}, await GetResourceUris(Connection));
+
+			Assert.AreEqual("Published.", await ReadTextResource(Connection, BaseUrl + "/Page.txt"));
+			Assert.AreEqual("Published in subfolder.",
+				await ReadTextResource(Connection, BaseUrl + "/Sub+folder/Page.txt"));
+
+			Dictionary<string, object> Result = await CallTool(Connection, "PublishTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", "New page.txt" },
+				{ "Content", "New page." },
+				{ "AppendCrLf", false }
+			});
+
+			AssertMcpOperationSucceeded(Result);
+			Assert.AreEqual(BaseUrl + "/New+page.txt", GetSingleTextContent(Result));
+			Assert.AreEqual("New page.", await ReadTextResource(Connection, BaseUrl + "/New+page.txt"));
+		}
+
+		[TestMethod]
+		[DataRow("/../Other/Secret.txt")]
+		[DataRow("/%2E%2E/Other/Secret.txt")]
+		[DataRow("/..%2FOther%2FSecret.txt")]
+		[DataRow("/..%5COther%5CSecret.txt")]
+		[DataRow("/x/../../Other/Secret.txt")]
+		[DataRow("/ROOT/Other/Secret.txt")]
+		public async Task Test_035_Files_Outside_Published_Folder_Are_Rejected(string ResourcePath)
+		{
+			this.WriteFile("Secret of other user.", "Other", "Secret.txt");
+
+			await using McpConnection Connection = await this.ConnectToPublishServer();
+			await this.AssertNotReadable(Connection, BaseUrl + ResourcePath);
+		}
+
+		[TestMethod]
+		[DataRow("PublishTextFile", "New.md ")]
+		[DataRow("PublishTextFile", "New.md.")]
+		[DataRow("UpdatePublishedTextFile", "LONGPA~1.HTM")]
+		public async Task Test_036_Published_Files_With_Other_Names_Are_Rejected(string ToolName,
+			string LocalFileName)
+		{
+			// Content is checked for script, depending on the file extension. The file system must not interpret
+			// the name as another name, having another file extension.
+
+			string FileName = this.WriteFile("Original contents.", "Root", "Long page name.htmlx");
+
+			await using McpConnection Connection = await this.ConnectToPublishServer();
+			await AssertToolFails(Connection, ToolName, new Dictionary<string, object>()
+			{
+				{ "LocalFileName", LocalFileName },
+				{ "Content", "New contents." },
+				{ "AppendCrLf", false }
+			});
+
+			Assert.AreEqual("Original contents.", File.ReadAllText(FileName));
+			Assert.IsFalse(File.Exists(Path.Combine(this.fileStorageRoot, "Root", "New.md")));
+		}
+
+		[TestMethod]
+		[DataRow("Page.md", PageHeaders + "\r\nNo script.")]
+		[DataRow("Page.md", PageHeaders + "\r\nHello {User.UserName}.")]
+		[DataRow("Page.md", PageHeaders + "\r\n```json\r\n{\"a\": {\"b\": [1, 2]}}\r\n```\r\n")]
+		[DataRow("Page.md", "Title: Test\r\n\r\n{{" + LoginScript + "\"Hello\"}} {{User.UserName}}")]
+		[DataRow("Page.md", PageHeaders + "\r\n{{" + LoginScript + "x:=1;}}Hello {x}")]
+		[DataRow("Page.markdown", PageHeaders + "\r\nHello {User.UserName}.")]
+		[DataRow("Page.htmlx", "<html><body>{{Request.Header.Host.Value}}</body></html>")]
+		[DataRow("Page.jsx", "function f() { return { \"id\": \"{{Theme.Id}}\" }; }")]
+		[DataRow("Page.cssx", "body { color: \u00A4Theme.TextColor\u00A4; }")]
+		[DataRow("Page.ws", LoginScript + "{\"a\": 1}")]
+		[DataRow("Page.xml", "<Test a=\"{1}\"/>")]
+		[DataRow("Page.xml", "Not XML {")]
+		public async Task Test_037_Publish_Pages(string LocalFileName, string Content)
+		{
+			await using McpConnection Connection = await this.ConnectToPublishServer();
+
+			AssertMcpOperationSucceeded(await PublishTextFile(Connection, LocalFileName, Content));
+			Assert.AreEqual(Content, File.ReadAllText(this.GetPublishedFileName(LocalFileName)));
+		}
+
+		[TestMethod]
+		[DataRow("Page.md", "Title: Test\r\n\r\nNo script.", "Authentication of user is lacking.")]
+		[DataRow("Page.md", "Title: Test\r\nPrivilege: Test\r\n\r\nNo script.", "Authentication of user is lacking.")]
+		[DataRow("Page.md", "Title: Test\r\nUserVariable: User\r\n\r\nNo script.", "authorization of action is lacking.")]
+		[DataRow("Page.md", PageHeaders + "\r\n{{Now}}", "Authentication of user is lacking.")]
+		[DataRow("Page.md", "{{Now}}\r\n\r\n{{" + LoginScript + "1}}", "Authentication of user is lacking.")]
+		[DataRow("Page.markdown", "Title: Test\r\n\r\nNo script.", "Authentication of user is lacking.")]
+		[DataRow("Page.ws", "Now", "Authentication of user is lacking.")]
+		public async Task Test_038_Published_Pages_Must_Check_User(string LocalFileName, string Content,
+			string ExpectedError)
+		{
+			await using McpConnection Connection = await this.ConnectToPublishServer();
+
+			await this.AssertNotPublished(Connection, LocalFileName, Content, ExpectedError);
+		}
+
+		[TestMethod]
+		[DataRow("Page.md", PageHeaders + "\r\n{Exp(1)}")]
+		[DataRow("Page.md", PageHeaders + "\r\n| A |\r\n|---|\r\n| {Exp(1)} |\r\n")]
+		[DataRow("Page.md", PageHeaders + "\r\n\\{1 // {Exp(1)}")]
+		[DataRow("Page.md", "{{" + LoginScript + "Exp(1)}}")]
+		[DataRow("Page.markdown", PageHeaders + "\r\n{Exp(1)}")]
+		[DataRow("Page.htmlx", "<html><body>{{Exp(1)}}</body></html>")]
+		[DataRow("Page.ws", LoginScript + "Exp(1)")]
+		public async Task Test_039_Published_Script_Must_Be_Authorized(string LocalFileName, string Content)
+		{
+			await using McpConnection Connection = await this.ConnectToPublishServer(LimitedPublishUserName);
+
+			await this.AssertNotPublished(Connection, LocalFileName, Content, "Attempt to publish unauthorized script.");
+		}
+
+		[TestMethod]
+		[DataRow("Page.md", "{{" + LoginScript + "\"{Exp(1)}\"}}")]
+		[DataRow("Page.md", PageHeaders + "\r\n```testscript\r\nExp(1)\r\n```\r\n")]
+		[DataRow("Page.md", PageHeaders + "Script: Data.txt\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Script: ../Other/Data.script\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Init: Data.txt\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Master: Data.txt\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Master: Data.txt#.md\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Master: ../Other/Master.md\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Master: C:/Other/Master.md\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Master: //Other/Master.md\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "Login: /Data.txt\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "\r\n![Data](../Other/Data.md)")]
+		[DataRow("Page.md", PageHeaders + "\r\n![Data](Data?a=.md)")]
+		[DataRow("Page.md", PageHeaders + "\r\n![Data][1]\r\n\r\n[1]: ../Other/Data.md \"Data\"\r\n")]
+		[DataRow("Page.xml", "<?xml version=\"1.0\"?>\r\n<Layout2D xmlns=\"http://waher.se/Schema/Layout2D.xsd\"/>")]
+		public async Task Test_040_Unknown_Script_Requires_Privilege(string LocalFileName, string Content)
+		{
+			// Script that is not known when a file is published requires the privilege to use the Evaluate function.
+
+			await using McpConnection LimitedConnection = await this.ConnectToPublishServer(LimitedPublishUserName);
+			await this.AssertNotPublished(LimitedConnection, LocalFileName, Content, "script function Evaluate");
+
+			await using McpConnection Connection = await Connect(PublishResource, await Login(PublishUserName,
+				PublishPassword, PublishToolsScope + " " + PublishResourcesScope), []);
+			AssertMcpOperationSucceeded(await PublishTextFile(Connection, LocalFileName, Content));
+		}
+
+		[TestMethod]
+		[DataRow("Page.md", PageHeaders + "\r\nHello {User.UserName}.")]
+		[DataRow("Page.md", PageHeaders + "Script: /Scripts/Page.script\r\nInit: Page.ws\r\nMaster: /Master.md\r\nLogin: /Login.md\r\n\r\nText.")]
+		[DataRow("Page.md", PageHeaders + "\r\n![Data](Sub/Data.md?a=1)")]
+		[DataRow("Page.md", PageHeaders + "\r\nText.\r\n\r\nScript: Data.txt")]		// Not a header
+		[DataRow("Page.htmlx", "<html><body>{{Request.Header.Host.Value}}</body></html>")]
+		[DataRow("Page.ws", LoginScript + "1")]
+		[DataRow("Page.xml", "<Layout2D xmlns=\"http://example.com/\"/>")]
+		public async Task Test_041_Publish_Known_Script(string LocalFileName, string Content)
+		{
+			await using McpConnection Connection = await this.ConnectToPublishServer(LimitedPublishUserName);
+
+			AssertMcpOperationSucceeded(await PublishTextFile(Connection, LocalFileName, Content));
+			Assert.AreEqual(Content, File.ReadAllText(this.GetPublishedFileName(LocalFileName)));
+		}
+
+		private string GetPublishedFileName(string LocalFileName)
+		{
+			return Path.Combine(this.fileStorageRoot, "Root", LocalFileName);
+		}
+
+		private static Task<Dictionary<string, object>> PublishTextFile(McpConnection Connection,
+			string LocalFileName, string Content)
+		{
+			return CallTool(Connection, "PublishTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", LocalFileName },
+				{ "Content", Content },
+				{ "AppendCrLf", false }
+			});
+		}
+
+		private async Task AssertNotPublished(McpConnection Connection, string LocalFileName, string Content,
+			string ExpectedError)
+		{
+			Dictionary<string, object> Result = await PublishTextFile(Connection, LocalFileName, Content);
+
+			Assert.IsTrue(Result.TryGetValue("isError", out object IsError) && IsError is bool b && b,
+				"File was published.");
+			Assert.Contains(ExpectedError, GetSingleTextContent(Result));
+			Assert.IsFalse(File.Exists(this.GetPublishedFileName(LocalFileName)));
+		}
+
+		private string WriteFile(string Contents, params string[] Path)
+		{
+			string FileName = System.IO.Path.Combine(this.fileStorageRoot, System.IO.Path.Combine(Path));
+
+			Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FileName));
+			File.WriteAllText(FileName, Contents, Encoding.UTF8);
+
+			return FileName;
+		}
+
+		private Task<McpConnection> ConnectToPublishServer()
+		{
+			return this.ConnectToPublishServer(PublishUserName);
+		}
+
+		private async Task<McpConnection> ConnectToPublishServer(string UserName)
+		{
+			this.WriteFile("Published.", "Root", "Page.txt");
+			this.WriteFile("Published in subfolder.", "Root", "Sub folder", "Page.txt");
+
+			// The root folder of the gateway ends with a directory separator character.
+
+			this.publishServer = new PublishMcpServer(PublishResource,
+				Path.Combine(this.fileStorageRoot, "Root") + Path.DirectorySeparatorChar, this.xmlSnifferSet);
+			this.server.Register(this.publishServer);
+
+			return await Connect(PublishResource, await Login(UserName, PublishPassword,
+				PublishToolsScope + " " + PublishResourcesScope), []);
+		}
+
+		private static async Task<string[]> GetResourceUris(McpConnection Connection)
+		{
+			List<string> Result = [];
+			Dictionary<string, object> Page = await Connection.CallAsync("resources/list", []);
+
+			while (true)
+			{
+				foreach (object Item in RequiredArray(Page, "resources"))
+					Result.Add(Required<string>(Item, "uri"));
+
+				if (!Page.ContainsKey("nextCursor"))
+					return [.. Result];
+
+				Page = await Connection.CallAsync("resources/list", new Dictionary<string, object>()
+				{
+					{ "cursor", Required<string>(Page, "nextCursor") }
+				});
+			}
+		}
+
+		private static async Task<string> ReadTextResource(McpConnection Connection, string Uri)
+		{
+			Dictionary<string, object> Result = await Connection.CallAsync("resources/read",
+				new Dictionary<string, object>() { { "uri", Uri } });
+
+			object[] Contents = RequiredArray(Result, "contents");
+			Assert.HasCount(1, Contents);
+
+			return Required<string>(Contents[0], "text");
+		}
+
+		private async Task AssertNotReadable(McpConnection Connection, string Uri)
+		{
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("resources/read",
+				new Dictionary<string, object>()
+				{
+					{ "uri", Uri.Replace("ROOT", this.fileStorageRoot.Replace(Path.DirectorySeparatorChar, '/')) }
+				});
+
+			Assert.DoesNotContain("Secret of other user.", Response.Body);
+			Assert.AreEqual(HttpStatusCode.NotFound, Response.StatusCode, Response.Body);
+		}
+
+		private static Task<Dictionary<string, object>> CallTool(McpConnection Connection, string ToolName,
+			Dictionary<string, object> Arguments)
+		{
+			return Connection.CallAsync("tools/call", new Dictionary<string, object>()
+			{
+				{ "name", ToolName },
+				{ "arguments", Arguments }
+			});
+		}
+
+		private static async Task AssertToolFails(McpConnection Connection, string ToolName,
+			Dictionary<string, object> Arguments)
+		{
+			Dictionary<string, object> Result = await CallTool(Connection, ToolName, Arguments);
+
+			Assert.IsTrue(Result.TryGetValue("isError", out object IsError) && IsError is bool b && b,
+				ToolName + " did not fail.");
+		}
+
+		/// <summary>
+		/// User with all privileges.
+		/// </summary>
+		private sealed class UserWithAllPrivileges(string UserName, string Password)
+			: User(UserName, Password, []), IHasPrivileges
+		{
+			bool IHasPrivileges.HasPrivilege(string Privilege) => true;
+		}
+
+		/// <summary>
+		/// User with all privileges, except the privileges to use the script functions Evaluate and Exp.
+		/// </summary>
+		private sealed class UserWithLimitedScript(string UserName, string Password)
+			: User(UserName, Password, []), IHasPrivileges
+		{
+			bool IHasPrivileges.HasPrivilege(string Privilege)
+			{
+				return Privilege != "Script." + typeof(Script.Functions.Strings.Evaluate).FullName &&
+					Privilege != "Script." + typeof(Script.Functions.Analytic.Exp).FullName;
+			}
+		}
+
+		/// <summary>
+		/// Code blocks that evaluate script, as code blocks with 2D layouts do.
+		/// </summary>
+		public class CodeBlockWithScript : ICodeContent
+		{
+			public bool EvaluatesScript => true;
+			public Grade Supports(string Language) => Language == "testscript" ? Grade.Excellent : Grade.NotAtAll;
+			public void Register(MarkdownDocument Document) { }		// Do nothing.
 		}
 
 		private string ReadEditableFile()

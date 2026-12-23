@@ -33,6 +33,7 @@ namespace Waher.Networking.HTTP.Test
 				typeof(Content.Images.ImageCodec).Assembly,
 				typeof(InternetContent).Assembly,
 				typeof(HtmlDocument).Assembly,
+				typeof(Content.Markdown.MarkdownDocument).Assembly,
 				typeof(IJwsAlgorithm).Assembly,
 				typeof(JwtToken).Assembly,
 				typeof(Database).Assembly,

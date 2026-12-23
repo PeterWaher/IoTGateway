@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -120,6 +121,43 @@ namespace Waher.Networking.XMPP.Test
 			finally
 			{
 				await this.DisposeClients();
+			}
+		}
+
+		[TestMethod]
+		[DataRow("../BobSecret")]
+		[DataRow("x/../../BobSecret")]
+		[DataRow("FOLDER/BobSecret")]
+		public async Task BitsOfBinary_Test_03_GetData_OtherFolder(string ContentId)
+		{
+			// The file is located in the folder that contains the folder used by the client.
+
+			string FileName = Path.GetFullPath("BobSecret.xml");
+			ContentId = ContentId.Replace("FOLDER", Path.GetDirectoryName(FileName).Replace(Path.DirectorySeparatorChar, '/'));
+
+			await File.WriteAllTextAsync(FileName, "<data xmlns='" + BobClient.Namespace + "' cid='BobSecret' type='" +
+				PlainTextCodec.DefaultContentType + "'>" + Convert.ToBase64String(Encoding.UTF8.GetBytes("Secret")) + "</data>");
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				TaskCompletionSource<bool> Result = new();
+
+				await this.bobClient1.GetData(this.client2.FullJID, ContentId, (_, e) =>
+				{
+					Result.TrySetResult(e.Ok);
+					return Task.CompletedTask;
+				}, null);
+
+				Assert.IsFalse(await Result.Task.WaitAsync(TimeSpan.FromSeconds(5)), "File in another folder was returned.");
+				Assert.IsFalse(this.bobClient2.DeleteData(ContentId));
+				Assert.IsTrue(File.Exists(FileName), "File in another folder was deleted.");
+			}
+			finally
+			{
+				await this.DisposeClients();
+				File.Delete(FileName);
 			}
 		}
 	}

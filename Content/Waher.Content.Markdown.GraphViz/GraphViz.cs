@@ -578,6 +578,9 @@ namespace Waher.Content.Markdown.GraphViz
 			string GraphBgColor = GetColor(Graph.GraphBgColorVariableName, Variables);
 			string GraphFgColor = GetColor(Graph.GraphFgColorVariableName, Variables);
 
+			if (!string.IsNullOrEmpty(GraphFgColor))
+				GraphText = GraphVizColors.AddDefaultColors(GraphText, Language, Type, GraphFgColor, GraphBgColor);
+
 			Result.Hash = Hashes.ComputeSHA256HashString(Encoding.UTF8.GetBytes(GraphText + Language + GraphBgColor + GraphFgColor));
 
 			string GraphVizFolder = Path.Combine(contentRootFolder, "GraphViz");
@@ -613,7 +616,7 @@ namespace Waher.Content.Markdown.GraphViz
 			if (!GenerateIfNotExists)
 				return null;
 
-			ChartRecord Rec = new ChartRecord(Result, Language, GraphText, GraphFgColor, GraphBgColor, Type);
+			ChartRecord Rec = new ChartRecord(Result, Language, GraphText, GraphBgColor, Type);
 			queue.Queue(Rec);
 
 			if (!await Rec.Wait())
@@ -628,18 +631,16 @@ namespace Waher.Content.Markdown.GraphViz
 			private readonly TaskCompletionSource<bool> result;
 			private readonly string language;
 			private readonly string graphText;
-			private readonly string graphFgColor;
 			private readonly string graphBgColor;
 			private readonly ResultType type;
 
 			public ChartRecord(GraphInfo Result, string Language, string GraphText,
-				string GraphFgColor, string GraphBgColor, ResultType Type)
+				string GraphBgColor, ResultType Type)
 			{
 				this.result = new TaskCompletionSource<bool>();
 				this.info = Result;
 				this.language = Language;
 				this.graphText = GraphText;
-				this.graphFgColor = GraphFgColor;
 				this.graphBgColor = GraphBgColor;
 				this.type = Type;
 			}
@@ -671,27 +672,6 @@ namespace Waher.Content.Markdown.GraphViz
 				{
 					Arguments.Append(" -Gbgcolor=\"");
 					Arguments.Append(this.graphBgColor);
-					Arguments.Append('"');
-				}
-
-				if (!string.IsNullOrEmpty(this.graphFgColor))
-				{
-					Arguments.Append(" -Gcolor=\"");
-					Arguments.Append(this.graphFgColor);
-					//Arguments.Append("\" -Nfillcolor=\"");
-					//Arguments.Append(defaultFgColor);
-					Arguments.Append("\" -Nfontcolor=\"");
-					Arguments.Append(this.graphFgColor);
-					Arguments.Append("\" -Nlabelfontcolor=\"");
-					Arguments.Append(this.graphFgColor);
-					Arguments.Append("\" -Npencolor=\"");
-					Arguments.Append(this.graphFgColor);
-					Arguments.Append("\" -Efontcolor=\"");
-					Arguments.Append(this.graphFgColor);
-					Arguments.Append("\" -Elabelfontcolor=\"");
-					Arguments.Append(this.graphFgColor);
-					Arguments.Append("\" -Epencolor=\"");
-					Arguments.Append(this.graphFgColor);
 					Arguments.Append('"');
 				}
 

@@ -17,13 +17,17 @@ namespace Waher.Client.MqttEventViewer
 	{
 		internal static MainWindow currentInstance = null;
 
+		private readonly ItemFeed<EventItem> feed;
 		private MqttClient mqtt = null;
 		private MqttEventReceptor receptor = null;
+		private string topic = string.Empty;
 
 		public MainWindow()
 		{
 			currentInstance = this;
 			this.InitializeComponent();
+
+			this.feed = new ItemFeed<EventItem>(this.EventListView, (Item) => Item.Timestamp);
 		}
 
 		private void ConnectButton_Click(object Sender, RoutedEventArgs e)
@@ -34,6 +38,8 @@ namespace Waher.Client.MqttEventViewer
 
 				if (!int.TryParse(this.Port.Text, out int Port))
 					throw new Exception("Invalid port number.");
+
+				this.topic = this.Topic.Text;
 
 				this.mqtt = new MqttClient(this.Host.Text, Port, this.Tls.IsChecked.HasValue && this.Tls.IsChecked.Value,
 					this.UserName.Text, this.Password.Password)
@@ -49,105 +55,146 @@ namespace Waher.Client.MqttEventViewer
 				this.receptor = new MqttEventReceptor(this.mqtt);
 				this.receptor.OnEvent += this.Receptor_OnEvent;
 
-				this.ConnectButton.IsEnabled = false;
-				this.Host.IsEnabled = false;
-				this.Port.IsEnabled = false;
-				this.UserName.IsEnabled = false;
-				this.Password.IsEnabled = false;
-				this.Topic.IsEnabled = false;
-				this.Tls.IsEnabled = false;
-				this.Trust.IsEnabled = false;
+				this.ConnectionState.Content = this.mqtt.State.ToString();
+				this.EnableControls(false);
 				this.CloseButton.IsEnabled = true;
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message);
+				MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
 			}
 		}
 
-		private Task Mqtt_OnStateChanged(object Sender, MqttState NewState)
+		private void EnableControls(bool Enabled)
 		{
-			this.Dispatcher.Invoke(new Action(() => this.ConnectionState.Content = NewState.ToString()));
+			this.ConnectButton.IsEnabled = Enabled;
+			this.Host.IsEnabled = Enabled;
+			this.Port.IsEnabled = Enabled;
+			this.UserName.IsEnabled = Enabled;
+			this.Password.IsEnabled = Enabled;
+			this.Topic.IsEnabled = Enabled;
+			this.Tls.IsEnabled = Enabled;
+			this.Trust.IsEnabled = Enabled;
+		}
 
-			if (NewState == MqttState.Connected)
-				this.Dispatcher.Invoke(new Action(async () => await this.mqtt.SUBSCRIBE(this.Topic.Text)));
+		private async Task Mqtt_OnStateChanged(object Sender, MqttState NewState)
+		{
+			this.UpdateStatus(Sender, () => this.ConnectionState.Content = NewState.ToString());
 
-			return Task.CompletedTask;
+			if (NewState == MqttState.Connected && Sender is MqttClient Client)
+			{
+				try
+				{
+					await Client.SUBSCRIBE(this.topic);
+				}
+				catch (Exception ex)
+				{
+					this.UpdateStatus(Sender, () => this.Message.Content = ex.Message);
+				}
+			}
 		}
 
 		private Task Mqtt_OnError(object Sender, Exception Exception)
 		{
-			this.Dispatcher.Invoke(new Action(() => this.Message.Content = Exception.Message));
+			this.UpdateStatus(Sender, () => this.Message.Content = Exception.Message);
 			return Task.CompletedTask;
 		}
 
 		private Task Mqtt_OnConnectionError(object Sender, Exception Exception)
 		{
-			this.Dispatcher.Invoke(new Action(() => this.Message.Content = Exception.Message));
+			this.UpdateStatus(Sender, () => this.Message.Content = Exception.Message);
 			return Task.CompletedTask;
 		}
 
 		private Task Mqtt_OnSubscribed(object Sender, ushort PacketIdentifier)
 		{
-			this.Dispatcher.Invoke(new Action(() => this.Message.Content = "Subscribed to " + this.Topic.Text));
+			this.UpdateStatus(Sender, () => this.Message.Content = "Subscribed to " + this.topic);
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Updates the status bar. The method does not wait for the GUI, as this would delay the network connection. Updates from
+		/// connections that have been closed are ignored.
+		/// </summary>
+		/// <param name="Client">Client reporting the change.</param>
+		/// <param name="Update">Method updating the status bar.</param>
+		private void UpdateStatus(object Client, Action Update)
+		{
+			this.Dispatcher.BeginInvoke(new Action(() =>
+			{
+				if (Client == this.mqtt)
+					Update();
+			}));
 		}
 
 		private Task Receptor_OnEvent(object Sender, EventEventArgs e)
 		{
-			this.Dispatcher.Invoke(new Action(() => this.EventListView.Items.Add(new EventItem(e.Event))));
+			this.feed.Add(new EventItem(e.Event));
 			return Task.CompletedTask;
 		}
 
-		private void CloseButton_Click(object Sender, RoutedEventArgs e)
+		private async void CloseButton_Click(object Sender, RoutedEventArgs e)
 		{
 			try
 			{
-				this.Message.Content = string.Empty;
-
-				if (this.receptor is not null)
-				{
-					this.receptor.Dispose();
-					this.receptor = null;
-				}
-
-				if (this.mqtt is not null)
-				{
-					this.mqtt.DisposeAsync().Wait();    // TODO: Avoid blocking calls.
-					this.mqtt = null;
-				}
-
-				this.ConnectButton.IsEnabled = true;
-				this.Host.IsEnabled = true;
-				this.Port.IsEnabled = true;
-				this.UserName.IsEnabled = true;
-				this.Password.IsEnabled = true;
-				this.Topic.IsEnabled = true;
-				this.Tls.IsEnabled = true;
-				this.Trust.IsEnabled = true;
 				this.CloseButton.IsEnabled = false;
+
+				await this.CloseConnection();
+
+				this.Message.Content = string.Empty;
+				this.ConnectionState.Content = MqttState.Offline.ToString();
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(ex.Message);
+				MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
 			}
+			finally
+			{
+				this.EnableControls(true);
+			}
+		}
+
+		/// <summary>
+		/// Closes the current connection, if there is one. This is done on another thread, so the GUI can respond while the server
+		/// is informed.
+		/// </summary>
+		private Task CloseConnection()
+		{
+			MqttEventReceptor Receptor = this.receptor;
+			MqttClient Client = this.mqtt;
+
+			this.receptor = null;
+			this.mqtt = null;
+
+			Receptor?.Dispose();
+
+			if (Client is null)
+				return Task.CompletedTask;
+			else
+				return Task.Run(() => Client.DisposeAsync());
 		}
 
 		internal static readonly string registryKey = Registry.CurrentUser + @"\Software\Waher Data AB\Waher.Client.MqttEventViewer";
 
-		private void Window_Closed(object Sender, EventArgs e)
+		private void Window_Closing(object Sender, System.ComponentModel.CancelEventArgs e)
 		{
+			Task Closing = this.CloseConnection();
 			int i;
 
-			Registry.SetValue(registryKey, "WindowLeft", (int)this.Left, RegistryValueKind.DWord);
-			Registry.SetValue(registryKey, "WindowTop", (int)this.Top, RegistryValueKind.DWord);
-			Registry.SetValue(registryKey, "WindowWidth", (int)this.Width, RegistryValueKind.DWord);
-			Registry.SetValue(registryKey, "WindowHeight", (int)this.Height, RegistryValueKind.DWord);
-			Registry.SetValue(registryKey, "WindowState", this.WindowState.ToString(), RegistryValueKind.String);
+			// A minimized or maximized window does not have the size it is given when it is restored.
+
+			Rect Bounds = this.WindowState == WindowState.Normal ? new Rect(this.Left, this.Top, this.Width, this.Height) : this.RestoreBounds;
+			WindowState State = this.WindowState == WindowState.Minimized ? WindowState.Normal : this.WindowState;
+
+			Registry.SetValue(registryKey, "WindowLeft", (int)Bounds.Left, RegistryValueKind.DWord);
+			Registry.SetValue(registryKey, "WindowTop", (int)Bounds.Top, RegistryValueKind.DWord);
+			Registry.SetValue(registryKey, "WindowWidth", (int)Bounds.Width, RegistryValueKind.DWord);
+			Registry.SetValue(registryKey, "WindowHeight", (int)Bounds.Height, RegistryValueKind.DWord);
+			Registry.SetValue(registryKey, "WindowState", State.ToString(), RegistryValueKind.String);
 
 			GridView GridView = (GridView)this.EventListView.View;
 			for (i = 0; i < 9; i++)
-				Registry.SetValue(registryKey, "Col" + i.ToString(), GridView.Columns[i].Width, RegistryValueKind.DWord);
+				Registry.SetValue(registryKey, "Col" + i.ToString(), (int)Math.Round(GridView.Columns[i].ActualWidth), RegistryValueKind.DWord);
 
 			Registry.SetValue(MainWindow.registryKey, "Host", this.Host.Text, RegistryValueKind.String);
 			Registry.SetValue(MainWindow.registryKey, "UserName", this.UserName.Text, RegistryValueKind.String);
@@ -162,6 +209,8 @@ namespace Waher.Client.MqttEventViewer
 
 			if (this.Trust.IsChecked.HasValue)
 				Registry.SetValue(MainWindow.registryKey, "Trust", this.Trust.IsChecked.Value ? 1 : 0, RegistryValueKind.DWord);
+
+			Task.WaitAny([Closing], 2000);
 		}
 
 		private void Window_Loaded(object Sender, RoutedEventArgs e)

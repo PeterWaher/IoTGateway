@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using Waher.Events;
@@ -9,11 +11,12 @@ namespace Waher.Client.MqttEventViewer
 	/// <summary>
 	/// Represents one item in a event log.
 	/// </summary>
-	public class EventItem
+	public class EventItem : INotifyPropertyChanged
 	{
 		private readonly Event e;
-		private Color foregroundColor;
-		private Color backgroundColor;
+		private readonly string message;
+		private readonly Brush foreground;
+		private readonly Brush background;
 		private bool selected = false;
 
 		/// <summary>
@@ -28,55 +31,73 @@ namespace Waher.Client.MqttEventViewer
 			switch (Event.Type)
 			{
 				case EventType.Debug:
-					this.foregroundColor = Colors.White;
-					this.backgroundColor = Colors.DarkBlue;
+					this.foreground = Brushes.White;
+					this.background = Brushes.DarkBlue;
 					break;
 
 				case EventType.Informational:
-					this.foregroundColor = Colors.Black;
-					this.backgroundColor = Colors.White;
+					this.foreground = Brushes.Black;
+					this.background = Brushes.White;
 					break;
 
 				case EventType.Notice:
-					this.foregroundColor = Colors.Black;
-					this.backgroundColor = Colors.LightYellow;
+					this.foreground = Brushes.Black;
+					this.background = Brushes.LightYellow;
 					break;
 
 				case EventType.Warning:
-					this.foregroundColor = Colors.Black;
-					this.backgroundColor = Colors.Yellow;
+					this.foreground = Brushes.Black;
+					this.background = Brushes.Yellow;
 					break;
 
 				case EventType.Error:
-					this.foregroundColor = Colors.Yellow;
-					this.backgroundColor = Colors.Red;
+					this.foreground = Brushes.Yellow;
+					this.background = Brushes.Red;
 					break;
 
 				case EventType.Critical:
-					this.foregroundColor = Colors.Yellow;
-					this.backgroundColor = Colors.Crimson;
+					this.foreground = Brushes.Yellow;
+					this.background = Brushes.Crimson;
 					break;
 
 				case EventType.Alert:
-					this.foregroundColor = Colors.Yellow;
-					this.backgroundColor = Colors.DarkRed;
+					this.foreground = Brushes.Yellow;
+					this.background = Brushes.DarkRed;
 					break;
 
 				case EventType.Emergency:
-					this.foregroundColor = Colors.White;
-					this.backgroundColor = Colors.Magenta;
+					this.foreground = Brushes.White;
+					this.background = Brushes.Magenta;
 					break;
 
 				default:
-					this.foregroundColor = Colors.Black;
-					this.backgroundColor = Colors.White;
+					this.foreground = Brushes.Black;
+					this.background = Brushes.White;
 					break;
+			}
+
+			if ((Event.Tags?.Length ?? 0) == 0)
+				this.message = Event.Message;
+			else
+			{
+				StringBuilder sb = new();
+				sb.Append(Event.Message);
+
+				foreach (KeyValuePair<string, object> P in Event.Tags)
+				{
+					sb.AppendLine();
+					sb.Append(P.Key);
+					sb.Append(" = ");
+					sb.Append(P.Value?.ToString() ?? string.Empty);
+				}
+
+				this.message = sb.ToString();
 			}
 		}
 
 		protected void Raise(EventHandler h)
 		{
-			if (!(h is null))
+			if (h is not null)
 			{
 				try
 				{
@@ -90,6 +111,11 @@ namespace Waher.Client.MqttEventViewer
 		}
 
 		/// <summary>
+		/// Event raised when the value of a property shown in the GUI has changed.
+		/// </summary>
+		public event PropertyChangedEventHandler PropertyChanged = null;
+
+		/// <summary>
 		/// If the node is selected.
 		/// </summary>
 		public bool IsSelected
@@ -100,6 +126,7 @@ namespace Waher.Client.MqttEventViewer
 				if (this.selected != value)
 				{
 					this.selected = value;
+					this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.IsSelected)));
 
 					if (this.selected)
 						this.OnSelected();
@@ -136,38 +163,14 @@ namespace Waher.Client.MqttEventViewer
 		}
 
 		/// <summary>
-		/// Foreground color
+		/// Foreground brush
 		/// </summary>
-		public Color ForegroundColor
-		{
-			get => this.foregroundColor;
-			set => this.foregroundColor = value;
-		}
+		public Brush Foreground => this.foreground;
 
 		/// <summary>
-		/// Foreground color, as a string
+		/// Background brush
 		/// </summary>
-		public string ForegroundColorString
-		{
-			get { return this.foregroundColor.ToString(); }
-		}
-
-		/// <summary>
-		/// Background color
-		/// </summary>
-		public Color BackgroundColor
-		{
-			get => this.backgroundColor;
-			set => this.backgroundColor = value;
-		}
-
-		/// <summary>
-		/// Background color, as a string
-		/// </summary>
-		public string BackgroundColorString
-		{
-			get { return this.backgroundColor.ToString(); }
-		}
+		public Brush Background => this.background;
 
 		/// <summary>
 		/// Timestamp of event.
@@ -185,9 +188,9 @@ namespace Waher.Client.MqttEventViewer
 		public EventLevel Level { get { return this.e.Level; } }
 
 		/// <summary>
-		/// Free-text event message.
+		/// Free-text event message, followed by the event-specific information available in tags, one tag on each row.
 		/// </summary>
-		public string Message { get { return this.e.Message; } }
+		public string Message => this.message;
 
 		/// <summary>
 		/// Object related to the event.

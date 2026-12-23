@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Waher.Client.MqttEventViewer"
         mc:Ignorable="d"
-        Title="MQTT Event viewer" Height="1024" Width="1280" Closed="Window_Closed" Loaded="Window_Loaded">
+        Title="MQTT Event viewer" Height="1024" Width="1280" Closing="Window_Closing" Loaded="Window_Loaded">
 	<DockPanel>
 		<StatusBar DockPanel.Dock="Bottom">
 			<StatusBarItem Name="ConnectionState" Content="Offline" Width="100" HorizontalAlignment="Center" HorizontalContentAlignment="Center"/>
@@ -28,8 +28,8 @@
 			<Button Name="ConnectButton" Content="Connect" Margin="0,10,0,0" Click="ConnectButton_Click"/>
 			<Button Name="CloseButton" Content="Close" IsEnabled="False" Margin="0,10,0,0" Click="CloseButton_Click"/>
 		</StackPanel>
-		<ListView Name="EventListView" HorizontalAlignment="Left" Margin="0,0,0,0" Width="{Binding ElementName=DockPanel, Path=ActualWidth}" 
-                  ScrollViewer.VerticalScrollBarVisibility="Visible">
+		<ListView Name="EventListView" HorizontalAlignment="Stretch" Margin="0,0,0,0"
+                  ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
 			<ListView.Resources>
 				<Style TargetType="{x:Type GridViewColumnHeader}">
 					<Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -41,18 +41,24 @@
 					<GridViewColumn Header="Timestamp" DisplayMemberBinding="{Binding Timestamp}" Width="70"/>
 					<GridViewColumn Header="Type" DisplayMemberBinding="{Binding Type}" Width="60"/>
 					<GridViewColumn Header="Level" DisplayMemberBinding="{Binding Level}" Width="60"/>
-					<GridViewColumn Header="Message" DisplayMemberBinding="{Binding Message}" Width="300"/>
+					<GridViewColumn Header="Message" Width="300">
+						<GridViewColumn.CellTemplate>
+							<DataTemplate>
+								<TextBlock TextWrapping="Wrap" Text="{Binding Message}"/>
+							</DataTemplate>
+						</GridViewColumn.CellTemplate>
+					</GridViewColumn>
 					<GridViewColumn Header="Object" DisplayMemberBinding="{Binding Object}" Width="70"/>
 					<GridViewColumn Header="Actor" DisplayMemberBinding="{Binding Actor}" Width="70"/>
-					<GridViewColumn Header="ID" DisplayMemberBinding="{Binding ID}" Width="70"/>
+					<GridViewColumn Header="ID" DisplayMemberBinding="{Binding EventId}" Width="70"/>
 					<GridViewColumn Header="Module" DisplayMemberBinding="{Binding Module}" Width="70"/>
 					<GridViewColumn Header="Facility" DisplayMemberBinding="{Binding Facility}" Width="70"/>
 				</GridView>
 			</ListView.View>
 			<ListView.ItemContainerStyle>
 				<Style TargetType="ListViewItem">
-					<Setter Property="Foreground" Value="{Binding ForegroundColorString}" />
-					<Setter Property="Background" Value="{Binding BackgroundColorString}" />
+					<Setter Property="Foreground" Value="{Binding Foreground}" />
+					<Setter Property="Background" Value="{Binding Background}" />
 					<Setter Property="BorderThickness" Value="0"/>
 					<Setter Property="Margin" Value="0"/>
 					<Setter Property="Padding" Value="0"/>
@@ -61,13 +67,13 @@
 					<Style.Triggers>
 						<Trigger Property="IsSelected" Value="True">
 							<Setter Property="Opacity" Value="0.75"/>
-							<Setter Property="Foreground" Value="{Binding ForegroundColorString}" />
-							<Setter Property="Background" Value="{Binding BackgroundColorString}" />
+							<Setter Property="Foreground" Value="{Binding Foreground}" />
+							<Setter Property="Background" Value="{Binding Background}" />
 						</Trigger>
 						<Trigger Property="IsMouseOver" Value="True">
 							<Setter Property="Opacity" Value="0.5"/>
-							<Setter Property="Foreground" Value="{Binding ForegroundColorString}" />
-							<Setter Property="Background" Value="{Binding BackgroundColorString}" />
+							<Setter Property="Foreground" Value="{Binding Foreground}" />
+							<Setter Property="Background" Value="{Binding Background}" />
 						</Trigger>
 					</Style.Triggers>
 				</Style>

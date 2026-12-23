@@ -111,11 +111,8 @@ namespace Waher.Networking.Test
 		[ClassCleanup(InheritanceBehavior.None)]
 		public static void ClassCleanup()
 		{
-			if (server is not null)
-			{
-				server.Dispose();
-				server = null;
-			}
+			server?.Dispose();
+			server = null;
 		}
 
 		[TestInitialize]

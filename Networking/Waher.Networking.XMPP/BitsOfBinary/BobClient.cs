@@ -105,9 +105,17 @@ namespace Waher.Networking.XMPP.BitsOfBinary
 			return Hash;
 		}
 
+		/// <summary>
+		/// Gets the name of the file containing data.
+		/// </summary>
+		/// <param name="ContentId">Content ID, which can come from a remote entity.</param>
+		/// <returns>File name, or null if the content ID refers to something outside of the folder.</returns>
 		private string GetFileName(string ContentId)
 		{
-			return Path.Combine(this.folder, ContentId + ".xml");
+			if (Files.TryGetPath(this.folder, ContentId + ".xml", out string FileName))
+				return FileName;
+			else
+				return null;
 		}
 
 		/// <summary>

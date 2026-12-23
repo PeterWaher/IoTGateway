@@ -32,6 +32,7 @@ if exists(Posted) then
 	if exists(Posted.UserName) then
 	(
 		if empty(Posted.UserName) then BadRequest("User Name must not be empty.");
+		if Posted.UserName!=Item.UserName and !Waher.Security.Users.Users.IsValidUserName(Posted.UserName) then BadRequest("User Name is reserved, or contains characters that are not permitted.");
 		Item.UserName:=Posted.UserName;
 	);
 

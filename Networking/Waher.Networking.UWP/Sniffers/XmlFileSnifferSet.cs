@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using Waher.Runtime.IO;
 
 namespace Waher.Networking.Sniffers
 {
@@ -132,6 +133,13 @@ namespace Waher.Networking.Sniffers
 
 			public XmlFileSniffer CreateSniffer(string Discriminator)
 			{
+				// Discriminators can be names provided by clients, such as user names. They must
+				// not be able to refer to other folders, since old files in the folder, and its
+				// subfolders, are deleted when a sniffer file is created.
+
+				if (!Files.TryGetPath(this.folder, Discriminator, out _))
+					Discriminator = "Invalid Names";
+
 				string FileName = Path.Combine(this.folder, Discriminator, 
 					this.fileNameBase);
 				

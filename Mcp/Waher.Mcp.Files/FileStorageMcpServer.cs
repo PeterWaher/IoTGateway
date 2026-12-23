@@ -190,6 +190,8 @@ namespace Waher.Mcp.Files
 		/// </summary>
 		/// <param name="User">Authenticated used.</param>
 		/// <returns>Folder</returns>
+		/// <exception cref="ForbiddenException">If the user name cannot be used as the
+		/// name of a folder.</exception>
 		public string GetUserFolder(IUser User)
 		{
 			return this.GetUserFolder(User.UserName);
@@ -200,9 +202,15 @@ namespace Waher.Mcp.Files
 		/// </summary>
 		/// <param name="UserName">User name.</param>
 		/// <returns>Folder</returns>
+		/// <exception cref="ForbiddenException">If the user name cannot be used as the
+		/// name of a folder.</exception>
 		public string GetUserFolder(string UserName)
 		{
-			string Folder = Path.Combine(this.rootFolder, UserName);
+			// User names can come from other systems. They must not be able to refer to
+			// the folder of another user, or to anything outside of the root folder.
+
+			if (!Runtime.IO.Files.TryGetPath(this.rootFolder, UserName, out string Folder))
+				throw new ForbiddenException("User name cannot be used as the name of a folder.");
 
 			if (!Directory.Exists(Folder))
 				Directory.CreateDirectory(Folder);
@@ -305,13 +313,7 @@ namespace Waher.Mcp.Files
 				return Task.FromResult(Array.Empty<Resource>());
 
 			string UserName = User.UserName;
-			string Folder = Path.Combine(this.rootFolder, UserName);
-			if (!Directory.Exists(Folder))
-			{
-				Directory.CreateDirectory(Folder);
-				return Task.FromResult(Array.Empty<Resource>());
-			}
-
+			string Folder = this.GetUserFolder(UserName);
 			string[] Files = Directory.GetFiles(Folder, "*.*", SearchOption.AllDirectories);
 			int i, c = Files.Length;
 			Resource[] Resources = new Resource[c];
@@ -366,7 +368,7 @@ namespace Waher.Mcp.Files
 			if (!BareUri.EndsWith('/'))
 				c++;
 
-			FileName = HttpUtility.UrlDecode(FileName[c..]).Replace('/', Path.DirectorySeparatorChar);
+			FileName = HttpUtility.UrlDecode(FileName[c..]);
 
 			lock (this.users)
 			{
@@ -378,16 +380,13 @@ namespace Waher.Mcp.Files
 				};
 			}
 
-			string Folder = Path.Combine(this.rootFolder, UserName);
-			if (!Directory.Exists(Folder))
+			string Folder = this.GetUserFolder(UserName);
+
+			if (!Runtime.IO.Files.TryGetPath(Folder, FileName.Split('/'), out FileName) ||
+				!File.Exists(FileName))
 			{
-				Directory.CreateDirectory(Folder);
 				return Task.FromResult<Resource?>(null);
 			}
-
-			FileName = Path.Combine(Folder, FileName);
-			if (!File.Exists(FileName))
-				return Task.FromResult<Resource?>(null);
 
 			FileInfo FileInfo = new FileInfo(FileName);
 
@@ -571,7 +570,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			string BaseUri = Call.GetBaseUrl();
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 
@@ -626,7 +625,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			string BaseUri = Call.GetBaseUrl();
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 			byte[] Bin = Convert.FromBase64String(Content);
@@ -687,7 +686,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			string BaseUri = Call.GetBaseUrl();
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 
@@ -748,7 +747,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			string BaseUri = Call.GetBaseUrl();
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
 			byte[] Bin = Convert.FromBase64String(Content);
@@ -808,7 +807,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			if (!File.Exists(FullFileName))
 				throw new NotFoundException("File not found.");
 
@@ -864,7 +863,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			if (!File.Exists(FullFileName))
 				throw new NotFoundException("File not found.");
 
@@ -913,7 +912,7 @@ namespace Waher.Mcp.Files
 
 			AssertLocalFileNameOk(LocalFileName);
 
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			if (!File.Exists(FullFileName))
 				throw new NotFoundException("File not found.");
 
@@ -961,7 +960,7 @@ namespace Waher.Mcp.Files
 
 			AssertPatternOk(Pattern);
 
-			string UserFolder = Path.Combine(this.rootFolder, UserName);
+			string UserFolder = this.GetUserFolder(UserName);
 			string[] AllFiles = Directory.GetFiles(UserFolder, "*.*", SearchOption.AllDirectories);
 			string[] Files = Pattern == "*.*" ? AllFiles :
 				Directory.GetFiles(UserFolder, Pattern, SearchOption.AllDirectories);
@@ -1021,7 +1020,7 @@ namespace Waher.Mcp.Files
 
 			string BaseUri = Call.GetBaseUrl();
 			string Uri = CreateFileUrl(BaseUri, LocalFileName);
-			string FullFileName = Path.Combine(this.rootFolder, UserName, LocalFileName);
+			string FullFileName = Path.Combine(this.GetUserFolder(UserName), LocalFileName);
 			if (!File.Exists(FullFileName))
 				throw new NotFoundException("File not found.");
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Waher.Persistence;
 using Waher.Persistence.Filters;
+using Waher.Runtime.IO;
 using Waher.Runtime.Threading;
 using Waher.Security.LoginMonitor;
 
@@ -57,11 +58,24 @@ namespace Waher.Security.Users
 		}
 
 		/// <summary>
+		/// Checks if a user name can be given to a new user. User names are used in the names of
+		/// files and folders, and must not have a special meaning there.
+		/// </summary>
+		/// <param name="UserName">User Name.</param>
+		/// <returns>If a new user can have the user name.</returns>
+		public static bool IsValidUserName(string UserName)
+		{
+			return Files.IsSafeName(UserName);
+		}
+
+		/// <summary>
 		/// Gets the <see cref="User"/> object corresponding to a User Name.
 		/// </summary>
 		/// <param name="UserName">User Name.</param>
 		/// <param name="CreateIfNew">If user should be created, if it does not exist.</param>
 		/// <returns>User object, or null if not found and not created.</returns>
+		/// <exception cref="ArgumentException">If the user does not exist, and cannot be created,
+		/// because the user name is not valid.</exception>
 		public static async Task<User> GetUser(string UserName, bool CreateIfNew)
 		{
 			User User;
@@ -78,6 +92,12 @@ namespace Waher.Security.Users
 				{
 					if (!CreateIfNew)
 						return null;
+
+					if (!IsValidUserName(UserName))
+					{
+						throw new ArgumentException("User name is reserved, or contains characters that are not permitted.",
+							nameof(UserName));
+					}
 
 					User = new User()
 					{

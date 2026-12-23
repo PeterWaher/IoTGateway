@@ -45,6 +45,7 @@ namespace Waher.Networking.HTTP
 		internal const int BufferSize = 32768;
 
 		private readonly static Dictionary<string, bool> protectedContentTypes = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		private readonly static char[] pathSeparators = new char[] { '/', '\\' };
 		private readonly Dictionary<string, CacheRec> cacheInfo = new Dictionary<string, CacheRec>();
 		private readonly Dictionary<string, bool> definedDomains = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
 		private readonly Dictionary<string, string> folders = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
@@ -451,12 +452,12 @@ namespace Waher.Networking.HTTP
 				else
 					s2 = Folder + s;
 
-				if (Found = File.Exists(s2))
+				if (Found = FileExists(Folder, s2))
 					return s2;
 
 				i = s2.LastIndexOf('.');
 				if (i > 0 &&
-					File.Exists(s3 = s2.Substring(0, i)) &&
+					FileExists(Folder, s3 = s2.Substring(0, i)) &&
 					InternetContent.TryGetContentType(s2.Substring(i + 1), out ContentType) &&
 					(Header?.Accept?.IsAcceptable(ContentType) ?? true))
 				{
@@ -469,13 +470,25 @@ namespace Waher.Networking.HTTP
 			}
 
 			s2 = this.folderPath + s;
-			Found = !MustExist || File.Exists(s2);
+
+			if (!MustExist && !IsProperPath(this.folderPath, s2))
+			{
+				if (ForbiddenExceptions)
+					throw new ForbiddenException(Request, "Resource name is not the proper name of a file.");
+				else
+				{
+					Found = false;
+					return null;
+				}
+			}
+
+			Found = !MustExist || FileExists(this.folderPath, s2);
 			if (Found)
 				return s2;
 
 			i = s2.LastIndexOf('.');
 			if (i > 0 &&
-				File.Exists(s3 = s2.Substring(0, i)) &&
+				FileExists(this.folderPath, s3 = s2.Substring(0, i)) &&
 				InternetContent.TryGetContentType(s2.Substring(i + 1), out ContentType) &&
 				(Header?.Accept?.IsAcceptable(ContentType) ?? true))
 			{
@@ -487,6 +500,36 @@ namespace Waher.Networking.HTTP
 			}
 
 			return s2;
+		}
+
+		/// <summary>
+		/// Checks if a file exists, and is referred to using its proper name.
+		/// </summary>
+		/// <param name="Folder">Published folder.</param>
+		/// <param name="FullPath">Path of file, beginning with the path of the folder.</param>
+		/// <returns>If the file exists.</returns>
+		private static bool FileExists(string Folder, string FullPath)
+		{
+			return File.Exists(FullPath) && IsProperPath(Folder, FullPath);
+		}
+
+		/// <summary>
+		/// Checks if a path only contains the proper names of files and folders. The file system
+		/// can accept other names for the same file. In Windows, these are names followed by
+		/// periods or spaces, and short (8.3) names. The content type is given by the file
+		/// extension. Such names would therefore give access to protected contents.
+		/// </summary>
+		/// <param name="Folder">Published folder.</param>
+		/// <param name="FullPath">Path, beginning with the path of the folder.</param>
+		/// <returns>If the path only contains proper names.</returns>
+		private static bool IsProperPath(string Folder, string FullPath)
+		{
+			if (FullPath.Length < Folder.Length)
+				return false;
+
+			string[] Names = FullPath.Substring(Folder.Length).Split(pathSeparators, StringSplitOptions.RemoveEmptyEntries);
+
+			return Files.TryGetPath(Folder + Path.DirectorySeparatorChar, Names, out _);
 		}
 
 		private string GetRootHostFolder(string Host)

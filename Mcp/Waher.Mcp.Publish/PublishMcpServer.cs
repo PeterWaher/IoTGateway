@@ -114,9 +114,15 @@ namespace Waher.Mcp.Publish
 				  "files must authenticate users and authorize access to it. " +
 				  "Authentication and Authorization can be done using script functions. " +
 				  "For Markdown files, authentication and authorization can also be done " +
-				  "using the User and Privilege headers. All authorization must be done " +
+				  "using the `UserVariable` and `Privilege` headers. Script in double curly " +
+				  "braces is evaluated before these headers are checked, so Markdown files " +
+				  "with such script must authenticate users and authorize access in the " +
+				  "first script. All authorization must be done " +
 				  "using named privileges defined by the host. Privileges are added " +
-				  "automatically if referenced in web content. Before uploading " +
+				  "automatically if referenced in web content. Content that can run script " +
+				  "that is not known when it is published, such as Markdown files with script " +
+				  "in double curly braces, which can generate other script, requires the " +
+				  "privilege to use the script function `Evaluate`. Before uploading " +
 				  "script-based content, the client must ensure the script is valid " +
 				  "and can be parsed, and that it has appropriate authentication and " +
 				  "authorization mechanisms implemented. If publishing web content, " +
@@ -309,7 +315,7 @@ namespace Waher.Mcp.Publish
 			for (i = 0; i < c; i++)
 			{
 				string FullFileName = Files[i];
-				string FileName = FullFileName[(this.rootFolder.Length + 1)..];
+				string FileName = Path.GetRelativePath(this.rootFolder, FullFileName);
 
 				if (!CanAccess(FileName, User))
 					continue;
@@ -372,18 +378,19 @@ namespace Waher.Mcp.Publish
 			if (!BareUri.EndsWith('/'))
 				c++;
 
-			FileName = HttpUtility.UrlDecode(FileName[c..]).Replace('/', Path.DirectorySeparatorChar);
-			if (!CanAccess(FileName, User))
+			FileName = HttpUtility.UrlDecode(FileName[c..]);
+
+			if (!Files.TryGetPath(this.rootFolder, FileName.Split('/'), out string FullFileName) ||
+				!CanAccess(FileName.Replace('/', Path.DirectorySeparatorChar), User) ||
+				!File.Exists(FullFileName))
+			{
 				return Task.FromResult<Resource?>(null);
+			}
 
-			FileName = Path.Combine(this.rootFolder, FileName);
-			if (!File.Exists(FileName))
-				return Task.FromResult<Resource?>(null);
+			FileInfo FileInfo = new FileInfo(FullFileName);
 
-			FileInfo FileInfo = new FileInfo(FileName);
-
-			return Task.FromResult<Resource?>(new FileResource(FileName, string.Empty,
-				string.Empty, Uri, FileName, null, FileInfo.Length));
+			return Task.FromResult<Resource?>(new FileResource(FullFileName, string.Empty,
+				string.Empty, Uri, FullFileName, null, FileInfo.Length));
 		}
 
 		private void FileCreated(object sender, FileSystemEventArgs e)
@@ -437,9 +444,15 @@ namespace Waher.Mcp.Publish
 			this.ResourcesUpdated(this.anonymousUser);  // TODO: Send to all
 		}
 
-		private static void AssertLocalFileNameOk(string LocalFileName)
+		private void AssertLocalFileNameOk(string LocalFileName)
 		{
 			AssertFileNameOk("Local file name", LocalFileName, false);
+
+			// Privileges, and whether content has to be checked for script, depend on the
+			// name. It must not be a name that the file system interprets as another name.
+
+			if (!Files.TryGetPath(this.rootFolder, LocalFileName, out _))
+				throw new BadRequestException("Local file name is not the proper name of a file.");
 		}
 
 		private static void AssertPatternOk(string Pattern)
@@ -992,7 +1005,7 @@ namespace Waher.Mcp.Publish
 			{
 				FileResource Resource = Resources[i];
 
-				Files[i] = Resource.FileName[(this.rootFolder.Length + 1)..];
+				Files[i] = Path.GetRelativePath(this.rootFolder, Resource.FileName);
 				ResourceUris[i] = CreateFileUrl(BaseUrl, Files[i]);
 			}
 
@@ -1123,79 +1136,78 @@ namespace Waher.Mcp.Publish
 		private static async Task AssertSecure(string FullFileName, bool Append, string Contents,
 			IUser User)
 		{
-			if (ScriptInfo(FullFileName, out bool EntireFile,
-				out Delimiters? Delimiter1, out Delimiters? Delimiter2,
+			if (ScriptInfo(FullFileName, out bool EntireFile, out Delimiters? Delimiters,
 				out ScriptAuthenticator? Authenticator))
 			{
 				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
-					Delimiter1, Delimiter2, Authenticator);
+					Delimiters, Authenticator);
 			}
 		}
 
 		private static async Task AssertSecure(string FullFileName, bool Append, byte[] Contents,
 			IUser User)
 		{
-			if (ScriptInfo(FullFileName, out bool EntireFile,
-				out Delimiters? Delimiter1, out Delimiters? Delimiter2,
+			if (ScriptInfo(FullFileName, out bool EntireFile, out Delimiters? Delimiters,
 				out ScriptAuthenticator? Authenticator))
 			{
 				await AssertSecure(FullFileName, Append, Contents, User, EntireFile,
-					Delimiter1, Delimiter2, Authenticator);
+					Delimiters, Authenticator);
 			}
 		}
 
 		private static bool ScriptInfo(string FullFileName, out bool EntireFile,
-			out Delimiters? Delimiter1, out Delimiters? Delimiter2,
-			out ScriptAuthenticator? Authenticator)
+			out Delimiters? Delimiters, out ScriptAuthenticator? Authenticator)
 		{
 			string Extension = Path.GetExtension(FullFileName);
 			if (Extension.StartsWith("."))
 				Extension = Extension[1..];
 
-			switch (Extension.ToLower())
+			switch (Extension.ToLowerInvariant())
 			{
 				case "script":
 				case "ws":
 					EntireFile = true;
-					Delimiter1 = null;
-					Delimiter2 = null;
+					Delimiters = null;
 					Authenticator = new WebScriptAuthenticator();
 					return true;
 
 				case "md":
+				case "markdown":
 					EntireFile = false;
-					Delimiter1 = new Delimiters("{{", "}}");
-					Delimiter2 = new Delimiters("{", "}");
+					Delimiters = new Delimiters("{{", "}}");
 					Authenticator = new MarkdownAuthenticator();
 					return true;
 
 				case "cssx":
 					EntireFile = false;
-					Delimiter1 = new Delimiters("¤", "¤");
-					Delimiter2 = null;
+					Delimiters = new Delimiters("¤", "¤");
 					Authenticator = null;
 					return true;
 
 				case "htmlx":
 				case "jsx":
 					EntireFile = false;
-					Delimiter1 = new Delimiters("{{", "}}");
-					Delimiter2 = null;
+					Delimiters = new Delimiters("{{", "}}");
 					Authenticator = null;
+					return true;
+
+				case "xml":
+				case "xsd":
+					EntireFile = false;
+					Delimiters = null;
+					Authenticator = new XmlAuthenticator();
 					return true;
 
 				default:
 					EntireFile = false;
-					Delimiter1 = null;
-					Delimiter2 = null;
+					Delimiters = null;
 					Authenticator = null;
 					return false;
 			}
 		}
 
 		private static async Task AssertSecure(string FullFileName, bool Append, byte[] Contents,
-			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2,
-			ScriptAuthenticator? Authenticator)
+			IUser User, bool EntireFile, Delimiters? Delimiters, ScriptAuthenticator? Authenticator)
 		{
 			if (Append)
 			{
@@ -1212,14 +1224,14 @@ namespace Waher.Mcp.Publish
 
 			string s = Strings.GetString(Contents, Encoding.UTF8);
 
-			await AssertSecure(FullFileName, false, s, User, EntireFile,
-				Delimiter1, Delimiter2, Authenticator);
+			await AssertSecure(FullFileName, false, s, User, EntireFile, Delimiters, Authenticator);
 		}
 
 		private static async Task AssertSecure(string FullFileName, bool Append, string Contents,
-			IUser User, bool EntireFile, Delimiters? Delimiter1, Delimiters? Delimiter2,
-			ScriptAuthenticator? Authenticator)
+			IUser User, bool EntireFile, Delimiters? Delimiters, ScriptAuthenticator? Authenticator)
 		{
+			bool HasScript = false;
+
 			if (Append)
 			{
 				string Prev = await Files.ReadAllTextAsync(FullFileName);
@@ -1228,27 +1240,28 @@ namespace Waher.Mcp.Publish
 
 			if (EntireFile)
 				AssertSecure(FullFileName, Contents, User, Authenticator);
-			else
+			else if (!(Delimiters is null))
 			{
-				Variables? Variables = Delimiter2 is null ? null : new Variables();
-
-				if (!(Delimiter1 is null))
-				{
-					Contents = await AssertSecure(FullFileName, Contents,
-						Delimiter1.Left, Delimiter1.Right, User, Variables,
-						Authenticator);
-				}
-
-				if (!(Delimiter2 is null))
-				{
-					Contents = await AssertSecure(FullFileName, Contents, Delimiter2.Left,
-						Delimiter2.Right, User, Variables, Authenticator);
-				}
+				Contents = AssertSecure(FullFileName, Contents, Delimiters, User, Authenticator,
+					out HasScript);
 			}
 
 			if (!(Authenticator is null))
 			{
-				await Authenticator.AnalyzeContents(Contents);
+				foreach (Expression Script in await Authenticator.AnalyzeContents(Contents, HasScript))
+					AssertSecure(FullFileName, Script, User, Authenticator);
+
+				if (!(Authenticator.UnknownScript is null) &&
+					!ScriptMcpServer.IsAuthorized(new Expression("Evaluate(Script)"), User, out _))
+				{
+					string Msg = "The file contains " + Authenticator.UnknownScript +
+						". It can run script that cannot be checked when the file is published. " +
+						"This requires the privilege to use the script function Evaluate.";
+
+					Log.Warning(Msg, FullFileName, User.UserName);
+
+					throw new UnauthorizedAccessException(Msg);
+				}
 
 				if (!Authenticator.Valid)
 				{
@@ -1256,24 +1269,28 @@ namespace Waher.Mcp.Publish
 
 					Log.Warning(Msg, FullFileName, User.UserName);
 
-					throw new ForbiddenException(Msg);
+					throw new UnauthorizedAccessException(Msg);
 				}
 			}
 		}
 
-		private static void AssertSecure(string FullFileName, string Contents, IUser User,
+		private static void AssertSecure(string FullFileName, string Script, IUser User,
 			ScriptAuthenticator? Authenticator)
 		{
-			Expression Parsed = new Expression(Contents,
-				nameof(PublishMcpServer) + "/" + User.UserName);
+			AssertSecure(FullFileName, new Expression(Script, nameof(PublishMcpServer) + "/" + User.UserName),
+				User, Authenticator);
+		}
 
+		private static void AssertSecure(string FullFileName, Expression Parsed, IUser User,
+			ScriptAuthenticator? Authenticator)
+		{
 			if (!ScriptMcpServer.IsAuthorized(Parsed, User, out ScriptNode? Node))
 			{
 				Log.Warning("Attempt to publish unauthorized script.",
 					FullFileName, User.UserName,
 					new KeyValuePair<string, object>("Subscript", Node?.SubExpression ?? string.Empty));
 
-				throw new ForbiddenException("Attempt to publish unauthorized script.");
+				throw new UnauthorizedAccessException("Attempt to publish unauthorized script.");
 			}
 
 			if (!(Authenticator is null))
@@ -1284,52 +1301,51 @@ namespace Waher.Mcp.Publish
 					string Msg = Authenticator.Message ?? "Attempt to publish unauthorized script.";
 
 					Log.Warning(Msg, FullFileName, User.UserName);
-	
-					throw new ForbiddenException(Msg);
+
+					throw new UnauthorizedAccessException(Msg);
 				}
 			}
 		}
 
-		private static async Task<string> AssertSecure(string FullFileName, string WebContent,
-			string StartDelimiter, string StopDelimiter, IUser User, Variables? Variables,
-			ScriptAuthenticator? Authenticator)
+		/// <summary>
+		/// Checks script between delimiters, without evaluating it. Evaluating it would have side
+		/// effects, and script using the web request, or information about the user, would fail.
+		/// </summary>
+		/// <param name="FullFileName">Name of file being published.</param>
+		/// <param name="WebContent">Contents of file.</param>
+		/// <param name="Delimiters">Script delimiters.</param>
+		/// <param name="User">User publishing the file.</param>
+		/// <param name="Authenticator">Optional script authenticator.</param>
+		/// <param name="HasScript">If script was found.</param>
+		/// <returns>Contents, without the script.</returns>
+		private static string AssertSecure(string FullFileName, string WebContent,
+			Delimiters Delimiters, IUser User, ScriptAuthenticator? Authenticator, out bool HasScript)
 		{
 			StringBuilder Result = new StringBuilder();
-			Expression Exp;
 			int i = 0;
 			int c = WebContent.Length;
 			int j, k;
-			string Script;
-			object Value;
+
+			HasScript = false;
 
 			while (i < c)
 			{
-				j = WebContent.IndexOf(StartDelimiter, i);
+				// Same type of search as when the script is evaluated.
+
+				j = WebContent.IndexOf(Delimiters.Left, i);
 				if (j < 0)
 					break;
 
-				if (j > i)
-					Result.Append(WebContent[i..j]);
-
-				k = WebContent.IndexOf(StopDelimiter, j + 1);
+				k = WebContent.IndexOf(Delimiters.Right, j + Delimiters.Left.Length);
 				if (k < 0)
 					break;
 
-				Script = WebContent.Substring(j + 1, k - j - 1);
-				AssertSecure(FullFileName, Script, User, Authenticator);
+				Result.Append(WebContent[i..j]);
 
-				if (!(Variables is null))
-				{
-					Exp = new Expression(Script, FullFileName);
-					Value = await Exp.EvaluateAsync(Variables);
+				AssertSecure(FullFileName, WebContent[(j + Delimiters.Left.Length)..k], User, Authenticator);
+				HasScript = true;
 
-					if (Value is string s)
-						Result.Append(s);
-					else
-						Result.Append(Expression.ToExpressionString(Value));
-				}
-
-				i = k + 1;
+				i = k + Delimiters.Right.Length;
 			}
 
 			if (i < c)

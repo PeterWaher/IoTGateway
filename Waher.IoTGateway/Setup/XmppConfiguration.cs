@@ -1114,7 +1114,18 @@ namespace Waher.IoTGateway.Setup
 			if (string.IsNullOrEmpty(this.password0) && (!string.IsNullOrEmpty(this.passwordType) || string.IsNullOrEmpty(this.password)))
 				return;
 
-			User User = await Users.GetUser(this.account, true);
+			User User = await Users.GetUser(this.account, false);
+			if (User is null)
+			{
+				if (!Users.IsValidUserName(this.account))
+				{
+					Log.Error("No administrator user could be created for the XMPP account, as the name of the account cannot be used as a user name.",
+						this.account);
+					return;
+				}
+
+				User = await Users.GetUser(this.account, true);
+			}
 
 			User.PasswordHash = Convert.ToBase64String(Users.ComputeHash(this.account,
 				string.IsNullOrEmpty(this.password0) ? this.password : this.password0));

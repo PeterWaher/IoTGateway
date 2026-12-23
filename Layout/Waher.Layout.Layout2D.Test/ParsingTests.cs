@@ -418,5 +418,26 @@ namespace Waher.Layout.Layout2D.Test
 		{
 			await this.Test("Test_59_Paragraph_IsVisible");
 		}
+
+		[TestMethod]
+		public async Task Test_60_MissingImages()
+		{
+			await this.Test("Test_60_MissingImages");
+		}
+
+		[TestMethod]
+		public virtual async Task Test_61_ClippedImages()
+		{
+			using SKSurface Surface = SKSurface.Create(new SKImageInfo(200, 100));
+			using SKPaint RightHalf = new() { Color = SKColors.Blue };
+
+			Surface.Canvas.Clear(SKColors.Red);
+			Surface.Canvas.DrawRect(100, 0, 100, 100, RightHalf);
+
+			using SKImage Image = Surface.Snapshot();
+
+			await this.Test("Test_61_ClippedImages",
+				new KeyValuePair<string, object>("RedBlue", Image));
+		}
 	}
 }

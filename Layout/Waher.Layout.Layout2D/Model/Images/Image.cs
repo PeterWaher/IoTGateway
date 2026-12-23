@@ -159,8 +159,8 @@ namespace Waher.Layout.Layout2D.Model.Images
 		/// <param name="State">Current drawing state.</param>
 		public override void MeasurePositions(DrawingState State)
 		{
-			float ImageWidth = this.image.Width;
-			float ImageHeight = this.image.Height;
+			float ImageWidth = this.image?.Width ?? 0;
+			float ImageHeight = this.image?.Height ?? 0;
 			float Temp;
 
 			if (this.flipX = this.xCoordinate > this.xCoordinate2)
@@ -196,7 +196,7 @@ namespace Waher.Layout.Layout2D.Model.Images
 				{
 					this.imageDestinationPosition = new SKRect(
 						this.xCoordinate, this.yCoordinate,
-						this.xCoordinate2 - this.xCoordinate, this.yCoordinate2 - this.yCoordinate);
+						this.xCoordinate2, this.yCoordinate2);
 
 					Scale = Math.Max(ScaleX, ScaleY);
 					AreaWidth /= Scale;

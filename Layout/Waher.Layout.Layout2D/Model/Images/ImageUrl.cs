@@ -121,15 +121,22 @@ namespace Waher.Layout.Layout2D.Model.Images
 
 				if (!this.Document.SupportsAsynchronnousUpdates)
 				{
-					ContentResponse Result = await InternetContent.GetAsync(new Uri(URL.Result),
-						new KeyValuePair<string, string>("Accept", "image/*"));
-
-					if (!Result.HasError && Result.Decoded is SKImage Image2)
+					try
 					{
-						imageCache[URL.Result] = Image2;
+						ContentResponse Result = await InternetContent.GetAsync(new Uri(URL.Result),
+							new KeyValuePair<string, string>("Accept", "image/*"));
 
-						this.image = Image2;
-						return Image2;
+						if (!Result.HasError && Result.Decoded is SKImage Image2)
+						{
+							imageCache[URL.Result] = Image2;
+
+							this.image = Image2;
+							return Image2;
+						}
+					}
+					catch (Exception)
+					{
+						// Ignore
 					}
 				}
 

@@ -104,5 +104,27 @@ namespace Waher.Layout.Layout2D.Test
 			await Assert.ThrowsAsync<InvalidOperationException>(async () => await base.Test_57_HeightUndefined());
 		}
 
+		[TestMethod]
+		public override async Task Test_61_ClippedImages()
+		{
+			await base.Test_61_ClippedImages();
+
+			using SKBitmap Rendered = SKBitmap.Decode(Path.Combine("Output", "Test_61_ClippedImages." + ImageCodec.FileExtensionPng));
+
+			AssertColor(Rendered, SKColors.Red, (60, 30), (90, 110));			// 50-150 x 20-120, sides clipped
+			AssertColor(Rendered, SKColors.Blue, (110, 30), (140, 110));
+			AssertColor(Rendered, SKColors.Blue, (210, 30), (240, 110));		// 200-300 x 20-120, mirrored
+			AssertColor(Rendered, SKColors.Red, (260, 30), (290, 110));
+			AssertColor(Rendered, SKColors.Red, (360, 30), (440, 60));			// 350-550 x 20-70, top and bottom clipped
+			AssertColor(Rendered, SKColors.Blue, (460, 30), (540, 60));
+			AssertColor(Rendered, SKColors.WhiteSmoke, (40, 70), (175, 70), (325, 45), (450, 90), (560, 45));
+		}
+
+		private static void AssertColor(SKBitmap Bitmap, SKColor Expected, params (int X, int Y)[] Points)
+		{
+			foreach ((int X, int Y) in Points)
+				Assert.AreEqual(Expected, Bitmap.GetPixel(X, Y), "Wrong color at (" + X.ToString() + ", " + Y.ToString() + ").");
+		}
+
 	}
 }

@@ -602,7 +602,7 @@ namespace Waher.Things.Metering
 				if (!this.childrenLoaded)
 					this.LoadChildren().Wait();
 
-				return !(this.children is null) && this.children.Count > 0;
+				return (this.children?.Count ?? 0) > 0;
 			}
 		}
 
@@ -885,8 +885,9 @@ namespace Waher.Things.Metering
 			Result.AddLast(new StringParameter("NodeId", await Namespace.GetStringAsync(1, "Node ID"), this.nodeId));
 			Result.AddLast(new StringParameter("Type", await Namespace.GetStringAsync(4, "Type"), await this.GetTypeNameAsync(Language)));
 
-			if (!(this.parent is null))
-				Result.AddLast(new StringParameter("ParentId", await Namespace.GetStringAsync(2, "Parent ID"), this.parent.nodeId));
+			MeteringNode Parent = this.parent;
+			if (!(Parent is null))
+				Result.AddLast(new StringParameter("ParentId", await Namespace.GetStringAsync(2, "Parent ID"), Parent.nodeId));
 
 			if (this.disabled)
 				Result.AddLast(new BooleanParameter("Disabled", await Namespace.GetStringAsync(111, "Disabled"), this.disabled));
@@ -894,17 +895,15 @@ namespace Waher.Things.Metering
 			if (!this.childrenLoaded)
 				await this.LoadChildren();
 
-			if (!(this.children is null))
+			int NrChildren;
+
+			lock (this.synchObject)
 			{
-				int i;
-
-				lock (this.synchObject)
-				{
-					i = this.children.Count;
-				}
-
-				Result.AddLast(new Int32Parameter("NrChildren", await Namespace.GetStringAsync(3, "#Children"), i));
+				NrChildren = this.children?.Count ?? 0;
 			}
+
+			if (NrChildren > 0)
+				Result.AddLast(new Int32Parameter("NrChildren", await Namespace.GetStringAsync(3, "#Children"), NrChildren));
 
 			string s;
 

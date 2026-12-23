@@ -28,21 +28,27 @@
 
 	<ItemGroup>
 		<None Remove="Schema\CodeStat.xsd" />
+		<None Remove="Styles\Report.css" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<EmbeddedResource Include="Schema\CodeStat.xsd" />
+		<EmbeddedResource Include="Styles\Report.css" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\Content\Waher.Content\Waher.Content.csproj" />
+		<ProjectReference Include="..\..\Content\Waher.Content.Images\Waher.Content.Images.csproj" />
 		<ProjectReference Include="..\..\Content\Waher.Content.Markdown\Waher.Content.Markdown.csproj" />
+		<ProjectReference Include="..\..\Content\Waher.Content.Markdown.GraphViz\Waher.Content.Markdown.GraphViz.csproj" />
 		<ProjectReference Include="..\..\Content\Waher.Content.SystemFiles\Waher.Content.SystemFiles.csproj" />
 		<ProjectReference Include="..\..\Content\Waher.Content.Xml\Waher.Content.Xml.csproj" />
 		<ProjectReference Include="..\..\Content\Waher.Content.Xsl\Waher.Content.Xsl.csproj" />
 		<ProjectReference Include="..\..\Runtime\Waher.Runtime.Console\Waher.Runtime.Console.csproj" />
 		<ProjectReference Include="..\..\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj" />
 		<ProjectReference Include="..\..\Runtime\Waher.Runtime.IO\Waher.Runtime.IO.csproj" />
+		<ProjectReference Include="..\..\Script\Waher.Script\Waher.Script.csproj" />
+		<ProjectReference Include="..\..\Script\Waher.Script.Graphs\Waher.Script.Graphs.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

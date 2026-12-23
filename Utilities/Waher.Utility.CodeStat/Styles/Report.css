@@ -1,0 +1,119 @@
+/* Style sheet embedded in HTML files. The colors of differences, and of bars in graphs, are defined in Report.cs. */
+
+html
+{
+    color-scheme: light;
+    background-color: #E8EDF1;
+}
+
+body
+{
+    max-width: 72em;
+    margin: 0 auto;
+    padding: 1em;
+    color: #222222;
+    font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+}
+
+section
+{
+    padding: 1.5em 2em 2em 2em;
+    border: 1px solid #C5D0D9;
+    background-color: #FFFFFF;
+}
+
+h1, h2, h3
+{
+    color: #1F5F85;
+    line-height: 1.2;
+}
+
+h2
+{
+    margin-top: 2em;
+    padding-bottom: 0.2em;
+    border-bottom: 2px solid #1F5F85;
+}
+
+h3
+{
+    margin-top: 2em;
+}
+
+a
+{
+    color: #1F5F85;
+}
+
+pre
+{
+    padding: 0.7em 1em;
+    background-color: #F0F4F7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+figure
+{
+    margin: 1em 0;
+}
+
+figure img
+{
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #C5D0D9;
+}
+
+table
+{
+    margin: 1em 0;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+th, td
+{
+    padding: 0.2em 0.8em;
+}
+
+th
+{
+    position: sticky;
+    top: 0;
+    background-color: #1F5F85;
+    color: #FFFFFF;
+}
+
+tbody tr:nth-child(even)
+{
+    background-color: #F0F4F7;
+}
+
+.toc
+{
+    display: inline-block;
+    padding: 1em 2em;
+    border: 1px solid #C5D0D9;
+    background-color: #F0F4F7;
+}
+
+.tocTitle
+{
+    font-weight: bold;
+}
+
+.error
+{
+    color: #C62828;
+}
+
+@media (max-width: 60em)
+{
+    table
+    {
+        display: block;
+        overflow-x: auto;
+    }
+}

@@ -46,16 +46,19 @@ namespace Waher.Utility.CodeStat
 		/// <summary>
 		/// Generates the report.
 		/// </summary>
+		/// <param name="WebServer">If the report is published using the web server of the IoT Gateway. If not, references to resources on
+		/// the web server are left out.</param>
+		/// <param name="Diagrams">If diagrams are included.</param>
 		/// <returns>Markdown</returns>
-		public string ToMarkdown()
+		public string ToMarkdown(bool WebServer, bool Diagrams)
 		{
 			this.markdown.Clear();
 
-			this.ExportMetaData();
+			this.ExportMetaData(WebServer);
 			this.ExportTableOfContents();
 			this.ExportIntroduction();
 			this.ExportColors();
-			this.ExportOverview();
+			this.ExportOverview(Diagrams);
 			this.ExportFileStatistics("File types", "file type", "File type", this.statistics.FileTypes);
 			this.ExportFileStatistics("Projects", "project", "Project", this.statistics.Projects);
 			this.ExportFileStatistics("Solutions", "solution", "Solution", this.statistics.Solutions);
@@ -67,7 +70,8 @@ namespace Waher.Utility.CodeStat
 		/// <summary>
 		/// Exports meta-data about the report.
 		/// </summary>
-		private void ExportMetaData()
+		/// <param name="WebServer">If references to resources on the web server are included.</param>
+		private void ExportMetaData(bool WebServer)
 		{
 			this.WriteLine("Title: Source Code Statistics");
 			this.WriteLine("Description: Source code statistics, computed by Waher.Utility.CodeStat.");
@@ -79,10 +83,14 @@ namespace Waher.Utility.CodeStat
 			foreach (string FileName in this.cssFiles)
 				this.WriteLine("CSS: " + FileName);
 
-			if (this.masterFiles.Length == 0 && this.cssFiles.Length == 0)
-				this.WriteLine("CSS: {{Theme.CSSX ??? \"\"}}");
+			if (WebServer)
+			{
+				if (this.masterFiles.Length == 0 && this.cssFiles.Length == 0)
+					this.WriteLine("CSS: {{Theme.CSSX ??? \"\"}}");
 
-			this.WriteLine("JavaScript: /Events.js");   // The web server delivers diagrams asynchronously.
+				this.WriteLine("JavaScript: /Events.js");   // The web server delivers diagrams asynchronously.
+			}
+
 			this.WriteLine();
 		}
 
@@ -105,8 +113,8 @@ namespace Waher.Utility.CodeStat
 		private void ExportColors()
 		{
 			this.WriteLine("{{");
-			this.WriteLine("PosColor:=Theme.PosColor ??? \"#399356\";");
-			this.WriteLine("NegColor:=Theme.NegColor ??? \"#D83134\";");
+			this.WriteLine("PosColor:=Theme.PosColor ??? \"#2A7A43\";");
+			this.WriteLine("NegColor:=Theme.NegColor ??? \"#C62828\";");
 			this.WriteLine("BarColor:=Theme.HeaderColor ??? \"#3187B9\";");
 			this.WriteLine("FgColor:=Waher.Script.Graphs.Graph.ToRGBAStyle(GraphFgColor) ??? \"#808080\";");
 			this.WriteLine("\"\"");
@@ -151,7 +159,8 @@ namespace Waher.Utility.CodeStat
 		/// <summary>
 		/// Exports an overview.
 		/// </summary>
-		private void ExportOverview()
+		/// <param name="Diagrams">If diagrams are included.</param>
+		private void ExportOverview(bool Diagrams)
 		{
 			this.ExportHeader("Overview");
 
@@ -181,7 +190,8 @@ namespace Waher.Utility.CodeStat
 				new KeyValuePair<string, Statistic>("Rows", this.statistics.Total.Rows)
 			], false);
 
-			this.ExportDiagram();
+			if (Diagrams)
+				this.ExportDiagram();
 		}
 
 		/// <summary>

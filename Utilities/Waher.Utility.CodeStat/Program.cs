@@ -6,9 +6,14 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
 using Waher.Content;
+using Waher.Content.Images;
+using Waher.Content.Markdown;
+using Waher.Content.Markdown.GraphViz;
 using Waher.Runtime.Console;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
+using Waher.Script;
+using Waher.Script.Graphs;
 
 namespace Waher.Utility.CodeStat
 {
@@ -51,6 +56,11 @@ namespace Waher.Utility.CodeStat
 		///                       statistics. The format of the report is Markdown.
 		///                       It is adapted to the IoT Gateway, and can be
 		///                       published using its web server.
+		/// -h FILENAME           File name of HTML file to generate, containing the
+		///                       report. The HTML file can be viewed without a web
+		///                       server, as graphs, diagrams and a style sheet are
+		///                       embedded in it. GraphViz must be installed for the
+		///                       diagrams to be included.
 		/// -master RELNAME       Adds a Master file declaration to the top of the
 		///                       report. The reference must be relative to the
 		///                       generated report file. The switch can be used
@@ -60,7 +70,8 @@ namespace Waher.Utility.CodeStat
 		///                       generated report file. The switch can be used
 		///                       multiple times. If neither -master nor -css is
 		///                       used, the report uses the current theme of the
-		///                       IoT Gateway.
+		///                       IoT Gateway, and the HTML file uses the embedded
+		///                       style sheet.
 		/// -?                    Help.
 		/// </summary>
 		static async Task<int> Main(string[] args)
@@ -73,6 +84,7 @@ namespace Waher.Utility.CodeStat
 			string InputFileName = null;
 			string OutputFileName = null;
 			string ReportFileName = null;
+			string HtmlFileName = null;
 			string s;
 			int i = 0;
 			int c = args.Length;
@@ -83,6 +95,11 @@ namespace Waher.Utility.CodeStat
 			{
 				Types.Initialize(
 					typeof(InternetContent).Assembly,
+					typeof(ImageCodec).Assembly,
+					typeof(MarkdownDocument).Assembly,
+					typeof(GraphViz).Assembly,
+					typeof(Expression).Assembly,
+					typeof(Graph).Assembly,
 					typeof(Program).Assembly);
 
 				while (i < c)
@@ -152,6 +169,16 @@ namespace Waher.Utility.CodeStat
 								throw new Exception("Only one report file name allowed.");
 							break;
 
+						case "-h":
+							if (i >= c)
+								throw new Exception("Missing HTML file name.");
+
+							if (string.IsNullOrEmpty(HtmlFileName))
+								HtmlFileName = args[i++];
+							else
+								throw new Exception("Only one HTML file name allowed.");
+							break;
+
 						case "-master":
 							if (i >= c)
 								throw new Exception("Missing master file name.");
@@ -213,6 +240,11 @@ namespace Waher.Utility.CodeStat
 					ConsoleOut.WriteLine("                      statistics. The format of the report is Markdown.");
 					ConsoleOut.WriteLine("                      It is adapted to the IoT Gateway, and can be");
 					ConsoleOut.WriteLine("                      published using its web server.");
+					ConsoleOut.WriteLine("-h FILENAME           File name of HTML file to generate, containing the");
+					ConsoleOut.WriteLine("                      report. The HTML file can be viewed without a web");
+					ConsoleOut.WriteLine("                      server, as graphs, diagrams and a style sheet are");
+					ConsoleOut.WriteLine("                      embedded in it. GraphViz must be installed for the");
+					ConsoleOut.WriteLine("                      diagrams to be included.");
 					ConsoleOut.WriteLine("-master RELNAME       Adds a Master file declaration to the top of the");
 					ConsoleOut.WriteLine("                      report. The reference must be relative to the");
 					ConsoleOut.WriteLine("                      generated report file. The switch can be used");
@@ -222,7 +254,8 @@ namespace Waher.Utility.CodeStat
 					ConsoleOut.WriteLine("                      generated report file. The switch can be used");
 					ConsoleOut.WriteLine("                      multiple times. If neither -master nor -css is");
 					ConsoleOut.WriteLine("                      used, the report uses the current theme of the");
-					ConsoleOut.WriteLine("                      IoT Gateway.");
+					ConsoleOut.WriteLine("                      IoT Gateway, and the HTML file uses the embedded");
+					ConsoleOut.WriteLine("                      style sheet.");
 					ConsoleOut.WriteLine("-?                    Help.");
 					return 0;
 				}
@@ -230,14 +263,20 @@ namespace Waher.Utility.CodeStat
 				if (!HasFolders)
 					throw new Exception("No project, solution or working folder specified.");
 
-				if (string.IsNullOrEmpty(OutputFileName) && string.IsNullOrEmpty(ReportFileName))
-					throw new Exception("Neither output file name nor report file name specified.");
+				bool HasReport = !string.IsNullOrEmpty(ReportFileName);
+				bool HasHtml = !string.IsNullOrEmpty(HtmlFileName);
 
-				if (string.IsNullOrEmpty(ReportFileName) && (MasterFiles.Count > 0 || CssFiles.Count > 0))
-					throw new Exception("Master and CSS files can only be used together with a report file name.");
+				if (string.IsNullOrEmpty(OutputFileName) && !HasReport && !HasHtml)
+					throw new Exception("No output, report or HTML file name specified.");
+
+				if (!HasReport && !HasHtml && (MasterFiles.Count > 0 || CssFiles.Count > 0))
+					throw new Exception("Master and CSS files can only be used together with a report or HTML file name.");
 
 				if (IsSameFile(ReportFileName, OutputFileName) || IsSameFile(ReportFileName, InputFileName))
 					throw new Exception("The report must not have the same file name as the XML files.");
+
+				if (IsSameFile(HtmlFileName, ReportFileName) || IsSameFile(HtmlFileName, OutputFileName) || IsSameFile(HtmlFileName, InputFileName))
+					throw new Exception("The HTML file must not have the same file name as the report or the XML files.");
 
 				if (!string.IsNullOrEmpty(InputFileName))
 				{
@@ -247,7 +286,7 @@ namespace Waher.Utility.CodeStat
 					Previous = LoadPrevious(InputFileName);
 				}
 
-				foreach (string FileName in new string[] { InputFileName, OutputFileName, ReportFileName })
+				foreach (string FileName in new string[] { InputFileName, OutputFileName, ReportFileName, HtmlFileName })
 				{
 					if (!string.IsNullOrEmpty(FileName))
 						Scanner.IgnoreFile(FileName);
@@ -277,14 +316,27 @@ namespace Waher.Utility.CodeStat
 					ConsoleOut.WriteLine("Statistics saved to " + OutputFileName);
 				}
 
-				if (!string.IsNullOrEmpty(ReportFileName))
+				if (HasReport || HasHtml)
 				{
 					Report Report = new(Statistics, Files, args, [.. MasterFiles], [.. CssFiles]);
 
-					CreateFolder(ReportFileName);
-					await Runtime.IO.Files.WriteAllTextAsync(ReportFileName, Report.ToMarkdown());
+					if (HasReport)
+					{
+						CreateFolder(ReportFileName);
+						await Runtime.IO.Files.WriteAllTextAsync(ReportFileName, Report.ToMarkdown(true, true));
 
-					ConsoleOut.WriteLine("Report saved to " + ReportFileName);
+						ConsoleOut.WriteLine("Report saved to " + ReportFileName);
+					}
+
+					if (HasHtml)
+					{
+						string Html = await HtmlReport.ToHtml(Report, Path.GetFullPath(HasReport ? ReportFileName : HtmlFileName));
+
+						CreateFolder(HtmlFileName);
+						await Runtime.IO.Files.WriteAllTextAsync(HtmlFileName, Html);
+
+						ConsoleOut.WriteLine("HTML saved to " + HtmlFileName);
+					}
 				}
 
 				ConsoleOut.WriteLine();
@@ -321,11 +373,11 @@ namespace Waher.Utility.CodeStat
 			}
 			catch (XmlException ex)
 			{
-				throw new Exception("Input file does not contain valid XML: " + ex.Message);
+				throw new Exception("Input file " + FileName + " does not contain valid XML: " + ex.Message);
 			}
 			catch (XmlSchemaException ex)
 			{
-				throw new Exception("Input file does not contain valid source code statistics: " + ex.Message);
+				throw new Exception("Input file " + FileName + " does not contain valid source code statistics: " + ex.Message);
 			}
 		}
 

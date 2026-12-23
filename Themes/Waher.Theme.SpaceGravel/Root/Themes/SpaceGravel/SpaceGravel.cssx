@@ -863,7 +863,7 @@ fieldset > legend
 
 .posButton 
 {
-	background-color:¤PosColor¤;
+	background-color:¤ButtonColor¤;
 }
 
 .posButtonPressed
@@ -874,7 +874,7 @@ fieldset > legend
 
 .negButton 
 {
-	background-color:¤NegColor¤;
+	background-color:¤NegButtonColor¤;
 }
 
 .negButtonPressed
@@ -887,7 +887,7 @@ fieldset > legend
 {
 	padding:0.75em 0.25em 0.75em 0.25em;
 	line-height:0.2em;
-	background-color:¤PosColor¤;
+	background-color:¤ButtonColor¤;
 	width:7em;
 }
 
@@ -904,7 +904,7 @@ fieldset > legend
 {
 	padding:0.75em 0.25em 0.75em 0.25em;
 	line-height:0.2em;
-	background-color:¤NegColor¤;
+	background-color:¤NegButtonColor¤;
 	width:7em;
 }
 

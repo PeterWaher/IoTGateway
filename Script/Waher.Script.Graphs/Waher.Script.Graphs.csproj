@@ -19,9 +19,9 @@ https://waher.se/Script.md#colorFunctionsWaherScriptGraphs</Description>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing graphs</PackageTags>
-    <AssemblyVersion>2.7.2</AssemblyVersion>
-    <FileVersion>2.7.2</FileVersion>
-		<Version>2.7.2</Version>
+    <AssemblyVersion>2.7.3</AssemblyVersion>
+    <FileVersion>2.7.3</FileVersion>
+		<Version>2.7.3</Version>
 		<NeutralLanguage>en</NeutralLanguage>
 		<PackageIconUrl />
 		<FileUpgradeFlags>40</FileUpgradeFlags>

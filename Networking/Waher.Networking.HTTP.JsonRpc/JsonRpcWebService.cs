@@ -956,7 +956,12 @@ namespace Waher.Networking.HTTP.JsonRpc
 			Markdown.AppendLine();
 
 			HashSet<Type> TypesToDocument2 = TypesToDocument;
-			HashSet<Type> TypesDocumented = new HashSet<Type>();
+			HashSet<Type> TypesDocumented = new HashSet<Type>()
+			{
+				typeof(IJsonRpcCall),
+				typeof(HttpRequest),
+				typeof(HttpResponse)
+			};
 			TypesToDocument = new HashSet<Type>();
 
 			while (TypesToDocument2.Count > 0)
@@ -1484,7 +1489,10 @@ namespace Waher.Networking.HTTP.JsonRpc
 						InternalServerErrorException.Code, InternalServerErrorException.StatusMessage);
 				}
 				else
+				{
 					await this.Process(JsonRpcCall, RequestData.Decoded, JsonRpcRequest);
+					return;     // Response has been sent.
+				}
 			}
 
 			if (!await JsonRpcRequest.BuildResponse(this, JsonRpcCall))

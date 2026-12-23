@@ -52,8 +52,9 @@ namespace Waher.Utility.CodeStat
 			this.markdown.Clear();
 
 			this.ExportMetaData();
-			this.ExportColors();
+			this.ExportTableOfContents();
 			this.ExportIntroduction();
+			this.ExportColors();
 			this.ExportOverview();
 			this.ExportFileStatistics("File types", "file type", "File type", this.statistics.FileTypes);
 			this.ExportFileStatistics("Projects", "project", "Project", this.statistics.Projects);
@@ -86,6 +87,18 @@ namespace Waher.Utility.CodeStat
 		}
 
 		/// <summary>
+		/// Exports a section separator, followed by the table of contents. The separator must be the first item after the meta-data, to
+		/// make the entire report one section. Themes give sections a background color, making them readable on top of background images.
+		/// </summary>
+		private void ExportTableOfContents()
+		{
+			this.WriteLine("===============================");
+			this.WriteLine();
+			this.WriteLine("![Table of Contents](ToC)");
+			this.WriteLine();
+		}
+
+		/// <summary>
 		/// Exports script that makes colors in the current theme available to the rest of the report. Default colors are used, if the
 		/// report is rendered without access to themes.
 		/// </summary>
@@ -102,14 +115,12 @@ namespace Waher.Utility.CodeStat
 		}
 
 		/// <summary>
-		/// Exports the title, the table of contents and an introduction.
+		/// Exports the title and an introduction.
 		/// </summary>
 		private void ExportIntroduction()
 		{
 			this.WriteLine("Source Code Statistics");
 			this.WriteLine("=========================");
-			this.WriteLine();
-			this.WriteLine("![Table of Contents](ToC)");
 			this.WriteLine();
 			this.WriteLine("This report has been generated automatically by [Waher.Utility.CodeStat](" + utilityUrl + ").");
 			this.WriteLine("The following command-line arguments were used:");

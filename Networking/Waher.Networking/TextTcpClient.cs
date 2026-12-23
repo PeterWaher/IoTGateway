@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System;
+using System.Text;
 using System.Threading.Tasks;
 #if WINDOWS_UWP
 using Windows.Networking.Sockets;
@@ -15,7 +16,11 @@ namespace Waher.Networking
 	/// </summary>
 	public class TextTcpClient : BinaryTcpClient, ITextTransportLayer
 	{
+		private const byte TlsHandshake = 22;   // First byte of a TLS handshake. A control character not used in text.
+
 		private Encoding encoding;
+		private Decoder decoder = null;
+		private bool detectTlsHandshake = false;
 		private readonly bool sniffText;
 		private int lastReceivedBytes = 0;
 		private int lastTransmittedBytes = 0;
@@ -119,7 +124,22 @@ namespace Waher.Networking
 		public Encoding Encoding
 		{
 			get => this.encoding;
-			set => this.encoding = value;
+			set
+			{
+				this.encoding = value;
+				this.decoder = null;
+			}
+		}
+
+		/// <summary>
+		/// If the remote endpoint can start a TLS handshake directly after sending text, without waiting for a response.
+		/// If so, the start of the handshake is not received as text, if reading is paused after receiving the text before it.
+		/// Instead, it is used when the connection is upgraded to TLS.
+		/// </summary>
+		public bool DetectTlsHandshake
+		{
+			get => this.detectTlsHandshake;
+			set => this.detectTlsHandshake = value;
 		}
 
 		/// <summary>
@@ -133,9 +153,29 @@ namespace Waher.Networking
 		/// <returns>If the process should be continued.</returns>
 		protected override Task<bool> BinaryDataReceived(bool ConstantBuffer, byte[] Buffer, int Offset, int Count)
 		{
+			if (this.detectTlsHandshake && !this.IsEncrypted)
+			{
+				int i = Array.IndexOf(Buffer, TlsHandshake, Offset, Count);
+
+				if (i > Offset)
+				{
+					this.Unread(Buffer, i, Offset + Count - i);
+					Count = i - Offset;
+				}
+			}
+
 			this.lastReceivedBytes = Count;
-			string Text = this.encoding.GetString(Buffer, Offset, Count);
-			return this.TextDataReceived(Text);
+
+			if (this.decoder is null)
+				this.decoder = this.encoding.GetDecoder();  // Remembers the first bytes of characters divided between two reads.
+
+			char[] Characters = new char[this.decoder.GetCharCount(Buffer, Offset, Count, false)];
+			int NrCharacters = this.decoder.GetChars(Buffer, Offset, Count, Characters, 0, false);
+
+			if (NrCharacters == 0)
+				return Task.FromResult(true);
+
+			return this.TextDataReceived(new string(Characters, 0, NrCharacters));
 		}
 
 		/// <summary>

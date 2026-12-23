@@ -124,6 +124,7 @@ namespace Waher.Script.Model
 				return this.Evaluate(Variables);
 
 			IElement L;
+			bool ScalarDirectly = false;
 
 			try
 			{
@@ -132,6 +133,7 @@ namespace Waher.Script.Model
 			catch (Exception exLeft)
 			{
 				L = new ObjectValue(exLeft);
+				ScalarDirectly = true;
 			}
 
 			BooleanValue BL = L as BooleanValue;
@@ -153,6 +155,7 @@ namespace Waher.Script.Model
 				catch (Exception exRight)
 				{
 					R = new ObjectValue(exRight);
+					ScalarDirectly = true;
 				}
 
 				BR = R as BooleanValue;
@@ -171,6 +174,7 @@ namespace Waher.Script.Model
 				catch (Exception exRight)
 				{
 					R = new ObjectValue(exRight);
+					ScalarDirectly = true;
 				}
 
 				BR = R as BooleanValue;
@@ -185,11 +189,18 @@ namespace Waher.Script.Model
 				else
 				{
 					this.bothBool = false;
-					return await this.EvaluateAsync(L, R, Variables);
+
+					if (ScalarDirectly)
+						return await this.EvaluateScalarAsync(L, R, Variables);
+					else
+						return await this.EvaluateAsync(L, R, Variables);
 				}
 			}
 
-			return await this.EvaluateAsync(L, R, Variables);
+			if (ScalarDirectly)
+				return await this.EvaluateScalarAsync(L, R, Variables);
+			else
+				return await this.EvaluateAsync(L, R, Variables);
 		}
 
 		/// <summary>

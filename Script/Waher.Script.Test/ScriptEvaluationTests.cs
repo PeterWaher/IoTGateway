@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Runtime.Console;
 using Waher.Script.Abstraction.Elements;
+using Waher.Script.Exceptions;
 using Waher.Script.Objects;
 using Waher.Script.Objects.Sets;
 using Waher.Script.Units;
@@ -1431,6 +1432,62 @@ namespace Waher.Script.Test
 					{ "a", new DoubleNumber(2) },
 					{ "b", new DoubleNumber(1) }
 				});
+		}
+
+		[TestMethod]
+		public async Task Evaluation_Test_67_LogicalOperatorsAndErrors()
+		{
+			// One operand is sufficient, synchronous evaluation.
+
+			await Test("q && Unknown", false);
+			await Test("Unknown && q", false);
+			await Test("p || Unknown", true);
+			await Test("Unknown || p", true);
+
+			// One operand is sufficient, asynchronous evaluation. (The exists function is asynchronous.)
+
+			await Test("exists(Unknown) && Unknown", false);
+			await Test("exists(Unknown) && Unknown is System.Double", false);
+			await Test("Unknown && exists(Unknown)", false);
+			await Test("exists(p) || Unknown", true);
+			await Test("Unknown || exists(p)", true);
+			await Test("exists(Unknown) AND Unknown", false);
+			await Test("exists(p) OR Unknown", true);
+
+			// Both operands are required. The original error is returned.
+
+			await TestNotFound("p && Unknown");
+			await TestNotFound("exists(p) && Unknown");
+			await TestNotFound("Unknown && exists(p)");
+			await TestNotFound("q || Unknown");
+			await TestNotFound("exists(Unknown) || Unknown");
+			await TestNotFound("Unknown || exists(Unknown)");
+			await TestNotFound("p => Unknown");
+			await TestNotFound("exists(p) => Unknown");
+			await TestNotFound("p <=> Unknown");
+			await TestNotFound("exists(p) <=> Unknown");
+
+			// Evaluation is optimized, if both operands were Boolean values the last time.
+
+			Expression Exp = new("exists(p) && x");
+			Variables v = new()
+			{
+				{ "p", true },
+				{ "x", true }
+			};
+
+			AssertEqual(true, await Exp.EvaluateAsync(v), Exp.Script);
+
+			v.Remove("x");
+			await Assert.ThrowsAsync<VariableNotFoundScriptException>(() => Exp.EvaluateAsync(v), Exp.Script);
+
+			v["x"] = false;
+			AssertEqual(false, await Exp.EvaluateAsync(v), Exp.Script);
+		}
+
+		private static Task TestNotFound(string Script)
+		{
+			return Assert.ThrowsAsync<VariableNotFoundScriptException>(() => Test(Script, null), Script);
 		}
 	}
 }

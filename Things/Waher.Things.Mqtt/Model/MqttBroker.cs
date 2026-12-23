@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Networking;
@@ -18,8 +19,11 @@ namespace Waher.Things.Mqtt.Model
 		private static Scheduler scheduler = null;
 		private readonly SortedDictionary<string, MqttTopic> topics = new SortedDictionary<string, MqttTopic>();
 		private readonly MqttBrokerNode node;
+		private readonly SemaphoreSlim clientLock = new SemaphoreSlim(1);	// Held while the client is replaced or closed.
+		private readonly SemaphoreSlim stateLock = new SemaphoreSlim(1);	// Held while a change of state is processed.
 		private MqttClient mqttClient;
 		private bool connectionOk = false;
+		private DateTime connectedSince = DateTime.MinValue;
 		private readonly string host;
 		private readonly int port;
 		private readonly bool tls;
@@ -82,6 +86,7 @@ namespace Waher.Things.Mqtt.Model
 			if (!(this.mqttClient is null))
 			{
 				Scheduler.Remove(this.nextCheck);
+				this.connectionOk = false;
 
 				this.mqttClient.OnConnectionError -= this.MqttClient_OnConnectionError;
 				this.mqttClient.OnContentReceived -= this.MqttClient_OnContentReceived;
@@ -104,9 +109,17 @@ namespace Waher.Things.Mqtt.Model
 		/// <summary>
 		/// Closes the connection and disposes of all resources.
 		/// </summary>
-		public Task DisposeAsync()
+		public async Task DisposeAsync()
 		{
-			return this.Close();
+			await this.clientLock.WaitAsync();
+			try
+			{
+				await this.Close();
+			}
+			finally
+			{
+				this.clientLock.Release();
+			}
 		}
 
 		private async void CheckOnline(object _)
@@ -169,29 +182,40 @@ namespace Waher.Things.Mqtt.Model
 		/// </summary>
 		public async Task SetWill(string WillTopic, string WillData, bool WillRetain, MqttQualityOfService WillQoS)
 		{
-			if (this.willTopic != WillTopic || this.willData != WillData || this.willRetain != WillRetain || this.willQoS != WillQoS)
+			await this.clientLock.WaitAsync();
+			try
 			{
-				await this.Close();
+				if (this.willTopic != WillTopic || this.willData != WillData || this.willRetain != WillRetain || this.willQoS != WillQoS)
+				{
+					await this.Close();
 
-				this.willTopic = WillTopic;
-				this.willData = WillData;
-				this.willRetain = WillRetain;
-				this.willQoS = WillQoS;
+					this.willTopic = WillTopic;
+					this.willData = WillData;
+					this.willRetain = WillRetain;
+					this.willQoS = WillQoS;
 
-				this.Open();
+					this.Open();
+				}
+			}
+			finally
+			{
+				this.clientLock.Release();
 			}
 		}
 
 		private async Task MqttClient_OnStateChanged(object Sender, MqttState NewState)
 		{
+			await this.stateLock.WaitAsync();	// Events are raised in parallel, but errors must be logged before they are removed.
 			try
 			{
+				if (!(Sender is MqttClient Client) || Client != this.mqttClient)
+					return;		// The client has been replaced or closed.
+
 				switch (NewState)
 				{
 					case MqttState.Connected:
 						this.connectionOk = true;
-						await this.node.RemoveErrorAsync("Offline");
-						await this.node.RemoveErrorAsync("Error");
+						this.connectedSince = DateTime.Now;
 
 						if (!string.IsNullOrEmpty(this.connectionSubscription))
 						{
@@ -201,29 +225,38 @@ namespace Waher.Things.Mqtt.Model
 							for (i = 0; i < c; i++)
 								Parts[i] = Parts[i].Trim();
 
-							await this.mqttClient.SUBSCRIBE(MqttQualityOfService.AtLeastOnce, Parts);
+							await Client.SUBSCRIBE(MqttQualityOfService.AtLeastOnce, Parts);
 						}
 						break;
 
 					case MqttState.Error:
 						await this.node.LogErrorAsync("Error", "Connection to broker failed.");
-
-						if (!NetworkingModule.Stopping)
-							await this.Reconnect();
 						break;
 
 					case MqttState.Offline:
 						await this.node.LogErrorAsync("Offline", "Connection is closed.");
-
-						if (!!NetworkingModule.Stopping)
-							await this.Reconnect();
 						break;
+
+					default:
+						return;
+				}
+
+				if (Client.State == MqttState.Connected)	// Might have been reconnected already, while an error was logged.
+				{
+					await this.node.RemoveErrorAsync("Offline");
+					await this.node.RemoveErrorAsync("Error");
 				}
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
 			}
+			finally
+			{
+				this.stateLock.Release();
+			}
+
+			await this.Reconnect();
 		}
 
 		private Task MqttClient_OnContentReceived(object Sender, MqttContent Content)
@@ -287,12 +320,17 @@ namespace Waher.Things.Mqtt.Model
 
 		private async Task Reconnect()
 		{
-			if (this.connectionOk)
+			MqttClient Client = this.mqttClient;
+
+			// The client might be reconnecting already, because of the command Reconnect, for instance.
+			if (this.connectionOk && (Client?.State == MqttState.Offline || Client?.State == MqttState.Error))
 			{
 				this.connectionOk = false;
 
-				if (!(this.mqttClient is null) && !NetworkingModule.Stopping)
-					await this.mqttClient.Reconnect();
+				// A connection that is lost soon after it has been made might be lost each time. To avoid a loop, CheckOnline
+				// makes the next attempt then.
+				if (DateTime.Now.Subtract(this.connectedSince).TotalSeconds >= 10 && !NetworkingModule.Stopping)
+					await Client.Reconnect();
 			}
 		}
 

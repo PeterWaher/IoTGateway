@@ -39,7 +39,7 @@ namespace Waher.Networking.MQTT
 		private readonly object synchObj = new object();
 		private readonly Dictionary<ushort, MqttContent> contentCache = new Dictionary<ushort, MqttContent>();
 		private readonly string clientId = Guid.NewGuid().ToString().Substring(0, 23);
-		private BinaryTcpClient client = null;
+		private MqttConnection connection;
 		private readonly byte[] willData = null;
 		private Timer secondTimer = null;
 		private DateTime nextPing = DateTime.MinValue;
@@ -119,7 +119,8 @@ namespace Waher.Networking.MQTT
 			if (this.will && this.willData.Length > 65535)
 				throw new ArgumentException("Will data too large.", nameof(WillData));
 
-			Task.Run(() => this.BeginConnect());
+			MqttConnection Connection = this.connection = new MqttConnection(this.DecoupledEvents);
+			Task.Run(() => this.BeginConnect(Connection));
 		}
 #endif
 
@@ -159,7 +160,8 @@ namespace Waher.Networking.MQTT
 			if (this.will && this.willData.Length > 65535)
 				throw new ArgumentException("Will data too large.", nameof(WillData));
 
-			Task.Run(() => this.BeginConnect());
+			MqttConnection Connection = this.connection = new MqttConnection(this.DecoupledEvents);
+			Task.Run(() => this.BeginConnect(Connection));
 		}
 
 		private class OutputRecord
@@ -171,87 +173,151 @@ namespace Waher.Networking.MQTT
 			public bool ConstantBuffer;
 		}
 
-		private async Task BeginConnect()
+		/// <summary>
+		/// Contains what belongs to one connection to the server. A new object is created each time a connection is made. What
+		/// still happens on an old connection, when a new one is being made, therefore does not affect the new one.
+		/// </summary>
+		private class MqttConnection
+		{
+			public readonly BinaryTcpClient Client;
+			public readonly TaskCompletionSource<bool> Closed = new TaskCompletionSource<bool>();	// By the server, or by an error.
+			public MemoryStream InputPacket = null;
+			public MqttControlPacketType InputPacketType;
+			public int InputState = 0;
+			public int InputRemainingLength;
+			public int InputOffset;
+			public Task ConnectSent = null;     // CONNECT must be the first packet.
+			public Task DisconnectSent = null;  // DISCONNECT must be the last packet.
+
+			public MqttConnection(bool DecoupledEvents)
+			{
+				this.Client = new BinaryTcpClient(DecoupledEvents);
+			}
+		}
+
+		private async Task BeginConnect(MqttConnection Connection)
 		{
 			try
 			{
 				this.Information("Connecting to " + this.Host + ":" + this.Port.ToString());
 
-				await this.DisposeClient();
-				await this.SetState(MqttState.Connecting);
+				await this.SetState(Connection, MqttState.Connecting);
+				await Connection.Client.ConnectAsync(this.Host, this.Port, this.tls);
 
-				this.client = new BinaryTcpClient(this.DecoupledEvents);
-				await this.client.ConnectAsync(this.Host, this.Port, this.tls);
+				if (this.connection != Connection)
+					return;     // The client has been reconnected, or closed, while connecting.
 
 				if (this.tls)
 				{
-					await this.SetState(MqttState.StartingEncryption);
+					await this.SetState(Connection, MqttState.StartingEncryption);
 #if WINDOWS_UWP
-					await this.client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
+					await Connection.Client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
 #else
-					await this.client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "mqtt");
+					await Connection.Client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "mqtt");
 #endif
-					this.client.Continue();
+					Connection.Client.Continue();
 				}
 
-				this.client.OnSent += this.Client_OnSent;
-				this.client.OnReceived += this.Client_OnReceived;
-				this.client.OnDisconnected += this.Client_OnDisconnected;
-				this.client.OnError += this.ConnectionError;
+				Connection.Client.OnSent += this.Client_OnSent;
+				Connection.Client.OnReceived += this.Client_OnReceived;
+				Connection.Client.OnDisconnected += this.Client_OnDisconnected;
+				Connection.Client.OnError += this.Client_OnError;
 
-				await this.CONNECT(KeepAliveTimeSeconds);
+				await this.CONNECT(Connection, KeepAliveTimeSeconds);
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(this, ex);
+				await this.ConnectionError(Connection, ex);
 			}
 		}
 
 		/// <summary>
 		/// Reconnects a client after an error or if it's offline. Reconnecting, instead of creating a completely new connection,
-		/// saves time.
+		/// saves time. If the client is connected, that connection is closed first.
 		/// </summary>
 		public async Task Reconnect()
 		{
-			try
-			{
-				this.secondTimer?.Dispose();
-				this.secondTimer = null;
+			MqttConnection Connection = this.connection;
 
-				if (this.state == MqttState.Connected)
-					await this.DISCONNECT();
+			await this.EndSession(Connection);
 
-				await this.DisposeClient();
-			}
-			catch (Exception)
-			{
-				// Ignore
-			}
-			finally
-			{
-				this.secondTimer = null;
-				this.client = null;
-			}
+			MqttConnection NewConnection = new MqttConnection(this.DecoupledEvents);
 
-			this.state = MqttState.Offline;
-
-			await this.BeginConnect();
+			if (await this.ReplaceConnection(Connection, NewConnection))
+				await this.BeginConnect(NewConnection);
+			else
+				await NewConnection.Client.DisposeAsync();  // Already reconnected, or closed, by an event handler, for instance.
 		}
 
-		private async Task ConnectionError(object Sender, Exception ex)
+		/// <summary>
+		/// Replaces the current connection, and closes it. From then on, it does not affect the client.
+		/// </summary>
+		/// <param name="Connection">Connection to replace, or null if there is none.</param>
+		/// <param name="NewConnection">New connection, or null if the client is to have none.</param>
+		/// <returns>If the connection was replaced. If not, it was not the current connection any more.</returns>
+		private async Task<bool> ReplaceConnection(MqttConnection Connection, MqttConnection NewConnection)
 		{
+			lock (this.synchObj)
+			{
+				if (this.connection != Connection)
+					return false;
+
+				this.connection = NewConnection;
+
+				this.secondTimer?.Dispose();
+				this.secondTimer = null;
+			}
+
+			if (!(Connection is null))
+			{
+				try
+				{
+					await Connection.Client.DisposeAsync();
+				}
+				catch (Exception)
+				{
+					// Ignore
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Checks if an event has been raised by the current connection.
+		/// </summary>
+		/// <param name="Sender">TCP client raising the event.</param>
+		/// <param name="Connection">Current connection.</param>
+		/// <returns>If the event has been raised by the current connection.</returns>
+		private bool IsCurrent(object Sender, out MqttConnection Connection)
+		{
+			Connection = this.connection;
+			return !(Connection is null) && Sender == Connection.Client;
+		}
+
+		private async Task Client_OnError(object Sender, Exception ex)
+		{
+			if (this.IsCurrent(Sender, out MqttConnection Connection))
+			{
+				await this.ConnectionError(Connection, ex);
+				Connection.Closed.TrySetResult(true);
+			}
+		}
+
+		private async Task ConnectionError(MqttConnection Connection, Exception ex)
+		{
+			if (this.connection != Connection || !(Connection.DisconnectSent is null))
+				return;     // Not an error, if the connection has been replaced, or is being closed.
+
 			await this.OnConnectionError.Raise(this, ex);
 			await this.Error(ex);
 
-			await this.SetState(MqttState.Error);
+			await this.SetState(Connection, MqttState.Error);
 		}
 
-		private async Task CONNECT(int KeepAliveSeconds)
+		private async Task CONNECT(MqttConnection Connection, int KeepAliveSeconds)
 		{
-			await this.SetState(MqttState.Authenticating);
-			this.keepAliveSeconds = KeepAliveSeconds;
-			this.nextPing = DateTime.Now.AddMilliseconds(KeepAliveSeconds * 500);
-			this.secondTimer = new Timer(this.SecondTimer_Elapsed, null, 1000, 1000);
+			await this.SetState(Connection, MqttState.Authenticating);
 
 			BinaryOutput Payload = new BinaryOutput();
 			Payload.WriteString16BitLen("MQTT");
@@ -314,13 +380,29 @@ namespace Waher.Networking.MQTT
 			if (this.HasSniffers)
 				this.Information("Tx.CONNECT");
 
-			await this.Write(true, PacketData, 0, null, null);
-			this.inputState = 0;
+			lock (this.synchObj)
+			{
+				if (this.connection != Connection || !(Connection.DisconnectSent is null))
+					return;     // The client has been reconnected, or closed, while connecting.
+
+				this.keepAliveSeconds = KeepAliveSeconds;
+				this.nextPing = DateTime.Now.AddMilliseconds(KeepAliveSeconds * 500);
+				this.secondTimer = new Timer(this.SecondTimer_Elapsed, null, 1000, 1000);
+
+				Connection.ConnectSent = Task.Run(() => Connection.Client.SendAsync(true, PacketData, null, null));
+			}
+
+			await Connection.ConnectSent;
 		}
 
-		private async Task Write(bool ConstantBuffer, byte[] Packet, int PacketIdentifier, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		private Task Write(bool ConstantBuffer, byte[] Packet, int PacketIdentifier, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
-			if (this.client is null)
+			return this.Write(this.connection, ConstantBuffer, Packet, PacketIdentifier, Callback, State);
+		}
+
+		private async Task Write(MqttConnection Connection, bool ConstantBuffer, byte[] Packet, int PacketIdentifier, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			if (Connection is null)
 				return;
 
 			if (PacketIdentifier != 0 && ((Packet[0] >> 1) & 3) > 0)
@@ -344,15 +426,28 @@ namespace Waher.Networking.MQTT
 				}
 			}
 
+			if (Connection.ConnectSent is null)
+				return;
+
+			await Connection.ConnectSent;
+
+			if (!(Connection.DisconnectSent is null))
+				return;
+
 			// TODO: Handle response from SendAsync
-			await this.client.SendAsync(ConstantBuffer, Packet, Callback, State);
+			await Connection.Client.SendAsync(ConstantBuffer, Packet, Callback, State);
 			this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 		}
 
 		private async Task Client_OnDisconnected(object Sender, EventArgs e)
 		{
-			if (this.state != MqttState.Error)
-				await this.SetState(MqttState.Offline);
+			if (this.IsCurrent(Sender, out MqttConnection Connection))
+			{
+				if (this.state != MqttState.Error)
+					await this.SetState(Connection, MqttState.Offline);
+
+				Connection.Closed.TrySetResult(true);
+			}
 		}
 
 		private Task<bool> Client_OnSent(object Sender, bool ConstantBuffer, byte[] Buffer, int Offset, int Count)
@@ -365,6 +460,9 @@ namespace Waher.Networking.MQTT
 
 		private async Task<bool> Client_OnReceived(object Sender, bool ConstantBuffer, byte[] Buffer, int Offset, int Count)
 		{
+			if (!this.IsCurrent(Sender, out MqttConnection Connection))
+				return true;
+
 			if (this.HasSniffers)
 				this.ReceiveBinary(ConstantBuffer, Buffer, Offset, Count);
 
@@ -375,25 +473,25 @@ namespace Waher.Networking.MQTT
 			{
 				b = Buffer[Offset++];
 
-				switch (this.inputState)
+				switch (Connection.InputState)
 				{
 					case 0:
-						this.inputPacket = new MemoryStream();
-						this.inputPacket.WriteByte(b);
-						this.inputPacketType = (MqttControlPacketType)(b >> 4);
-						this.inputRemainingLength = 0;
-						this.inputOffset = 0;
-						this.inputState++;
+						Connection.InputPacket = new MemoryStream();
+						Connection.InputPacket.WriteByte(b);
+						Connection.InputPacketType = (MqttControlPacketType)(b >> 4);
+						Connection.InputRemainingLength = 0;
+						Connection.InputOffset = 0;
+						Connection.InputState++;
 						break;
 
 					case 1:
-						this.inputRemainingLength |= ((b & 127) << this.inputOffset);
-						this.inputOffset += 7;
+						Connection.InputRemainingLength |= ((b & 127) << Connection.InputOffset);
+						Connection.InputOffset += 7;
 
-						this.inputPacket.WriteByte(b);
+						Connection.InputPacket.WriteByte(b);
 						if ((b & 128) == 0)
 						{
-							switch (this.inputPacketType)
+							switch (Connection.InputPacketType)
 							{
 								case MqttControlPacketType.CONNECT:
 								case MqttControlPacketType.CONNACK:
@@ -402,14 +500,14 @@ namespace Waher.Networking.MQTT
 								case MqttControlPacketType.DISCONNECT:
 								case MqttControlPacketType.PUBLISH:
 								default:
-									if (this.inputRemainingLength == 0)
+									if (Connection.InputRemainingLength == 0)
 									{
-										this.inputState = 0;
-										if (!await this.ProcessInputPacket())
+										Connection.InputState = 0;
+										if (!await this.ProcessInputPacket(Connection))
 											Result = false;
 									}
 									else
-										this.inputState += 3;
+										Connection.InputState += 3;
 									break;
 
 								case MqttControlPacketType.PUBACK:
@@ -420,7 +518,7 @@ namespace Waher.Networking.MQTT
 								case MqttControlPacketType.SUBACK:
 								case MqttControlPacketType.UNSUBSCRIBE:
 								case MqttControlPacketType.UNSUBACK:
-									this.inputState++;
+									Connection.InputState++;
 									break;
 							}
 
@@ -428,34 +526,34 @@ namespace Waher.Networking.MQTT
 						break;
 
 					case 2:
-						this.inputPacket.WriteByte(b);
-						this.inputState++;
-						this.inputRemainingLength--;
+						Connection.InputPacket.WriteByte(b);
+						Connection.InputState++;
+						Connection.InputRemainingLength--;
 						break;
 
 					case 3:
-						this.inputPacket.WriteByte(b);
-						this.inputRemainingLength--;
+						Connection.InputPacket.WriteByte(b);
+						Connection.InputRemainingLength--;
 
-						if (this.inputRemainingLength == 0)
+						if (Connection.InputRemainingLength == 0)
 						{
-							this.inputState = 0;
-							if (!await this.ProcessInputPacket())
+							Connection.InputState = 0;
+							if (!await this.ProcessInputPacket(Connection))
 								Result = false;
 						}
 						else
-							this.inputState++;
+							Connection.InputState++;
 
 						break;
 
 					case 4:
-						this.inputPacket.WriteByte(b);
-						this.inputRemainingLength--;
+						Connection.InputPacket.WriteByte(b);
+						Connection.InputRemainingLength--;
 
-						if (this.inputRemainingLength == 0)
+						if (Connection.InputRemainingLength == 0)
 						{
-							this.inputState = 0;
-							if (!await this.ProcessInputPacket())
+							Connection.InputState = 0;
+							if (!await this.ProcessInputPacket(Connection))
 								Result = false;
 						}
 						break;
@@ -529,11 +627,11 @@ namespace Waher.Networking.MQTT
 			}
 		}
 
-		private async Task<bool> ProcessInputPacket()
+		private async Task<bool> ProcessInputPacket(MqttConnection Connection)
 		{
 			try
 			{
-				BinaryInput Packet = new BinaryInput(this.inputPacket);
+				BinaryInput Packet = new BinaryInput(Connection.InputPacket);
 				MqttHeader Header = MqttHeader.Parse(Packet);
 
 				switch (Header.ControlPacketType)
@@ -557,7 +655,9 @@ namespace Waher.Networking.MQTT
 							switch (ReturnCode)
 							{
 								case 0:
-									await this.SetState(MqttState.Connected);
+									if (Connection.DisconnectSent is null)      // If not being closed already.
+										await this.SetState(Connection, MqttState.Connected);
+
 									this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 									break;
 
@@ -582,8 +682,8 @@ namespace Waher.Networking.MQTT
 						}
 						catch (Exception ex)
 						{
-							await this.ConnectionError(this, ex);
-							await this.DisposeClient();
+							await this.ConnectionError(Connection, ex);
+							await this.ReplaceConnection(Connection, null);
 							return false;
 						}
 						break;
@@ -592,7 +692,7 @@ namespace Waher.Networking.MQTT
 						if (this.HasSniffers)
 							this.Information("Rx.PINGREQ");
 
-						await this.PINGRESP();
+						await this.PINGRESP(Connection);
 						break;
 
 					case MqttControlPacketType.PINGRESP:
@@ -624,7 +724,7 @@ namespace Waher.Networking.MQTT
 								break;
 
 							case MqttQualityOfService.AtLeastOnce:
-								await this.PUBACK(Header.PacketIdentifier);
+								await this.PUBACK(Connection, Header.PacketIdentifier);
 								await this.ContentReceived(Content);
 								break;
 
@@ -633,7 +733,7 @@ namespace Waher.Networking.MQTT
 								{
 									this.contentCache[Header.PacketIdentifier] = Content;
 								}
-								await this.PUBREC(Header.PacketIdentifier);
+								await this.PUBREC(Connection, Header.PacketIdentifier);
 								break;
 						}
 						break;
@@ -651,7 +751,7 @@ namespace Waher.Networking.MQTT
 							this.Information("Rx.PUBREC");
 
 						this.PacketDelivered(Header.PacketIdentifier);
-						await this.PUBREL(Header.PacketIdentifier);
+						await this.PUBREL(Connection, Header.PacketIdentifier);
 						break;
 
 					case MqttControlPacketType.PUBREL:
@@ -665,7 +765,7 @@ namespace Waher.Networking.MQTT
 							else
 								Content = null;
 						}
-						await this.PUBCOMP(Header.PacketIdentifier);
+						await this.PUBCOMP(Connection, Header.PacketIdentifier);
 
 						if (!(Content is null))
 							await this.ContentReceived(Content);
@@ -709,12 +809,6 @@ namespace Waher.Networking.MQTT
 			return this.OnError.Raise(this, ex);
 		}
 
-		private int inputState = 0;
-		private MemoryStream inputPacket = null;
-		private MqttControlPacketType inputPacketType;
-		private int inputRemainingLength;
-		private int inputOffset;
-
 		/// <summary>
 		/// Sends a PING message to the server. This is automatically done to keep the connection alive. Only call this method
 		/// if you want to send additional PING messages, apart from the ones sent to keep the connection alive.
@@ -735,7 +829,7 @@ namespace Waher.Networking.MQTT
 			await this.OnPing.Raise(this, EventArgs.Empty);
 		}
 
-		private async Task PINGRESP()
+		private async Task PINGRESP(MqttConnection Connection)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)MqttControlPacketType.PINGRESP << 4);
@@ -746,7 +840,7 @@ namespace Waher.Networking.MQTT
 			if (this.HasSniffers)
 				this.Information("Tx.PINGRESP");
 
-			await this.Write(true, PacketData, 0, null, null);
+			await this.Write(Connection, true, PacketData, 0, null, null);
 		}
 
 		/// <summary>
@@ -807,13 +901,13 @@ namespace Waher.Networking.MQTT
 		public X509Certificate ServerCertificate
 #endif
 		{
-			get { return this.client?.RemoteCertificate; }
+			get { return this.connection?.Client.RemoteCertificate; }
 		}
 
 		/// <summary>
 		/// If the server certificate is valid.
 		/// </summary>
-		public bool ServerCertificateValid => this.client?.RemoteCertificateValid ?? false;
+		public bool ServerCertificateValid => this.connection?.Client.RemoteCertificateValid ?? false;
 
 		/// <summary>
 		/// Current state of connection.
@@ -836,26 +930,29 @@ namespace Waher.Networking.MQTT
 		public bool HasClientCertificate => !(this.clientCertificate is null);
 #endif
 
-		internal async Task SetState(MqttState NewState)
+		private async Task SetState(MqttConnection Connection, MqttState NewState)
 		{
-			if (this.state != NewState)
+			lock (this.synchObj)
 			{
+				if (this.connection != Connection || this.state == NewState)
+					return;
+
 				this.state = NewState;
-
-				if (this.HasSniffers)
-				{
-					try
-					{
-						this.Information("Switching state to " + NewState.ToString());
-					}
-					catch (Exception ex)
-					{
-						Log.Exception(ex);
-					}
-				}
-
-				await this.OnStateChanged.Raise(this, NewState);
 			}
+
+			if (this.HasSniffers)
+			{
+				try
+				{
+					this.Information("Switching state to " + NewState.ToString());
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
+
+			await this.OnStateChanged.Raise(this, NewState);
 		}
 
 		/// <summary>
@@ -947,7 +1044,7 @@ namespace Waher.Networking.MQTT
 		/// </summary>
 		public event EventHandlerAsync<ushort> OnSubscribed = null;
 
-		private Task PUBACK(ushort PacketIdentifier)
+		private Task PUBACK(MqttConnection Connection, ushort PacketIdentifier)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)MqttControlPacketType.PUBACK << 4);
@@ -956,10 +1053,10 @@ namespace Waher.Networking.MQTT
 
 			byte[] PacketData = Packet.ToArray();
 
-			return this.Write(true, PacketData, 0, null, null);
+			return this.Write(Connection, true, PacketData, 0, null, null);
 		}
 
-		private async Task PUBREC(ushort PacketIdentifier)
+		private async Task PUBREC(MqttConnection Connection, ushort PacketIdentifier)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)MqttControlPacketType.PUBREC << 4);
@@ -971,10 +1068,10 @@ namespace Waher.Networking.MQTT
 			if (this.HasSniffers)
 				this.Information("Tx.PUBREC");
 
-			await this.Write(true, PacketData, 0, null, null);
+			await this.Write(Connection, true, PacketData, 0, null, null);
 		}
 
-		private async Task PUBREL(ushort PacketIdentifier)
+		private async Task PUBREL(MqttConnection Connection, ushort PacketIdentifier)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)(((int)MqttControlPacketType.PUBREL << 4) | 2));
@@ -986,10 +1083,10 @@ namespace Waher.Networking.MQTT
 			if (this.HasSniffers)
 				this.Information("Tx.PUBREL");
 
-			await this.Write(true, PacketData, PacketIdentifier, null, null);
+			await this.Write(Connection, true, PacketData, PacketIdentifier, null, null);
 		}
 
-		private async Task PUBCOMP(ushort PacketIdentifier)
+		private async Task PUBCOMP(MqttConnection Connection, ushort PacketIdentifier)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)MqttControlPacketType.PUBCOMP << 4);
@@ -1001,7 +1098,7 @@ namespace Waher.Networking.MQTT
 			if (this.HasSniffers)
 				this.Information("Tx.PUBCOMP");
 
-			await this.Write(true, PacketData, 0, null, null);
+			await this.Write(Connection, true, PacketData, 0, null, null);
 		}
 
 		/// <summary>
@@ -1183,7 +1280,7 @@ namespace Waher.Networking.MQTT
 		[Obsolete("Use the DisposeAsync() method.")]
 		public void Dispose()
 		{
-			this.DisposeAsync().Wait();
+			Task.Run(() => this.DisposeAsync()).Wait();    // On another thread, to avoid a deadlock if called from a UI thread.
 		}
 
 		/// <summary>
@@ -1191,8 +1288,14 @@ namespace Waher.Networking.MQTT
 		/// </summary>
 		public async Task DisposeAsync()
 		{
-			if (this.state == MqttState.Connected)
-				await this.DISCONNECT();
+			MqttConnection Connection;
+
+			do
+			{
+				Connection = this.connection;
+				await this.EndSession(Connection);
+			}
+			while (!await this.ReplaceConnection(Connection, null));    // If reconnected at the same time.
 
 			lock (this.synchObj)
 			{
@@ -1201,41 +1304,62 @@ namespace Waher.Networking.MQTT
 				this.contentCache?.Clear();
 			}
 
-			this.secondTimer?.Dispose();
-			this.secondTimer = null;
-
-			await this.DisposeClient();
+			if (this.state != MqttState.Error)
+				await this.SetState(null, MqttState.Offline);
 		}
 
-		private async Task DisposeClient()
+		/// <summary>
+		/// Tells the server the connection will be closed. If not told, it publishes the last will and testament.
+		/// </summary>
+		/// <param name="Connection">Connection, or null if there is none.</param>
+		/// <returns>Task completed when the server has been told, or if there is no need to tell it.</returns>
+		private Task EndSession(MqttConnection Connection)
 		{
-			if (!(this.client is null))
+			lock (this.synchObj)
 			{
-				await this.client.DisposeAsync();
-				this.client = null;
+				if (Connection is null)
+					return Task.CompletedTask;
+
+				if (Connection.DisconnectSent is null)
+				{
+					if (Connection.ConnectSent is null || this.state == MqttState.Offline || this.state == MqttState.Error)
+						Connection.DisconnectSent = Task.CompletedTask;
+					else
+						Connection.DisconnectSent = Task.Run(() => this.DISCONNECT(Connection));
+				}
+
+				return Connection.DisconnectSent;
 			}
 		}
 
-		private async Task DISCONNECT()
+		private async Task DISCONNECT(MqttConnection Connection)
 		{
 			BinaryOutput Packet = new BinaryOutput();
 			Packet.WriteByte((byte)MqttControlPacketType.DISCONNECT << 4);
-			Packet.WriteVarLenUInt(2);
+			Packet.WriteVarLenUInt(0);
 
 			byte[] PacketData = Packet.ToArray();
 
-			TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>();
-
-			if (this.HasSniffers)
-				this.Information("Tx.DISCONNECT");
-
-			await this.Write(true, PacketData, 0, async (Sender, e) =>
+			try
 			{
-				await this.SetState(MqttState.Offline);
-				Done.TrySetResult(true);
-			}, null);
+				await Connection.ConnectSent;
 
-			await Task.WhenAny(Done.Task, Task.Delay(1000));
+				if (this.HasSniffers)
+					this.Information("Tx.DISCONNECT");
+
+				// The time is limited, as the packet cannot be sent if the server has stopped reading.
+				await Task.WhenAny(Connection.Client.SendAsync(true, PacketData, null, null), Task.Delay(10000));
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
+			await this.SetState(Connection, MqttState.Offline);
+
+			// The server closes the connection when it receives the packet. If closed here while messages are being received,
+			// the connection would be reset, and the server might not receive the packet.
+			await Task.WhenAny(Connection.Closed.Task, Task.Delay(1000));
 		}
 
 	}

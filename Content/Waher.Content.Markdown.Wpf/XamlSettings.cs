@@ -23,6 +23,16 @@ namespace Waher.Content.Markdown.Wpf
 		private string deletedBlockQuoteBorderColor = "#40A00000";
 		private string codeBlockBackgroundColor = null;
 
+		private string sectionBorderColor = "Gray";
+		private string sectionBackgroundColor = "#C0FFFFFF";
+		private double sectionBorderThickness = 1;
+		private int sectionPadding = 10;
+		private int sectionColumnSeparator = 20;
+
+		private string tableOfContentsBorderColor = "Navy";
+		private string tableOfContentsBackgroundColor = "#10000080";
+		private int tableOfContentsIndentation = 20;
+
 		private readonly int[] headerFontSize = new int[] { 28, 24, 22, 20, 18, 16, 15, 14, 13, 12 };
 		private readonly string[] headerForegroundColor = new string[] { "Navy", "Navy", "Navy", "Navy", "Navy", "Navy", "Navy", "Navy", "Navy", "Navy" };
 
@@ -420,6 +430,87 @@ namespace Waher.Content.Markdown.Wpf
 		{
 			get => this.codeBlockBackgroundColor;
 			set => this.codeBlockBackgroundColor = value;
+		}
+
+		/// <summary>
+		/// Section border color.
+		///
+		/// NOTE: Property is a string, to allow generation of XAML where access to WPF libraries is not available.
+		/// </summary>
+		public string SectionBorderColor
+		{
+			get => this.sectionBorderColor;
+			set => this.sectionBorderColor = value;
+		}
+
+		/// <summary>
+		/// Optional background color for sections. The default color makes dark text easy to read, also if the XAML is shown on
+		/// a colored background. If the text is light, use a dark color, or no color.
+		///
+		/// NOTE: Property is a string, to allow generation of XAML where access to WPF libraries is not available.
+		/// </summary>
+		public string SectionBackgroundColor
+		{
+			get => this.sectionBackgroundColor;
+			set => this.sectionBackgroundColor = value;
+		}
+
+		/// <summary>
+		/// Border thickness, for sections and tables of contents.
+		/// </summary>
+		public double SectionBorderThickness
+		{
+			get => this.sectionBorderThickness;
+			set => this.sectionBorderThickness = value;
+		}
+
+		/// <summary>
+		/// Padding (from border to content), for sections and tables of contents.
+		/// </summary>
+		public int SectionPadding
+		{
+			get => this.sectionPadding;
+			set => this.sectionPadding = value;
+		}
+
+		/// <summary>
+		/// Distance between columns, in sections with multiple columns.
+		/// </summary>
+		public int SectionColumnSeparator
+		{
+			get => this.sectionColumnSeparator;
+			set => this.sectionColumnSeparator = value;
+		}
+
+		/// <summary>
+		/// Table of contents border color.
+		///
+		/// NOTE: Property is a string, to allow generation of XAML where access to WPF libraries is not available.
+		/// </summary>
+		public string TableOfContentsBorderColor
+		{
+			get => this.tableOfContentsBorderColor;
+			set => this.tableOfContentsBorderColor = value;
+		}
+
+		/// <summary>
+		/// Optional background color for tables of contents.
+		///
+		/// NOTE: Property is a string, to allow generation of XAML where access to WPF libraries is not available.
+		/// </summary>
+		public string TableOfContentsBackgroundColor
+		{
+			get => this.tableOfContentsBackgroundColor;
+			set => this.tableOfContentsBackgroundColor = value;
+		}
+
+		/// <summary>
+		/// Indentation of each header level in tables of contents.
+		/// </summary>
+		public int TableOfContentsIndentation
+		{
+			get => this.tableOfContentsIndentation;
+			set => this.tableOfContentsIndentation = value;
 		}
 
 	}

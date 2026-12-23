@@ -10,7 +10,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Threading;
@@ -300,11 +302,23 @@ namespace Waher.Client.WPF
 		{
 			e.Handled = true;
 
+			if (!e.Uri.IsAbsoluteUri)
+			{
+				// Tables of contents link to the names of the headers in the same document.
+				if (e.Uri.OriginalString.StartsWith('#') &&
+					e.OriginalSource is Hyperlink Link &&
+					Link.FindName(e.Uri.OriginalString[1..]) is FrameworkElement Header)
+				{
+					ScrollToTop(Header);
+				}
+
+				return;
+			}
+
 			// Links may come from remote parties. Only open web and mail links.
-			if (!e.Uri.IsAbsoluteUri ||
-				(e.Uri.Scheme != Uri.UriSchemeHttp &&
+			if (e.Uri.Scheme != Uri.UriSchemeHttp &&
 				e.Uri.Scheme != Uri.UriSchemeHttps &&
-				e.Uri.Scheme != Uri.UriSchemeMailto))
+				e.Uri.Scheme != Uri.UriSchemeMailto)
 			{
 				return;
 			}
@@ -321,6 +335,22 @@ namespace Waher.Client.WPF
 			{
 				ErrorBox(ex.Message);
 			}
+		}
+
+		/// <summary>
+		/// Scrolls an element to the top of the view showing it.
+		/// </summary>
+		/// <param name="Element">Element to show.</param>
+		private static void ScrollToTop(FrameworkElement Element)
+		{
+			DependencyObject Loop = Element;
+
+			while (Loop is not null && Loop is not ScrollContentPresenter)
+				Loop = VisualTreeHelper.GetParent(Loop);
+
+			// To show an area as high as the view, the top of the element has to be at the top of the view.
+			double Height = (Loop as ScrollContentPresenter)?.ActualHeight ?? Element.ActualHeight;
+			Element.BringIntoView(new Rect(0, 0, 1, Height));
 		}
 
 		private void ConnectTo_Executed(object Sender, ExecutedRoutedEventArgs e)

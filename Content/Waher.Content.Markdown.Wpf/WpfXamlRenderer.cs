@@ -1,6 +1,7 @@
 ﻿using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -37,6 +38,10 @@ namespace Waher.Content.Markdown.Wpf
 		/// Current text-alignment.
 		/// </summary>
 		public TextAlignment Alignment = TextAlignment.Left;
+
+		private readonly Dictionary<string, Header> headersByName = new Dictionary<string, Header>();
+		private readonly HashSet<string> namesInOutput = new HashSet<string>();
+		private bool inLink = false;
 
 		/// <summary>
 		/// Renders XAML (WPF flavour) from a Markdown document.
@@ -246,12 +251,22 @@ namespace Waher.Content.Markdown.Wpf
 		/// <param name="Element">Element to render</param>
 		public override Task Render(AutomaticLinkMail Element)
 		{
-			this.XmlOutput.WriteStartElement("Hyperlink");
-			this.XmlOutput.WriteAttributeString("NavigateUri", "mailto:" + Element.EMail);
-			this.XmlOutput.WriteValue(Element.EMail);
-			this.XmlOutput.WriteEndElement();
+			this.RenderAutomaticLink("mailto:" + Element.EMail, Element.EMail);
 
 			return Task.CompletedTask;
+		}
+
+		private void RenderAutomaticLink(string Url, string Text)
+		{
+			if (this.inLink)
+				this.XmlOutput.WriteValue(Text);	// Links cannot be nested in XAML.
+			else
+			{
+				this.XmlOutput.WriteStartElement("Hyperlink");
+				this.XmlOutput.WriteAttributeString("NavigateUri", Url);
+				this.XmlOutput.WriteValue(Text);
+				this.XmlOutput.WriteEndElement();
+			}
 		}
 
 		/// <summary>
@@ -260,10 +275,7 @@ namespace Waher.Content.Markdown.Wpf
 		/// <param name="Element">Element to render</param>
 		public override Task Render(AutomaticLinkUrl Element)
 		{
-			this.XmlOutput.WriteStartElement("Hyperlink");
-			this.XmlOutput.WriteAttributeString("NavigateUri", this.Document.CheckURL(Element.URL, null));
-			this.XmlOutput.WriteValue(Element.URL);
-			this.XmlOutput.WriteEndElement();
+			this.RenderAutomaticLink(this.Document.CheckURL(Element.URL, null), Element.URL);
 
 			return Task.CompletedTask;
 		}
@@ -624,13 +636,21 @@ namespace Waher.Content.Markdown.Wpf
 		/// <param name="Document">Markdown document.</param>
 		public async Task Render(string Url, string Title, ChunkedList<MarkdownElement> ChildNodes, MarkdownDocument Document)
 		{
+			if (this.inLink)
+			{
+				await this.Render(ChildNodes);	// Links cannot be nested in XAML.
+				return;
+			}
+
 			this.XmlOutput.WriteStartElement("Hyperlink");
 			this.XmlOutput.WriteAttributeString("NavigateUri", Document.CheckURL(Url, null));
 
 			if (!string.IsNullOrEmpty(Title))
 				this.XmlOutput.WriteAttributeString("ToolTip", Title);
 
+			this.inLink = true;
 			await this.Render(ChildNodes);
+			this.inLink = false;
 
 			this.XmlOutput.WriteEndElement();
 		}
@@ -1157,6 +1177,15 @@ namespace Waher.Content.Markdown.Wpf
 		public override async Task Render(Header Element)
 		{
 			this.XmlOutput.WriteStartElement("TextBlock");
+
+			if (Element.Document.IncludesTableOfContents)
+			{
+				string Name = await this.GetName(Element);
+
+				if (this.namesInOutput.Add(Name))	// Names must be unique, also if a header is rendered more than once.
+					this.XmlOutput.WriteAttributeString("Name", Name);
+			}
+
 			this.XmlOutput.WriteAttributeString("TextWrapping", "Wrap");
 			this.XmlOutput.WriteAttributeString("Margin", this.XamlSettings.ParagraphMargins);
 			if (this.Alignment != TextAlignment.Left)
@@ -1171,6 +1200,34 @@ namespace Waher.Content.Markdown.Wpf
 			await this.RenderChildren(Element);
 
 			this.XmlOutput.WriteEndElement();
+		}
+
+		/// <summary>
+		/// Gets the name of the XAML element a header is rendered to. Tables of contents link to this name.
+		/// </summary>
+		/// <param name="Header">Header</param>
+		/// <returns>Name based on the ID of the header, but valid as a XAML name, and unique in the rendered output.</returns>
+		internal async Task<string> GetName(Header Header)
+		{
+			string Id = await Header.Id;	// Contains only letters and digits.
+
+			if (Id.Length == 0 || char.IsDigit(Id[0]) || char.GetUnicodeCategory(Id[0]) == UnicodeCategory.ModifierLetter)
+				Id = "_" + Id;
+
+			string Name = Id;
+			int i = 1;
+
+			while (this.headersByName.TryGetValue(Name, out Header Existing))
+			{
+				if (ReferenceEquals(Existing, Header))
+					return Name;
+
+				Name = Id + "_" + (++i).ToString();
+			}
+
+			this.headersByName[Name] = Header;
+
+			return Name;
 		}
 
 		/// <summary>
@@ -1483,9 +1540,191 @@ namespace Waher.Content.Markdown.Wpf
 		/// Renders <paramref name="Element"/>.
 		/// </summary>
 		/// <param name="Element">Element to render</param>
-		public override Task Render(Sections Element)
+		public override async Task Render(Sections Element)
 		{
-			return this.RenderChildren(Element);
+			ChunkedList<MarkdownElement> Section = new ChunkedList<MarkdownElement>();
+			ChunkNode<MarkdownElement> Loop = Element.Children.FirstChunk;
+			MarkdownElement E;
+			int NrColumns = Element.InitialNrColumns;
+			int i, c;
+
+			while (!(Loop is null))
+			{
+				for (i = Loop.Start, c = Loop.Pos; i < c; i++)
+				{
+					E = Loop[i];
+
+					if (E is SectionSeparator Separator)
+					{
+						await this.RenderSection(Section, NrColumns);
+
+						Section = new ChunkedList<MarkdownElement>();
+						NrColumns = Separator.NrColumns;
+					}
+					else
+						Section.Add(E);
+				}
+
+				Loop = Loop.Next;
+			}
+
+			await this.RenderSection(Section, NrColumns);
+		}
+
+		/// <summary>
+		/// Renders a section.
+		/// </summary>
+		/// <param name="Elements">Elements in section.</param>
+		/// <param name="NrColumns">Number of columns.</param>
+		private async Task RenderSection(ChunkedList<MarkdownElement> Elements, int NrColumns)
+		{
+			if (!Elements.HasFirstItem)
+				return;
+
+			this.XmlOutput.WriteStartElement("Border");
+			this.XmlOutput.WriteAttributeString("BorderThickness", CommonTypes.Encode(this.XamlSettings.SectionBorderThickness));
+			this.XmlOutput.WriteAttributeString("Margin", this.XamlSettings.ParagraphMargins);
+			this.XmlOutput.WriteAttributeString("Padding", this.XamlSettings.SectionPadding.ToString());
+			this.XmlOutput.WriteAttributeString("BorderBrush", this.XamlSettings.SectionBorderColor);
+
+			if (!string.IsNullOrEmpty(this.XamlSettings.SectionBackgroundColor))
+				this.XmlOutput.WriteAttributeString("Background", this.XamlSettings.SectionBackgroundColor);
+
+			this.XmlOutput.WriteStartElement("StackPanel");
+
+			if (NrColumns > 1)
+			{
+				if (Elements.FirstItem is Header Header && Header.Level == 1)
+				{
+					await Header.Render(this);	// Spans all columns.
+					Elements.RemoveFirst();
+				}
+
+				await this.RenderColumns(SplitIntoColumns(Elements, NrColumns));
+			}
+			else
+				await this.Render(Elements);
+
+			this.XmlOutput.WriteEndElement();
+			this.XmlOutput.WriteEndElement();
+		}
+
+		/// <summary>
+		/// Renders columns next to each other.
+		/// </summary>
+		/// <param name="Columns">Elements in each column.</param>
+		private async Task RenderColumns(ChunkedList<ChunkedList<MarkdownElement>> Columns)
+		{
+			int i, c = Columns.Count;
+
+			this.XmlOutput.WriteStartElement("Grid");
+			this.XmlOutput.WriteStartElement("Grid.ColumnDefinitions");
+
+			for (i = 0; i < c; i++)
+			{
+				if (i > 0)
+				{
+					this.XmlOutput.WriteStartElement("ColumnDefinition");
+					this.XmlOutput.WriteAttributeString("Width", this.XamlSettings.SectionColumnSeparator.ToString());
+					this.XmlOutput.WriteEndElement();
+				}
+
+				this.XmlOutput.WriteStartElement("ColumnDefinition");
+				this.XmlOutput.WriteAttributeString("Width", "*");
+				this.XmlOutput.WriteEndElement();
+			}
+
+			this.XmlOutput.WriteEndElement();
+
+			for (i = 0; i < c; i++)
+			{
+				this.XmlOutput.WriteStartElement("StackPanel");
+				this.XmlOutput.WriteAttributeString("Grid.Column", (2 * i).ToString());
+
+				await this.Render(Columns[i]);
+
+				this.XmlOutput.WriteEndElement();
+			}
+
+			this.XmlOutput.WriteEndElement();
+		}
+
+		/// <summary>
+		/// Splits the elements of a section into columns of similar heights. XAML cannot flow elements from one column to the next, so
+		/// elements are not split, and heights are estimated. Headers are kept together with the element that follows.
+		/// </summary>
+		/// <param name="Elements">Elements in section.</param>
+		/// <param name="NrColumns">Number of columns.</param>
+		/// <returns>Elements in each column. There may be fewer columns than requested, if there are few elements.</returns>
+		private static ChunkedList<ChunkedList<MarkdownElement>> SplitIntoColumns(ChunkedList<MarkdownElement> Elements, int NrColumns)
+		{
+			ChunkedList<ChunkedList<MarkdownElement>> Columns = new ChunkedList<ChunkedList<MarkdownElement>>();
+			ChunkedList<MarkdownElement> Column = new ChunkedList<MarkdownElement>();
+			MarkdownElement[] Blocks = Elements.ToArray();
+			int i, j, c = Blocks.Length;
+			double[] Heights = new double[c];
+			double HeightLeft = 0;
+			double Height = 0;
+			double PartHeight;
+
+			for (i = 0; i < c; i++)
+				HeightLeft += Heights[i] = EstimateHeight(Blocks[i]);
+
+			Columns.Add(Column);
+
+			for (i = 0; i < c;)
+			{
+				j = i;
+				PartHeight = Heights[j];
+
+				while (Blocks[j] is Header && j < c - 1)
+					PartHeight += Heights[++j];
+
+				if (Height > 0 && Columns.Count < NrColumns &&
+					Height + PartHeight / 2 > HeightLeft / (NrColumns - Columns.Count + 1))
+				{
+					HeightLeft -= Height;
+					Height = 0;
+
+					Column = new ChunkedList<MarkdownElement>();
+					Columns.Add(Column);
+				}
+
+				while (i <= j)
+					Column.Add(Blocks[i++]);
+
+				Height += PartHeight;
+			}
+
+			return Columns;
+		}
+
+		/// <summary>
+		/// Makes a rough estimate of the height of an element.
+		/// </summary>
+		/// <param name="Element">Element</param>
+		/// <returns>Estimated height, in rows of text.</returns>
+		private static double EstimateHeight(MarkdownElement Element)
+		{
+			double Height = 0;
+
+			Element.ForEach((E, State) =>
+			{
+				if (E is InlineText Text)
+					Height += Text.Value.Length / 40.0;
+				else if (E is CodeBlock CodeBlock)
+					Height += string.IsNullOrEmpty(CodeBlock.Language) ? CodeBlock.End - CodeBlock.Start + 1 : 15;
+				else if (E is Table Table)
+					Height += Table.Headers.Length + Table.Rows.Length;
+				else if (E is Model.SpanElements.Multimedia || E is MultimediaReference)
+					Height += 10;
+				else if (E.IsBlockElement)
+					Height++;
+
+				return true;
+			}, null);
+
+			return Height;
 		}
 
 		/// <summary>

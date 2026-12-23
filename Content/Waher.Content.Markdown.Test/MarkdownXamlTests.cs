@@ -240,5 +240,11 @@ namespace Waher.Content.Markdown.Test
         {
             await DoTest("Test_34_SpecifiedViewportHeader.md", "Test_34_SpecifiedViewportHeader.xml");
         }
+
+		[TestMethod]
+		public async Task Test_35_TableOfContents()
+		{
+			await DoTest("Test_35_TableOfContents.md", "Test_35_TableOfContents.xml");
+		}
     }
 }

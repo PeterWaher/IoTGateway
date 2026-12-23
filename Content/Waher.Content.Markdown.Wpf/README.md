@@ -49,6 +49,38 @@ var document = await MarkdownDocument.CreateAsync("# Status");
 string xaml = await document.GenerateXAML();
 ```
 
+### Sections
+
+Sections are shown as areas with a border and a background color. If a section has multiple columns, they are shown next to each other, but paragraphs and other blocks are not split between columns. The default colors are made for dark text. If the application shows light text, choose other colors, or remove the background colors:
+
+```csharp
+var settings = new XamlSettings()
+{
+    SectionBackgroundColor = null,
+    TableOfContentsBackgroundColor = null
+};
+
+string xaml = await document.GenerateXAML(settings);
+```
+
+### Tables of contents
+
+A table of contents links to the headers of the document. The links consist of a `#`, followed by the name of the element showing the header. WPF leaves it to the application to follow links. Handle the `Hyperlink.RequestNavigate` event in the window, or in another element containing the document:
+
+```csharp
+private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+{
+    string url = e.Uri.OriginalString;
+
+    if (url.StartsWith("#") &&
+        e.OriginalSource is Hyperlink link &&
+        link.FindName(url.Substring(1)) is FrameworkElement header)
+    {
+        header.BringIntoView();
+    }
+}
+```
+
 ## Documentation and feedback
 
 - [Markdown syntax](https://waher.se/Markdown.md)

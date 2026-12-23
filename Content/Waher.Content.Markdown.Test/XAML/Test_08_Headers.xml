@@ -1,14 +1,31 @@
 ﻿<StackPanel xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is an H1</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is an H2</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is a second H1</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is a second H2</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is a second H3</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="20" Foreground="Navy">This is a second H4</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="16" Foreground="Navy">This is an H6</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is a third H1</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is a third H2</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is a third H3</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="20" Foreground="Navy">This is a third H4</TextBlock>
-	<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is an H3</TextBlock>
+	<Border BorderThickness="1" Margin="0,5,0,5" Padding="10" HorizontalAlignment="Left" BorderBrush="Navy" Background="#10000080">
+		<StackPanel>
+			<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" TextAlignment="Center" FontSize="24" Foreground="Navy">Table of Contents</TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">1 <Hyperlink NavigateUri="#thisIsAnH1">This is an H1</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="20,0,0,0">1.1 <Hyperlink NavigateUri="#thisIsAnH2">This is an H2</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">2 <Hyperlink NavigateUri="#thisIsASecondH1">This is a second H1</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="20,0,0,0">2.1 <Hyperlink NavigateUri="#thisIsASecondH2">This is a second H2</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="40,0,0,0">2.1.1 <Hyperlink NavigateUri="#thisIsASecondH3">This is a second H3</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="60,0,0,0">2.1.1.1 <Hyperlink NavigateUri="#thisIsASecondH4">This is a second H4</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="100,0,0,0">2.1.1.1.1.1 <Hyperlink NavigateUri="#thisIsAnH6">This is an H6</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">3 <Hyperlink NavigateUri="#thisIsAThirdH1">This is a third H1</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="20,0,0,0">3.1 <Hyperlink NavigateUri="#thisIsAThirdH2">This is a third H2</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="40,0,0,0">3.1.1 <Hyperlink NavigateUri="#thisIsAThirdH3">This is a third H3</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="60,0,0,0">3.1.1.1 <Hyperlink NavigateUri="#thisIsAThirdH4">This is a third H4</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="40,0,0,0">3.1.2 <Hyperlink NavigateUri="#thisIsAnH3">This is an H3</Hyperlink></TextBlock>
+		</StackPanel>
+	</Border>
+	<TextBlock Name="thisIsAnH1" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is an H1</TextBlock>
+	<TextBlock Name="thisIsAnH2" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is an H2</TextBlock>
+	<TextBlock Name="thisIsASecondH1" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is a second H1</TextBlock>
+	<TextBlock Name="thisIsASecondH2" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is a second H2</TextBlock>
+	<TextBlock Name="thisIsASecondH3" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is a second H3</TextBlock>
+	<TextBlock Name="thisIsASecondH4" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="20" Foreground="Navy">This is a second H4</TextBlock>
+	<TextBlock Name="thisIsAnH6" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="16" Foreground="Navy">This is an H6</TextBlock>
+	<TextBlock Name="thisIsAThirdH1" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">This is a third H1</TextBlock>
+	<TextBlock Name="thisIsAThirdH2" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">This is a third H2</TextBlock>
+	<TextBlock Name="thisIsAThirdH3" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is a third H3</TextBlock>
+	<TextBlock Name="thisIsAThirdH4" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="20" Foreground="Navy">This is a third H4</TextBlock>
+	<TextBlock Name="thisIsAnH3" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">This is an H3</TextBlock>
 </StackPanel>

@@ -1702,7 +1702,8 @@ For a section with three columns, write:
 
 This document is an example of a document that has been divided into sections using section separators.
 
-**Note**: Column support is only available in some web clients (HTML). Column support is not available in XAML rendering.
+**Note**: Column support is only available in some web clients (HTML), and when rendering XAML for WPF. In WPF, paragraphs and other blocks are not split
+between columns. Column support is not available when rendering XAML for Xamarin.
 
 ### Invisible breaks
 

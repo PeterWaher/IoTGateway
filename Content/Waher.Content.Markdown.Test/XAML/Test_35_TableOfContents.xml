@@ -1,0 +1,46 @@
+﻿<StackPanel xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+	<Border BorderThickness="1" Margin="0,5,0,5" Padding="10" BorderBrush="Gray" Background="#C0FFFFFF">
+		<StackPanel>
+			<TextBlock Name="report" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="28" Foreground="Navy">Report</TextBlock>
+			<Grid>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*" />
+					<ColumnDefinition Width="20" />
+					<ColumnDefinition Width="*" />
+				</Grid.ColumnDefinitions>
+				<StackPanel Grid.Column="0">
+					<Border BorderThickness="1" Margin="0,5,0,5" Padding="10" HorizontalAlignment="Left" BorderBrush="Navy" Background="#10000080">
+						<StackPanel>
+							<TextBlock TextWrapping="Wrap" Margin="0,5,0,5" TextAlignment="Center" FontSize="24" Foreground="Navy">Table of Contents</TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">1 <Hyperlink NavigateUri="#introduction">Introduction</Hyperlink></TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">2 <Hyperlink NavigateUri="#details">Details</Hyperlink></TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="0,0,0,0">3 <Hyperlink NavigateUri="#details_2">Details</Hyperlink></TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="20,0,0,0">3.1 <Hyperlink NavigateUri="#_2026">2026</Hyperlink></TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="20,0,0,0">3.2 <Hyperlink NavigateUri="#And"><TextBlock xml:space="preserve" TextWrapping="Wrap" FontFamily="Courier New">Code</TextBlock> and links</Hyperlink></TextBlock>
+							<TextBlock TextWrapping="Wrap" Margin="60,0,0,0">3.2.1.1 <Hyperlink NavigateUri="#moreOn">More on https://waher.se/Markdown.md</Hyperlink></TextBlock>
+						</StackPanel>
+					</Border>
+				</StackPanel>
+				<StackPanel Grid.Column="2">
+					<TextBlock Name="introduction" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">Introduction</TextBlock>
+					<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">The title spans both columns. It is the only header of level 1, and is therefore not included in the table of contents.</TextBlock>
+					<TextBlock Name="details" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">Details</TextBlock>
+					<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">The text can also link to a header, such as the <Hyperlink NavigateUri="#introduction">introduction</Hyperlink>.</TextBlock>
+				</StackPanel>
+			</Grid>
+		</StackPanel>
+	</Border>
+	<Border BorderThickness="1" Margin="0,5,0,5" Padding="10" BorderBrush="Gray" Background="#C0FFFFFF">
+		<StackPanel>
+			<TextBlock Name="details_2" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="24" Foreground="Navy">Details</TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">Headers can have the same text.</TextBlock>
+			<TextBlock Name="_2026" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">2026</TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">Headers can start with a digit.</TextBlock>
+			<TextBlock Name="And" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="22" Foreground="Navy">
+				<TextBlock xml:space="preserve" TextWrapping="Wrap" FontFamily="Courier New">Code</TextBlock> and <Hyperlink NavigateUri="https://waher.se/">links</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">Headers can contain code and links.</TextBlock>
+			<TextBlock Name="moreOn" TextWrapping="Wrap" Margin="0,5,0,5" FontSize="18" Foreground="Navy">More on <Hyperlink NavigateUri="https://waher.se/Markdown.md">https://waher.se/Markdown.md</Hyperlink></TextBlock>
+			<TextBlock TextWrapping="Wrap" Margin="0,5,0,5">Header levels can be skipped.</TextBlock>
+		</StackPanel>
+	</Border>
+</StackPanel>

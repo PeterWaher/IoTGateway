@@ -310,6 +310,7 @@
     <Compile Include="XmppBindingInterface.cs" />
     <Compile Include="XmppClient.cs" />
     <Compile Include="XmppComponent.cs" />
+    <Compile Include="XmppConnection.cs" />
     <Compile Include="XmppCredentials.cs" />
     <Compile Include="XmppException.cs" />
     <Compile Include="XmppExtension.cs" />

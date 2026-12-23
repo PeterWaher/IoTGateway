@@ -9,10 +9,12 @@ namespace Waher.Networking.XMPP
     public class XmppBindingInterface
     {
 		private readonly XmppClient client;
+		private readonly XmppConnection connection;
 
-		internal XmppBindingInterface(XmppClient Client)
+		internal XmppBindingInterface(XmppClient Client, XmppConnection Connection)
 		{
 			this.client = Client;
+			this.connection = Connection;
 		}
 
 		/// <summary>
@@ -21,7 +23,11 @@ namespace Waher.Networking.XMPP
 		public string StreamHeader
 		{
 			get { return this.client.StreamHeader; }
-			set { this.client.StreamHeader = value; }
+			set
+			{
+				if (this.client.IsCurrent(this.connection))
+					this.client.StreamHeader = value;
+			}
 		}
 
 		/// <summary>
@@ -30,7 +36,11 @@ namespace Waher.Networking.XMPP
 		public string StreamFooter
 		{
 			get { return this.client.StreamFooter; }
-			set { this.client.StreamFooter = value; }
+			set
+			{
+				if (this.client.IsCurrent(this.connection))
+					this.client.StreamFooter = value;
+			}
 		}
 
 		/// <summary>
@@ -39,16 +49,21 @@ namespace Waher.Networking.XMPP
 		public DateTime NextPing
 		{
 			get { return this.client.NextPing; }
-			set { this.client.NextPing = value; }
+			set
+			{
+				if (this.client.IsCurrent(this.connection))
+					this.client.NextPing = value;
+			}
 		}
 
 		/// <summary>
-		/// Report an error on the connection.
+		/// Report an error on the connection. If the client has closed the connection, or made a new one, the error is
+		/// ignored.
 		/// </summary>
 		/// <param name="ex">Exception causing the error.</param>
 		public Task ConnectionError(Exception ex)
 		{
-			return this.client.ConnectionError(ex);
+			return this.client.ConnectionError(this.connection, ex);
 		}
 
 	}

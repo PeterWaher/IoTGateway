@@ -223,17 +223,18 @@ namespace Waher.Networking.XMPP
 		private readonly X509Certificate clientCertificate = null;
 #endif
 		private TextTcpClient client;
+		private XmppConnection connection = new XmppConnection(null);
 		private Timer secondTimer = null;
 		private DateTime nextPing = DateTime.MaxValue;
 		private readonly UTF8Encoding encoding = new UTF8Encoding(false, false);
-		private readonly StringBuilder fragment = new StringBuilder();
-		private int fragmentLength = 0;
 		private XmppState state;
 		private readonly Random gen = new Random();
 		private readonly object synchObject = new object();
 		private Availability currentAvailability = Availability.Online;
 		private KeyValuePair<string, string>[] customPresenceStatus = Array.Empty<KeyValuePair<string, string>>();
 		private ITextTransportLayer textTransportLayer = null;
+		private IAlternativeTransport alternativeTransport = null;
+		private Uri alternativeTransportUri = null;
 		private HashFunction entityHashFunction = HashFunction.SHA256;
 		private string entityNode = "https://github.com/PeterWaher/IoTGateway";
 		private string clientName;
@@ -259,8 +260,6 @@ namespace Waher.Networking.XMPP
 		private uint seqnr = 0;
 		private readonly int port;
 		private int keepAliveSeconds = KeepAliveTimeSeconds;
-		private int inputState = 0;
-		private int inputDepth = 0;
 		private int defaultRetryTimeout = 15000;
 		private int defaultNrRetries = 0;
 		private int defaultMaxRetryTimeout = int.MaxValue;
@@ -480,10 +479,11 @@ namespace Waher.Networking.XMPP
 
 				if (!(Best is null))
 				{
-					IAlternativeTransport AlternativeTransport = Best.Instantiate(URI, this, new XmppBindingInterface(this));
-					this.textTransportLayer = AlternativeTransport;
-					this.textTransportLayer.OnTextReceived += this.TextTransportLayer_OnReceived_NoSniff;
-					this.sendHeartbeats = !AlternativeTransport.HandlesHeartbeats;
+					this.alternativeTransport = Best;
+					this.alternativeTransportUri = URI;
+					this.connection = this.CreateAlternativeConnection();
+					this.textTransportLayer = this.connection.Transport;
+					this.sendHeartbeats = !Best.HandlesHeartbeats;
 				}
 				else
 					throw new ArgumentException("No alternative binding mechanism found that servers the endpoint URI provided.", nameof(Credentials));
@@ -598,7 +598,9 @@ namespace Waher.Networking.XMPP
 			this.streamHeader = StreamHeader;
 			this.streamFooter = StreamFooter;
 			this.bareJid = this.fullJid = BareJid;
-			this.ResetState(false, true);
+			this.connection.Transport = TextTransporLayer;
+			this.connection.Negotiated = true;
+			this.ResetState(this.connection, false, true);
 
 			this.textTransportLayer.OnTextReceived += this.TextTransportLayer_OnReceived;
 			this.textTransportLayer.OnTextSent += this.TextTransportLayer_OnSent;
@@ -626,18 +628,43 @@ namespace Waher.Networking.XMPP
 			else
 				this.ReceiveText(Packet);
 
-			return this.ProcessFragment(Packet);
+			return this.ProcessFragment(this.connection, Packet);
 		}
 
-		private async Task<bool> TextTransportLayer_OnReceived_NoSniff(object _, string Packet)
+		/// <summary>
+		/// Creates a connection that uses the alternative transport selected. Each connection has a transport of its own.
+		/// What remains of an old session, that is being closed, therefore does not affect a new one.
+		/// </summary>
+		/// <returns>Connection</returns>
+		private XmppConnection CreateAlternativeConnection()
 		{
+			XmppConnection Result = new XmppConnection(null);
+
+			Result.Transport = this.alternativeTransport.Instantiate(this.alternativeTransportUri, this, new XmppBindingInterface(this, Result));
+			Result.Transport.OnTextReceived += (_, Packet) => this.AlternativeTransport_OnReceived(Result, Packet);
+
+			return Result;
+		}
+
+		private async Task<bool> AlternativeTransport_OnReceived(XmppConnection Connection, string Packet)
+		{
+			Connection.SessionCreated = true;
+
+			// Packets from an old connection are discarded, and no more are read from it. If the connection was closed while
+			// the session was being created, the session is closed now.
+			if (!this.IsCurrent(Connection))
+			{
+				await Connection.Close();
+				return false;
+			}
+
 			if (Packet.StartsWith("</"))
 			{
-				await this.ToError();
+				await this.ToError(Connection);
 				return false;
 			}
 			else
-				return await this.ProcessFragment(Packet);
+				return await this.ProcessFragment(Connection, Packet);
 		}
 
 		/// <summary>
@@ -654,10 +681,16 @@ namespace Waher.Networking.XMPP
 		/// <param name="Domain">Domain name, if different from the host name provided in the constructor.</param>
 		public async Task Connect(string Domain)
 		{
+			XmppConnection Connection = null;
+
 			try
 			{
 				if (this.disposed)
 					throw new ObjectDisposedException("XMPP Client has been disposed.");
+
+				// Responses returned earlier are forgotten. The response to a request that is still being processed is kept, as
+				// it cannot be written until the client has logged in. It is returned if the request is sent again.
+				this.responses.Clear();
 
 				await this.DisposeClient(false);
 
@@ -674,8 +707,6 @@ namespace Waher.Networking.XMPP
 				this.nextPing = DateTime.Now.AddMilliseconds(this.keepAliveSeconds * 500);
 				this.serverFeatures = null;
 				this.serverComponents = null;
-				this.fragmentLength = 0;
-				this.fragment.Clear();
 				this.upgradeToTls = false;
 				this.performingQuickLogin = false;
 
@@ -684,63 +715,136 @@ namespace Waher.Networking.XMPP
 					this.services.Clear();
 				}
 
+				TextTcpClient Client = null;
+				XmppConnection Replaced = null;
+
+				if (!(this.alternativeTransport is null))
+					Connection = this.CreateAlternativeConnection();
+				else
+				{
+					if (this.textTransportLayer is null)
+						Client = new TextTcpClient(this.encoding, true);
+
+					Connection = new XmppConnection(Client)
+					{
+						Transport = this.textTransportLayer
+					};
+				}
+
+				lock (this.synchObject)
+				{
+					if (this.IsCurrent(this.connection))
+						Replaced = this.connection;
+
+					this.connection = Connection;
+					this.client = Client;
+					this.textTransportLayer = Connection.Transport;
+				}
+
+				// The previous connection was closed above. If another has been made since then, as the client is being
+				// connected in several places at the same time, it is closed here.
+				if (!(Replaced is null))
+					await Replaced.Close();
+
 				// Reset before the stream header is sent, as the response is processed as soon as it is received.
-				this.ResetState(false, true);
+				this.ResetState(Connection, false, true);
 
 				// The timer runs from the first connection attempt, so that the requests made during the login also time
 				// out. It checks and reestablishes the connection only after the client has logged in.
 				if (this.secondTimer is null && !this.disposed)
 					this.secondTimer = new Timer(this.SecondTimerCallback, null, 1000, 1000);
 
-				if (this.textTransportLayer is null)
+				if (!(Client is null))
 				{
-					this.client = new TextTcpClient(this.encoding, true);
-					this.client.OnTextReceived += this.OnReceived;
-					this.client.OnTextSent += this.OnSent;
-					this.client.OnError += this.Error;
-					this.client.OnDisconnected += this.Client_OnDisconnected;
-					this.client.OnPaused += this.Client_OnPaused;
+					Client.OnTextReceived += this.OnReceived;
+					Client.OnTextSent += this.OnSent;
+					Client.OnError += this.Error;
+					Client.OnDisconnected += this.Client_OnDisconnected;
+					Client.OnPaused += this.Client_OnPaused;
 
-					if (await this.client.ConnectAsync(this.host, this.port, this.legacyTls))
+					bool Connected = await Client.ConnectAsync(this.host, this.port, this.legacyTls);
+
+					// If the client reconnected, or was disposed, while connecting, the TCP client has been replaced, or closed.
+					// The outcome of this attempt must then affect neither the client nor its new connection.
+					if (this.disposed || !this.IsCurrent(Connection))
+					{
+						Client.DisposeWhenDone();
+						return;
+					}
+
+					if (Connected)
 					{
 						if (this.legacyTls)
 						{
 							await this.SetState(XmppState.StartingEncryption);
 #if WINDOWS_UWP
-							await this.client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
+							await Client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
 #else
-							await this.client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "xmpp-client");
+							await Client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "xmpp-client");
 #endif
+							if (!this.IsCurrent(Connection))
+								return;
+
 							this.upgradeToTls = false;
-							this.client.Continue();
+							Client.Continue();
 						}
 
 						await this.SetState(XmppState.StreamNegotiation);
 
-						await this.BeginWrite("<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.domain) + "' version='1.0' xml:lang='" +
+						await this.BeginWrite(Connection, "<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.domain) + "' version='1.0' xml:lang='" +
 							XML.Encode(this.language) + "' xmlns='" + NamespaceClient + "' xmlns:stream='" +
 							NamespaceStream + "'>", null, null);
 					}
 					else
 					{
-						await this.ConnectionError(new Exception("Unable to connect to " + this.host + ":" + this.port.ToString()));
+						await this.ConnectionError(Connection, new Exception("Unable to connect to " + this.host + ":" + this.port.ToString()));
 						return;
 					}
 				}
-				else if (this.textTransportLayer is AlternativeTransport AlternativeTransport)
+				else if (Connection.Transport is IAlternativeTransport AlternativeTransport)
 				{
 					await this.SetState(XmppState.StreamNegotiation);
-					AlternativeTransport.CreateSession();
+
+					if (!this.disposed && this.IsCurrent(Connection))
+						AlternativeTransport.CreateSession();
 				}
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				if (Connection is null)
+					await this.ConnectionError(ex);
+				else
+					await this.ConnectionError(Connection, ex);
 			}
+		}
+
+		/// <summary>
+		/// Checks if an event comes from a TCP client the XMPP client no longer uses, as it has been disposed, or replaced by
+		/// a new connection. Such events, such as the error of a cancelled read, or text received late, must affect neither
+		/// the state of the XMPP client nor its current connection.
+		/// </summary>
+		/// <param name="Sender">Sender of event.</param>
+		/// <returns>If the sender is a TCP client no longer used.</returns>
+		private bool FromOldClient(object Sender)
+		{
+			return Sender is TextTcpClient Client && Client != this.client;
+		}
+
+		/// <summary>
+		/// Checks if a connection is still used, i.e. that it has neither been closed, nor replaced by a new connection.
+		/// </summary>
+		/// <param name="Connection">Connection.</param>
+		/// <returns>If the connection is still used.</returns>
+		internal bool IsCurrent(XmppConnection Connection)
+		{
+			return Connection == this.connection && Connection.Client == this.client && Connection.Transport == this.textTransportLayer;
 		}
 
 		private async Task Client_OnDisconnected(object Sender, EventArgs e)
 		{
+			if (this.FromOldClient(Sender))
+				return;
+
 			this.Information("Disconnected.");
 			if (this.state != XmppState.Error)
 				await this.SetState(XmppState.Offline);
@@ -752,8 +856,14 @@ namespace Waher.Networking.XMPP
 			return Task.FromResult(true);
 		}
 
-		private Task<bool> OnReceived(object _, string Text)
+		private async Task<bool> OnReceived(object Sender, string Text)
 		{
+			XmppConnection Connection = this.connection;
+
+			// Text from an old connection is discarded. Reading continues until the connection has been closed.
+			if (Sender != Connection.Client || !this.IsCurrent(Connection))
+				return true;
+
 			if (this.openBracketReceived)
 			{
 				this.openBracketReceived = false;
@@ -764,7 +874,15 @@ namespace Waher.Networking.XMPP
 			else
 				this.ReceiveText(Text);
 
-			return this.ParseIncoming(Text);
+			Connection.BeginProcess();
+			try
+			{
+				return await this.ParseIncoming(Connection, Text);
+			}
+			finally
+			{
+				Connection.EndProcess();
+			}
 		}
 
 		private void RegisterDefaultHandlers()
@@ -801,12 +919,12 @@ namespace Waher.Networking.XMPP
 			this.entityCapabilitiesVersion = null;
 		}
 
-		private void ResetState(bool Authenticated, bool ExpectStream)
+		private void ResetState(XmppConnection Connection, bool Authenticated, bool ExpectStream)
 		{
 			if (ExpectStream)
 			{
-				this.inputState = 0;
-				this.inputDepth = 0;
+				Connection.InputState = 0;
+				Connection.InputDepth = 0;
 				this.performingQuickLogin = false;
 				this.canRegister = false;
 				this.presenceSent = false;
@@ -821,8 +939,8 @@ namespace Waher.Networking.XMPP
 			}
 			else
 			{
-				this.inputState = 5;
-				this.inputDepth = 1;
+				Connection.InputState = 5;
+				Connection.InputDepth = 1;
 			}
 
 			PendingRequest[] LostRequests;
@@ -835,8 +953,6 @@ namespace Waher.Networking.XMPP
 				this.pendingRequestsBySeqNr.Clear();
 				this.pendingRequestsByTimeout.Clear();
 			}
-
-			this.responses.Clear();
 
 			if (LostRequests.Length > 0)
 			{
@@ -895,7 +1011,7 @@ namespace Waher.Networking.XMPP
 		/// <summary>
 		/// Checks if a request is one the client makes to manage the connection itself (keep-alive pings, resource binding,
 		/// session establishment, roster retrieval and in-band registration). The client makes them again when it reconnects,
-		/// and their callbacks act on the current connection, so they are not reported as lost.
+		/// so they are not reported as lost.
 		/// </summary>
 		/// <param name="Request">Pending request.</param>
 		/// <returns>If the request is used to manage the connection.</returns>
@@ -947,19 +1063,39 @@ namespace Waher.Networking.XMPP
 			}
 		}
 
-		internal async Task ConnectionError(Exception ex)
+		/// <summary>
+		/// Reports an error that occurred on a connection. If the connection is no longer used, the error is ignored.
+		/// </summary>
+		/// <param name="Connection">Connection on which the error occurred.</param>
+		/// <param name="ex">Exception describing the error.</param>
+		internal async Task ConnectionError(XmppConnection Connection, Exception ex)
 		{
+			if (this.IsCurrent(Connection))
+				await this.ConnectionError(ex);
+		}
+
+		private async Task ConnectionError(Exception ex)
+		{
+			XmppConnection Connection = this.connection;
+
 			await this.SetState(XmppState.Error);
 
 			await this.OnConnectionError.Raise(this, ex);
 			await this.Error(this, ex);
 
-			this.inputState = -1;
-			await this.DisposeClient(false);
+			// An event handler can already have made a new connection, which must not be closed.
+			if (Connection == this.connection)
+			{
+				Connection.InputState = -1;
+				await this.DisposeClient(false);
+			}
 		}
 
-		private async Task Error(object _, Exception Exception)
+		private async Task Error(object Sender, Exception Exception)
 		{
+			if (this.FromOldClient(Sender))
+				return;
+
 			await this.SetState(XmppState.Error);
 
 			Exception = Log.UnnestException(Exception);
@@ -997,7 +1133,8 @@ namespace Waher.Networking.XMPP
 		public int Port => this.port;
 
 		/// <summary>
-		/// Underlying text transport layer, if such was provided to create the XMPP client.
+		/// Underlying text transport layer, if such was provided to create the XMPP client. If the client uses an alternative
+		/// transport, each connection has its own transport layer, and the property is null when there is no connection.
 		/// </summary>
 		public ITextTransportLayer TextTransportLayer => this.textTransportLayer;
 
@@ -1114,13 +1251,20 @@ namespace Waher.Networking.XMPP
 		/// <param name="NewState"></param>
 		internal async Task SetState(XmppState NewState)
 		{
+			// A client being disposed only goes offline. It is not an error, for instance, that the server closes its stream
+			// in response to the client closing the connection.
+			if (this.disposed && NewState != XmppState.Offline)
+				return;
+
 			if (this.state != NewState)
 			{
 				this.state = NewState;
 				this.Information("State changed to " + NewState.ToString());
 				await this.RaiseOnStateChanged(NewState);
 
-				if (NewState == XmppState.Offline || NewState == XmppState.Error)
+				// What is known about contacts is also outdated when a new connection is made, as the server only reports
+				// contacts that are available when the client logs in.
+				if (NewState == XmppState.Offline || NewState == XmppState.Error || NewState == XmppState.Connecting)
 				{
 					RosterItem[] Roster = this.Roster;
 					PresenceEventArgs[] Resources;
@@ -1314,8 +1458,14 @@ namespace Waher.Networking.XMPP
 
 		private async Task CleanUp(bool RaiseEvent)
 		{
+			XmppConnection Connection = this.connection;
+
 			if (this.checkConnection.HasValue && this.checkConnection.Value)
 				this.checkConnection = null;
+
+			this.secondTimer?.Dispose();
+			this.secondTimer = null;
+			this.loggedIn = false;
 
 			await this.SetState(XmppState.Offline);
 
@@ -1335,21 +1485,26 @@ namespace Waher.Networking.XMPP
 					this.pendingRequestsByTimeout.Clear();
 				}
 
+				// Requests the client makes itself, to log in and to check the connection, are not reported: that they are
+				// not answered would be taken for an error, or for the server not supporting pings.
 				foreach (PendingRequest Request in PendingRequests)
-					await this.ReportClientDisposed(Request);
+				{
+					if (!this.IsConnectionRequest(Request))
+						await this.ReportClientDisposed(Request);
+				}
 			}
 
-			this.secondTimer?.Dispose();
-			this.secondTimer = null;
-			this.loggedIn = false;
-
-			await this.DisposeClient(RaiseEvent);
+			// An event handler can already have reconnected a client that has been turned hard-offline. The new connection
+			// must then not be closed.
+			if (RaiseEvent || Connection == this.connection)
+				await this.DisposeClient(RaiseEvent);
 
 			this.responses.Dispose();
 
-			ITextTransportLayer TTL;
+			// Alternative transports are closed with their connections.
+			ITextTransportLayer TTL = this.textTransportLayer;
 
-			if (!((TTL = this.textTransportLayer) is null))
+			if (!(TTL is null) && this.alternativeTransport is null)
 			{
 				this.textTransportLayer = null;
 				await TTL.DisposeAsync();
@@ -1425,11 +1580,17 @@ namespace Waher.Networking.XMPP
 
 		private async Task DisposeClient(bool RaiseEvent)
 		{
-			this.client?.DisposeWhenDone();
-			this.client = null;
+			XmppConnection Connection = this.connection;
 
-			if (this.textTransportLayer is IAlternativeTransport AlternativeTransport)
-				AlternativeTransport.CloseSession();
+			if (this.IsCurrent(Connection))
+			{
+				this.client = null;     // Events from the connection are ignored from now on.
+
+				if (!(this.alternativeTransport is null))
+					this.textTransportLayer = null;
+
+				await Connection.Close();
+			}
 
 			if (RaiseEvent)
 			{
@@ -1445,18 +1606,19 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Reconnects a client after an error or if it's offline. Reconnecting, instead of creating a completely new connection,
-		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster.
+		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster. If the client is
+		/// connected, or connecting, that connection is closed first.
 		/// </summary>
 		public async Task Reconnect()
 		{
 			if (this.disposed)
 				throw new ObjectDisposedException(nameof(XmppClient), "XMPP Client has already been disposed.");
 
-			if (!(this.textTransportLayer is null) && !(this.textTransportLayer is AlternativeTransport))
+			if (!(this.textTransportLayer is null) && this.alternativeTransport is null)
 				throw new Exception("Reconnections must be made in the underlying transport layer.");
 			else
 			{
-				string s = this.fragment.ToString();
+				string s = this.connection.GetPartialFragment();
 				if (!string.IsNullOrEmpty(s))
 					this.Warning("Input lost:\r\n\r\n" + s);
 
@@ -1475,7 +1637,7 @@ namespace Waher.Networking.XMPP
 			if (this.disposed)
 				throw new ObjectDisposedException("XMPP Client has already been disposed.");
 
-			if (!(this.textTransportLayer is null))
+			if (!(this.textTransportLayer is null) && this.alternativeTransport is null)
 				throw new Exception("Reconnections must be made in the underlying transport layer.");
 
 			this.userName = UserName;
@@ -1496,7 +1658,7 @@ namespace Waher.Networking.XMPP
 			if (this.disposed)
 				throw new ObjectDisposedException("XMPP Client has already been disposed.");
 
-			if (!(this.textTransportLayer is null))
+			if (!(this.textTransportLayer is null) && this.alternativeTransport is null)
 				throw new Exception("Reconnections must be made in the underlying transport layer.");
 
 			this.userName = UserName;
@@ -1507,22 +1669,45 @@ namespace Waher.Networking.XMPP
 			return this.Connect(this.domain);
 		}
 
+		/// <summary>
+		/// Writes XML on the current connection. Nothing is written if its stream has not been negotiated. This happens if
+		/// the client has reconnected while a request received on an old connection was being processed. The response is then
+		/// returned if the request is sent again.
+		/// </summary>
+		/// <param name="Xml">XML to write.</param>
+		/// <param name="Callback">Method to call when XML has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
 		private async Task BeginWrite(string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			XmppConnection Connection = this.connection;
+
+			if (Connection.Negotiated)
+				await this.BeginWrite(Connection, Xml, Callback, State);
+			else if (!(Callback is null))
+				await Callback.Raise(this, new DeliveryEventArgs(State, false));
+		}
+
+		/// <summary>
+		/// Writes XML on a given connection. Used directly for XML that is part of the stream negotiation, as it must not be
+		/// written on a new connection, if the client has reconnected.
+		/// </summary>
+		/// <param name="Connection">Connection to write to.</param>
+		/// <param name="Xml">XML to write.</param>
+		/// <param name="Callback">Method to call when XML has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		private async Task BeginWrite(XmppConnection Connection, string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
 			if (string.IsNullOrEmpty(Xml))
 				await Callback.Raise(this, new DeliveryEventArgs(State, true));
 			else
 			{
-				ITextTransportLayer TextTransportLayer = this.textTransportLayer;
-				TextTcpClient Client;
+				ITextTransportLayer TextTransportLayer = this.IsCurrent(Connection) ? this.textTransportLayer ?? Connection.Client : null;
 
 				if (!(TextTransportLayer is null))
 					await TextTransportLayer.SendAsync(Xml, Callback, State);
-				else if (!((Client = this.client) is null))
-					await Client.SendAsync(Xml, Callback, State);
 				else
 				{
-					// The client is disposed, or not connected. The callback is still called, so
+					// The client is disposed, not connected, or has reconnected. The callback is still called, so
 					// that a sender waiting for it is not left waiting.
 					if (!(Callback is null))
 						await Callback.Raise(this, new DeliveryEventArgs(State, false));
@@ -1534,467 +1719,467 @@ namespace Waher.Networking.XMPP
 			}
 		}
 
-		private async Task<bool> ParseIncoming(string s)
+		private async Task<bool> ParseIncoming(XmppConnection Connection, string s)
 		{
 			bool Result = true;
 			string Fragment;
 
 			foreach (char ch in s)
 			{
-				switch (this.inputState)
+				switch (Connection.InputState)
 				{
 					case 0:     // Waiting for first <
 						if (ch == '<')
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
-								this.inputState++;
+								Connection.InputState++;
 						}
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 1:     // Waiting for ? or >
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '?')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '>')
 						{
-							this.inputState = 5;
-							this.inputDepth = 1;
+							Connection.InputState = 5;
+							Connection.InputDepth = 1;
 
-							Fragment = this.fragment.ToString();
-							this.fragment.Clear();
-							this.fragmentLength = 0;
+							Fragment = Connection.Fragment.ToString();
+							Connection.Fragment.Clear();
+							Connection.FragmentLength = 0;
 
-							await this.ProcessStream(Fragment);
+							await this.ProcessStream(Connection, Fragment);
 						}
 						break;
 
 					case 2:     // In processing instruction. Waiting for ?>
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 3:     // Waiting for <stream
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '<')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 4:     // Waiting for >
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputState++;
-							this.inputDepth = 1;
+							Connection.InputState++;
+							Connection.InputDepth = 1;
 
-							Fragment = this.fragment.ToString();
-							this.fragment.Clear();
-							this.fragmentLength = 0;
+							Fragment = Connection.Fragment.ToString();
+							Connection.Fragment.Clear();
+							Connection.FragmentLength = 0;
 
-							await this.ProcessStream(Fragment);
+							await this.ProcessStream(Connection, Fragment);
 						}
 						break;
 
 					case 5: // Waiting for start element.
 						if (ch == '<')
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
-								this.inputState++;
+								Connection.InputState++;
 						}
-						else if (this.inputDepth > 1)
+						else if (Connection.InputDepth > 1)
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 						}
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 6: // Second character in tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '/')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '!')
-							this.inputState = 13;
+							Connection.InputState = 13;
 						else
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 7: // Waiting for end of closing tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth--;
-							if (this.inputDepth < 1)
+							Connection.InputDepth--;
+							if (Connection.InputDepth < 1)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
 							{
-								if (this.inputDepth == 1)
+								if (Connection.InputDepth == 1)
 								{
-									Fragment = this.fragment.ToString();
-									this.fragment.Clear();
-									this.fragmentLength = 0;
+									Fragment = Connection.Fragment.ToString();
+									Connection.Fragment.Clear();
+									Connection.FragmentLength = 0;
 
-									if (!await this.ProcessFragment(Fragment))
+									if (!await this.ProcessFragment(Connection, Fragment))
 										Result = false;
 								}
 
-								if (this.inputState > 0)
-									this.inputState = 5;
+								if (Connection.InputState > 0)
+									Connection.InputState = 5;
 							}
 						}
 						break;
 
 					case 8: // Wait for end of start tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth++;
-							this.inputState = 5;
+							Connection.InputDepth++;
+							Connection.InputState = 5;
 						}
 						else if (ch == '/')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch <= ' ')
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 9: // Check for end of childless tag.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							if (this.inputDepth == 1)
+							if (Connection.InputDepth == 1)
 							{
-								Fragment = this.fragment.ToString();
-								this.fragment.Clear();
-								this.fragmentLength = 0;
+								Fragment = Connection.Fragment.ToString();
+								Connection.Fragment.Clear();
+								Connection.FragmentLength = 0;
 
-								if (!await this.ProcessFragment(Fragment))
+								if (!await this.ProcessFragment(Connection, Fragment))
 									Result = false;
 							}
 
-							if (this.inputState != 0)
-								this.inputState = 5;
+							if (Connection.InputState != 0)
+								Connection.InputState = 5;
 						}
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 10:    // Check for attributes.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth++;
-							this.inputState = 5;
+							Connection.InputDepth++;
+							Connection.InputState = 5;
 						}
 						else if (ch == '/')
-							this.inputState--;
+							Connection.InputState--;
 						else if (ch == '"')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '\'')
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 11:    // Double quote attribute.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '"')
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 12:    // Single quote attribute.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '\'')
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					case 13:    // Third character in start of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '[')
-							this.inputState = 18;
+							Connection.InputState = 18;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 14:    // Fourth character in start of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 15:    // In comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 16:    // Second character in end of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 17:    // Third character in end of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState = 5;
+							Connection.InputState = 5;
 						else
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					case 18:    // Fourth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'C')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 19:    // Fifth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'D')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 20:    // Sixth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'A')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 21:    // Seventh character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'T')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 22:    // Eighth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'A')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 23:    // Ninth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '[')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 24:    // In CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == ']')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 25:    // Second character in end of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == ']')
-							this.inputState++;
+							Connection.InputState++;
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 26:    // Third character in end of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState = 5;
+							Connection.InputState = 5;
 						else if (ch != ']')
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					default:
@@ -2005,14 +2190,17 @@ namespace Waher.Networking.XMPP
 			return Result;
 		}
 
-		private async Task ToError()
+		private async Task ToError(XmppConnection Connection)
 		{
-			this.inputState = -1;
+			Connection.InputState = -1;
 
-			if (!(this.client is null))
+			if (!this.IsCurrent(Connection))
+				return;
+
+			if (!(Connection.Client is null))
 			{
-				await this.client.DisposeAsync();
-				this.client = null;
+				this.client = null;     // Events it raises from now on are ignored.
+				await Connection.Client.DisposeAsync();
 			}
 
 			ITextTransportLayer TTL;
@@ -2023,11 +2211,15 @@ namespace Waher.Networking.XMPP
 				await TTL.DisposeAsync();
 			}
 
-			await this.SetState(XmppState.Error);
+			if (Connection == this.connection)
+				await this.SetState(XmppState.Error);
 		}
 
-		private async Task ProcessStream(string Xml)
+		private async Task ProcessStream(XmppConnection Connection, string Xml)
 		{
+			if (!this.IsCurrent(Connection))
+				return;
+
 			try
 			{
 				int i = Xml.IndexOf("?>");
@@ -2061,11 +2253,11 @@ namespace Waher.Networking.XMPP
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				await this.ConnectionError(Connection, ex);
 			}
 		}
 
-		private async Task<bool> ProcessFragment(string Xml)
+		private async Task<bool> ProcessFragment(XmppConnection Connection, string Xml)
 		{
 			XmlDocument Doc;
 			XmlElement E;
@@ -2079,6 +2271,10 @@ namespace Waher.Networking.XMPP
 					E = N as XmlElement;
 					if (E is null)
 						continue;
+
+					// The client can have reconnected while text received earlier was being processed.
+					if (!this.IsCurrent(Connection))
+						return true;
 
 					switch (E.LocalName)
 					{
@@ -2151,6 +2347,11 @@ namespace Waher.Networking.XMPP
 											}
 										}
 
+										// Requests can be received, and responded to, as soon as the resource has been bound, before the
+										// callback, which is called in parallel, has been processed.
+										if (Ok && this.state == XmppState.Binding && this.IsConnectionCallback(Callback))
+											Connection.Negotiated = true;
+
 										await Callback.Raise(this, new IqResultEventArgs(E, Id, To, From, Ok, State));
 									}
 									break;
@@ -2183,7 +2384,7 @@ namespace Waher.Networking.XMPP
 
 						case "features":
 							if (E.FirstChild is null)
-								await this.AdvanceUntilConnected();
+								await this.AdvanceUntilConnected(Connection);
 							else
 							{
 								bool StartTls = false;
@@ -2246,7 +2447,7 @@ namespace Waher.Networking.XMPP
 								if (QuickLogin &&
 									this.allowEncryption &&
 									this.allowQuickLogin &&
-									await this.StartQuickLogin())
+									await this.StartQuickLogin(Connection))
 								{
 									this.upgradeToTls = true;
 									this.performingQuickLogin = true;
@@ -2254,23 +2455,23 @@ namespace Waher.Networking.XMPP
 								}
 								else if (StartTls && this.allowEncryption)
 								{
-									await this.BeginWrite("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>", null, null);
+									await this.BeginWrite(Connection, "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>", null, null);
 									return true;
 								}
 								else if (Auth)
 								{
-									await this.StartAuthentication();
+									await this.StartAuthentication(Connection);
 									return true;
 								}
 								else if (Bind)
 								{
 									await this.SetState(XmppState.Binding);
 									if (string.IsNullOrEmpty(this.resource))
-										await this.SendIqSet(string.Empty, "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>", this.BindResult, null);
+										await this.SendIqSet(string.Empty, "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>", this.BindResult, Connection);
 									else
 									{
 										await this.SendIqSet(string.Empty, "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>" +
-											XML.Encode(this.resource) + "</resource></bind>", this.BindResult, null);
+											XML.Encode(this.resource) + "</resource></bind>", this.BindResult, Connection);
 									}
 									return true;
 								}
@@ -2278,14 +2479,14 @@ namespace Waher.Networking.XMPP
 								{
 									this.createSession = false;
 									await this.SetState(XmppState.RequestingSession);
-									await this.SendIqSet(string.Empty, "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>", this.SessionResult, null);
+									await this.SendIqSet(string.Empty, "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>", this.SessionResult, Connection);
 									return true;
 								}
 								else if (this.authenticationMechanisms.Count > 0 &&
 									(this.state == XmppState.Connecting || this.state == XmppState.StreamNegotiation ||
 									this.state == XmppState.StreamOpened || this.state == XmppState.StartingEncryption))
 								{
-									await this.StartAuthentication();
+									await this.StartAuthentication(Connection);
 									return true;
 								}
 							}
@@ -2301,7 +2502,7 @@ namespace Waher.Networking.XMPP
 								if (this.canRegister && !this.hasRegistered && this.allowedToRegister && !string.IsNullOrEmpty(this.password))
 								{
 									this.hasRegistered = true;
-									await this.SendIqGet(string.Empty, "<query xmlns='" + NamespaceRegister + "'/>", this.RegistrationFormReceived, null);
+									await this.SendIqGet(string.Empty, "<query xmlns='" + NamespaceRegister + "'/>", this.RegistrationFormReceived, Connection);
 									break;
 								}
 								else if (E.FirstChild is null)
@@ -2334,7 +2535,7 @@ namespace Waher.Networking.XMPP
 									await this.SetState(XmppState.Authenticating);
 
 								string Response = this.authenticationMethod.Challenge(E.InnerText, this);
-								await this.BeginWrite("<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>" + Response + "</response>", null, null);
+								await this.BeginWrite(Connection, "<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>" + Response + "</response>", null, null);
 							}
 							break;
 
@@ -2343,7 +2544,7 @@ namespace Waher.Networking.XMPP
 							if (StreamException is SeeOtherHostException SeeOtherHostException)
 							{
 								this.host = SeeOtherHostException.NewHost;
-								this.inputState = -1;
+								Connection.InputState = -1;
 
 								if (!this.disposed)
 								{
@@ -2371,13 +2572,13 @@ namespace Waher.Networking.XMPP
 										this.createSession = false;
 
 										this.presenceSent = false;
-										await this.AdvanceUntilConnected();
+										await this.AdvanceUntilConnected(Connection);
 									}
 									else
 									{
-										this.ResetState(true, true);
+										this.ResetState(Connection, true, true);
 
-										await this.BeginWrite("<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.domain) +
+										await this.BeginWrite(Connection, "<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.domain) +
 											"' version='1.0' xml:lang='" + XML.Encode(this.language) +
 											"' xmlns='" + NamespaceClient + "' xmlns:stream='" + NamespaceStream + "'>", null, null);
 									}
@@ -2394,7 +2595,7 @@ namespace Waher.Networking.XMPP
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				await this.ConnectionError(Connection, ex);
 				return false;
 			}
 
@@ -3356,7 +3557,7 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public event EventHandlerAsync<MessageEventArgs> OnNormalMessage = null;
 
-		private async Task<bool> StartQuickLogin()
+		private async Task<bool> StartQuickLogin(XmppConnection Connection)
 		{
 			if (!(this.authenticationMethod is null))
 				return false;
@@ -3413,12 +3614,12 @@ namespace Waher.Networking.XMPP
 			Xml.Append("'/>");
 
 			await this.SetState(XmppState.StartingEncryption);
-			await this.BeginWrite(Xml.ToString(), null, null);
+			await this.BeginWrite(Connection, Xml.ToString(), null, null);
 
 			return true;
 		}
 
-		private async Task StartAuthentication()
+		private async Task StartAuthentication(XmppConnection Connection)
 		{
 			if (this.authenticationMethod is null)
 			{
@@ -3431,7 +3632,7 @@ namespace Waher.Networking.XMPP
 
 					await this.SetState(XmppState.Authenticating);
 					this.authenticationMethod = new ScramSha256(Nonce);
-					await this.BeginWrite("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='SCRAM-SHA-256'>" +
+					await this.BeginWrite(Connection, "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='SCRAM-SHA-256'>" +
 						Convert.ToBase64String(Data) + "</auth>", null, null);
 				}
 				else if (this.allowScramSHA1 && this.authenticationMechanisms.ContainsKey("SCRAM-SHA-1") &&
@@ -3443,7 +3644,7 @@ namespace Waher.Networking.XMPP
 
 					await this.SetState(XmppState.Authenticating);
 					this.authenticationMethod = new ScramSha1(Nonce);
-					await this.BeginWrite("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='SCRAM-SHA-1'>" +
+					await this.BeginWrite(Connection, "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='SCRAM-SHA-1'>" +
 						Convert.ToBase64String(Data) + "</auth>", null, null);
 				}
 				else if (this.allowDigestMD5 && this.authenticationMechanisms.ContainsKey("DIGEST-MD5") &&
@@ -3451,14 +3652,14 @@ namespace Waher.Networking.XMPP
 				{
 					await this.SetState(XmppState.Authenticating);
 					this.authenticationMethod = new DigestMd5();
-					await this.BeginWrite("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='DIGEST-MD5'/>", null, null);
+					await this.BeginWrite(Connection, "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='DIGEST-MD5'/>", null, null);
 				}
 				else if (this.allowCramMD5 && this.authenticationMechanisms.ContainsKey("CRAM-MD5") &&
 					(string.IsNullOrEmpty(this.passwordHashMethod) || this.passwordHashMethod == "CRAM-MD5"))
 				{
 					await this.SetState(XmppState.Authenticating);
 					this.authenticationMethod = new CramMd5();
-					await this.BeginWrite("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='CRAM-MD5'/>", null, null);
+					await this.BeginWrite(Connection, "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='CRAM-MD5'/>", null, null);
 				}
 				else if (this.allowPlain && this.authenticationMechanisms.ContainsKey("PLAIN") &&
 					(string.IsNullOrEmpty(this.passwordHashMethod) || this.passwordHashMethod == "PLAIN"))
@@ -3477,7 +3678,7 @@ namespace Waher.Networking.XMPP
 					else
 						Pwd = this.passwordHash;
 
-					await this.BeginWrite("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>" +
+					await this.BeginWrite(Connection, "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>" +
 						Convert.ToBase64String(this.encoding.GetBytes("\x00" + this.userName + "\x00" + Pwd)) +
 						"</auth>", null, null);
 				}
@@ -3597,6 +3798,12 @@ namespace Waher.Networking.XMPP
 
 		private async Task Client_OnPaused(object Sender, EventArgs e)
 		{
+			XmppConnection Connection = this.connection;
+			TextTcpClient Client = Connection.Client;
+
+			if (Sender != Client || !this.IsCurrent(Connection))
+				return;
+
 			if (this.upgradeToTls)
 			{
 				this.upgradeToTls = false;
@@ -3605,25 +3812,28 @@ namespace Waher.Networking.XMPP
 				{
 					await this.SetState(XmppState.StartingEncryption);
 #if WINDOWS_UWP
-					await this.client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
+					await Client.UpgradeToTlsAsClient(SocketProtectionLevel.Tls12, this.trustServer);
 #else
-					await this.client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "xmpp-client");
+					await Client.UpgradeToTlsAsClient(this.clientCertificate, Crypto.SecureTls, this.trustServer, "xmpp-client");
 #endif
+					if (!this.IsCurrent(Connection))
+						return;
+
 					bool SendStream = !this.performingQuickLogin;
 
-					this.ResetState(false, SendStream);
-					this.client?.Continue();
+					this.ResetState(Connection, false, SendStream);
+					Client.Continue();
 
 					if (SendStream)
 					{
-						await this.BeginWrite("<?xml version='1.0' encoding='utf-8'?><stream:stream from='" + XML.Encode(this.bareJid) + "' to='" + XML.Encode(this.domain) +
+						await this.BeginWrite(Connection, "<?xml version='1.0' encoding='utf-8'?><stream:stream from='" + XML.Encode(this.bareJid) + "' to='" + XML.Encode(this.domain) +
 							"' version='1.0' xml:lang='" + XML.Encode(this.language) + "' xmlns='" + NamespaceClient + "' xmlns:stream='" +
 							NamespaceStream + "'>", null, null);
 					}
 				}
 				catch (Exception ex)
 				{
-					await this.ConnectionError(ex);
+					await this.ConnectionError(Connection, ex);
 				}
 			}
 		}
@@ -4212,7 +4422,11 @@ namespace Waher.Networking.XMPP
 			if (!(PendingRequest is null))
 				PendingRequest.Xml = IqXml;
 
-			await this.BeginWrite(IqXml, DeliveryCallback, State);
+			// Requests made to log in are part of the negotiation of the connection they are made on.
+			if (this.IsConnectionCallback(Callback))
+				await this.BeginWrite(State as XmppConnection ?? this.connection, IqXml, DeliveryCallback, State);
+			else
+				await this.BeginWrite(IqXml, DeliveryCallback, State);
 
 			return SeqNr;
 		}
@@ -4308,6 +4522,11 @@ namespace Waher.Networking.XMPP
 
 		private async Task RegistrationFormReceived(object Sender, IqResultEventArgs e)
 		{
+			XmppConnection Connection = (XmppConnection)e.State;
+
+			if (!this.IsCurrent(Connection))
+				return;
+
 			if (e.Ok)
 			{
 				foreach (XmlNode N in e.Response.ChildNodes)
@@ -4380,7 +4599,7 @@ namespace Waher.Networking.XMPP
 
 							Xml.Append("</query>");
 
-							await this.SendIqSet(string.Empty, Xml.ToString(), this.RegistrationResultReceived, null);
+							await this.SendIqSet(string.Empty, Xml.ToString(), this.RegistrationResultReceived, Connection);
 						}
 
 						return;
@@ -4410,7 +4629,7 @@ namespace Waher.Networking.XMPP
 			RegistrationForm.SerializeSubmit(Xml);
 			Xml.Append("</query>");
 
-			await this.SendIqSet(e.From, Xml.ToString(), this.RegistrationResultReceived, null);
+			await this.SendIqSet(e.From, Xml.ToString(), this.RegistrationResultReceived, this.connection);
 		}
 
 		private Task CancelRegistrationForm(object _, DataForm RegistrationForm)
@@ -4424,7 +4643,7 @@ namespace Waher.Networking.XMPP
 			RegistrationForm.SerializeCancel(Xml);
 			Xml.Append("</query>");
 
-			return this.SendIqSet(e.From, Xml.ToString(), this.RegistrationFormCancelled, null);
+			return this.SendIqSet(e.From, Xml.ToString(), this.RegistrationFormCancelled, this.connection);
 		}
 
 		/// <summary>
@@ -4438,10 +4657,15 @@ namespace Waher.Networking.XMPP
 
 		private Task RegistrationResultReceived(object Sender, IqResultEventArgs e)
 		{
+			XmppConnection Connection = (XmppConnection)e.State;
+
+			if (!this.IsCurrent(Connection))
+				return Task.CompletedTask;
+
 			if (e.Ok)
 			{
 				this.authenticationMethod = null;
-				return this.StartAuthentication();
+				return this.StartAuthentication(Connection);
 			}
 			else
 				return this.ConnectionError(e.StanzaError ?? new XmppException("Unable to register new account.", e.Response));
@@ -4449,6 +4673,11 @@ namespace Waher.Networking.XMPP
 
 		private Task BindResult(object Sender, IqResultEventArgs e)
 		{
+			XmppConnection Connection = (XmppConnection)e.State;
+
+			if (!this.IsCurrent(Connection))
+				return Task.CompletedTask;
+
 			if (e.Ok)
 			{
 				foreach (XmlNode N in e.Response.ChildNodes)
@@ -4474,7 +4703,7 @@ namespace Waher.Networking.XMPP
 									}
 								}
 
-								return this.AdvanceUntilConnected();
+								return this.AdvanceUntilConnected(Connection);
 							}
 						}
 					}
@@ -4486,8 +4715,13 @@ namespace Waher.Networking.XMPP
 
 		private Task SessionResult(object Sender, IqResultEventArgs e)
 		{
+			XmppConnection Connection = (XmppConnection)e.State;
+
+			if (!this.IsCurrent(Connection))
+				return Task.CompletedTask;
+
 			if (e.Ok)
-				return this.AdvanceUntilConnected();
+				return this.AdvanceUntilConnected(Connection);
 			else
 				return this.ConnectionError(e.StanzaError ?? new XmppException("Unable to create session.", e.Response));
 		}
@@ -4644,18 +4878,24 @@ namespace Waher.Networking.XMPP
 			set => this.requestRosterOnStartup = value;
 		}
 
-		private async Task AdvanceUntilConnected()
+		private async Task AdvanceUntilConnected(XmppConnection Connection)
 		{
+			// The connection can have been closed, or replaced by a new one, during the login.
+			if (!this.IsCurrent(Connection))
+				return;
+
+			Connection.Negotiated = true;
+
 			if (this.createSession)
 			{
 				this.createSession = false;
 				await this.SetState(XmppState.RequestingSession);
-				await this.SendIqSet(string.Empty, "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>", this.SessionResult, null);
+				await this.SendIqSet(string.Empty, "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>", this.SessionResult, Connection);
 			}
 			else if (!this.hasRoster && this.requestRosterOnStartup)
 			{
 				await this.SetState(XmppState.FetchingRoster);
-				await this.SendIqGet(string.Empty, "<query xmlns='" + NamespaceRoster + "'/>", this.RosterResult, null);
+				await this.SendIqGet(string.Empty, "<query xmlns='" + NamespaceRoster + "'/>", this.RosterResult, Connection);
 			}
 			else if (!this.presenceSent)
 			{
@@ -4674,10 +4914,10 @@ namespace Waher.Networking.XMPP
 					}
 					catch (Exception ex)
 					{
-						await this.ConnectionError(ex);
+						await this.ConnectionError(Connection, ex);
 					}
 
-					await this.AdvanceUntilConnected();
+					await this.AdvanceUntilConnected(Connection);
 				}
 			}
 			else
@@ -4699,9 +4939,13 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public event EventHandlerAsync OnConnectionPresence = null;
 
-		private async Task RosterResult(object Client, IqResultEventArgs e)
+		private async Task RosterResult(object Sender, IqResultEventArgs e)
 		{
+			XmppConnection Connection = (XmppConnection)e.State;
 			RosterItem Item;
+
+			if (!this.IsCurrent(Connection))
+				return;
 
 			this.hasRoster = true;
 
@@ -4735,7 +4979,7 @@ namespace Waher.Networking.XMPP
 			else
 				await this.Error(this, e.StanzaError ?? new XmppException("Unable to fetch roster.", e.Response));
 
-			await this.AdvanceUntilConnected();
+			await this.AdvanceUntilConnected(Connection);
 		}
 
 		/// <summary>
@@ -5147,14 +5391,15 @@ namespace Waher.Networking.XMPP
 			await Result.Task;
 		}
 
-		private async Task PresenceSent(object Sender, EventArgs e)
+		private async Task PresenceSent(object Sender, DeliveryEventArgs e)
 		{
 			try
 			{
-				if (!this.presenceSent)
+				// The client is not logged in if the presence was sent on an old connection, or could not be sent.
+				if (!this.presenceSent && e.Ok && !this.FromOldClient(Sender))
 				{
 					this.presenceSent = true;
-					await this.AdvanceUntilConnected();
+					await this.AdvanceUntilConnected(this.connection);
 				}
 			}
 			catch (Exception ex)
@@ -7419,7 +7664,9 @@ namespace Waher.Networking.XMPP
 							{
 								// A retry is written only when the stream can carry it. Otherwise it is used up, and the
 								// request times out, or is reported lost when the client reconnects.
-								if (this.CanSendStanzas || this.IsConnectionRequest(Request))
+								if (this.IsConnectionRequest(Request))
+									await this.BeginWrite(Request.State as XmppConnection ?? this.connection, Request.Xml, null, null);
+								else if (this.CanSendStanzas)
 									await this.BeginWrite(Request.Xml, null, null);
 							}
 							else

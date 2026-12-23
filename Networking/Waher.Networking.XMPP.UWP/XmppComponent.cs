@@ -45,11 +45,10 @@ namespace Waher.Networking.XMPP
 		private readonly IqResponses responses = new IqResponses(TimeSpan.FromMinutes(1));
 		private Cache<string, uint> pendingPresenceRequests;
 		private TextTcpClient client = null;
+		private XmppConnection connection = new XmppConnection(null);
 		private Timer secondTimer = null;
 		private DateTime nextPing = DateTime.MinValue;
 		private readonly UTF8Encoding encoding = new UTF8Encoding(false, false);
-		private readonly StringBuilder fragment = new StringBuilder();
-		private int fragmentLength = 0;
 		private XmppState state;
 		private readonly Random gen = new Random();
 		private readonly object synchObject = new object();
@@ -65,8 +64,6 @@ namespace Waher.Networking.XMPP
 		private uint seqnr = 0;
 		private readonly int port;
 		private int keepAliveSeconds = KeepAliveTimeSeconds;
-		private int inputState = 0;
-		private int inputDepth = 0;
 		private int defaultRetryTimeout = 15000;
 		private int defaultNrRetries = 5;
 		private int defaultMaxRetryTimeout = int.MaxValue;
@@ -114,7 +111,7 @@ namespace Waher.Networking.XMPP
 
 		private async void Connect()
 		{
-			TextTcpClient Client = null;
+			XmppConnection Connection = null;
 
 			this.State = XmppState.Connecting;
 			this.pingResponse = true;
@@ -123,10 +120,25 @@ namespace Waher.Networking.XMPP
 
 			try
 			{
+				TextTcpClient Client = new TextTcpClient(this.encoding, true);
+				TextTcpClient Replaced;
+
+				Connection = new XmppConnection(Client);
+
+				lock (this.synchObject)
+				{
+					Replaced = this.client;
+					this.connection = Connection;
+					this.client = Client;
+				}
+
+				// The previous client has already been disposed. If another has been created since then, as the component is
+				// being reconnected in several places at the same time, it is disposed here.
+				Replaced?.DisposeWhenDone();
+
 				// Reset before the stream header is sent, as the response is processed as soon as it is received.
 				this.ResetState();
 
-				this.client = Client = new TextTcpClient(this.encoding, true);
 				Client.OnTextReceived += this.OnReceived;
 				Client.OnTextSent += this.OnSent;
 				Client.OnError += this.Error;
@@ -136,26 +148,31 @@ namespace Waher.Networking.XMPP
 
 				// If the component reconnected, or was disposed, while connecting, the client has been replaced. The
 				// outcome of this attempt must then affect neither the component nor its new connection.
-				if (Client != this.client)
+				if (!this.IsCurrent(Connection))
+				{
+					Client.DisposeWhenDone();
 					return;
+				}
 
 				if (Connected)
 				{
 					this.State = XmppState.StreamNegotiation;
 
-					await this.BeginWrite("<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.componentSubDomain) +
+					await this.BeginWrite(Connection, "<?xml version='1.0' encoding='utf-8'?><stream:stream to='" + XML.Encode(this.componentSubDomain) +
 						"' xmlns='jabber:component:accept' xmlns:stream='" + XmppClient.NamespaceStream + "'>", null, null);
 				}
 				else
 				{
-					await this.ConnectionError(new System.Exception("Unable to connect to " + this.host + ":" + this.port.ToString()));
+					await this.ConnectionError(Connection, new System.Exception("Unable to connect to " + this.host + ":" + this.port.ToString()));
 					return;
 				}
 			}
 			catch (Exception ex)
 			{
-				if (Client is null || Client == this.client)
+				if (Connection is null)
 					await this.ConnectionError(ex);
+				else
+					await this.ConnectionError(Connection, ex);
 			}
 		}
 
@@ -183,9 +200,6 @@ namespace Waher.Networking.XMPP
 
 		private void ResetState()
 		{
-			this.inputState = 0;
-			this.inputDepth = 0;
-
 			PendingRequest[] LostRequests;
 
 			lock (this.synchObject)
@@ -282,14 +296,31 @@ namespace Waher.Networking.XMPP
 			}
 		}
 
+		/// <summary>
+		/// Reports an error that occurred on a connection. If the connection is no longer used, the error is ignored.
+		/// </summary>
+		/// <param name="Connection">Connection on which the error occurred.</param>
+		/// <param name="ex">Exception describing the error.</param>
+		private async Task ConnectionError(XmppConnection Connection, Exception ex)
+		{
+			if (this.IsCurrent(Connection))
+				await this.ConnectionError(ex);
+		}
+
 		private async Task ConnectionError(Exception ex)
 		{
+			XmppConnection Connection = this.connection;
+
 			await this.OnConnectionError.Raise(this, ex, false);
 			await this.Error(this, ex);
 
-			this.inputState = -1;
-			await this.DisposeClient();
-			this.State = XmppState.Error;
+			// An event handler can already have made a new connection, which must not be closed.
+			if (Connection == this.connection)
+			{
+				Connection.InputState = -1;
+				await this.DisposeClient();
+				this.State = XmppState.Error;
+			}
 		}
 
 		/// <summary>
@@ -302,6 +333,16 @@ namespace Waher.Networking.XMPP
 		private bool FromOldClient(object Sender)
 		{
 			return Sender is TextTcpClient Client && Client != this.client;
+		}
+
+		/// <summary>
+		/// Checks if a connection is still used, i.e. that it has neither been closed, nor replaced by a new connection.
+		/// </summary>
+		/// <param name="Connection">Connection.</param>
+		/// <returns>If the connection is still used.</returns>
+		private bool IsCurrent(XmppConnection Connection)
+		{
+			return Connection == this.connection && Connection.Client == this.client;
 		}
 
 		private Task Client_OnDisconnected(object Sender, EventArgs e)
@@ -346,7 +387,9 @@ namespace Waher.Networking.XMPP
 
 		private async Task<bool> OnReceived(object Sender, string Text)
 		{
-			if (this.FromOldClient(Sender))
+			XmppConnection Connection = this.connection;
+
+			if (Sender != Connection.Client || !this.IsCurrent(Connection))
 				return false;
 
 			if (this.openBracketReceived)
@@ -359,7 +402,7 @@ namespace Waher.Networking.XMPP
 			else
 				this.ReceiveText(Text);
 
-			return await this.ParseIncoming(Text);
+			return await this.ParseIncoming(Connection, Text);
 		}
 
 		/// <summary>
@@ -390,6 +433,11 @@ namespace Waher.Networking.XMPP
 			get => this.state;
 			internal set
 			{
+				// A component being disposed only goes offline. It is not an error, for instance, that the server closes its
+				// stream in response to the component closing the connection.
+				if (this.disposed && value != XmppState.Offline)
+					return;
+
 				if (this.state != value)
 				{
 					this.state = value;
@@ -468,6 +516,11 @@ namespace Waher.Networking.XMPP
 		/// <see cref="HardOffline"/>, and the component keeps what it needs to reconnect.</param>
 		private async Task CleanUp(bool Disposing)
 		{
+			XmppConnection Connection = this.connection;
+
+			this.secondTimer?.Dispose();
+			this.secondTimer = null;
+
 			this.State = XmppState.Offline;
 
 			if (!(this.outputQueue is null))
@@ -515,10 +568,10 @@ namespace Waher.Networking.XMPP
 			else
 				this.pendingPresenceRequests?.Clear();
 
-			this.secondTimer?.Dispose();
-			this.secondTimer = null;
-
-			await this.DisposeClient();
+			// An event handler can already have reconnected a component that has been turned hard-offline. The new
+			// connection must then not be closed.
+			if (Disposing || Connection == this.connection)
+				await this.DisposeClient();
 
 			if (Disposing)
 				this.responses.Dispose();
@@ -550,7 +603,33 @@ namespace Waher.Networking.XMPP
 			this.Connect();
 		}
 
+		/// <summary>
+		/// Writes XML on the current connection. Nothing is written if its stream has not been negotiated. This happens if
+		/// the component has reconnected while a request received on an old connection was being processed. The response is
+		/// then returned if the request is sent again.
+		/// </summary>
+		/// <param name="Xml">XML to write.</param>
+		/// <param name="Callback">Method to call when XML has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
 		private async Task BeginWrite(string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			XmppConnection Connection = this.connection;
+
+			if (Connection.Negotiated)
+				await this.BeginWrite(Connection, Xml, Callback, State);
+			else if (!(Callback is null))
+				await Callback.Raise(this, new DeliveryEventArgs(State, false));
+		}
+
+		/// <summary>
+		/// Writes XML on a given connection. Used directly for XML that is part of the stream negotiation, as it must not be
+		/// written on a new connection, if the component has reconnected.
+		/// </summary>
+		/// <param name="Connection">Connection to write to.</param>
+		/// <param name="Xml">XML to write.</param>
+		/// <param name="Callback">Method to call when XML has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		private async Task BeginWrite(XmppConnection Connection, string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
 			if (string.IsNullOrEmpty(Xml))
 			{
@@ -559,11 +638,11 @@ namespace Waher.Networking.XMPP
 			}
 			else
 			{
-				TextTcpClient Client = this.client;
+				TextTcpClient Client = this.IsCurrent(Connection) ? Connection.Client : null;
 
 				if (Client is null)
 				{
-					// The component is disposed, or not connected. The callback is still called, so
+					// The component is disposed, not connected, or has reconnected. The callback is still called, so
 					// that a sender waiting for it is not left waiting.
 					if (!(Callback is null))
 						await Callback.Raise(this, new DeliveryEventArgs(State, false));
@@ -576,458 +655,458 @@ namespace Waher.Networking.XMPP
 			}
 		}
 
-		private async Task<bool> ParseIncoming(string s)
+		private async Task<bool> ParseIncoming(XmppConnection Connection, string s)
 		{
 			bool Result = true;
 
 			foreach (char ch in s)
 			{
-				switch (this.inputState)
+				switch (Connection.InputState)
 				{
 					case 0:     // Waiting for first <
 						if (ch == '<')
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
-								this.inputState++;
+								Connection.InputState++;
 						}
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 1:     // Waiting for ? or >
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '?')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '>')
 						{
-							this.inputState = 5;
-							this.inputDepth = 1;
-							await this.ProcessStream(this.fragment.ToString());
-							this.fragment.Clear();
-							this.fragmentLength = 0;
+							Connection.InputState = 5;
+							Connection.InputDepth = 1;
+							await this.ProcessStream(Connection, Connection.Fragment.ToString());
+							Connection.Fragment.Clear();
+							Connection.FragmentLength = 0;
 						}
 						break;
 
 					case 2:     // In processing instruction. Waiting for ?>
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 3:     // Waiting for <stream
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '<')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 4:     // Waiting for >
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputState++;
-							this.inputDepth = 1;
-							await this.ProcessStream(this.fragment.ToString());
-							this.fragment.Clear();
-							this.fragmentLength = 0;
+							Connection.InputState++;
+							Connection.InputDepth = 1;
+							await this.ProcessStream(Connection, Connection.Fragment.ToString());
+							Connection.Fragment.Clear();
+							Connection.FragmentLength = 0;
 						}
 						break;
 
 					case 5: // Waiting for start element.
 						if (ch == '<')
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
-								this.inputState++;
+								Connection.InputState++;
 						}
-						else if (this.inputDepth > 1)
+						else if (Connection.InputDepth > 1)
 						{
-							this.fragment.Append(ch);
-							if (++this.fragmentLength > MaxFragmentSize)
+							Connection.Fragment.Append(ch);
+							if (++Connection.FragmentLength > MaxFragmentSize)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 						}
 						else if (ch > ' ')
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 6: // Second character in tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '/')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '!')
-							this.inputState = 13;
+							Connection.InputState = 13;
 						else
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 7: // Waiting for end of closing tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth--;
-							if (this.inputDepth < 1)
+							Connection.InputDepth--;
+							if (Connection.InputDepth < 1)
 							{
-								await this.ToError();
+								await this.ToError(Connection);
 								return false;
 							}
 							else
 							{
-								if (this.inputDepth == 1)
+								if (Connection.InputDepth == 1)
 								{
-									if (!await this.ProcessFragment(this.fragment.ToString()))
+									if (!await this.ProcessFragment(Connection, Connection.Fragment.ToString()))
 										Result = false;
 
-									this.fragment.Clear();
-									this.fragmentLength = 0;
+									Connection.Fragment.Clear();
+									Connection.FragmentLength = 0;
 								}
 
-								if (this.inputState > 0)
-									this.inputState = 5;
+								if (Connection.InputState > 0)
+									Connection.InputState = 5;
 							}
 						}
 						break;
 
 					case 8: // Wait for end of start tag
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth++;
-							this.inputState = 5;
+							Connection.InputDepth++;
+							Connection.InputState = 5;
 						}
 						else if (ch == '/')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch <= ' ')
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 9: // Check for end of childless tag.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							if (this.inputDepth == 1)
+							if (Connection.InputDepth == 1)
 							{
-								if (!await this.ProcessFragment(this.fragment.ToString()))
+								if (!await this.ProcessFragment(Connection, Connection.Fragment.ToString()))
 									Result = false;
 
-								this.fragment.Clear();
-								this.fragmentLength = 0;
+								Connection.Fragment.Clear();
+								Connection.FragmentLength = 0;
 							}
 
-							if (this.inputState != 0)
-								this.inputState = 5;
+							if (Connection.InputState != 0)
+								Connection.InputState = 5;
 						}
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 10:    // Check for attributes.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
 						{
-							this.inputDepth++;
-							this.inputState = 5;
+							Connection.InputDepth++;
+							Connection.InputState = 5;
 						}
 						else if (ch == '/')
-							this.inputState--;
+							Connection.InputState--;
 						else if (ch == '"')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '\'')
-							this.inputState += 2;
+							Connection.InputState += 2;
 						break;
 
 					case 11:    // Double quote attribute.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '"')
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 12:    // Single quote attribute.
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '\'')
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					case 13:    // Third character in start of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else if (ch == '[')
-							this.inputState = 18;
+							Connection.InputState = 18;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 14:    // Fourth character in start of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 15:    // In comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 16:    // Second character in end of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '-')
-							this.inputState++;
+							Connection.InputState++;
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 17:    // Third character in end of comment
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState = 5;
+							Connection.InputState = 5;
 						else
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					case 18:    // Fourth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'C')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 19:    // Fifth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'D')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 20:    // Sixth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'A')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 21:    // Seventh character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'T')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 22:    // Eighth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == 'A')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 23:    // Ninth character in start of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '[')
-							this.inputState++;
+							Connection.InputState++;
 						else
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						break;
 
 					case 24:    // In CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == ']')
-							this.inputState++;
+							Connection.InputState++;
 						break;
 
 					case 25:    // Second character in end of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == ']')
-							this.inputState++;
+							Connection.InputState++;
 						else
-							this.inputState--;
+							Connection.InputState--;
 						break;
 
 					case 26:    // Third character in end of CDATA
-						this.fragment.Append(ch);
-						if (++this.fragmentLength > MaxFragmentSize)
+						Connection.Fragment.Append(ch);
+						if (++Connection.FragmentLength > MaxFragmentSize)
 						{
-							await this.ToError();
+							await this.ToError(Connection);
 							return false;
 						}
 						else if (ch == '>')
-							this.inputState = 5;
+							Connection.InputState = 5;
 						else if (ch != ']')
-							this.inputState -= 2;
+							Connection.InputState -= 2;
 						break;
 
 					default:
@@ -1038,15 +1117,24 @@ namespace Waher.Networking.XMPP
 			return Result;
 		}
 
-		private async Task ToError()
+		private async Task ToError(XmppConnection Connection)
 		{
-			this.inputState = -1;
+			Connection.InputState = -1;
+
+			if (!this.IsCurrent(Connection))
+				return;
+
 			await this.DisposeClient();
-			this.State = XmppState.Error;
+
+			if (Connection == this.connection)
+				this.State = XmppState.Error;
 		}
 
-		private async Task ProcessStream(string Xml)
+		private async Task ProcessStream(XmppConnection Connection, string Xml)
 		{
+			if (!this.IsCurrent(Connection))
+				return;
+
 			try
 			{
 				int i = Xml.IndexOf("?>");
@@ -1072,7 +1160,7 @@ namespace Waher.Networking.XMPP
 				string From = XML.Attribute(Stream, "from");
 
 				if (From != this.componentSubDomain)
-					await this.ConnectionError(new System.Exception("Invalid component address."));
+					await this.ConnectionError(Connection, new System.Exception("Invalid component address."));
 				else
 				{
 					this.State = XmppState.StreamOpened;
@@ -1080,16 +1168,16 @@ namespace Waher.Networking.XMPP
 					string s = this.streamId + this.sharedSecret;
 					byte[] Data = System.Text.Encoding.UTF8.GetBytes(s);
 
-					await this.BeginWrite("<handshake>" + Hashes.ComputeSHA1HashString(Data) + "</handshake>", null, null);
+					await this.BeginWrite(Connection, "<handshake>" + Hashes.ComputeSHA1HashString(Data) + "</handshake>", null, null);
 				}
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				await this.ConnectionError(Connection, ex);
 			}
 		}
 
-		private async Task<bool> ProcessFragment(string Xml)
+		private async Task<bool> ProcessFragment(XmppConnection Connection, string Xml)
 		{
 			XmlDocument Doc;
 			XmlElement E;
@@ -1103,6 +1191,10 @@ namespace Waher.Networking.XMPP
 					E = N as XmlElement;
 					if (E is null)
 						continue;
+
+					// The component can have reconnected while text received earlier was being processed.
+					if (!this.IsCurrent(Connection))
+						return true;
 
 					switch (E.LocalName)
 					{
@@ -1184,7 +1276,7 @@ namespace Waher.Networking.XMPP
 							if (StreamException is SeeOtherHostException SeeOther)
 							{
 								this.host = SeeOther.NewHost;
-								this.inputState = -1;
+								Connection.InputState = -1;
 
 								this.Information("Reconnecting to " + this.host);
 
@@ -1196,6 +1288,7 @@ namespace Waher.Networking.XMPP
 								throw StreamException;
 
 						case "handshake":
+							Connection.Negotiated = true;
 							this.State = XmppState.Connected;
 							this.notConnectedAtLastCheck = false;
 
@@ -1212,7 +1305,7 @@ namespace Waher.Networking.XMPP
 			}
 			catch (Exception ex)
 			{
-				await this.ConnectionError(ex);
+				await this.ConnectionError(Connection, ex);
 				return false;
 			}
 

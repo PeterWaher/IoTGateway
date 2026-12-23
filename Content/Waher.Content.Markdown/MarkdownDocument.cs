@@ -5862,7 +5862,7 @@ namespace Waher.Content.Markdown
 		/// <summary>
 		/// Requered user privileges to display page.
 		/// </summary>
-		public string[] Privileges => this.GetMetaData("Privileges");
+		public string[] Privileges => this.GetMetaData("Privilege");
 
 		/// <summary>
 		/// Tries to get the number of a footnote, given its key.

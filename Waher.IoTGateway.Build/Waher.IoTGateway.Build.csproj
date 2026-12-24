@@ -111,4 +111,40 @@
 		<Exec Command="IoTGateway\Utilities\Waher.Utility.Install\bin\$(Configuration)\PublishOutput\win-x86\Waher.Utility.Install.exe -p IoTGateway.Linux.package -m IoTGateway\Waher.IoTGateway.Svc\bin\$(Configuration)\PublishOutputLinux\Waher.IoTGateway.Svc.Linux.manifest" WorkingDirectory="..\.."/>
 	</Target>
 
+	<Target Name="BuildWpfClientSetup">
+		<!-- Publishes the Simple IoT Client as a ClickOnce installation, using the ClickOnceProfile publish profile. Requires
+		     MSBuild.exe, and that the BuildSetup target has been built first. The version number is the time of the build
+		     (1.yy.MMdd.HHmm, UTC), since installed clients only update themselves if the version number increases. -->
+
+		<PropertyGroup>
+			<WpfClientVersion>$([System.Version]::Parse($([System.DateTime]::UtcNow.ToString('1.yy.MMdd.HHmm'))))</WpfClientVersion>
+			<WpfClientOutput>..\Clients\Waher.Client.WPF\bin\$(Configuration)\ClickOnce</WpfClientOutput>
+			<WpfClientTemp>..\Clients\Waher.Client.WPF\obj\$(Configuration)\ClickOnce</WpfClientTemp>
+		</PropertyGroup>
+
+		<RemoveDir Directories="$(WpfClientOutput);$(WpfClientTemp)"/>
+
+		<!-- PublishDir receives the program, ClickOncePublishDir the files used by the installation. -->
+
+		<MSBuild Projects="..\Clients\Waher.Client.WPF\Waher.Client.WPF.csproj" Targets="Restore"
+						 Properties="Configuration=$(Configuration);PublishProfile=ClickOnceProfile"/>
+		<MSBuild Projects="..\Clients\Waher.Client.WPF\Waher.Client.WPF.csproj" Targets="Publish"
+						 Properties="Configuration=$(Configuration);PublishProfile=ClickOnceProfile;ApplicationVersion=$(WpfClientVersion);PublishDir=obj\$(Configuration)\ClickOnce\Program\;ClickOncePublishDir=obj\$(Configuration)\ClickOnce\Publish\"/>
+
+		<!-- UploadWpfClient.bat uploads the files one by one, without folders. All files must therefore be in the same folder. -->
+
+		<ItemGroup>
+			<WpfClientFile Include="$(WpfClientTemp)\Publish\Application Files\*\*.*"/>
+			<WpfClientFileInFolder Include="$(WpfClientTemp)\Publish\Application Files\*\*\**\*.*"/>
+		</ItemGroup>
+
+		<Error Condition="'@(WpfClientFileInFolder)'!=''" Text="The installation of the Simple IoT Client must not contain files in folders: @(WpfClientFileInFolder->'%(Filename)%(Extension)', ', ')"/>
+
+		<Copy SourceFiles="@(WpfClientFile)" DestinationFolder="$(WpfClientOutput)"/>
+		<Copy SourceFiles="$(WpfClientTemp)\Publish\setup.exe" DestinationFiles="$(WpfClientOutput)\IoTClientSetup.exe"/>
+		<UpdateManifest InputManifest="$(WpfClientTemp)\Publish\Waher.Client.WPF.application" OutputManifest="$(WpfClientOutput)\Waher.Client.WPF.application"
+										ApplicationManifest="$(WpfClientOutput)\Waher.Client.WPF.dll.manifest" ApplicationPath="Waher.Client.WPF.dll.manifest"
+										TargetFrameworkVersion="$(TargetFrameworkVersion)"/>
+	</Target>
+
 </Project>

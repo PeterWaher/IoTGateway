@@ -10,9 +10,9 @@ namespace Waher.Networking.HTTP
 	public class PreconditionFailedException : HttpException
 	{
 		/// <summary>
-		/// 411
+		/// 412
 		/// </summary>
-		public const int Code = 411;
+		public const int Code = 412;
 
 		/// <summary>
 		/// Precondition Failed

@@ -702,7 +702,7 @@ namespace Waher.Networking.HTTP
 			{
 				Response = Response,
 				Request = Request,
-				f = f ?? File.Open(FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
+				f = f ?? OpenForSending(FullPath),
 				Next = null,
 				Boundary = null,
 				ContentType = null,
@@ -735,6 +735,17 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
+		/// <summary>
+		/// Opens a file that will be sent to a client. The file can be replaced or deleted while it is being sent.
+		/// The client still gets the complete version of the file that was opened.
+		/// </summary>
+		/// <param name="FullPath">Full path of file.</param>
+		/// <returns>File stream.</returns>
+		private static FileStream OpenForSending(string FullPath)
+		{
+			return File.Open(FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		}
+
 		private CacheRec CheckCacheHeaders(string FullPath, DateTime LastModified, HttpRequest Request)
 		{
 			string CacheKey = FullPath.ToLower();
@@ -761,6 +772,9 @@ namespace Waher.Networking.HTTP
 					LastModified = LastModified,
 					IsDynamic = false
 				};
+
+				// The file cannot be replaced while its ETag is being computed. Otherwise, the new version
+				// could be sent with the ETag of the previous version.
 
 				using (FileStream fs = File.Open(FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
 				{
@@ -1064,7 +1078,7 @@ namespace Waher.Networking.HTTP
 				if (Acceptable && !(Converter is null))
 				{
 					Stream f2 = null;
-					Stream f = File.Open(FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+					Stream f = OpenForSending(FullPath);
 					bool Ok = false;
 
 					try
@@ -1308,22 +1322,26 @@ namespace Waher.Networking.HTTP
 			{
 				HttpRequestHeader Header = Request.Header;
 				DateTime LastModified = File.GetLastWriteTimeUtc(FullPath);
-				DateTimeOffset? Limit;
 				CacheRec Rec;
-
-				if (!(Header.IfRange is null) && (Limit = Header.IfRange.Timestamp).HasValue &&
-					!LessOrEqual(LastModified, Limit.Value.ToUniversalTime()))
-				{
-					Response.StatusCode = 200;
-					Response.StatusMessage = "OK";
-					await this.GET(Request, Response);    // No ranged request.
-					return;
-				}
 
 				Rec = this.CheckCacheHeaders(FullPath, LastModified, Request);
 				if (Rec is null)
 				{
 					await Response.SendResponse(new NotModifiedException());
+					return;
+				}
+
+				if (!(Header.IfMatch is null) && !IsSameVersion(Header.IfMatch, Rec.ETag))
+				{
+					await Response.SendResponse(new PreconditionFailedException("The file has been replaced."));
+					return;
+				}
+
+				if (!(Header.IfRange is null) && !IsSameVersion(Header.IfRange, LastModified, Rec.ETag))
+				{
+					Response.StatusCode = 200;
+					Response.StatusMessage = "OK";
+					await this.GET(Request, Response);    // No ranged request.
 					return;
 				}
 
@@ -1343,7 +1361,7 @@ namespace Waher.Networking.HTTP
 					Response = Response,
 					Request = Request,
 					FullPath = FullPath,
-					f = AcceptableResponse.Stream ?? File.Open(FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
+					f = AcceptableResponse.Stream ?? OpenForSending(FullPath),
 					SetLastModified = AcceptableResponse.LastModifiedUpdated ? (DateTime?)LastModified : null
 				};
 
@@ -1420,6 +1438,43 @@ namespace Waher.Networking.HTTP
 			}
 			else
 				await this.RaiseFileNotFound(FullPath, Request, Response);
+		}
+
+		/// <summary>
+		/// Checks if a client that has received a part of a file, has received it from the current version of the file.
+		/// If not, the parts do not belong together.
+		/// </summary>
+		/// <param name="IfRange">If-Range header, containing the timestamp or the ETag of the version the client has.</param>
+		/// <param name="LastModified">When the file was last modified.</param>
+		/// <param name="ETag">ETag of the file.</param>
+		/// <returns>If the client has a part of the current version of the file.</returns>
+		private static bool IsSameVersion(HttpFieldIfRange IfRange, DateTime LastModified, string ETag)
+		{
+			DateTimeOffset? Limit = IfRange.Timestamp;
+
+			if (Limit.HasValue)
+				return LessOrEqual(LastModified, Limit.Value.ToUniversalTime());
+			else
+				return IfRange.Value.Trim('"') == ETag;
+		}
+
+		/// <summary>
+		/// Checks if a client that has received a part of a file, has received it from the current version of the file.
+		/// If not, the parts do not belong together.
+		/// </summary>
+		/// <param name="IfMatch">If-Match header, containing the ETags of the versions the client has, or an asterisk (*).</param>
+		/// <param name="ETag">ETag of the file.</param>
+		/// <returns>If the client has a part of the current version of the file.</returns>
+		private static bool IsSameVersion(HttpFieldIfMatch IfMatch, string ETag)
+		{
+			foreach (string Value in IfMatch.Value.Split(','))
+			{
+				string s = Value.Trim().Trim('"');
+				if (s == ETag || s == "*")
+					return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>

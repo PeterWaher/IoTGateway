@@ -2477,7 +2477,7 @@ The following functions return HTTP client error responses back to he client:
 | `MisdirectedRequest(Content)`	        |  421 | Returns the Misdirected Request client error message back to the client.           |
 | `NotAcceptable(Content)`			    |  406 | Returns the Not Acceptable client error message back to the client.                |
 | `NotFound(Content)`				    |  404 | Returns the Not Found client error message back to the client.                     |
-| `PreconditionFailed(Content)`	        |  411 | Returns the Precondition Failed client error message back to the client.           |
+| `PreconditionFailed(Content)`	        |  412 | Returns the Precondition Failed client error message back to the client.           |
 | `PreconditionRequired(Content)`	    |  428 | Returns the Precondition Required client error message back to the client.         |
 | `RangeNotSatisfiable(Content)`	    |  416 | Returns the Range Not Satisfiable client error message back to the client.         |
 | `RequestTimeout(Content)`		        |  408 | Returns the Request Timeout client error message back to the client.               |

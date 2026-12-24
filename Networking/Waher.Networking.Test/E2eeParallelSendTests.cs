@@ -428,7 +428,7 @@ namespace Waher.Networking.Test
 		/// Creates two TCP clients connected to each other. The buffers of the sockets are small, to
 		/// fill up the output queues of the clients faster.
 		/// </summary>
-		private static async Task<(BinaryTcpClient, BinaryTcpClient)> ConnectTcp()
+		internal static async Task<(BinaryTcpClient, BinaryTcpClient)> ConnectTcp()
 		{
 			using TcpListener Listener = new(IPAddress.Loopback, 0);
 

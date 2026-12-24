@@ -77,6 +77,30 @@ namespace Waher.Networking.E2ee
 		}
 
 		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
+		/// <param name="MinSecurityStrength">Minimum security strength.</param>
+		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
+			bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret,
+				DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
+				SignedTransfers, true, Sniffers)
+		{
+		}
+
+		/// <summary>
 		/// End-to-End encrypted communication layer.
 		/// </summary>
 		/// <param name="BinaryTransport">Binary transport layer.</param>
@@ -99,6 +123,31 @@ namespace Waher.Networking.E2ee
 				  DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
 				  new Type[] { typeof(EllipticCurveEndpoint), typeof(ModuleLatticeEndpoint) },
 				  SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
+		/// <param name="MinSecurityStrength">Minimum security strength.</param>
+		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
+		/// <param name="OnlyIfDerivedFrom">Only return endpoints derived from these types.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
+			Type[] OnlyIfDerivedFrom, bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret,
+				DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
+				OnlyIfDerivedFrom, SignedTransfers, true, Sniffers)
 		{
 		}
 
@@ -130,6 +179,34 @@ namespace Waher.Networking.E2ee
 		}
 
 		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
+		/// <param name="MinSecurityStrength">Minimum security strength.</param>
+		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
+		/// <param name="OnlyIfDerivedFromAsymmetric">Only use endpoints derived from these types.</param>
+		/// <param name="OnlyIfDerivedFromSymmetric">Only use ciphers derived from these types.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
+			Type[] OnlyIfDerivedFromAsymmetric, Type[] OnlyIfDerivedFromSymmetric,
+			bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret,
+				DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
+				OnlyIfDerivedFromAsymmetric, OnlyIfDerivedFromSymmetric,
+				SignedTransfers, true, Sniffers)
+		{
+		}
+
+		/// <summary>
 		/// End-to-End encrypted communication layer.
 		/// </summary>
 		/// <param name="BinaryTransport">Binary transport layer.</param>
@@ -157,6 +234,38 @@ namespace Waher.Networking.E2ee
 				E2eEndpoint.CreateSymmetricCiphers(MinSecurityStrength, MaxSecurityStrength, 
 					OnlyIfDerivedFromSymmetric), 
 				SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
+		/// <param name="MinSecurityStrength">Minimum security strength.</param>
+		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
+		/// <param name="OnlyIfDerivedFromAsymmetric">Only use endpoints derived from these types.</param>
+		/// <param name="OnlyIfDerivedFromSymmetric">Only use ciphers derived from these types.</param>
+		/// <param name="HashAlgorithm">Hash algorithm used to compute the digests of the public keys
+		/// of both parties, to derive keys, and to compute the HMAC added to messages, if the
+		/// symmetric cipher does not authenticate them. Both parties must use the same algorithm.
+		/// If null, SHA-256 is used.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
+			Type[] OnlyIfDerivedFromAsymmetric, Type[] OnlyIfDerivedFromSymmetric,
+			IHashAlgorithm HashAlgorithm, bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret,
+				DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
+				OnlyIfDerivedFromAsymmetric, OnlyIfDerivedFromSymmetric,
+				HashAlgorithm, SignedTransfers, true, Sniffers)
 		{
 		}
 
@@ -197,6 +306,26 @@ namespace Waher.Networking.E2ee
 		}
 
 		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="Endpoints">Asymmetric ciphers.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			IE2eEndpoint[] Endpoints, bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret, Endpoints,
+				SignedTransfers, true, Sniffers)
+		{
+		}
+
+		/// <summary>
 		/// End-to-End encrypted communication layer.
 		/// </summary>
 		/// <param name="BinaryTransport">Binary transport layer.</param>
@@ -215,6 +344,28 @@ namespace Waher.Networking.E2ee
 			params ISniffer[] Sniffers)
 			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, E2eEndpoint.CreateSymmetricCiphers(),
 				  SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="Endpoints">Asymmetric ciphers.</param>
+		/// <param name="SymmetricCiphers">Symmetric ciphers.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			IE2eEndpoint[] Endpoints, IE2eSymmetricCipher[] SymmetricCiphers,
+			bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, SymmetricCiphers,
+				SignedTransfers, true, Sniffers)
 		{
 		}
 
@@ -238,6 +389,32 @@ namespace Waher.Networking.E2ee
 			bool SignedTransfers, bool DecoupledEvents, params ISniffer[] Sniffers)
 			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, SymmetricCiphers, null,
 				  SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer. Events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="Endpoints">Asymmetric ciphers.</param>
+		/// <param name="SymmetricCiphers">Symmetric ciphers.</param>
+		/// <param name="HashAlgorithm">Hash algorithm used to compute the digests of the public keys
+		/// of both parties, to derive keys, and to compute the HMAC added to messages, if the
+		/// symmetric cipher does not authenticate them. Both parties must use the same algorithm.
+		/// If null, SHA-256 is used.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			IE2eEndpoint[] Endpoints, IE2eSymmetricCipher[] SymmetricCiphers,
+			IHashAlgorithm HashAlgorithm, bool SignedTransfers, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, SymmetricCiphers,
+				HashAlgorithm, SignedTransfers, true, Sniffers)
 		{
 		}
 
@@ -954,36 +1131,11 @@ namespace Waher.Networking.E2ee
 				async (Sender, e) =>
 				{
 					if (IsText)
-					{
-						TextEventHandler h = this.OnTextSent;
-						if (!(h is null))
-						{
-							try
-							{
-								await h(this, Text);
-							}
-							catch (Exception ex)
-							{
-								this.Exception(ex);
-								Log.Exception(ex);
-							}
-						}
-					}
+						await this.RaiseEvent(() => this.OnTextSent?.Invoke(this, Text));
 					else
 					{
-						BinaryDataWrittenEventHandler h = this.OnSent;
-						if (!(h is null))
-						{
-							try
-							{
-								await h(this, ConstantBuffer, Packet, 0, Packet.Length);
-							}
-							catch (Exception ex)
-							{
-								this.Exception(ex);
-								Log.Exception(ex);
-							}
-						}
+						await this.RaiseEvent(() => this.OnSent?.Invoke(this, ConstantBuffer,
+							Packet, 0, Packet.Length));
 					}
 
 					if (!(Callback is null))
@@ -993,6 +1145,32 @@ namespace Waher.Networking.E2ee
 				return false;
 
 			return true;
+		}
+
+		private Task RaiseEvent(Func<Task> CallEventHandler)
+		{
+			Task Result = this.CatchExceptions(CallEventHandler);
+
+			// If events are decoupled, event handlers are called in the order the events occur, but
+			// the layer does not wait for them to complete. They can then wait for something else
+			// that happens on the same connection.
+
+			return this.DecoupledEvents ? Task.CompletedTask : Result;
+		}
+
+		private async Task CatchExceptions(Func<Task> CallEventHandler)
+		{
+			try
+			{
+				Task Result = CallEventHandler();
+				if (!(Result is null))
+					await Result;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				this.Exception(ex);
+			}
 		}
 
 		private Task<bool> EncryptAndSend(bool IsText, bool ConstantBuffer, byte[] Packet,
@@ -1204,7 +1382,9 @@ namespace Waher.Networking.E2ee
 		public event BinaryDataWrittenEventHandler OnSent;
 
 		/// <summary>
-		/// Event received when binary data has been received.
+		/// Event received when binary data has been received. Event handlers are called in the
+		/// order data is received. If events are decoupled, an event handler can be called before
+		/// previous calls have completed.
 		/// </summary>
 		public event BinaryDataReadEventHandler OnReceived;
 
@@ -1551,9 +1731,10 @@ namespace Waher.Networking.E2ee
 				RemoteEndpointsEventArgs e = new RemoteEndpointsEventArgs(this.remoteId,
 					RemoteEndpints, RemoteCiphers);
 
-				await this.OnRemoteEndpoints.Raise(this, e);
+				// The event handler decides if the remote party is accepted. It must complete before
+				// the negotiation continues, also if events are decoupled.
 
-				if (!e.Valid)
+				if (!await this.OnRemoteEndpoints.Raise(this, e, false) || !e.Valid)
 				{
 					this.Error("Remote endpoints not valid.");
 					this.inputState = -1;
@@ -1574,7 +1755,9 @@ namespace Waher.Networking.E2ee
 
 		/// <summary>
 		/// Event raised when the remote endpoints and symmetric ciphers have been
-		/// received. Provide an event handler to validate the remote endpoint.
+		/// received. Provide an event handler to validate the remote endpoint. The
+		/// layer waits for the event handler, also if events are decoupled. If the
+		/// event handler fails, the remote endpoint is considered not valid.
 		/// </summary>
 		public event EventHandlerAsync<RemoteEndpointsEventArgs> OnRemoteEndpoints;
 
@@ -1738,37 +1921,14 @@ namespace Waher.Networking.E2ee
 
 				this.ReceiveText(Text);
 
-				TextEventHandler h = this.OnTextReceived;
-				if (!(h is null))
-				{
-					try
-					{
-						await h(this, Text);
-					}
-					catch (Exception ex)
-					{
-						this.Exception(ex);
-						Log.Exception(ex);
-					}
-				}
+				await this.RaiseEvent(() => this.OnTextReceived?.Invoke(this, Text));
 			}
 			else
 			{
 				this.ReceiveBinary(true, Decrypted);
 
-				BinaryDataReadEventHandler h = this.OnReceived;
-				if (!(h is null))
-				{
-					try
-					{
-						await h(this, true, Decrypted, 0, Decrypted.Length);
-					}
-					catch (Exception ex)
-					{
-						this.Exception(ex);
-						Log.Exception(ex);
-					}
-				}
+				await this.RaiseEvent(() => this.OnReceived?.Invoke(this, true,
+					Decrypted, 0, Decrypted.Length));
 			}
 
 			return true;
@@ -1837,7 +1997,9 @@ namespace Waher.Networking.E2ee
 		public event TextEventHandler OnTextSent;
 
 		/// <summary>
-		/// Event received when text data has been received.
+		/// Event received when text data has been received. Event handlers are called in the
+		/// order data is received. If events are decoupled, an event handler can be called before
+		/// previous calls have completed.
 		/// </summary>
 		public event TextEventHandler OnTextReceived;
 

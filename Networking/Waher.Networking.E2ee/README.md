@@ -56,6 +56,10 @@ A message is rejected if it has been changed, repeated or reordered on the way, 
 
 Several threads can send messages at the same time. The layer encrypts and queues one message at a time, and sends them in that order.
 
+Events are decoupled by default. The layer does not wait for event handlers to complete, so they can wait for something else that happens on the same connection, such as sending a message or receiving a reply. Event handlers for received messages are called in the order the messages arrive, but a call can start before previous calls have completed. To process one message at a time, pass `false` in the `DecoupledEvents` argument. Event handlers must then not wait for other messages on the same connection.
+
+The negotiation always waits for the event handler of `OnRemoteEndpoints`, so that it can reject the remote party by setting `Valid` to `false`. The remote party is also rejected if the event handler fails.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.E2ee)

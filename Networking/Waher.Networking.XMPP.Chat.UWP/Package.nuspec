@@ -31,7 +31,7 @@
 			<dependency id="Waher.Networking.XMPP.Sensor.UWP" version="4.1.7"/>
 			<dependency id="Waher.Runtime.Cache" version="2.2.2"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
-			<dependency id="Waher.Runtime.Inventory" version="1.5.1"/>
+			<dependency id="Waher.Runtime.Inventory" version="1.5.2"/>
 			<dependency id="Waher.Runtime.Threading" version="2.2.1"/>
 			<dependency id="Waher.Script" version="2.15.5"/>
 			<dependency id="Waher.Script.Graphs" version="2.7.3"/>

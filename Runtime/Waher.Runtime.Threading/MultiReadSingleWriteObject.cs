@@ -24,8 +24,7 @@ namespace Waher.Runtime.Threading
 		private readonly object owner;
 		private readonly string creatorStackTrace;
 		private string lockStackTrace;
-		private LinkedList<WaitRec> noWriters = new LinkedList<WaitRec>();
-		private LinkedList<WaitRec> noReadersOrWriters = new LinkedList<WaitRec>();
+		private LinkedList<WaitRec> queue = new LinkedList<WaitRec>();
 		private readonly object synchObj = new object();
 		private long token = 0;
 		private long start = 0;
@@ -37,10 +36,16 @@ namespace Waher.Runtime.Threading
 		{
 			public TaskCompletionSource<bool> Pending;
 			public string StackTrace;
+			public bool ForWriting;
+			public int NrReaders;
 
-			public WaitRec(bool RecordStackTraces)
+			public WaitRec(bool ForWriting, bool RecordStackTraces)
 			{
-				this.Pending = new TaskCompletionSource<bool>();
+				// A method that has been waiting must continue on a thread of its own. Otherwise, it continues on the thread
+				// that ends the lock, inside the call to EndRead or EndWrite, which does not return until the method has
+				// finished, or has to wait for something else.
+				this.Pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+				this.ForWriting = ForWriting;
 
 				if (RecordStackTraces)
 					this.StackTrace = Environment.StackTrace;
@@ -202,7 +207,7 @@ namespace Waher.Runtime.Threading
 					if (this.disposed)
 						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 					
-					return this.noReadersOrWriters.Count;
+					return this.queue.Count;
 				}
 			}
 		}
@@ -221,7 +226,7 @@ namespace Waher.Runtime.Threading
 					if (this.disposed)
 						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
-					foreach (WaitRec Rec in this.noReadersOrWriters)
+					foreach (WaitRec Rec in this.queue)
 					{
 						if (!string.IsNullOrEmpty(Rec.StackTrace))
 						{
@@ -341,9 +346,6 @@ namespace Waher.Runtime.Threading
 		/// <returns>Number of concurrent readers when returning from locked section of call.</returns>
 		public virtual async Task<int> BeginRead()
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
 			WaitRec Wait = null;
 			int Result = 0;
 			bool RecordStackTrace = false;
@@ -352,6 +354,9 @@ namespace Waher.Runtime.Threading
 			{
 				lock (this.synchObj)
 				{
+					if (this.disposed)
+						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
+
 					if (!this.isWriting)
 					{
 						if (this.nrReaders == 0)
@@ -367,8 +372,8 @@ namespace Waher.Runtime.Threading
 					}
 					else
 					{
-						Wait = new WaitRec(this.recordStackTraces);
-						this.noWriters.AddLast(Wait);
+						Wait = new WaitRec(false, this.recordStackTraces);
+						this.queue.AddLast(Wait);
 					}
 				}
 
@@ -379,11 +384,10 @@ namespace Waher.Runtime.Threading
 
 					return Result;
 				}
+				else if (await Wait.Pending.Task)
+					return Wait.NrReaders;
 				else
-				{
-					await Wait.Pending.Task;
-					Wait = null;
-				}
+					Wait = null;	// All locks were unlocked: Tries again.
 			}
 		}
 
@@ -397,7 +401,7 @@ namespace Waher.Runtime.Threading
 			if (this.disposed)
 				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
-			LinkedList<WaitRec> List = null;
+			ChunkedList<WaitRec> Next;
 
 			lock (this.synchObj)
 			{
@@ -405,28 +409,89 @@ namespace Waher.Runtime.Threading
 					throw new InvalidOperationException("Not in a reading state.");
 
 				this.nrReaders--;
-				if (this.nrReaders == 0)
-				{
-					this.token++;
-					this.start = 0;
-
-					if (this.recordStackTraces)
-						this.lockStackTrace = null;
-				}
-				else
+				if (this.nrReaders > 0)
 					return Task.FromResult(this.nrReaders);
 
-				if (this.noReadersOrWriters.First is null)
-					return Task.FromResult(0);
-
-				List = this.noReadersOrWriters;
-				this.noReadersOrWriters = new LinkedList<WaitRec>();
+				Next = this.LockNext();
 			}
 
-			foreach (WaitRec Rec in List)
-				Rec.Pending.TrySetResult(true);
+			Resume(Next);
 
 			return Task.FromResult(0);
+		}
+
+		/// <summary>
+		/// Ends the current lock-cycle, and locks the object for the next in line, if someone is waiting: Either a single writer,
+		/// or all waiting to read. Must be called from within the critical section.
+		///
+		/// The lock is handed over, so that a method that ends a lock, and immediately asks for a new one, cannot keep getting
+		/// access before those already waiting for it.
+		/// </summary>
+		/// <returns>Those given access, or null if no one was waiting.</returns>
+		private ChunkedList<WaitRec> LockNext()
+		{
+			this.token++;
+			this.start = 0;
+			this.lockStackTrace = null;
+
+			LinkedListNode<WaitRec> Loop = this.queue.First;
+			if (Loop is null)
+				return null;
+
+			ChunkedList<WaitRec> Result = new ChunkedList<WaitRec>();
+
+			this.token++;
+			this.start = watch.ElapsedTicks;
+			this.lockStackTrace = Loop.Value.StackTrace;
+
+			if (Loop.Value.ForWriting)
+			{
+				this.isWriting = true;
+				this.queue.Remove(Loop);
+				Result.Add(Loop.Value);
+			}
+			else
+			{
+				while (!(Loop is null))
+				{
+					LinkedListNode<WaitRec> Next = Loop.Next;
+
+					if (!Loop.Value.ForWriting)
+					{
+						Loop.Value.NrReaders = ++this.nrReaders;
+						this.queue.Remove(Loop);
+						Result.Add(Loop.Value);
+					}
+
+					Loop = Next;
+				}
+			}
+
+			return Result;
+		}
+
+		private static void Resume(ChunkedList<WaitRec> Next)
+		{
+			if (!(Next is null))
+			{
+				foreach (WaitRec Rec in Next)
+					Rec.Pending.TrySetResult(true);
+			}
+		}
+
+		/// <summary>
+		/// Stops waiting for access, unless access has already been given.
+		/// </summary>
+		/// <param name="Wait">Record of method waiting for access.</param>
+		private void StopWaiting(WaitRec Wait)
+		{
+			lock (this.synchObj)
+			{
+				if (!this.queue.Remove(Wait))
+					return;
+			}
+
+			Wait.Pending.TrySetResult(false);
 		}
 
 		/// <summary>
@@ -437,73 +502,48 @@ namespace Waher.Runtime.Threading
 		/// <param name="Timeout">Timeout, in milliseconds.</param>
 		public virtual async Task<bool> TryBeginRead(int Timeout)
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
 			WaitRec Wait = null;
-			DateTime Start = DateTime.UtcNow;
 			bool RecordStackTrace = false;
 
-			while (true)
+			lock (this.synchObj)
 			{
-				lock (this.synchObj)
+				if (this.disposed)
+					throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
+
+				if (!this.isWriting)
 				{
-					if (!this.isWriting)
+					if (this.nrReaders == 0)
 					{
-						if (this.nrReaders == 0)
-						{
-							this.start = watch.ElapsedTicks;
-							this.token++;
+						this.start = watch.ElapsedTicks;
+						this.token++;
 
-							if (this.recordStackTraces)
-								RecordStackTrace = true;
-						}
-
-						this.nrReaders++;
+						if (this.recordStackTraces)
+							RecordStackTrace = true;
 					}
-					else if (Timeout <= 0)
-						return false;
-					else
-					{
-						Wait = new WaitRec(this.recordStackTraces);
-						this.noWriters.AddLast(Wait);
-					}
-				}
 
-				if (Wait is null)
-				{
-					if (RecordStackTrace)
-						this.lockStackTrace = Environment.StackTrace;
-
-					return true;
+					this.nrReaders++;
 				}
+				else if (Timeout <= 0)
+					return false;
 				else
 				{
-					DateTime Now = DateTime.UtcNow;
-					bool Result;
+					Wait = new WaitRec(false, this.recordStackTraces);
+					this.queue.AddLast(Wait);
+				}
+			}
 
-					using (Timer Timer = new Timer((P) =>
-					{
-						Wait?.Pending.TrySetResult(false);
+			if (Wait is null)
+			{
+				if (RecordStackTrace)
+					this.lockStackTrace = Environment.StackTrace;
 
-					}, null, Timeout, System.Threading.Timeout.Infinite))
-					{
-						Result = await Wait.Pending.Task;
-					}
-
-					if (!Result)
-					{
-						lock (this.synchObj)
-						{
-							this.noWriters.Remove(Wait);
-						}
-
-						return false;
-					}
-
-					Timeout -= (int)((Now - Start).TotalMilliseconds + 0.5);
-					Start = Now;
-					Wait = null;
+				return true;
+			}
+			else
+			{
+				using (Timer Timer = new Timer((P) => this.StopWaiting(Wait), null, Timeout, System.Threading.Timeout.Infinite))
+				{
+					return await Wait.Pending.Task;
 				}
 			}
 		}
@@ -517,67 +557,50 @@ namespace Waher.Runtime.Threading
 		/// <returns>If a read lock was obtained (true), or the attempt was cancelled (false).</returns>
 		public virtual async Task<bool> TryBeginRead(CancellationToken Cancel)
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
 			if (Cancel.CanBeCanceled)
 			{
 				WaitRec Wait = null;
 				bool RecordStackTrace = false;
 
-				Cancel.Register(() =>
+				lock (this.synchObj)
 				{
-					Wait?.Pending.TrySetResult(false);
-				});
+					if (this.disposed)
+						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
-				while (true)
-				{
-					lock (this.synchObj)
+					if (!this.isWriting)
 					{
-						if (!this.isWriting)
+						if (this.nrReaders == 0)
 						{
-							if (this.nrReaders == 0)
-							{
-								this.start = watch.ElapsedTicks;
-								this.token++;
+							this.start = watch.ElapsedTicks;
+							this.token++;
 
-								if (this.recordStackTraces)
-									RecordStackTrace = true;
-							}
-
-							this.nrReaders++;
+							if (this.recordStackTraces)
+								RecordStackTrace = true;
 						}
-						else if (Cancel.IsCancellationRequested)
-							return false;
-						else
-						{
-							Wait = new WaitRec(this.recordStackTraces);
-							this.noWriters.AddLast(Wait);
-						}
-					}
 
-					if (Wait is null)
-					{
-						if (RecordStackTrace)
-							this.lockStackTrace = Environment.StackTrace;
-
-						return true;
+						this.nrReaders++;
 					}
+					else if (Cancel.IsCancellationRequested)
+						return false;
 					else
 					{
-						bool Result = await Wait.Pending.Task;
+						Wait = new WaitRec(false, this.recordStackTraces);
+						this.queue.AddLast(Wait);
+					}
+				}
 
-						if (!Result)
-						{
-							lock (this.synchObj)
-							{
-								this.noWriters.Remove(Wait);
-							}
+				if (Wait is null)
+				{
+					if (RecordStackTrace)
+						this.lockStackTrace = Environment.StackTrace;
 
-							return false;
-						}
-
-						Wait = null;
+					return true;
+				}
+				else
+				{
+					using (CancellationTokenRegistration Registration = Cancel.Register(() => this.StopWaiting(Wait)))
+					{
+						return await Wait.Pending.Task;
 					}
 				}
 			}
@@ -594,10 +617,6 @@ namespace Waher.Runtime.Threading
 		/// </summary>
 		public virtual async Task BeginWrite()
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
-			WaitRec Prev = null;
 			WaitRec Wait = null;
 			bool RecordStackTrace = false;
 
@@ -605,11 +624,8 @@ namespace Waher.Runtime.Threading
 			{
 				lock (this.synchObj)
 				{
-					if (!(Prev is null))
-					{
-						this.noWriters.Remove(Prev);    // In case previously locked for reading
-						this.noReadersOrWriters.Remove(Prev);
-					}
+					if (this.disposed)
+						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
 					if (this.nrReaders == 0 && !this.isWriting)
 					{
@@ -622,9 +638,8 @@ namespace Waher.Runtime.Threading
 					}
 					else
 					{
-						Wait = new WaitRec(this.recordStackTraces);
-						this.noReadersOrWriters.AddLast(Wait);
-						this.noWriters.AddLast(Wait);
+						Wait = new WaitRec(true, this.recordStackTraces);
+						this.queue.AddLast(Wait);
 					}
 				}
 
@@ -635,12 +650,10 @@ namespace Waher.Runtime.Threading
 
 					return;
 				}
+				else if (await Wait.Pending.Task)
+					return;
 				else
-				{
-					await Wait.Pending.Task;
-					Prev = Wait;
-					Wait = null;
-				}
+					Wait = null;	// All locks were unlocked: Tries again.
 			}
 		}
 
@@ -653,45 +666,18 @@ namespace Waher.Runtime.Threading
 			if (this.disposed)
 				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
-			LinkedList<WaitRec> List = null;
-			LinkedList<WaitRec> List2 = null;
+			ChunkedList<WaitRec> Next;
 
 			lock (this.synchObj)
 			{
 				if (!this.isWriting)
 					throw new InvalidOperationException("Not in a writing state.");
 
-				this.token++;
 				this.isWriting = false;
-				this.start = 0;
-
-				if (this.recordStackTraces)
-					this.lockStackTrace = null;
-
-				if (!(this.noReadersOrWriters.First is null))
-				{
-					List = this.noReadersOrWriters;
-					this.noReadersOrWriters = new LinkedList<WaitRec>();
-				}
-
-				if (!(this.noWriters.First is null))
-				{
-					List2 = this.noWriters;
-					this.noWriters = new LinkedList<WaitRec>();
-				}
+				Next = this.LockNext();
 			}
 
-			if (!(List is null))
-			{
-				foreach (WaitRec Rec in List)
-					Rec.Pending.TrySetResult(true);
-			}
-
-			if (!(List2 is null))
-			{
-				foreach (WaitRec Rec in List2)
-					Rec.Pending.TrySetResult(true);
-			}
+			Resume(Next);
 
 			return Task.CompletedTask;
 		}
@@ -704,79 +690,44 @@ namespace Waher.Runtime.Threading
 		/// <returns>If a write lock was obtained within the given time.</returns>
 		public virtual async Task<bool> TryBeginWrite(int Timeout)
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
-			WaitRec Prev = null;
 			WaitRec Wait = null;
-			DateTime Start = DateTime.UtcNow;
 			bool RecordStackTrace = false;
 
-			while (true)
+			lock (this.synchObj)
 			{
-				lock (this.synchObj)
+				if (this.disposed)
+					throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
+
+				if (this.nrReaders == 0 && !this.isWriting)
 				{
-					if (!(Prev is null))
-					{
-						this.noWriters.Remove(Prev);    // In case previously locked for reading
-						this.noReadersOrWriters.Remove(Prev);
-					}
+					this.start = watch.ElapsedTicks;
+					this.token++;
+					this.isWriting = true;
 
-					if (this.nrReaders == 0 && !this.isWriting)
-					{
-						this.start = watch.ElapsedTicks;
-						this.token++;
-						this.isWriting = true;
-
-						if (this.recordStackTraces)
-							RecordStackTrace = true;
-					}
-					else if (Timeout <= 0)
-						return false;
-					else
-					{
-						Wait = new WaitRec(this.recordStackTraces);
-						this.noWriters.AddLast(Wait);
-						this.noReadersOrWriters.AddLast(Wait);
-					}
+					if (this.recordStackTraces)
+						RecordStackTrace = true;
 				}
-
-				if (Wait is null)
-				{
-					if (RecordStackTrace)
-						this.lockStackTrace = Environment.StackTrace;
-
-					return true;
-				}
+				else if (Timeout <= 0)
+					return false;
 				else
 				{
-					DateTime Now = DateTime.UtcNow;
-					bool Result;
+					Wait = new WaitRec(true, this.recordStackTraces);
+					this.queue.AddLast(Wait);
+				}
+			}
 
-					using (Timer Timer = new Timer((P) =>
-					{
-						Wait?.Pending.TrySetResult(false);
+			if (Wait is null)
+			{
+				if (RecordStackTrace)
+					this.lockStackTrace = Environment.StackTrace;
 
-					}, null, Timeout, System.Threading.Timeout.Infinite))
-					{
-						Result = await Wait.Pending.Task;
-					}
-
-					if (!Result)
-					{
-						lock (this.synchObj)
-						{
-							this.noWriters.Remove(Wait);
-							this.noReadersOrWriters.Remove(Wait);
-						}
-
-						return false;
-					}
-
-					Timeout -= (int)((Now - Start).TotalMilliseconds + 0.5);
-					Start = Now;
-					Prev = Wait;
-					Wait = null;
+				return true;
+			}
+			else
+			{
+				using (Timer Timer = new Timer((P) => this.StopWaiting(Wait), null, Timeout, System.Threading.Timeout.Infinite))
+				{
+					return await Wait.Pending.Task;
 				}
 			}
 		}
@@ -790,75 +741,46 @@ namespace Waher.Runtime.Threading
 		/// <returns>If a write lock was obtained (true), or the attempt was cancelled (false).</returns>
 		public virtual async Task<bool> TryBeginWrite(CancellationToken Cancel)
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
-
 			if (Cancel.CanBeCanceled)
 			{
-				WaitRec Prev = null;
 				WaitRec Wait = null;
-				DateTime Start = DateTime.UtcNow;
 				bool RecordStackTrace = false;
 
-				Cancel.Register(() =>
+				lock (this.synchObj)
 				{
-					Prev?.Pending.TrySetResult(false);
-					Wait?.Pending.TrySetResult(false);
-				});
+					if (this.disposed)
+						throw new ObjectDisposedException(nameof(MultiReadSingleWriteObject));
 
-				while (true)
-				{
-					lock (this.synchObj)
+					if (this.nrReaders == 0 && !this.isWriting)
 					{
-						if (!(Prev is null))
-						{
-							this.noWriters.Remove(Prev);    // In case previously locked for reading
-							this.noReadersOrWriters.Remove(Prev);
-						}
+						this.start = watch.ElapsedTicks;
+						this.token++;
+						this.isWriting = true;
 
-						if (this.nrReaders == 0 && !this.isWriting)
-						{
-							this.start = watch.ElapsedTicks;
-							this.token++;
-							this.isWriting = true;
-
-							if (this.recordStackTraces)
-								RecordStackTrace = true;
-						}
-						else if (Cancel.IsCancellationRequested)
-							return false;
-						else
-						{
-							Wait = new WaitRec(this.recordStackTraces);
-							this.noWriters.AddLast(Wait);
-							this.noReadersOrWriters.AddLast(Wait);
-						}
+						if (this.recordStackTraces)
+							RecordStackTrace = true;
 					}
-
-					if (Wait is null)
-					{
-						if (RecordStackTrace)
-							this.lockStackTrace = Environment.StackTrace;
-
-						return true;
-					}
+					else if (Cancel.IsCancellationRequested)
+						return false;
 					else
 					{
-						bool Result = await Wait.Pending.Task;
+						Wait = new WaitRec(true, this.recordStackTraces);
+						this.queue.AddLast(Wait);
+					}
+				}
 
-						if (!Result)
-						{
-							lock (this.synchObj)
-							{
-								this.noWriters.Remove(Wait);
-								this.noReadersOrWriters.Remove(Wait);
-							}
+				if (Wait is null)
+				{
+					if (RecordStackTrace)
+						this.lockStackTrace = Environment.StackTrace;
 
-							return false;
-						}
-
-						Prev = Wait;
-						Wait = null;
+					return true;
+				}
+				else
+				{
+					using (CancellationTokenRegistration Registration = Cancel.Register(() => this.StopWaiting(Wait)))
+					{
+						return await Wait.Pending.Task;
 					}
 				}
 			}
@@ -874,8 +796,7 @@ namespace Waher.Runtime.Threading
 		/// </summary>
 		public virtual Task Unlock()
 		{
-			LinkedList<WaitRec> List = null;
-			LinkedList<WaitRec> List2 = null;
+			LinkedList<WaitRec> List;
 
 			lock (this.synchObj)
 			{
@@ -887,30 +808,12 @@ namespace Waher.Runtime.Threading
 				if (this.recordStackTraces)
 					this.lockStackTrace = null;
 
-				if (!(this.noReadersOrWriters.First is null))
-				{
-					List = this.noReadersOrWriters;
-					this.noReadersOrWriters = new LinkedList<WaitRec>();
-				}
-
-				if (!(this.noWriters.First is null))
-				{
-					List2 = this.noWriters;
-					this.noWriters = new LinkedList<WaitRec>();
-				}
+				List = this.queue;
+				this.queue = new LinkedList<WaitRec>();
 			}
 
-			if (!(List is null))
-			{
-				foreach (WaitRec Rec in List)
-					Rec.Pending.TrySetResult(false);
-			}
-
-			if (!(List2 is null))
-			{
-				foreach (WaitRec Rec in List2)
-					Rec.Pending.TrySetResult(false);
-			}
+			foreach (WaitRec Rec in List)
+				Rec.Pending.TrySetResult(false);
 
 			return Task.CompletedTask;
 		}

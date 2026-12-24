@@ -35,6 +35,7 @@ namespace Waher.Client.WPF.Controls
 		private Pending[,] pendingTiles = null;
 		private WriteableBitmap desktop = null;
 		private DateTime updateScreenTimer;
+		private ModifierKeys heldModifiers = ModifierKeys.None;
 		private int columns;
 		private int rows;
 		private bool disposeRdpClient;
@@ -74,6 +75,7 @@ namespace Waher.Client.WPF.Controls
 			this.InitializeComponent();
 
 			this.Focusable = true;
+			this.IsTabStop = true;  // Otherwise, the tab header takes the focus when the tab is selected.
 			Keyboard.Focus(this);
 		}
 
@@ -488,6 +490,8 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_MouseDown(object Sender, MouseButtonEventArgs e)
 		{
+			Keyboard.Focus(this);   // Keys are only sent to the remote computer if the view has the focus.
+
 			if (this.session is not null)
 			{
 				this.GetPosition(e, out int X, out int Y);
@@ -556,9 +560,24 @@ namespace Waher.Client.WPF.Controls
 			}
 		}
 
+		private void UserControl_GotKeyboardFocus(object Sender, KeyboardFocusChangedEventArgs e)
+		{
+			this.heldModifiers = Keyboard.Modifiers;
+		}
+
+		/// <summary>
+		/// If a modifier key has been held down since before the view got the focus. The remote computer has not been told about it, so
+		/// other keys belong to a local shortcut, for example when CTRL is held down, and W pressed several times, to close several tabs.
+		/// </summary>
+		private bool IsLocalShortcut()
+		{
+			this.heldModifiers &= Keyboard.Modifiers;
+			return this.heldModifiers != ModifierKeys.None;
+		}
+
 		private void UserControl_KeyDown(object Sender, KeyEventArgs e)
 		{
-			if (this.session is not null)
+			if (this.session is not null && !this.IsLocalShortcut())
 			{
 				int KeyCode = KeyInterop.VirtualKeyFromKey(e.Key);
 				this.session.KeyDown(KeyCode);
@@ -568,7 +587,7 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_KeyUp(object Sender, KeyEventArgs e)
 		{
-			if (this.session is not null)
+			if (this.session is not null && !this.IsLocalShortcut())
 			{
 				int KeyCode = KeyInterop.VirtualKeyFromKey(e.Key);
 				this.session.KeyUp(KeyCode);

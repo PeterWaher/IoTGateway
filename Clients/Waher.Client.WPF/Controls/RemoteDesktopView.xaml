@@ -9,6 +9,7 @@
              MouseMove="UserControl_MouseMove" MouseDown="UserControl_MouseDown"
              MouseUp="UserControl_MouseUp" MouseWheel="UserControl_MouseWheel" 
              PreviewKeyDown="UserControl_KeyDown" PreviewKeyUp="UserControl_KeyUp" 
+             GotKeyboardFocus="UserControl_GotKeyboardFocus"
              IsVisibleChanged="UserControl_IsVisibleChanged">
     <Image Name="DesktopImage"/>
 </UserControl>

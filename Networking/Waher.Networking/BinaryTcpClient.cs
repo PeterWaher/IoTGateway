@@ -1197,7 +1197,11 @@ namespace Waher.Networking
 		public async Task<bool> SendAsync(bool ConstantBuffer, byte[] Buffer, int Offset, int Count, bool Priority,
 			EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
-			TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
+			// The caller must continue on a thread of its own. Otherwise, it continues on the thread that sends the packet, which
+			// might be the one that reads from the connection. If the caller then waits for something else to be received, the
+			// connection stops reading.
+
+			TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 			await this.QueueForOutput(ConstantBuffer, Buffer, Offset, Count, Priority, Result, Callback, State);
 			return await Result.Task;
 		}
@@ -1295,6 +1299,7 @@ namespace Waher.Networking
 					{
 						if (this.outputQueueSize > 0 && this.outputQueueSize + Count > this.maxOutputQueueSize)
 						{
+							// Senders must continue in the order they started to wait, or their packets could change places.
 							Wait = new TaskCompletionSource<bool>();
 
 							if (this.waitingQueue is null)
@@ -1671,7 +1676,7 @@ namespace Waher.Networking
 				if (this.idleQueue is null)
 					this.idleQueue = new ChunkedList<TaskCompletionSource<bool>>();
 
-				TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
+				TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 				this.idleQueue.Add(Result);
 				return Result.Task;
 			}
@@ -2609,7 +2614,7 @@ namespace Waher.Networking
 		/// </summary>
 		public async Task<bool> PauseReading()
 		{
-			TaskCompletionSource<bool> Task = new TaskCompletionSource<bool>();
+			TaskCompletionSource<bool> Task = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			lock (this.synchObj)
 			{

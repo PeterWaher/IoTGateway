@@ -291,9 +291,9 @@ namespace Waher.Client.WPF
 
 			if (databaseProvider is not null)
 			{
-				databaseProvider.Stop().Wait();
-				databaseProvider.Flush().Wait();
-				databaseProvider.DisposeAsync().Wait();
+				// The database is closed by another thread, as the GUI thread waits for it.
+
+				Task.Run(databaseProvider.Stop).Wait(20000);
 				databaseProvider = null;
 			}
 		}

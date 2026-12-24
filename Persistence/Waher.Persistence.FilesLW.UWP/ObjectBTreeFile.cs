@@ -90,24 +90,18 @@ namespace Waher.Persistence.Files
 			public WriteOp Operation;
 			public ObjectCallback ObjectCallback;
 			public ObjectsCallback ObjectsCallback;
+			public IEnumerable<object> Affected;
+			public Exception Error;
 
-			public void Raise(object Object)
-			{
-				if (!(this.ObjectCallback is null))
-					this.ObjectCallback(Object);
-				else if (!(this.ObjectsCallback is null))
-					this.ObjectsCallback(new object[] { Object });
-			}
-
-			public void Raise(IEnumerable<object> Objects)
+			public void Raise()
 			{
 				if (!(this.ObjectCallback is null))
 				{
-					foreach (object Object in Objects)
+					foreach (object Object in this.Affected)
 						this.ObjectCallback(Object);
 				}
 				else if (!(this.ObjectsCallback is null))
-					this.ObjectsCallback(Objects);
+					this.ObjectsCallback(this.Affected);
 			}
 		}
 
@@ -495,13 +489,7 @@ namespace Waher.Persistence.Files
 			if (!this.mainSynch)
 				throw new InvalidOperationException("Secondary files are automatically locked with the primary file.");
 
-			if (!(this.indices is null))
-			{
-				foreach (IndexBTreeFile Index in this.indices)
-					await Index.EndWritePriv();
-			}
-
-			await this.EndWritePriv();
+			await this.SavePendingAndEndWrite();
 			await this.CheckPending();
 		}
 
@@ -534,71 +522,28 @@ namespace Waher.Persistence.Files
 			}
 		}
 
+		private bool HasObjectsToSave
+		{
+			get
+			{
+				lock (this.synchObject)
+				{
+					return !(this.objectsToSave is null);
+				}
+			}
+		}
+
 		internal async Task CheckPending()
 		{
-			ChunkedList<SaveRec> ToSave;
 			ChunkedList<LoadRec> ToLoad;
+
+			while (this.HasObjectsToSave && await this.TryBeginWrite(0))
+				await this.SavePendingAndEndWrite();
 
 			lock (this.synchObject)
 			{
-				ToSave = this.objectsToSave;
-				this.objectsToSave = null;
-
 				ToLoad = this.objectsToLoad;
 				this.objectsToLoad = null;
-			}
-
-			if (!(ToSave is null))
-			{
-				foreach (SaveRec Rec in ToSave)
-				{
-					switch (Rec.Operation)
-					{
-						case WriteOp.Insert:
-							await this.SaveNewObject(Rec.Object, Rec.Serializer, true, Rec.Raise);
-							break;
-
-						case WriteOp.Update:
-							await this.UpdateObject(Rec.Object, Rec.Serializer, true, Rec.Raise);
-							break;
-
-						case WriteOp.Delete:
-							await this.DeleteObject(Rec.Object, Rec.Serializer, true, Rec.Raise);
-							break;
-
-						case WriteOp.FindDelete:
-							if (Rec.Object is FindDeleteLazyRec FindDeleteLazyRec)
-							{
-								int Offset = FindDeleteLazyRec.Offset;
-								int MaxCount = FindDeleteLazyRec.MaxCount;
-								Filter Filter = FindDeleteLazyRec.Filter;
-								string[] SortOrder = FindDeleteLazyRec.SortOrder;
-								ObjectSerializer Serializer = FindDeleteLazyRec.Serializer;
-
-								if (Serializer is null)
-									await this.FindDelete(Offset, MaxCount, Filter, true, SortOrder, Rec.Raise);
-								else
-								{
-									if (await this.TryBeginWrite(0))
-									{
-										try
-										{
-											await this.FindDeleteLocked(FindDeleteLazyRec.T, Offset, MaxCount, Filter, Serializer, SortOrder);
-										}
-										finally
-										{
-											await this.EndWrite();
-										}
-									}
-									else if (Rec.ObjectCallback is null)
-										this.QueueForSave(FindDeleteLazyRec, Serializer, Rec.ObjectsCallback, Rec.Operation);
-									else
-										this.QueueForSave(FindDeleteLazyRec, Serializer, Rec.ObjectCallback, Rec.Operation);
-								}
-							}
-							break;
-					}
-				}
 			}
 
 			if (!(ToLoad is null))
@@ -606,6 +551,96 @@ namespace Waher.Persistence.Files
 				foreach (LoadRec Rec in ToLoad)
 					Rec.Setter(await this.LoadObject(Rec.PrimaryKey, Rec.Serializer));
 			}
+		}
+
+		/// <summary>
+		/// Performs lazy operations that could not be performed when they were requested, because the file was locked. Then ends the
+		/// writing session.
+		///
+		/// The operations are performed while the file is still locked. When the lock ends, it is given directly to the next in line.
+		/// As long as others are waiting, the file is never free, and lazy operations do not wait in line.
+		/// </summary>
+		private async Task SavePendingAndEndWrite()
+		{
+			ChunkedList<SaveRec> Saved = await this.SavePendingLocked();
+
+			if (!(this.indices is null))
+			{
+				foreach (IndexBTreeFile Index in this.indices)
+					await Index.EndWritePriv();
+			}
+
+			await this.EndWritePriv();
+
+			if (!(Saved is null))
+			{
+				foreach (SaveRec Rec in Saved)
+				{
+					if (Rec.Error is null)
+						Rec.Raise();
+					else
+						Log.Exception(Rec.Error, this.collectionName);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Performs lazy operations that could not be performed when they were requested, because the file was locked.
+		/// </summary>
+		/// <returns>Operations performed, or null if there were none.</returns>
+		private async Task<ChunkedList<SaveRec>> SavePendingLocked()
+		{
+			ChunkedList<SaveRec> ToSave;
+
+			lock (this.synchObject)
+			{
+				ToSave = this.objectsToSave;
+				this.objectsToSave = null;
+			}
+
+			if (ToSave is null)
+				return null;
+
+			foreach (SaveRec Rec in ToSave)
+			{
+				try
+				{
+					Rec.Affected = new object[] { Rec.Object };
+
+					switch (Rec.Operation)
+					{
+						case WriteOp.Insert:
+							await this.SaveNewObjectLocked(Rec.Object, Rec.Serializer, NestedLocks.CreateIfNested(this, true, Rec.Serializer));
+							break;
+
+						case WriteOp.Update:
+							await this.UpdateObjectLocked(Rec.Object, Rec.Serializer);
+							break;
+
+						case WriteOp.Delete:
+							await this.DeleteObjectLocked(Rec.Object, Rec.Serializer);
+							break;
+
+						case WriteOp.FindDelete:
+							FindDeleteLazyRec Find = (FindDeleteLazyRec)Rec.Object;
+
+							if (Find.Serializer is null)
+								Rec.Affected = await this.FindDeleteLocked(Find.Offset, Find.MaxCount, Find.Filter, Find.SortOrder);
+							else
+							{
+								Rec.Affected = await this.FindDeleteLocked(Find.T, Find.Offset, Find.MaxCount, Find.Filter,
+									Find.Serializer, Find.SortOrder);
+							}
+							break;
+					}
+				}
+				catch (Exception ex)
+				{
+					Rec.Error = ex;		// The one ending the lock is not the one that requested the operation.
+				}
+			}
+
+			return ToSave;
 		}
 
 		internal async Task EndWritePriv()

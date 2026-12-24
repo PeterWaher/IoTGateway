@@ -1,4 +1,5 @@
-﻿using Waher.Events;
+﻿using System.Security.Cryptography;
+using Waher.Events;
 using Waher.Networking.E2ee;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Inventory;
@@ -15,6 +16,7 @@ namespace Waher.Networking.Test
 	public sealed class E2eeLayerTests
 	{
 		private static readonly Random rnd = new();
+		private static readonly byte[] sharedSecret = RandomNumberGenerator.GetBytes(32);
 		private static BinaryTcpServer? server;
 		private static XmlFileSniffer? serverSniffer;
 		private XmlFileSniffer? clientSniffer;
@@ -44,7 +46,7 @@ namespace Waher.Networking.Test
 
 			server.OnClientConnected += (_, e) =>
 			{
-				E2eeLayer Protocol = new(e.Client, false, 128, 128, 256,
+				E2eeLayer Protocol = new(e.Client, false, sharedSecret, 128, 128, 256,
 					[
 						typeof(EllipticCurveEndpoint),
 						typeof(ModuleLatticeEndpoint),
@@ -218,7 +220,7 @@ namespace Waher.Networking.Test
 			if (SymmetricCipher is not null)
 				Ciphers = Array.FindAll(Ciphers, Cipher => Cipher.GetType() == SymmetricCipher);
 
-			this.clientProtocol = new E2eeLayer(this.client, true, Endpoints, Ciphers,
+			this.clientProtocol = new E2eeLayer(this.client, true, sharedSecret, Endpoints, Ciphers,
 				SignedTransfers, true, this.clientSniffer);
 
 			await this.TestKeyNegotiation();

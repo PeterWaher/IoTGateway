@@ -522,10 +522,12 @@ namespace Waher.Runtime.Inventory
 				foreach (IModule Module2 in Modules)
 				{
 					if (Cancel.IsCancellationRequested)
+					{
+						modules = Started.ToArray();    // Allows the modules already started to be stopped.
 						return false;
+					}
 
 					Started.Add(Module2);
-					modules = Started.ToArray();    // Allows modules to be stopped, before all have been started.
 
 					try
 					{

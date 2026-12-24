@@ -495,7 +495,10 @@ namespace Waher.IoTGateway.Svc
 
 				if (StopRequested.IsCancellationRequested)
 				{
-					Task.WaitAny(new Task[] { Starting }, 2000);    // Lets the start end in an orderly manner, if there is time.
+					// The start ends when the current step, such as starting a module, has completed. Modules, including the
+					// database, are not stopped before that.
+
+					Task.WaitAny(new Task[] { Starting }, 10000);
 					return 0;
 				}
 

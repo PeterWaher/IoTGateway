@@ -238,11 +238,12 @@ namespace Waher.Persistence.Files
 		/// <param name="ObjectIds">Object IDs</param>
 		/// <param name="Objects">Objects to persist.</param>
 		/// <param name="Serializer">Object serializer.</param>
-		/// <returns>If the object was saved in the index (true), or if the index property values of the object did not exist, or were too big to fit in an index record.</returns>
+		/// <returns>If all objects were saved in the index (true), or if the index property values of some objects did not exist, or were too big to fit in an index record.</returns>
 		internal async Task<bool> SaveNewObjectsLocked(IEnumerable<Guid> ObjectIds, IEnumerable<object> Objects, IObjectSerializer Serializer)
 		{
 			IEnumerator<Guid> e1 = null;
 			IEnumerator<object> e2 = null;
+			bool Result = true;
 
 			try
 			{
@@ -253,7 +254,10 @@ namespace Waher.Persistence.Files
 				{
 					BinaryPrimaryKey ForeignKey = await this.recordHandler.Serialize(e1.Current, e2.Current, Serializer, MissingFieldAction.Null);
 					if (ForeignKey.Empty || ForeignKey.Length > this.indexFile.InlineObjectSizeLimit)
-						return false;
+					{
+						Result = false;
+						continue;
+					}
 
 					BlockInfo Leaf = await this.indexFile.FindLeafNodeLocked(ForeignKey)
 						?? throw new FileException("Object is already available in index.", this.indexFile.FileName, this.collectionName);
@@ -269,7 +273,7 @@ namespace Waher.Persistence.Files
 				e2?.Dispose();
 			}
 
-			return true;
+			return Result;
 		}
 
 		/// <summary>
@@ -352,20 +356,17 @@ namespace Waher.Persistence.Files
 		internal async Task<bool> UpdateObjectLocked(Guid ObjectId, object OldObject, object NewObject, IObjectSerializer Serializer)
 		{
 			BinaryPrimaryKey OldForeignKey = await this.recordHandler.Serialize(ObjectId, OldObject, Serializer, MissingFieldAction.Null);
-			if (OldForeignKey.Length > this.indexFile.InlineObjectSizeLimit)
-				return false;
-
 			BinaryPrimaryKey NewForeignKey = await this.recordHandler.Serialize(ObjectId, NewObject, Serializer, MissingFieldAction.Null);
-			if (NewForeignKey.Length > this.indexFile.InlineObjectSizeLimit)
-				return false;
+			bool OldIndexed = !OldForeignKey.Empty && OldForeignKey.Length <= this.indexFile.InlineObjectSizeLimit;
+			bool NewIndexed = !NewForeignKey.Empty && NewForeignKey.Length <= this.indexFile.InlineObjectSizeLimit;
 
-			if (OldForeignKey.Empty && NewForeignKey.Empty)
+			if (!OldIndexed && !NewIndexed)
 				return false;
 
 			if (OldForeignKey.Equals(NewForeignKey))
 				return true;
 
-			if (!OldForeignKey.Empty)
+			if (OldIndexed)
 			{
 				try
 				{
@@ -378,7 +379,7 @@ namespace Waher.Persistence.Files
 				}
 			}
 
-			if (!NewForeignKey.Empty)
+			if (NewIndexed)
 			{
 				BlockInfo Leaf = await this.indexFile.FindLeafNodeLocked(NewForeignKey);
 				if (Leaf is null)
@@ -391,7 +392,7 @@ namespace Waher.Persistence.Files
 				}
 			}
 
-			return true;
+			return NewIndexed;
 		}
 
 		/// <summary>
@@ -418,20 +419,17 @@ namespace Waher.Persistence.Files
 				while (e1.MoveNext() && e2.MoveNext() && e3.MoveNext())
 				{
 					BinaryPrimaryKey OldForeignKey = await this.recordHandler.Serialize(e1.Current, e2.Current, Serializer, MissingFieldAction.Null);
-					if (OldForeignKey.Length > this.indexFile.InlineObjectSizeLimit)
-						continue;
-
 					BinaryPrimaryKey NewForeignKey = await this.recordHandler.Serialize(e1.Current, e3.Current, Serializer, MissingFieldAction.Null);
-					if (NewForeignKey.Length > this.indexFile.InlineObjectSizeLimit)
-						continue;
+					bool OldIndexed = !OldForeignKey.Empty && OldForeignKey.Length <= this.indexFile.InlineObjectSizeLimit;
+					bool NewIndexed = !NewForeignKey.Empty && NewForeignKey.Length <= this.indexFile.InlineObjectSizeLimit;
 
-					if (OldForeignKey.Empty && NewForeignKey.Empty)
+					if (!OldIndexed && !NewIndexed)
 						continue;
 
 					if (OldForeignKey.Equals(NewForeignKey))
 						continue;
 
-					if (!OldForeignKey.Empty)
+					if (OldIndexed)
 					{
 						try
 						{
@@ -444,7 +442,7 @@ namespace Waher.Persistence.Files
 						}
 					}
 
-					if (!NewForeignKey.Empty)
+					if (NewIndexed)
 					{
 						BlockInfo Leaf = await this.indexFile.FindLeafNodeLocked(NewForeignKey);
 						

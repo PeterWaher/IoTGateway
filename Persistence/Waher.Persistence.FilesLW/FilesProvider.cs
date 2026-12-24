@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -65,6 +66,8 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		public const string FILES_DB_SALT = nameof(FILES_DB_SALT);
 
+		private const int MaxCloseTimeMilliseconds = 10000;
+
 #if COMPILED
 		private static readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
 #else
@@ -82,6 +85,7 @@ namespace Waher.Persistence.Files
 		private IPersistedQueueCollection queueCollection;
 		private readonly object synchObj = new object();
 		private readonly object synchObjNrFiles = new object();
+		private readonly SemaphoreSlim closeSynch = new SemaphoreSlim(1);
 
 		private readonly Encoding encoding;
 		private readonly string id;
@@ -100,6 +104,8 @@ namespace Waher.Persistence.Files
 		private readonly CustomKeyHandler customKeyMethod;
 		private bool rsaFailure = false;
 		private bool deleteObsoleteKeys = true;
+		private bool closed = false;
+		private bool checkRequired = false;
 #if COMPILED
 		private readonly bool compiled;
 #endif
@@ -432,6 +438,9 @@ namespace Waher.Persistence.Files
 			FilesProvider Result = new FilesProvider(Folder, DefaultCollectionName, BlockSize, BlocksInCache, BlobBlockSize,
 				Encoding, TimeoutMilliseconds, Encrypted, Compiled, CustomKeyMethod);
 
+			// Not marked as properly closed, until it has been checked for errors.
+			Result.checkRequired = Result.IsInproperShutdown();
+
 			Thread?.NewState("Master");
 			Result.master = await StringDictionary.Create(Result.folder + "Files.master", string.Empty, string.Empty, Result, false);
 
@@ -584,42 +593,54 @@ namespace Waher.Persistence.Files
 
 		/// <summary>
 		/// <see cref="IDisposableAsync.DisposeAsync"/>
+		///
+		/// Operations in progress are allowed to complete, before files are closed. If they do not complete within ten seconds (or
+		/// within <see cref="TimeoutMilliseconds"/>, if shorter), they are interrupted. Collections being changed at that time are
+		/// flagged for repair, and the database will be checked for errors the next time
+		/// <see cref="RepairIfInproperShutdown(string)"/> is called.
 		/// </summary>
 		public async Task DisposeAsync()
 		{
-			this.master?.Dispose();
-			this.master = null;
-
-			if (!(this.dictionaries is null))
+			await this.closeSynch.WaitAsync();
+			try
 			{
-				StringDictionary[] Dictionaries;
+				if (!this.closed)
+					await this.Close();
+			}
+			finally
+			{
+				this.closeSynch.Release();
+			}
+		}
 
-				lock (this.files)
-				{
-					Dictionaries = new StringDictionary[this.dictionaries.Count];
-					this.dictionaries.Values.CopyTo(Dictionaries, 0);
-				}
+		private async Task Close()
+		{
+			bool ProperlyClosed = await this.LockFiles();
+			ChunkedList<IDisposable> ToClose = new ChunkedList<IDisposable>();
 
-				foreach (StringDictionary Dictionary in Dictionaries)
-					Dictionary?.Dispose();
+			lock (this.files)
+			{
+				ToClose.AddRange(this.dictionaries.Values); // Includes the master file.
+				ToClose.AddRange(this.files.Values);
+				ToClose.AddRange(this.labelFiles.Values);
 
+				this.master = null;
 				this.dictionaries.Clear();
-			}
-
-			if (!(this.files is null))
-			{
-				foreach (ObjectBTreeFile File in this.files.Values)
-					File?.Dispose();
-
 				this.files.Clear();
+				this.labelFiles.Clear();
 			}
 
-			if (!(this.labelFiles is null))
+			foreach (IDisposable File in ToClose)
 			{
-				foreach (LabelFile File in this.labelFiles.Values)
-					File.Dispose();
-
-				this.labelFiles.Clear();
+				try
+				{
+					File?.Dispose();
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+					ProperlyClosed = false;
+				}
 			}
 
 			this.blocks?.Dispose();
@@ -631,7 +652,165 @@ namespace Waher.Persistence.Files
 				this.serializers = null;
 			}
 
-			this.WriteTimestamp("Stop.txt");
+			if (ProperlyClosed && !this.checkRequired)
+				this.WriteTimestamp("Stop.txt");
+			else
+				this.DeleteTimestamp("Stop.txt");
+		}
+
+		/// <summary>
+		/// Locks all files, so that they can be closed without interrupting an operation that changes them, and saves unsaved
+		/// data. No files can be opened after this.
+		/// </summary>
+		/// <returns>If all collections can be closed without risk (true), or if there are collections that need to be checked for
+		/// errors (false), since they were still being changed when the time was up, or could not be saved.</returns>
+		private async Task<bool> LockFiles()
+		{
+			Dictionary<ObjectBTreeFile, bool> Locked = new Dictionary<ObjectBTreeFile, bool>();
+			Stopwatch Watch = Stopwatch.StartNew();
+			ObjectBTreeFile[] Files;
+			ObjectBTreeFile InUse = null;
+			int MaxTime = Math.Min(this.timeoutMilliseconds, MaxCloseTimeMilliseconds);
+			int MaxWait = 0;
+			bool Result = true;
+
+			while (true)
+			{
+				bool LastTry = Watch.ElapsedMilliseconds >= MaxTime;
+
+				Files = this.GetAllFiles();
+				int i = InUse is null ? -1 : Array.IndexOf(Files, InUse);
+
+				if (i > 0)
+				{
+					Files[i] = Files[0];
+					Files[0] = InUse;   // Waits for this file, before locking other files.
+				}
+
+				InUse = null;
+
+				foreach (ObjectBTreeFile File in Files)
+				{
+					if (File is null || File.Disposed)
+						continue;
+
+					int Timeout = (int)Math.Max(MaxTime - Watch.ElapsedMilliseconds, MaxWait);
+
+					if (Locked.Count > 0)
+						Timeout = Math.Min(Timeout, MaxWait);
+
+					if (await TryLock(File, Timeout, LastTry))
+						Locked[File] = true;
+					else if (!LastTry && !File.Disposed)
+					{
+						InUse = File;
+						break;
+					}
+				}
+
+				lock (this.files)
+				{
+					Files = this.GetAllFiles(); // Files might have been opened, while other files were being locked.
+
+					if (LastTry || (InUse is null && Array.TrueForAll(Files, File => File is null || File.Disposed ||
+						(Locked.ContainsKey(File) && !File.HasPending))))
+					{
+						this.closed = true;
+						break;
+					}
+				}
+
+				// The operation using the file might need one of the files that have been locked, to be able to complete.
+
+				await Release(Locked.Keys);
+				Locked.Clear();
+
+				MaxWait = Math.Min(2 * MaxWait + 10, MaxTime / 20);
+			}
+
+			foreach (ObjectBTreeFile File in Files)
+			{
+				if (File is null || File.Disposed)
+					continue;
+
+				string Error = null;
+
+				if (!Locked.ContainsKey(File))
+					Error = "Collection was still being changed when the database was closed.";
+				else if (File.HasUnsavedDataLocked)
+				{
+					try
+					{
+						await File.SaveAllUnsavedLocked();
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+						Error = "Collection could not be saved when the database was closed.";
+					}
+				}
+
+				if (!(Error is null))
+				{
+					Database.FlagForRepair(File.CollectionName, Error);
+
+					Log.Warning(Error + " The database will be checked for errors the next time it is started.",
+						File.CollectionName, string.Empty, "DatabaseClosed", new KeyValuePair<string, object>("FileName", File.FileName));
+
+					Result = false;
+				}
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Tries to lock a file, so that it cannot be changed.
+		/// </summary>
+		/// <param name="File">File to lock.</param>
+		/// <param name="Timeout">Maximum time to wait for operations using the file, in milliseconds.</param>
+		/// <param name="InterruptReading">If operations that only read from the file can be interrupted, when the file is closed.</param>
+		/// <returns>If the file was locked.</returns>
+		private static async Task<bool> TryLock(ObjectBTreeFile File, int Timeout, bool InterruptReading)
+		{
+			try
+			{
+				if (await File.TryBeginWrite(Timeout))
+					return true;
+
+				return InterruptReading && await File.TryBeginRead(0) && !File.HasUnsavedDataLocked;
+			}
+			catch (ObjectDisposedException)
+			{
+				return false;
+			}
+		}
+
+		private static async Task Release(IEnumerable<ObjectBTreeFile> Files)
+		{
+			foreach (ObjectBTreeFile File in Files)
+			{
+				try
+				{
+					await File.FileAccess.EndWrite();
+				}
+				catch (ObjectDisposedException)
+				{
+					// File has been closed.
+				}
+			}
+
+			foreach (ObjectBTreeFile File in Files)
+			{
+				try
+				{
+					await File.CheckPending();
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
 		}
 
 		#endregion
@@ -1261,22 +1440,9 @@ namespace Waher.Persistence.Files
 
 			if (AllFiles)
 			{
-				lock (this.files)
-				{
-					ChunkedList<ObjectBTreeFile> List = new ChunkedList<ObjectBTreeFile>();
-					List.AddRange(this.files.Values);
-
-					if (!(this.master is null))
-						List.Add(this.master.DictionaryFile);
-
-					foreach (StringDictionary Dictionary in this.dictionaries.Values)
-						List.Add(Dictionary.DictionaryFile);
-
-					if (List.Count == 0)
-						return false;
-
-					Files = List.ToArray();
-				}
+				Files = this.GetAllFiles();
+				if (Files.Length == 0)
+					return false;
 
 				lock (this.synchObj)
 				{
@@ -1300,7 +1466,7 @@ namespace Waher.Persistence.Files
 
 			foreach (ObjectBTreeFile File in Files)
 			{
-				if (File is null)
+				if (File is null || File.Disposed)
 					continue;
 
 				await File.BeginWrite();
@@ -1308,6 +1474,24 @@ namespace Waher.Persistence.Files
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Gets the files of all collections and dictionaries. Files being opened are represented by null.
+		/// </summary>
+		private ObjectBTreeFile[] GetAllFiles()
+		{
+			ChunkedList<ObjectBTreeFile> List = new ChunkedList<ObjectBTreeFile>();
+
+			lock (this.files)
+			{
+				List.AddRange(this.files.Values);
+
+				foreach (StringDictionary Dictionary in this.dictionaries.Values)
+					List.Add(Dictionary.DictionaryFile);    // Includes the master file.
+			}
+
+			return List.ToArray();
 		}
 
 		internal bool InBulkMode(ObjectBTreeFile Caller)
@@ -1406,7 +1590,7 @@ namespace Waher.Persistence.Files
 						else
 							return File;
 					}
-					else if (this.master is null)
+					else if (this.closed)
 						throw new InvalidOperationException("Provider has been stopped.");
 					else
 						this.files[CollectionName] = null;
@@ -1422,10 +1606,25 @@ namespace Waher.Persistence.Files
 			File = await ObjectBTreeFile.Create(s + ".btree", CollectionName, s + ".blob", this.blockSize, this.blobBlockSize,
 				this, this.encoding, this.timeoutMilliseconds, this.encrypted);
 
+			bool Closed;
+
 			lock (this.files)
 			{
-				this.files[CollectionName] = File;
-				this.labelFiles[CollectionName] = Labels;
+				Closed = this.closed;
+
+				if (!Closed)
+				{
+					this.files[CollectionName] = File;
+					this.labelFiles[CollectionName] = Labels;
+				}
+			}
+
+			if (Closed)
+			{
+				File.Dispose();
+				Labels.Dispose();
+
+				throw new InvalidOperationException("Provider has been stopped.");
 			}
 
 			StringBuilder sb = new StringBuilder();
@@ -3184,11 +3383,15 @@ namespace Waher.Persistence.Files
 			return await StringDictionary.Create(FileName + ".dict", FileName + ".dblob", Collection, this, false);
 		}
 
-		internal void Register(StringDictionary Dictionary)
+		internal bool Register(StringDictionary Dictionary)
 		{
 			lock (this.files)
 			{
+				if (this.closed)
+					return false;
+
 				this.dictionaries[Dictionary.CollectionName] = Dictionary;
+				return true;
 			}
 		}
 
@@ -4339,27 +4542,10 @@ namespace Waher.Persistence.Files
 		/// <returns>Collections with errors.</returns>
 		public async Task<string[]> RepairIfInproperShutdown(string XsltPath)
 		{
-			string StartFileName = this.folder + "Start.txt";
-			string StopFileName = this.folder + "Stop.txt";
-			long? Start = null;
-			long? Stop = null;
-			string s;
-
-			if (File.Exists(StartFileName))
-			{
-				s = File.ReadAllText(StartFileName);
-				if (long.TryParse(s, out long l))
-					Start = l;
-			}
-
-			if (File.Exists(StopFileName))
-			{
-				s = File.ReadAllText(StopFileName);
-				if (long.TryParse(s, out long l))
-					Stop = l;
-			}
-
+			long? Start = this.ReadTimestamp("Start.txt");
+			long? Stop = this.ReadTimestamp("Stop.txt");
 			string[] Collections = Database.GetFlaggedCollectionNames();
+			string s;
 
 			if (!Start.HasValue || !Stop.HasValue || Start.Value > Stop.Value)
 			{
@@ -4376,7 +4562,7 @@ namespace Waher.Persistence.Files
 						string.Empty, string.Empty, "AutoRepair", new KeyValuePair<string, object>("Report", s));
 				}
 
-				return await this.Repair(s, XsltPath, (string[])null);
+				return await this.RequiredRepair(s, XsltPath, null);
 			}
 			else if (Collections.Length > 0)
 			{
@@ -4385,10 +4571,21 @@ namespace Waher.Persistence.Files
 				Log.Notice("Repairing flagged collections.",
 					string.Empty, string.Empty, "AutoRepair", new KeyValuePair<string, object>("Report", s));
 
-				return await this.Repair(s, XsltPath, Collections);
+				return await this.RequiredRepair(s, XsltPath, Collections);
 			}
 			else
 				return Array.Empty<string>();
+		}
+
+		private async Task<string[]> RequiredRepair(string ReportFileName, string XsltPath, string[] CollectionNames)
+		{
+			this.checkRequired = true;  // If interrupted, the database must be checked again, the next time it is started.
+
+			string[] Result = await this.Repair(ReportFileName, XsltPath, CollectionNames);
+
+			this.checkRequired = false;
+
+			return Result;
 		}
 
 		private string GetReportFileName()
@@ -4621,21 +4818,16 @@ namespace Waher.Persistence.Files
 		}
 
 		/// <summary>
-		/// Called when processing ends.
+		/// Called when processing ends. Unsaved data is saved, and files are closed, as described in <see cref="DisposeAsync"/>.
 		/// </summary>
-		public async Task Stop()
+		public Task Stop()
 		{
 			lock (this.synchObj)
 			{
 				this.bulkCount = 0;
 			}
 
-			bool First = true;
-
-			while (await this.SaveUnsaved(First))
-				First = false;
-
-			await this.DisposeAsync();
+			return this.DisposeAsync();
 		}
 
 		/// <summary>
@@ -4649,11 +4841,44 @@ namespace Waher.Persistence.Files
 				First = false;
 		}
 
+		/// <summary>
+		/// If the database was started, but not properly closed, the last time it was used.
+		/// </summary>
+		private bool IsInproperShutdown()
+		{
+			long? Start = this.ReadTimestamp("Start.txt");
+			long? Stop = this.ReadTimestamp("Stop.txt");
+
+			return Start.HasValue && (!Stop.HasValue || Start.Value > Stop.Value);
+		}
+
+		private long? ReadTimestamp(string FileName)
+		{
+			FileName = Path.Combine(this.folder, FileName);
+
+			if (File.Exists(FileName) && long.TryParse(File.ReadAllText(FileName), out long Ticks))
+				return Ticks;
+			else
+				return null;
+		}
+
 		private void WriteTimestamp(string FileName)
 		{
 			try
 			{
 				File.WriteAllText(Path.Combine(this.folder, FileName), DateTime.Now.Ticks.ToString());
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		private void DeleteTimestamp(string FileName)
+		{
+			try
+			{
+				File.Delete(Path.Combine(this.folder, FileName));
 			}
 			catch (Exception ex)
 			{

@@ -230,7 +230,7 @@ namespace Waher.Persistence.Files
 			if (!Result.file.FilePreExisting || Result.file.Length == 0)
 				await Result.CreateFirstBlock();
 
-			Result.blockLimit = Result.file.BlockLimit;
+			Result.blockLimit = Result.file.BlockLimit + Result.blocksAdded;
 
 			return Result;
 		}
@@ -289,6 +289,7 @@ namespace Waher.Persistence.Files
 		internal bool IsGetPayloadSizeAsync => this.isGetPayloadSizeAsync;
 		internal GenericObjectSerializer GenericSerializer => this.genericSerializer;
 		internal MultiReadSingleWriteObject FileAccess => this.fileAccess;
+		internal bool Disposed => this.fileAccess.Disposed;
 		internal long FileSizeBytesLocked => this.file.Length;
 		internal long BlobFileSizeBytesLocked => this.blobFile.Length;
 
@@ -399,7 +400,7 @@ namespace Waher.Persistence.Files
 				if (!await this.fileAccess.TryBeginRead(this.timeoutMilliseconds))
 					throw new TimeoutException("Unable to get read access to " + this.collectionName);
 
-				this.lockToken = this.fileAccess.Token;
+				await this.AccessGiven();
 			}
 			else
 				throw new InvalidOperationException("Secondary files are automatically locked with the primary file.");
@@ -417,7 +418,7 @@ namespace Waher.Persistence.Files
 				bool Result = await this.fileAccess.TryBeginRead(Timeout);
 
 				if (Result)
-					this.lockToken = this.fileAccess.Token;
+					await this.AccessGiven();
 
 				return Result;
 			}
@@ -437,7 +438,7 @@ namespace Waher.Persistence.Files
 				if (!await this.fileAccess.TryBeginWrite(this.timeoutMilliseconds))
 					throw new TimeoutException("Unable to get write access to " + this.collectionName);
 
-				this.lockToken = this.fileAccess.Token;
+				await this.AccessGiven();
 			}
 			else
 				throw new InvalidOperationException("Secondary files are automatically locked with the primary file.");
@@ -455,7 +456,7 @@ namespace Waher.Persistence.Files
 				bool Result = await this.fileAccess.TryBeginWrite(Timeout);
 
 				if (Result)
-					this.lockToken = this.fileAccess.Token;
+					await this.AccessGiven();
 
 				return Result;
 			}
@@ -504,7 +505,36 @@ namespace Waher.Persistence.Files
 			await this.CheckPending();
 		}
 
-		private async Task CheckPending()
+		/// <summary>
+		/// Called when access to the file has been given.
+		/// </summary>
+		/// <exception cref="ObjectDisposedException">If the file was closed in the meantime.</exception>
+		private async Task AccessGiven()
+		{
+			if (this.fileAccess.Disposed)
+			{
+				await this.fileAccess.Unlock();  // Access cannot be returned, and other operations might be waiting for it.
+				throw new ObjectDisposedException(this.collectionName);
+			}
+
+			this.lockToken = this.fileAccess.Token;
+		}
+
+		/// <summary>
+		/// If there are operations waiting for access to the file.
+		/// </summary>
+		internal bool HasPending
+		{
+			get
+			{
+				lock (this.synchObject)
+				{
+					return !(this.objectsToSave is null) || !(this.objectsToLoad is null);
+				}
+			}
+		}
+
+		internal async Task CheckPending()
 		{
 			ChunkedList<SaveRec> ToSave;
 			ChunkedList<LoadRec> ToLoad;
@@ -580,7 +610,7 @@ namespace Waher.Persistence.Files
 
 		internal async Task EndWritePriv()
 		{
-			bool EmptyBlocks = !(this.emptyBlocks is null);
+			bool EmptyBlocks = !(this.emptyBlocks is null) || this.emptyRoot;
 			bool SaveBlocks = !(this.blocksToSave is null) && this.blocksToSave.Count > 0 && !this.provider.InBulkMode(this);
 
 			if (this.emptyRoot || EmptyBlocks || SaveBlocks)
@@ -627,6 +657,43 @@ namespace Waher.Persistence.Files
 				await this.fileAccess.EndWrite();
 		}
 
+		/// <summary>
+		/// If there is unsaved data in the file, or in its indices.
+		/// </summary>
+		internal bool HasUnsavedDataLocked
+		{
+			get
+			{
+				if (!(this.blocksToSave is null) && this.blocksToSave.Count > 0)
+					return true;
+
+				if (!(this.indices is null))
+				{
+					foreach (IndexBTreeFile Index in this.indices)
+					{
+						if (Index.IndexFileLocked.HasUnsavedDataLocked)
+							return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Saves unsaved data in the file, and in its indices. The file remains locked.
+		/// </summary>
+		internal async Task SaveAllUnsavedLocked()
+		{
+			if (!(this.indices is null))
+			{
+				foreach (IndexBTreeFile Index in this.indices)
+					await Index.IndexFileLocked.SaveUnsavedLocked();
+			}
+
+			await this.SaveUnsavedLocked();
+		}
+
 		private async Task SaveUnsavedLocked()
 		{
 #if ASSERT_LOCKS
@@ -656,7 +723,7 @@ namespace Waher.Persistence.Files
 
 		#region Blocks
 
-		private async Task<Tuple<uint, byte[]>> CreateNewBlockLocked()
+		private Task<Tuple<uint, byte[]>> CreateNewBlockLocked()
 		{
 #if ASSERT_LOCKS
 			this.fileAccess.AssertWriting();
@@ -672,10 +739,8 @@ namespace Waher.Persistence.Files
 					if (this.emptyBlocks.Count == 0)
 						this.emptyBlocks = null;
 
-					Block = await this.LoadBlockLocked(BlockIndex2, true);
+					Block = new byte[this.blockSize];   // The previous array might be in use by another block.
 					BlockIndex = BlockIndex2;
-
-					Array.Clear(Block, 0, this.blockSize);
 
 					break;
 				}
@@ -692,7 +757,7 @@ namespace Waher.Persistence.Files
 
 			this.QueueSaveBlockLocked(BlockIndex, Block);
 
-			return new Tuple<uint, byte[]>(BlockIndex, Block);
+			return Task.FromResult(new Tuple<uint, byte[]>(BlockIndex, Block));
 		}
 
 		private async Task CreateFirstBlock()
@@ -2907,7 +2972,10 @@ namespace Waher.Persistence.Files
 							await this.UpdateParentLinksLocked(0, MergeResult.ResultBlock);
 
 							if (!(MergeResult.Separator is null))
-								await this.ReinsertMergeOverflow(MergeResult, BlockIndex);
+							{
+								await this.UpdateSizeLocked(BlockIndex);
+								await this.ReinsertMergeOverflow(MergeResult);
+							}
 
 							return await this.DeleteObjectLocked(PrimaryKey, false, false, Serializer, OldObject, MergeCount + 1);  // This time, the object will be lower in the tree.
 						}
@@ -2937,11 +3005,14 @@ namespace Waher.Persistence.Files
 
 					await this.UpdateParentLinksLocked(LeftBlockLink, MergeResult.ResultBlock);
 
+					if (!(MergeResult.Separator is null))
+						await this.UpdateSizeLocked(BlockIndex);    // Must be done before the block is merged.
+
 					if (Header.BytesUsed == 0 && BlockIndex != 0)
 						await this.MergeEmptyBlockWithSiblingLocked(BlockIndex, Header.ParentBlockIndex);
 
 					if (!(MergeResult.Separator is null))
-						await this.ReinsertMergeOverflow(MergeResult, BlockIndex);
+						await this.ReinsertMergeOverflow(MergeResult);
 
 					return await this.DeleteObjectLocked(PrimaryKey, false, false, Serializer, OldObject, MergeCount + 1);  // This time, the object will be lower in the tree.
 				}
@@ -2950,18 +3021,20 @@ namespace Waher.Persistence.Files
 					byte[] NewSeparator = null;
 					int Attempt;
 
-					// Six attempts to extract an object will be made:
+					// Eight attempts to extract an object will be made:
 					//
-					// | Attempt | Subtree | Order    | Rotation | Merge |
-					// |---------|---------|----------|----------|-------|
-					// | 0       | Left    | Largest  | No       | No    |
-					// | 1       | Right   | Smallest | No       | No    |
-					// | 2       | Left    | Largest  | Yes      | No    |
-					// | 3       | Right   | Smallest | Yes      | No    |
-					// | 4       | Left    | Largest  | No       | Yes   |
-					// | 5       | Right   | Smallest | No       | Yes   |
+					// | Attempt | Subtree | Order    | Rotation | Merge | Empty leaf |
+					// |---------|---------|----------|----------|-------|------------|
+					// | 0       | Left    | Largest  | No       | No    | No         |
+					// | 1       | Right   | Smallest | No       | No    | No         |
+					// | 2       | Left    | Largest  | Yes      | No    | No         |
+					// | 3       | Right   | Smallest | Yes      | No    | No         |
+					// | 4       | Left    | Largest  | No       | Yes   | No         |
+					// | 5       | Right   | Smallest | No       | Yes   | No         |
+					// | 6       | Left    | Largest  | No       | No    | Yes        |
+					// | 7       | Right   | Smallest | No       | No    | Yes        |
 
-					for (Attempt = 0; Attempt < 6; Attempt++)
+					for (Attempt = 0; Attempt < 8; Attempt++)
 					{
 						// Even an unsuccessful extraction can split or merge an ancestor.
 						// Locate the object and its current adjacent subtrees before retrying.
@@ -2969,7 +3042,7 @@ namespace Waher.Persistence.Files
 						Info = await this.FindNodeLocked(PrimaryKey, false)
 							?? throw new KeyNotFoundException("Object not found.");
 
-						Reader.Restart(Info.Block, Info.InternalPosition);
+						Reader = new BinaryDeserializer(this.collectionName, this.encoding, Info.Block, this.blockLimit, Info.InternalPosition);    // Blocks might have been added.
 						LeftBlockLink = Reader.ReadBlockLink();
 
 						if (LeftBlockLink == 0)
@@ -2987,11 +3060,15 @@ namespace Waher.Persistence.Files
 							: Reader.ReadBlockLink();
 
 						bool AllowRotation = Attempt == 2 || Attempt == 3;
-						bool AllowMerge = Attempt >= 4;
+						bool AllowMerge = Attempt == 4 || Attempt == 5;
+						bool Largest = (Attempt & 1) == 0;
 
-						NewSeparator = (Attempt & 1) == 0
-							? await this.TryExtractLargestObjectLocked(LeftBlockLink, AllowRotation, AllowMerge)
-							: await this.TryExtractSmallestObjectLocked(RightBlockLink, AllowRotation, AllowMerge);
+						if (Attempt >= 6)
+							NewSeparator = await this.TryExtractOnlyObjectLocked(Largest ? LeftBlockLink : RightBlockLink, Largest);
+						else if (Largest)
+							NewSeparator = await this.TryExtractLargestObjectLocked(LeftBlockLink, AllowRotation, AllowMerge);
+						else
+							NewSeparator = await this.TryExtractSmallestObjectLocked(RightBlockLink, AllowRotation, AllowMerge);
 
 						if (!(NewSeparator is null))
 							break;
@@ -3012,13 +3089,8 @@ namespace Waher.Persistence.Files
 			return OldObject;
 		}
 
-		private async Task ReinsertMergeOverflow(MergeResult MergeResult, uint BlockIndex)
+		private async Task UpdateSizeLocked(uint BlockIndex)
 		{
-			if (MergeResult.Separator is null)
-				return;
-
-			// Update block object counts:
-
 			byte[] Block = await this.LoadBlockLocked(BlockIndex, true);
 			BinaryDeserializer Reader = new BinaryDeserializer(this.collectionName, this.encoding, Block, this.blockLimit);
 			BlockHeader Header = new BlockHeader(Reader);
@@ -3053,9 +3125,10 @@ namespace Waher.Persistence.Files
 
 			if (BlockIndex != 0)
 				await this.DecreaseSizeLocked(Header.ParentBlockIndex, (uint)(PrevSize - Size));
+		}
 
-			// Reinsert residual objects:
-
+		private async Task ReinsertMergeOverflow(MergeResult MergeResult)
+		{
 			IPrimaryKey PrimaryKey = this.GetObjectId(MergeResult.Separator);
 			BlockInfo Leaf = await this.FindLeafNodeLocked(PrimaryKey);
 			await this.InsertObjectLocked(Leaf.BlockIndex, Leaf.Header, Leaf.Block,
@@ -3065,7 +3138,8 @@ namespace Waher.Persistence.Files
 			if (!(MergeResult.Residue is null))
 			{
 				ChunkedList<uint> Links = null;
-				Block = MergeResult.Residue;
+				byte[] Block = MergeResult.Residue;
+				uint BlockIndex;
 
 				while (!(Block is null))
 				{
@@ -3232,6 +3306,9 @@ namespace Waher.Persistence.Files
 
 					this.RegisterEmptyBlockLocked(ChildBlockIndex);
 
+					if (!(MergeResult.Separator is null))
+						await this.UpdateSizeLocked(ParentBlockIndex);  // Must be done before the parent block is merged.
+
 					if (ParentHeader.BytesUsed == 0)
 					{
 						if (ParentBlockIndex != 0)
@@ -3241,7 +3318,7 @@ namespace Waher.Persistence.Files
 					}
 
 					if (!(MergeResult.Separator is null))
-						await this.ReinsertMergeOverflow(MergeResult, ParentBlockIndex);
+						await this.ReinsertMergeOverflow(MergeResult);
 				}
 				else
 				{
@@ -3306,6 +3383,9 @@ namespace Waher.Persistence.Files
 
 				await this.UpdateParentLinksLocked(ChildBlockIndex, MergeResult.ResultBlock);
 
+				if (!(MergeResult.Separator is null))
+					await this.UpdateSizeLocked(ParentBlockIndex);  // Must be done before the parent block is merged.
+
 				if (ParentHeader.BytesUsed == 0)
 				{
 					if (ParentBlockIndex != 0)
@@ -3315,7 +3395,7 @@ namespace Waher.Persistence.Files
 				}
 
 				if (!(MergeResult.Separator is null))
-					await this.ReinsertMergeOverflow(MergeResult, ParentBlockIndex);
+					await this.ReinsertMergeOverflow(MergeResult);
 			}
 		}
 
@@ -3814,6 +3894,55 @@ namespace Waher.Persistence.Files
 
 				await this.DecreaseSizeLocked(Header.ParentBlockIndex);
 			}
+
+			return Result;
+		}
+
+		private async Task<byte[]> TryExtractOnlyObjectLocked(uint BlockIndex, bool Largest)
+		{
+#if ASSERT_LOCKS
+			this.fileAccess.AssertWriting();
+#endif
+			byte[] Result = Largest
+				? await this.TryExtractLargestObjectLocked(BlockIndex, false, false)
+				: await this.TryExtractSmallestObjectLocked(BlockIndex, false, false);
+
+			if (!(Result is null))
+				return Result;
+
+			// The leaf contains at most one object. When it has been extracted, the empty leaf is merged with its sibling.
+
+			byte[] Block = await this.LoadBlockLocked(BlockIndex, true);
+			BinaryDeserializer Reader = new BinaryDeserializer(this.collectionName, this.encoding, Block, this.blockLimit);
+			BlockHeader Header = new BlockHeader(Reader);
+
+			while (Header.LastBlockIndex != 0)
+			{
+				BlockIndex = Largest || Header.BytesUsed == 0 ? Header.LastBlockIndex : Reader.ReadBlockLink();
+				Block = await this.LoadBlockLocked(BlockIndex, true);
+				Reader = new BinaryDeserializer(this.collectionName, this.encoding, Block, this.blockLimit);
+				Header = new BlockHeader(Reader);
+			}
+
+			if (Reader.ReadBlockLink() != 0 || !this.recordHandler.SkipKey(Reader))
+				return null;
+
+			int Len = this.isGetPayloadSizeAsync
+				? await this.recordHandler.GetPayloadSizeAsync(Reader)
+				: this.recordHandler.GetPayloadSize(Reader);
+
+			if (Reader.Position + Len != Header.BytesUsed + BlockHeaderSize)
+				return null;
+
+			Result = new byte[Header.BytesUsed - 4];
+			Buffer.BlockCopy(Block, BlockHeaderSize + 4, Result, 0, Result.Length);
+
+			Array.Clear(Block, 0, 6);   // Number of bytes used, and size of subtree.
+			Array.Clear(Block, BlockHeaderSize, Header.BytesUsed);
+			this.QueueSaveBlockLocked(BlockIndex, Block);
+
+			await this.DecreaseSizeLocked(Header.ParentBlockIndex);
+			await this.MergeEmptyBlockWithSiblingLocked(BlockIndex, Header.ParentBlockIndex);
 
 			return Result;
 		}
@@ -4561,7 +4690,6 @@ namespace Waher.Persistence.Files
 						this.QueueSaveBlockLocked(BlockIndex, Block);
 
 						Statistics.LogComment("Size of subtree rooted at block " + BlockIndex.ToString() + " updated. Incorrect count: " + Header.SizeSubtree.ToString() + ", Actual count: " + NrObjects.ToString());
-						// TODO: Find out why this happens.
 					}
 					else
 						Statistics.LogError("Size of subtree rooted at block " + BlockIndex.ToString() + " is wrong. Stated count: " + Header.SizeSubtree.ToString() + ", Actual count: " + NrObjects.ToString());

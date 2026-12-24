@@ -68,7 +68,11 @@ namespace Waher.Persistence.Files
 				Result.provider.BlockSize, Result.provider.BlobBlockSize, Result.provider, Result.encoding, Result.timeoutMilliseconds,
 				Result.provider.Encrypted, Result.recordHandler, null);
 
-			Provider.Register(Result);
+			if (!Provider.Register(Result))
+			{
+				Result.Dispose();
+				throw new InvalidOperationException("Provider has been stopped.");
+			}
 
 			return Result;
 		}

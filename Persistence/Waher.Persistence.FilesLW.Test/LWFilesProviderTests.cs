@@ -74,6 +74,26 @@ namespace Waher.Persistence.FilesLW.Test
 			DBFilesObjectSerializationTests.AssertEqual(Obj2.Simple, Obj.Simple);
 		}
 
+		[TestMethod]
+		public async Task DBFiles_Provider_02_CollectionCreatedInBulkMode()
+		{
+			await this.provider.StartBulk();
+
+			ObjectBTreeFile File = await this.provider.GetFile("CreatedInBulkMode");
+			Simple Obj = null;
+
+			for (int i = 0; i < 100; i++)
+			{
+				Obj = DBFilesBTreeTests.CreateSimple(100);
+				await File.SaveNewObject(Obj, false, null);
+			}
+
+			await this.provider.EndBulk();
+
+			await DBFilesBTreeTests.AssertConsistent(File, this.provider, 100, Obj, true);
+			await this.provider.DropCollection("CreatedInBulkMode");
+		}
+
 		// TODO: Solve deadlocks.
 		// TODO: Multi-threaded stress test (with multiple indices).
 		// TOOO: Test huge databases with more than uint.MaxValue objects.

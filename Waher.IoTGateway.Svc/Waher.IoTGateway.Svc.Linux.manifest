@@ -43,6 +43,7 @@
 	<Assembly fileName='WindowsBase.dll'/>
 
 	<Assembly fileName='DnsClient.dll'/>
+	<Assembly fileName='libSkiaSharp.so'/>
 	<Assembly fileName='MongoDB.Bson.dll'/>
 	<Assembly fileName='MongoDB.Driver.dll'/>
 	<Assembly fileName='MySqlConnector.dll'/>
@@ -1429,6 +1430,11 @@
 	<Variable name="GATEWAY_NOTIFICATION_JIDS" default="" label="JIDs (or e-mail addresses) of operators of gateway."/>
 	<Variable name="GATEWAY_NOTIFICATION_URLS" default="" label="Webhook URLs of operators of gateway."/>
 	<Variable name="DOTNET_EnableDiagnostics" default="0" label="If .NET diagnostics should be activated."/>
+	<!-- SkiaSharp uses fontconfig to find fonts. The base image contains neither fontconfig nor any fonts. -->
+	<Command executable="sh">
+		<Argument>-c</Argument>
+		<Argument>apt-get update &amp;&amp; apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core &amp;&amp; rm -rf /var/lib/apt/lists/*</Argument>
+	</Command>
 	<Command executable="chmod">
 		<Argument>+x</Argument>
 		<Argument>/opt/IoTGateway/Waher.IoTGateway.Svc</Argument>

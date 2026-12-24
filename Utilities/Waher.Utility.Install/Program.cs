@@ -673,32 +673,23 @@ namespace Waher.Utility.Install
 					if (!string.IsNullOrEmpty(EnvironmentFile))
 					{
 						using StreamWriter EnvironmentOutput = File.CreateText(EnvironmentFile);
-						int MaxLen = 0;
-						int Len;
+						bool First = true;
 
 						foreach (KeyValuePair<string, KeyValuePair<string, string>> P in Variables)
 						{
-							s = P.Value.Value.Replace("\"", "\\\"");
-							Len = P.Key.Length + 3 + s.Length;
-							if (Len > MaxLen)
-								MaxLen = Len;
-						}
+							if (First)
+								First = false;
+							else
+								EnvironmentOutput.WriteLine();
 
-						MaxLen += 2;
+							// Docker uses everything after the equals sign as the value, including
+							// quotes and comments. Labels are therefore written on separate rows.
 
-						foreach (KeyValuePair<string, KeyValuePair<string, string>> P in Variables)
-						{
-							s = P.Value.Value.Replace("\"", "\\\"");
-							Len = P.Key.Length + 3 + s.Length;
-
-							EnvironmentOutput.Write(P.Key);
-							EnvironmentOutput.Write("=\"");
-							EnvironmentOutput.Write(s);
-							EnvironmentOutput.Write("\"");
-							EnvironmentOutput.Write(new string(' ', MaxLen - Len));
 							EnvironmentOutput.Write("# ");
-							EnvironmentOutput.Write(P.Value.Key);
-							EnvironmentOutput.WriteLine();
+							EnvironmentOutput.WriteLine(P.Value.Key);
+							EnvironmentOutput.Write(P.Key);
+							EnvironmentOutput.Write('=');
+							EnvironmentOutput.WriteLine(P.Value.Value);
 						}
 
 						EnvironmentOutput.Flush();

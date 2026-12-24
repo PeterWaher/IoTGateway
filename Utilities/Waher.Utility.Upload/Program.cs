@@ -14,6 +14,9 @@ namespace Waher.Utility.Upload
 {
 	class Program
 	{
+		// The server signs or validates the file, and saves it, before it responds. This takes time, if the file is large.
+		private const int UploadTimeoutMs = 10 * 60 * 1000;
+
 		/// <summary>
 		/// Uploads a package (optionally signed) to a broker.
 		/// 
@@ -255,7 +258,7 @@ namespace Waher.Utility.Upload
 					Position += c;
 
 					ContentBinaryResponse UploadResponse = await InternetContent.PostAsync(
-						UploadPackage, Buffer, "application/octet-stream",
+						UploadPackage, Buffer, "application/octet-stream", UploadTimeoutMs,
 						new KeyValuePair<string, string>("Cookie", "HttpSessionID=" + HttpSessionID),
 						new KeyValuePair<string, string>("X-FileName", Path.GetFileName(PackageFileName)),
 						new KeyValuePair<string, string>("X-TabID", TabID),
@@ -286,7 +289,7 @@ namespace Waher.Utility.Upload
 					await SignatureStream.ReadAllAsync(Buffer, 0, (int)Length);
 
 					ContentBinaryResponse UploadResponse = await InternetContent.PostAsync(
-						UploadSignature, Buffer, "application/octet-stream",
+						UploadSignature, Buffer, "application/octet-stream", UploadTimeoutMs,
 						new KeyValuePair<string, string>("Cookie", "HttpSessionID=" + HttpSessionID),
 						new KeyValuePair<string, string>("X-FileName", Path.GetFileName(SignatureFileName)),
 						new KeyValuePair<string, string>("X-TabID", TabID),

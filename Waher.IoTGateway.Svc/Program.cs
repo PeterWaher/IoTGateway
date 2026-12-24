@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
@@ -403,7 +404,7 @@ namespace Waher.IoTGateway.Svc
 					if (AsConsole)
 					{
 						Log.Informational("Running as console application.");
-						RunAsConsole();
+						return RunAsConsole();
 					}
 					else
 					{
@@ -448,8 +449,11 @@ namespace Waher.IoTGateway.Svc
 			}
 		}
 
-		private static void RunAsConsole()
+		private static int RunAsConsole()
 		{
+			CancellationTokenSource StopRequested = new();
+			PosixSignalRegistration StopSignal = null;
+
 			try
 			{
 				ConsoleOut.ForegroundColor = ConsoleColor.White;
@@ -467,14 +471,41 @@ namespace Waher.IoTGateway.Svc
 				Gateway.GetDatabaseProvider += GetDatabase;
 				Gateway.RegistrationSuccessful += RegistrationSuccessful;
 
-				if (!Gateway.Start(true, true, instanceName).Result)
+				ManualResetEvent Done = new(false);
+
+				switch (Environment.OSVersion.Platform)
+				{
+					case PlatformID.Unix:
+					case PlatformID.MacOSX:
+						// Docker sends SIGTERM to stop a container, and kills the process, if it has not ended within a few seconds.
+						// Other service managers work in the same way.
+
+						StopSignal = PosixSignalRegistration.Create(PosixSignal.SIGTERM, (e) =>
+						{
+							e.Cancel = true;    // The process ends when the gateway has been stopped.
+							Log.Informational("Stop signal received.");
+							StopRequested.Cancel();
+							Done.Set();
+						});
+						break;
+				}
+
+				Task<bool> Starting = Gateway.Start(true, true, instanceName, StopRequested.Token);
+				Task.WaitAny(Starting, Task.Delay(Timeout.Infinite, StopRequested.Token));
+
+				if (StopRequested.IsCancellationRequested)
+				{
+					Task.WaitAny(new Task[] { Starting }, 2000);    // Lets the start end in an orderly manner, if there is time.
+					return 0;
+				}
+
+				if (!Starting.Result)
 				{
 					ConsoleOut.WriteLine();
 					ConsoleOut.WriteLine("Gateway being started in another process.");
-					return;
+					return 1;
 				}
 
-				ManualResetEvent Done = new(false);
 				Gateway.OnTerminate += (Sender, e) =>
 				{
 					Done.Set();
@@ -545,10 +576,27 @@ namespace Waher.IoTGateway.Svc
 			}
 			finally
 			{
+				if (StopRequested.IsCancellationRequested)
+				{
+					try
+					{
+						// Gateway.Stop() waits up to 10 seconds for background scripts. The process might be killed before that.
+
+						Script.Threading.Functions.Background.TerminateTasks(1000).Wait();
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
+				}
+
 				Gateway.Stop().Wait();
 				ConsoleOut.Flush(true);
 				Log.TerminateAsync().Wait();
+				StopSignal?.Dispose();
 			}
+
+			return StopRequested.IsCancellationRequested ? 0 : 1;   // 1 allows the service to be restarted.
 		}
 
 		internal async static Task<IDatabaseProvider> GetDatabase(XmlElement DatabaseConfig)

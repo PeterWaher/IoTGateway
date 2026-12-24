@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
@@ -285,7 +286,22 @@ namespace Waher.IoTGateway
 		/// <param name="LoopbackIntefaceAvailable">If the loopback interface is available.</param>
 		/// <param name="InstanceName">Name of instance. Default=<see cref="string.Empty"/>.</param>
 		/// <returns>If the gateway was successfully started.</returns>
-		public static async Task<bool> Start(bool ConsoleOutput, bool LoopbackIntefaceAvailable, string InstanceName)
+		public static Task<bool> Start(bool ConsoleOutput, bool LoopbackIntefaceAvailable, string InstanceName)
+		{
+			return Start(ConsoleOutput, LoopbackIntefaceAvailable, InstanceName, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Starts the gateway.
+		/// </summary>
+		/// <param name="ConsoleOutput">If console output is permitted.</param>
+		/// <param name="LoopbackIntefaceAvailable">If the loopback interface is available.</param>
+		/// <param name="InstanceName">Name of instance. Default=<see cref="string.Empty"/>.</param>
+		/// <param name="Cancel">Cancels the start. The start ends as soon as the step being performed, such as starting a
+		/// module, has been completed. Call <see cref="Stop"/> to stop what has already been started.</param>
+		/// <returns>If the gateway was successfully started.</returns>
+		public static async Task<bool> Start(bool ConsoleOutput, bool LoopbackIntefaceAvailable, string InstanceName,
+			CancellationToken Cancel)
 		{
 			bool FirstStart = firstStart;
 
@@ -373,6 +389,9 @@ namespace Waher.IoTGateway
 					{
 						foreach (string ManifestFile in ManifestFiles)
 						{
+							if (Cancel.IsCancellationRequested)
+								return false;
+
 							string FileName = Path.GetFileName(ManifestFile);
 							bool GatewayFile = FileName.StartsWith("Waher.IoTGateway", StringComparison.CurrentCultureIgnoreCase);
 
@@ -1003,6 +1022,9 @@ namespace Waher.IoTGateway
 
 				await RepairIfInproperShutdown();
 
+				if (Cancel.IsCancellationRequested)
+					return false;
+
 				// The selection of database is stored in the internal database.
 
 				Dictionary<string, SystemConfiguration> SystemConfigurations = new Dictionary<string, SystemConfiguration>();
@@ -1102,6 +1124,9 @@ namespace Waher.IoTGateway
 
 				foreach (SystemConfiguration ConfigurationToProcess in ToProcess)
 				{
+					if (Cancel.IsCancellationRequested)
+						return false;
+
 					string s = ConfigurationToProcess.GetType().FullName;
 					bool IsNew = !SystemConfigurations.TryGetValue(s, out SystemConfiguration SystemConfiguration);
 
@@ -1245,6 +1270,9 @@ namespace Waher.IoTGateway
 
 					foreach (SystemConfiguration Configuration in configurations)
 					{
+						if (Cancel.IsCancellationRequested)
+							return false;
+
 						bool NeedsCleanup = false;
 
 						if (!Configuration.Complete)
@@ -1265,8 +1293,18 @@ namespace Waher.IoTGateway
 
 							await ClientEvents.PushEvent(ClientEvents.GetTabIDs(), "Reload", string.Empty);
 
-							if (!(webServer is null) && await Configuration.SetupConfiguration(webServer))
-								ReloadConfigurations = true;
+							if (!(webServer is null))
+							{
+								Task<bool> Setup = Configuration.SetupConfiguration(webServer);
+
+								await Task.WhenAny(Setup, Task.Delay(Timeout.Infinite, Cancel));
+
+								if (Cancel.IsCancellationRequested)
+									return false;
+
+								if (await Setup)
+									ReloadConfigurations = true;
+							}
 
 							NeedsCleanup = true;
 						}
@@ -1744,6 +1782,9 @@ namespace Waher.IoTGateway
 
 				await LoadScriptResources();
 
+				if (Cancel.IsCancellationRequested)
+					return false;
+
 				httpxServer = new HttpxServer(xmppClient, webServer, MaxChunkSize);
 				Types.SetModuleParameter("HTTPX", httpxProxy);
 				Types.SetModuleParameter("HTTPXS", httpxServer);
@@ -1873,6 +1914,9 @@ namespace Waher.IoTGateway
 
 						foreach (string LanguageFile in LanguageFiles)
 						{
+							if (Cancel.IsCancellationRequested)
+								return false;
+
 							string Xml = null;
 
 							try
@@ -1938,8 +1982,12 @@ namespace Waher.IoTGateway
 					}
 
 					ChunkedList<IModule> FailedModules = new ChunkedList<IModule>();
+					bool AllStarted = await Types.StartAllModules(int.MaxValue, new ModuleStartOrder(), null, FailedModules, Cancel);
 
-					if (await Types.StartAllModules(int.MaxValue, new ModuleStartOrder(), null, FailedModules))
+					if (Cancel.IsCancellationRequested)
+						return false;
+
+					if (AllStarted)
 						Log.Informational("Server started.");
 					else
 					{
@@ -2013,7 +2061,7 @@ namespace Waher.IoTGateway
 						startingServer = null;
 					}
 
-					if (xmppClient.State != XmppState.Connected)
+					if (!Cancel.IsCancellationRequested && xmppClient.State != XmppState.Connected)
 						await xmppClient.Connect();
 				}
 			}

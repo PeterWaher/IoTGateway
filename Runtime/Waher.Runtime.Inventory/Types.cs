@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Runtime.Collections;
@@ -490,16 +491,42 @@ namespace Waher.Runtime.Inventory
 		/// modules that failed to load.</param>
 		/// <returns>If all modules have been successfully started (true), or if at least one has not been
 		/// started within the time period defined by <paramref name="Timeout"/>.</returns>
-		public static async Task<bool> StartAllModules(int Timeout, IModuleOrder Order,
+		public static Task<bool> StartAllModules(int Timeout, IModuleOrder Order,
 			ChunkedList<IModule> LoadedModules, ChunkedList<IModule> FailedModules)
+		{
+			return StartAllModules(Timeout, Order, LoadedModules, FailedModules, CancellationToken.None);
+		}
+
+		/// <summary>
+		/// Starts all loaded modules.
+		/// </summary>
+		/// <param name="Timeout">Timeout, in milliseconds.</param>
+		/// <param name="Order">Order in which modules should be started.</param>
+		/// <param name="LoadedModules">Optional list that will be filled with all
+		/// modules that were successfully loaded.</param>
+		/// <param name="FailedModules">Optional list that will be filled with all
+		/// modules that failed to load.</param>
+		/// <param name="Cancel">Cancels the start. A module being started is allowed to finish, but no more
+		/// modules are started. Call <see cref="StopAllModules()"/> to stop the modules already started.</param>
+		/// <returns>If all modules have been successfully started (true), or if at least one has not been
+		/// started within the time period defined by <paramref name="Timeout"/>, or before the start was cancelled.</returns>
+		public static async Task<bool> StartAllModules(int Timeout, IModuleOrder Order,
+			ChunkedList<IModule> LoadedModules, ChunkedList<IModule> FailedModules, CancellationToken Cancel)
 		{
 			if (modules is null || modules.Length == 0)
 			{
 				IModule[] Modules = GetLoadedModules(Order);
+				ChunkedList<IModule> Started = new ChunkedList<IModule>();
 				bool Ok = true;
 
 				foreach (IModule Module2 in Modules)
 				{
+					if (Cancel.IsCancellationRequested)
+						return false;
+
+					Started.Add(Module2);
+					modules = Started.ToArray();    // Allows modules to be stopped, before all have been started.
+
 					try
 					{
 						if (await StartModule(Module2, Timeout))       // 1 min timeout

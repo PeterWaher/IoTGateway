@@ -21,7 +21,7 @@
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 			<dependency id="Waher.Runtime.Console" version="1.2.1"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.1"/>
-			<dependency id="Waher.Runtime.IO" version="1.0.7"/>
+			<dependency id="Waher.Runtime.IO" version="1.0.8"/>
 			<dependency id="Waher.Runtime.Threading" version="2.2.1"/>
 			<dependency id="Waher.Runtime.Queue" version="3.2.5"/>
 			<dependency id="Waher.Security" version="2.0.0"/>

@@ -22,10 +22,12 @@
 			<dependency id="Waher.Content.Html" version="3.2.4"/>
 			<dependency id="Waher.Content.Markdown" version="6.4.3"/>
 			<dependency id="Waher.Content.Xml" version="3.2.1"/>
+			<dependency id="Waher.Events" version="1.4.8"/>
 			<dependency id="Waher.Networking.UWP" version="4.7.2"/>
 			<dependency id="Waher.Networking.XMPP.UWP" version="4.5.0"/>
 			<dependency id="Waher.Networking.XMPP.Concentrator.UWP" version="4.4.2"/>
 			<dependency id="Waher.Networking.XMPP.Control.UWP" version="4.1.4"/>
+			<dependency id="Waher.Networking.XMPP.Provisioning.UWP" version="4.3.1"/>
 			<dependency id="Waher.Networking.XMPP.Sensor.UWP" version="4.1.7"/>
 			<dependency id="Waher.Runtime.Cache" version="2.2.2"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>

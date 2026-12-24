@@ -38,6 +38,12 @@ namespace Waher.Networking.Test
 		public Func<byte[], int, byte[]>? InTransit { get; set; }
 
 		/// <summary>
+		/// Optional method called before each block is sent. The block is sent when the task returned
+		/// completes. If it does not complete directly, other blocks can be sent before the block.
+		/// </summary>
+		public Func<Task>? BeforeSending { get; set; }
+
+		/// <summary>
 		/// Event raised when a packet has been sent.
 		/// </summary>
 		public event BinaryDataWrittenEventHandler? OnSent;
@@ -130,7 +136,10 @@ namespace Waher.Networking.Test
 			EventHandlerAsync<DeliveryEventArgs>? Callback, object? State)
 		{
 			byte[] Block = Buffer[Offset..(Offset + Count)];
-			int Index = this.nrSent++;
+			int Index = Interlocked.Increment(ref this.nrSent) - 1;
+
+			if (this.BeforeSending is not null)
+				await this.BeforeSending();
 
 			if (this.InTransit is not null)
 				Block = this.InTransit(Block, Index);

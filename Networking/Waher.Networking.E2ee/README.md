@@ -48,7 +48,13 @@ Code running in the IoT Gateway does not need to initialize the inventory: `Gate
 
 ## Usage
 
-Wrap an `IBinaryTransportLayer` in `E2eeLayer`. Configure the initiator and responder with compatible security strength and signature settings. Use `NegotiateKeys` during connection setup before exchanging application data.
+Wrap an `IBinaryTransportLayer` in `E2eeLayer`. Configure the initiator and responder with the same shared secret, with compatible security strength and signature settings, and with the same hash algorithm (SHA-256, if not specified). Use `NegotiateKeys` during connection setup before exchanging application data.
+
+The keys that protect messages are derived from the shared secret and from the keys the parties negotiate. A party in the middle that does not know the shared secret can neither read messages, nor change them or send its own without being detected. Use at least 32 random bytes as shared secret, not a password, and let only the two parties know it. `NegotiateKeys` does not detect if the parties use different secrets. In that case, the first message is rejected, and `OnProtocolError` is raised on both sides.
+
+A message is rejected if it has been changed, repeated or reordered on the way, or if an earlier message is missing. An HMAC is added to messages if the symmetric cipher selected does not authenticate them itself.
+
+Several threads can send messages at the same time. The layer encrypts and queues one message at a time, and sends them in that order.
 
 ## Documentation and feedback
 

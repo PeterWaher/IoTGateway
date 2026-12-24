@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using Waher.Runtime.Collections;
 using Waher.Security;
 using Waher.Security.E2EE;
 using Waher.Security.EllipticCurves.E2EE;
+using Waher.Security.PKCS.HashAlgorithms;
 using Waher.Security.PQC.E2EE;
 
 namespace Waher.Networking.E2ee
@@ -28,6 +30,9 @@ namespace Waher.Networking.E2ee
 		private readonly IBinaryTransportLayer binaryTransport;
 		private readonly Dictionary<string, IE2eSymmetricCipher> localSymmetricCiphers;
 		private readonly Dictionary<string, IE2eEndpoint> localEndpoints;
+		private readonly Queue<QueuedBlock> outputQueue = new Queue<QueuedBlock>();		// Also used to synchronize encryption and sending.
+		private readonly IHashAlgorithm hashAlgorithm;
+		private readonly byte[] sharedSecret;
 		private readonly bool initiator;
 		private bool signedTransfers;
 		private Dictionary<string, IE2eSymmetricCipher> remoteSymmetricCiphers;
@@ -39,15 +44,21 @@ namespace Waher.Networking.E2ee
 		private Guid remoteId;
 		private string idStr;
 		private string remoteIdStr;
+		private string sentKeysDigest = string.Empty;
+		private string localKeysDigest = string.Empty;		// Empty, until the remote party is known to have the local public keys.
+		private string remoteKeysDigest = string.Empty;		// Empty, until the public keys of the remote party have been received.
 		private string remoteTypeName;
 		private string remoteAssemblyName;
 		private string remoteImageVersion;
 		private ulong remoteVersion;
 		private uint sendCounter = 0;
 		private uint receiveCounter = 0;
+		private Task<bool> lastQueued = null;
+		private bool sending = false;
 		private bool disposed = false;
 		private bool hasSymmetricKey;
 		private byte[] symmetricKey;
+		private byte[] hmacKey;
 		private byte[] encryptedBlock = null;
 		private byte[] inputBlock = null;
 		private int inputState = 0;
@@ -57,12 +68,23 @@ namespace Waher.Networking.E2ee
 		private bool inputIsText;
 		private bool encryptedIsText;
 
+		private class QueuedBlock
+		{
+			public byte[] Data;
+			public EventHandlerAsync<DeliveryEventArgs> Callback;
+			public object State;
+			public TaskCompletionSource<bool> Sent;
+		}
+
 		/// <summary>
 		/// End-to-End encrypted communication layer.
 		/// </summary>
 		/// <param name="BinaryTransport">Binary transport layer.</param>
 		/// <param name="Initiator">Initiator of the conversation, typically the
 		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
 		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
 		/// <param name="MinSecurityStrength">Minimum security strength.</param>
 		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
@@ -70,10 +92,10 @@ namespace Waher.Networking.E2ee
 		/// <param name="DecoupledEvents">If events raised from the communication layer 
 		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
 		/// <param name="Sniffers">Optional sniffers.</param>
-		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator,
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
 			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
 			bool SignedTransfers, bool DecoupledEvents, params ISniffer[] Sniffers)
-			: this(BinaryTransport, Initiator,
+			: this(BinaryTransport, Initiator, SharedSecret,
 				  DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
 				  new Type[] { typeof(EllipticCurveEndpoint), typeof(ModuleLatticeEndpoint) },
 				  SignedTransfers, DecoupledEvents, Sniffers)
@@ -86,6 +108,9 @@ namespace Waher.Networking.E2ee
 		/// <param name="BinaryTransport">Binary transport layer.</param>
 		/// <param name="Initiator">Initiator of the conversation, typically the
 		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
 		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
 		/// <param name="MinSecurityStrength">Minimum security strength.</param>
 		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
@@ -94,11 +119,11 @@ namespace Waher.Networking.E2ee
 		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
 		/// <param name="SignedTransfers">If all transfers must be signed.</param>
 		/// <param name="Sniffers">Optional sniffers.</param>
-		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator,
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
 			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
 			Type[] OnlyIfDerivedFrom, bool SignedTransfers, bool DecoupledEvents,
 			params ISniffer[] Sniffers)
-			: this(BinaryTransport, Initiator, E2eEndpoint.CreateEndpoints(
+			: this(BinaryTransport, Initiator, SharedSecret, E2eEndpoint.CreateEndpoints(
 				DesiredSecurityStrength, MinSecurityStrength, MaxSecurityStrength,
 				OnlyIfDerivedFrom), SignedTransfers, DecoupledEvents, Sniffers)
 		{
@@ -110,6 +135,9 @@ namespace Waher.Networking.E2ee
 		/// <param name="BinaryTransport">Binary transport layer.</param>
 		/// <param name="Initiator">Initiator of the conversation, typically the
 		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
 		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
 		/// <param name="MinSecurityStrength">Minimum security strength.</param>
 		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
@@ -119,11 +147,11 @@ namespace Waher.Networking.E2ee
 		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
 		/// <param name="SignedTransfers">If all transfers must be signed.</param>
 		/// <param name="Sniffers">Optional sniffers.</param>
-		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator,
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
 			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
 			Type[] OnlyIfDerivedFromAsymmetric, Type[] OnlyIfDerivedFromSymmetric, bool SignedTransfers, 
 			bool DecoupledEvents, params ISniffer[] Sniffers)
-			: this(BinaryTransport, Initiator, 
+			: this(BinaryTransport, Initiator, SharedSecret,
 				E2eEndpoint.CreateEndpoints(DesiredSecurityStrength, MinSecurityStrength, 
 					MaxSecurityStrength, OnlyIfDerivedFromAsymmetric),
 				E2eEndpoint.CreateSymmetricCiphers(MinSecurityStrength, MaxSecurityStrength, 
@@ -138,15 +166,54 @@ namespace Waher.Networking.E2ee
 		/// <param name="BinaryTransport">Binary transport layer.</param>
 		/// <param name="Initiator">Initiator of the conversation, typically the
 		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="DesiredSecurityStrength">Desired security strength.</param>
+		/// <param name="MinSecurityStrength">Minimum security strength.</param>
+		/// <param name="MaxSecurityStrength">Maximum security strength.</param>
+		/// <param name="OnlyIfDerivedFromAsymmetric">Only use endpoints derived from these types.</param>
+		/// <param name="OnlyIfDerivedFromSymmetric">Only use ciphers derived from these types.</param>
+		/// <param name="HashAlgorithm">Hash algorithm used to compute the digests of the public keys
+		/// of both parties, to derive keys, and to compute the HMAC added to messages, if the
+		/// symmetric cipher does not authenticate them. Both parties must use the same algorithm.
+		/// If null, SHA-256 is used.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="DecoupledEvents">If events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			int DesiredSecurityStrength, int MinSecurityStrength, int MaxSecurityStrength,
+			Type[] OnlyIfDerivedFromAsymmetric, Type[] OnlyIfDerivedFromSymmetric,
+			IHashAlgorithm HashAlgorithm, bool SignedTransfers, bool DecoupledEvents,
+			params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret,
+				E2eEndpoint.CreateEndpoints(DesiredSecurityStrength, MinSecurityStrength,
+					MaxSecurityStrength, OnlyIfDerivedFromAsymmetric),
+				E2eEndpoint.CreateSymmetricCiphers(MinSecurityStrength, MaxSecurityStrength,
+					OnlyIfDerivedFromSymmetric),
+				HashAlgorithm, SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
 		/// <param name="Endpoints">Asymmetric ciphers.</param>
 		/// <param name="DecoupledEvents">If events raised from the communication layer 
 		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
 		/// <param name="SignedTransfers">If all transfers must be signed.</param>
 		/// <param name="Sniffers">Optional sniffers.</param>
-		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator,
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
 			IE2eEndpoint[] Endpoints, bool SignedTransfers, bool DecoupledEvents,
 			params ISniffer[] Sniffers)
-			: this(BinaryTransport, Initiator, Endpoints, E2eEndpoint.CreateSymmetricCiphers(),
+			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, E2eEndpoint.CreateSymmetricCiphers(),
 				  SignedTransfers, DecoupledEvents, Sniffers)
 		{
 		}
@@ -157,17 +224,51 @@ namespace Waher.Networking.E2ee
 		/// <param name="BinaryTransport">Binary transport layer.</param>
 		/// <param name="Initiator">Initiator of the conversation, typically the
 		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
 		/// <param name="Endpoints">Asymmetric ciphers.</param>
 		/// <param name="SymmetricCiphers">Symmetric ciphers.</param>
 		/// <param name="DecoupledEvents">If events raised from the communication layer 
 		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
 		/// <param name="SignedTransfers">If all transfers must be signed.</param>
 		/// <param name="Sniffers">Optional sniffers.</param>
-		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator,
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
 			IE2eEndpoint[] Endpoints, IE2eSymmetricCipher[] SymmetricCiphers,
 			bool SignedTransfers, bool DecoupledEvents, params ISniffer[] Sniffers)
+			: this(BinaryTransport, Initiator, SharedSecret, Endpoints, SymmetricCiphers, null,
+				  SignedTransfers, DecoupledEvents, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// End-to-End encrypted communication layer.
+		/// </summary>
+		/// <param name="BinaryTransport">Binary transport layer.</param>
+		/// <param name="Initiator">Initiator of the conversation, typically the
+		/// part that initiates a connection or conversation.</param>
+		/// <param name="SharedSecret">Secret known by both parties, and by no one else. The keys
+		/// protecting messages are derived from it, and from the secret negotiated. Should consist
+		/// of at least 32 random bytes, as shorter secrets and passwords may be guessed.</param>
+		/// <param name="Endpoints">Asymmetric ciphers.</param>
+		/// <param name="SymmetricCiphers">Symmetric ciphers.</param>
+		/// <param name="HashAlgorithm">Hash algorithm used to compute the digests of the public keys
+		/// of both parties, to derive keys, and to compute the HMAC added to messages, if the
+		/// symmetric cipher does not authenticate them. Both parties must use the same algorithm.
+		/// If null, SHA-256 is used.</param>
+		/// <param name="SignedTransfers">If all transfers must be signed.</param>
+		/// <param name="DecoupledEvents">If events raised from the communication layer
+		/// are decoupled, i.e. executed in parallel with the source that raised them.</param>
+		/// <param name="Sniffers">Optional sniffers.</param>
+		public E2eeLayer(IBinaryTransportLayer BinaryTransport, bool Initiator, byte[] SharedSecret,
+			IE2eEndpoint[] Endpoints, IE2eSymmetricCipher[] SymmetricCiphers,
+			IHashAlgorithm HashAlgorithm, bool SignedTransfers, bool DecoupledEvents,
+			params ISniffer[] Sniffers)
 			: base(DecoupledEvents, Sniffers)
 		{
+			if (SharedSecret is null || SharedSecret.Length == 0)
+				throw new ArgumentException("No shared secret provided.", nameof(SharedSecret));
+
 			if (SignedTransfers)
 			{
 				ChunkedList<IE2eEndpoint> Filtered = new ChunkedList<IE2eEndpoint>();
@@ -203,6 +304,8 @@ namespace Waher.Networking.E2ee
 			}
 
 			this.binaryTransport = BinaryTransport;
+			this.hashAlgorithm = HashAlgorithm ?? new Sha256();
+			this.sharedSecret = (byte[])SharedSecret.Clone();
 			this.initiator = Initiator;
 			this.signedTransfers = SignedTransfers;
 
@@ -345,6 +448,54 @@ namespace Waher.Networking.E2ee
 			return Namespace + "#" + LocalName;
 		}
 
+		private string ComputeDigest(BinaryOutput PublicKeys)
+		{
+			return Convert.ToBase64String(this.hashAlgorithm.ComputeHash(PublicKeys.ToArray()));
+		}
+
+		private void DeriveKeys(byte[] NegotiatedSecret)
+		{
+			// Uses HKDF (RFC 5869). Both secrets are necessary to compute the keys. A party in the
+			// middle can negotiate a secret with each party, but does not know the shared secret.
+
+			byte[] PseudoRandomKey = this.hashAlgorithm.ComputeHmac(this.sharedSecret, NegotiatedSecret);
+			string Session;
+
+			if (this.initiator)
+				Session = this.localKeysDigest + this.remoteKeysDigest + this.idStr + this.remoteIdStr;
+			else
+				Session = this.remoteKeysDigest + this.localKeysDigest + this.remoteIdStr + this.idStr;
+
+			this.symmetricKey = this.DeriveKey(PseudoRandomKey, "Encryption" + Session, NegotiatedSecret.Length);
+			this.hmacKey = this.DeriveKey(PseudoRandomKey, "HMAC" + Session, this.hashAlgorithm.HashSize);
+		}
+
+		private byte[] DeriveKey(byte[] PseudoRandomKey, string Info, int Length)
+		{
+			byte[] InfoBin = Encoding.UTF8.GetBytes(Info);
+			byte[] Result = new byte[Length];
+			byte[] Block = Array.Empty<byte>();
+			byte Index = 0;
+			int Offset = 0;
+
+			while (Offset < Length)
+			{
+				BinaryOutput Input = new BinaryOutput();
+
+				Input.WriteRaw(Block);
+				Input.WriteRaw(InfoBin);
+				Input.WriteByte(++Index);
+
+				Block = this.hashAlgorithm.ComputeHmac(PseudoRandomKey, Input.ToArray());
+
+				int c = Math.Min(Block.Length, Length - Offset);
+				System.Buffer.BlockCopy(Block, 0, Result, Offset, c);
+				Offset += c;
+			}
+
+			return Result;
+		}
+
 		private async Task<bool> SendHello()
 		{
 			BinaryOutput Output = new BinaryOutput();
@@ -436,6 +587,7 @@ namespace Waher.Networking.E2ee
 			}
 
 			BinaryOutput Output = new BinaryOutput();
+			BinaryOutput PublicKeys = new BinaryOutput();
 			StringBuilder sb = this.HasSniffers ? new StringBuilder() : null;
 
 			this.id = Guid.NewGuid();
@@ -452,6 +604,7 @@ namespace Waher.Networking.E2ee
 				Output.WriteString(Endpoint.LocalName);
 				Output.WriteString(Endpoint.Namespace);
 				Output.WriteData(Endpoint.PublicKey);
+				PublicKeys.WriteRaw(Endpoint.PublicKey);
 
 				if (!(sb is null))
 				{
@@ -463,6 +616,8 @@ namespace Waher.Networking.E2ee
 					sb.AppendLine(" byte public key)");
 				}
 			}
+
+			this.sentKeysDigest = this.ComputeDigest(PublicKeys);
 
 			foreach (IE2eSymmetricCipher Cipher in Ciphers)
 			{
@@ -503,6 +658,33 @@ namespace Waher.Networking.E2ee
 		private Task<bool> SendBlock(bool IsText, byte[] Block, byte[] Signature,
 			EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
+			Task<bool> Result = this.QueueBlock(IsText, Block, Signature, Callback, State);
+
+			this.SendQueuedBlocks();
+
+			return Result;
+		}
+
+		private Task<bool> SendLastNegotiationBlock(byte[] Block)
+		{
+			Task<bool> Result;
+
+			lock (this.outputQueue)
+			{
+				// Messages sent by other threads are queued after the negotiation.
+
+				Result = this.QueueBlock(false, Block, null, null, null);
+				this.hasSymmetricKey = true;
+			}
+
+			this.SendQueuedBlocks();
+
+			return Result;
+		}
+
+		private Task<bool> QueueBlock(bool IsText, byte[] Block, byte[] Signature,
+			EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
 			BinaryOutput Output = new BinaryOutput();
 			ulong Len = (uint)Block.Length;
 			
@@ -522,9 +704,73 @@ namespace Waher.Networking.E2ee
 				Output.WriteRaw(Signature);
 			}
 
-			byte[] Packet = Output.ToArray();
+			QueuedBlock Item = new QueuedBlock()
+			{
+				Data = Output.ToArray(),
+				Callback = Callback,
+				State = State,
+				Sent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+			};
 
-			return this.binaryTransport.SendAsync(true, Packet, Callback, State);
+			lock (this.outputQueue)
+			{
+				this.outputQueue.Enqueue(Item);
+				this.lastQueued = Item.Sent.Task;
+			}
+
+			return Item.Sent.Task;
+		}
+
+		private async void SendQueuedBlocks()
+		{
+			lock (this.outputQueue)
+			{
+				if (this.sending || this.outputQueue.Count == 0)
+					return;
+
+				this.sending = true;
+			}
+
+			// The current thread sends one block. Remaining blocks are sent by another thread, as
+			// other threads may continue to queue blocks for a long time.
+
+			if (await this.SendNextBlock())
+			{
+				_ = Task.Run(async () =>
+				{
+					while (await this.SendNextBlock())
+						;
+				});
+			}
+		}
+
+		private async Task<bool> SendNextBlock()
+		{
+			QueuedBlock Item;
+
+			lock (this.outputQueue)
+			{
+				Item = this.outputQueue.Dequeue();
+			}
+
+			try
+			{
+				// Blocks are sent one at a time. A congested transport layer may otherwise change
+				// the order of them.
+
+				Item.Sent.TrySetResult(await this.binaryTransport.SendAsync(true,
+					Item.Data, Item.Callback, Item.State));
+			}
+			catch (Exception ex)
+			{
+				Item.Sent.TrySetException(ex);
+			}
+
+			lock (this.outputQueue)
+			{
+				this.sending = this.outputQueue.Count > 0;
+				return this.sending;
+			}
 		}
 
 		private async Task<bool> SelectCipher()
@@ -645,9 +891,10 @@ namespace Waher.Networking.E2ee
 			if (this.HasSniffers)
 				this.Information("Symmetric cipher selected: " + Key(SelectedCipher));
 
-			this.symmetricKey = BestEndpoint.GetSharedSecretForEncryption(
+			byte[] NegotiatedSecret = BestEndpoint.GetSharedSecretForEncryption(
 				BestRemoteEndpoint, SelectedCipher, out byte[] CipherText);
-			this.hasSymmetricKey = true;
+
+			this.DeriveKeys(NegotiatedSecret);
 
 			CipherSelection.WriteData(CipherText ?? Array.Empty<byte>());
 			CipherSelection.WriteBool(this.signedTransfers && !SelectedCipher.AuthenticatedEncryption);
@@ -669,7 +916,7 @@ namespace Waher.Networking.E2ee
 				this.TransmitText(sb.ToString());
 			}
 
-			bool Result = await this.SendBlock(false, CipherSelection.ToArray(), null, null, null);
+			bool Result = await this.SendLastNegotiationBlock(CipherSelection.ToArray());
 
 			this.ciphersSelected.TrySetResult(Result);
 
@@ -696,22 +943,14 @@ namespace Waher.Networking.E2ee
 			if (Packet.Length == 0)
 				return true;
 
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
-
-			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null,
-				Encrypted, Signature, null, null);
+			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, null, null);
 		}
 
 		private async Task<bool> SendEncryptedBlock(bool IsText, bool ConstantBuffer, 
-			byte[] Packet, string Text, byte[] Encrypted, byte[] Signature, 
-			EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+			byte[] Packet, string Text, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
-			if (IsText)
-				this.TransmitText(Text);
-			else
-				this.TransmitBinary(ConstantBuffer, Packet);
 
-			if (!await this.SendBlock(IsText, Encrypted, Signature, 
+			if (!await this.EncryptAndSend(IsText, ConstantBuffer, Packet, Text,
 				async (Sender, e) =>
 				{
 					if (IsText)
@@ -756,20 +995,95 @@ namespace Waher.Networking.E2ee
 			return true;
 		}
 
-		private void EncryptPacket(byte[] Packet, out byte[] Encrypted, out byte[] Signature)
+		private Task<bool> EncryptAndSend(bool IsText, bool ConstantBuffer, byte[] Packet,
+			string Text, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
-			byte[] IV = this.selectedSymmetricCipher.GetIV(string.Empty, string.Empty,
-				this.idStr, this.remoteIdStr, this.sendCounter++);
+			Task<bool> Result;
 
-			byte[] AssociatedData = Hashes.ComputeSHA256Hash(IV);
+			lock (this.outputQueue)
+			{
+				// Several threads may send messages at the same time. The other party must receive
+				// them in the order their counters are assigned.
+
+				if (IsText)
+					this.TransmitText(Text);
+				else
+					this.TransmitBinary(ConstantBuffer, Packet);
+
+				this.EncryptPacket(IsText, Packet, out byte[] Encrypted, out byte[] Signature);
+				Result = this.QueueBlock(IsText, Encrypted, Signature, Callback, State);
+				this.sendCounter++;		// Not increased, if the message could not be encrypted.
+			}
+
+			this.SendQueuedBlocks();
+
+			return Result;
+		}
+
+		private void EncryptPacket(bool IsText, byte[] Packet, out byte[] Encrypted, out byte[] Signature)
+		{
+			byte[] IV = this.selectedSymmetricCipher.GetIV(this.localKeysDigest, this.remoteKeysDigest,
+				this.idStr, this.remoteIdStr, this.sendCounter);
+
+			byte[] AssociatedData = GetAssociatedData(IV, IsText);
 
 			Encrypted = this.selectedSymmetricCipher.Encrypt(Packet, this.symmetricKey, IV, 
 				AssociatedData, E2eBufferFillAlgorithm.Random);
+
+			if (!this.selectedSymmetricCipher.AuthenticatedEncryption)
+				this.AddHmac(AssociatedData, ref Encrypted);
 
 			if (this.signedTransfers)
 				Signature = this.selectedLocalEndpoint.Sign(AssociatedData);
 			else
 				Signature = null;
+		}
+
+		private static byte[] GetAssociatedData(byte[] IV, bool IsText)
+		{
+			// If a message is text or binary is not encrypted, and must be authenticated separately.
+
+			BinaryOutput Output = new BinaryOutput();
+
+			Output.WriteRaw(IV);
+			Output.WriteBool(IsText);
+
+			return Hashes.ComputeSHA256Hash(Output.ToArray());
+		}
+
+		private void AddHmac(byte[] AssociatedData, ref byte[] Data)
+		{
+			int c = Data.Length;
+			byte[] Hmac = this.ComputeHmac(AssociatedData, Data, c);
+
+			Array.Resize(ref Data, c + Hmac.Length);
+			Hmac.CopyTo(Data, c);
+		}
+
+		private bool TryRemoveHmac(byte[] AssociatedData, ref byte[] Data)
+		{
+			int c = Data.Length - this.hashAlgorithm.HashSize;
+			if (c < 0)
+				return false;
+
+			byte[] Hmac = this.ComputeHmac(AssociatedData, Data, c);
+			if (!CryptographicOperations.FixedTimeEquals(Hmac, Data.AsSpan(c)))
+				return false;
+
+			Array.Resize(ref Data, c);
+
+			return true;
+		}
+
+		private byte[] ComputeHmac(byte[] AssociatedData, byte[] Encrypted, int Count)
+		{
+			int c = AssociatedData.Length;
+			byte[] Data = new byte[c + Count];
+
+			System.Buffer.BlockCopy(AssociatedData, 0, Data, 0, c);
+			System.Buffer.BlockCopy(Encrypted, 0, Data, c, Count);
+
+			return this.hashAlgorithm.ComputeHmac(this.hmacKey, Data);
 		}
 
 		/// <summary>
@@ -792,10 +1106,7 @@ namespace Waher.Networking.E2ee
 			if (Packet.Length == 0)
 				return true;
 
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
-
-			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null,
-				Encrypted, Signature, Callback, State);
+			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, Callback, State);
 		}
 
 		/// <summary>
@@ -820,10 +1131,8 @@ namespace Waher.Networking.E2ee
 				return true;
 
 			byte[] Packet = GetPacket(Buffer, Offset, Count, ref ConstantBuffer);
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
 
-			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, 
-				Encrypted, Signature, null, null);
+			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, null, null);
 		}
 
 		private static byte[] GetPacket(byte[] Buffer, int Offset, int Count,
@@ -862,19 +1171,27 @@ namespace Waher.Networking.E2ee
 				return true;
 
 			byte[] Packet = GetPacket(Buffer, Offset, Count, ref ConstantBuffer);
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
 
-			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, 
-				Encrypted, Signature, Callback, State);
+			return await this.SendEncryptedBlock(false, ConstantBuffer, Packet, null, Callback, State);
 		}
 
 		/// <summary>
 		/// Flushes any pending or intermediate data.
 		/// </summary>
 		/// <returns>If output has been flushed.</returns>
-		public Task<bool> FlushAsync()
+		public async Task<bool> FlushAsync()
 		{
-			return this.binaryTransport.FlushAsync();
+			Task LastQueued;
+
+			lock (this.outputQueue)
+			{
+				LastQueued = this.lastQueued;
+			}
+
+			if (!(LastQueued is null))
+				await Task.WhenAny(LastQueued);		// Does not throw an exception, if the block could not be sent.
+
+			return await this.binaryTransport.FlushAsync();
 		}
 
 		#endregion
@@ -1149,6 +1466,7 @@ namespace Waher.Networking.E2ee
 
 			sb?.AppendLine(this.remoteIdStr);
 
+			BinaryOutput PublicKeys = new BinaryOutput();
 			string LocalName, Namespace;
 			byte[] PublicKey;
 			int NrEndpoints = (int)Input.ReadVarLenUInt();
@@ -1160,6 +1478,7 @@ namespace Waher.Networking.E2ee
 				LocalName = Input.ReadString();
 				Namespace = Input.ReadString();
 				PublicKey = Input.ReadData();
+				PublicKeys.WriteRaw(PublicKey);		// Also keys of unknown endpoints, as the remote party includes them.
 
 				if (!(sb is null))
 				{
@@ -1176,6 +1495,12 @@ namespace Waher.Networking.E2ee
 				if (E2eEndpoint.TryGetEndpoint(LocalName, Namespace, out IE2eEndpoint Template))
 					this.remoteEndpoints[Key(Template)] = Template.CreatePublic(PublicKey);
 			}
+
+			this.remoteKeysDigest = this.ComputeDigest(PublicKeys);
+
+			// The responder sends its public keys after having received the public keys of the initiator.
+			if (this.initiator)
+				this.localKeysDigest = this.sentKeysDigest;
 
 			for (i = 0; i < NrSymmetricCiphers; i++)
 			{
@@ -1341,10 +1666,13 @@ namespace Waher.Networking.E2ee
 				return false;
 			}
 
-			this.symmetricKey = LocalEndpoint.GetSharedSecretForDecryption(RemoteEndpoint,
+			byte[] NegotiatedSecret = LocalEndpoint.GetSharedSecretForDecryption(RemoteEndpoint,
 				CipherText);
 
-			this.hasSymmetricKey = true;
+			// The initiator selects ciphers after having received the public keys of the responder.
+			this.localKeysDigest = this.sentKeysDigest;
+
+			this.DeriveKeys(NegotiatedSecret);
 			this.selectedLocalEndpoint = LocalEndpoint;
 			this.selectedRemoteEndpoint = RemoteEndpoint;
 			this.selectedSymmetricCipher = LocalCipher;
@@ -1353,7 +1681,7 @@ namespace Waher.Networking.E2ee
 			if (this.HasSniffers)
 				this.TransmitText("Go ahead.");
 
-			return await this.SendBlock(false, Array.Empty<byte>(), null, null, null);
+			return await this.SendLastNegotiationBlock(Array.Empty<byte>());
 		}
 
 		private async Task<bool> ProcessEncryptedBlock(bool IsText,byte[] Data, byte[] Signature)
@@ -1364,15 +1692,25 @@ namespace Waher.Networking.E2ee
 				return false;
 			}
 
-			byte[] IV = this.selectedSymmetricCipher.GetIV(string.Empty, string.Empty,
+			byte[] IV = this.selectedSymmetricCipher.GetIV(this.remoteKeysDigest, this.localKeysDigest,
 				this.remoteIdStr, this.idStr, this.receiveCounter++);
 
-			byte[] AssociatedData = Hashes.ComputeSHA256Hash(IV);
+			byte[] AssociatedData = GetAssociatedData(IV, IsText);
+
+			if (!this.selectedSymmetricCipher.AuthenticatedEncryption &&
+				!this.TryRemoveHmac(AssociatedData, ref Data))
+			{
+				await this.SendBlock(false, Array.Empty<byte>(), null, null, null);
+				this.Error("Ignoring incoming packet. Invalid message authentication code.");
+				return false;
+			}
+
 			byte[] Decrypted = this.selectedSymmetricCipher.Decrypt(Data,
 				this.symmetricKey, IV, AssociatedData);
 
 			if (Decrypted is null)
 			{
+				await this.SendBlock(false, Array.Empty<byte>(), null, null, null);
 				this.Error("Unable to decrypt block.");
 				return false;
 			}
@@ -1466,10 +1804,8 @@ namespace Waher.Networking.E2ee
 			// Note: Empty strings permitted.
 
 			byte[] Packet = Encoding.UTF8.GetBytes(Text);
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
 
-			return await this.SendEncryptedBlock(true, true, Packet, Text, 
-				Encrypted, Signature, null, null);
+			return await this.SendEncryptedBlock(true, true, Packet, Text, null, null);
 		}
 
 		/// <summary>
@@ -1491,10 +1827,8 @@ namespace Waher.Networking.E2ee
 			// Note: Empty strings permitted.
 
 			byte[] Packet = Encoding.UTF8.GetBytes(Text);
-			this.EncryptPacket(Packet, out byte[] Encrypted, out byte[] Signature);
 
-			return await this.SendEncryptedBlock(true, true, Packet, Text,
-				Encrypted, Signature, DeliveryCallback, State);
+			return await this.SendEncryptedBlock(true, true, Packet, Text, DeliveryCallback, State);
 		}
 
 		/// <summary>

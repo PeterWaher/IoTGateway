@@ -109,7 +109,7 @@ privilege, the list is processed from top to bottom.</small>
 <button type="submit" class="posButton">{{Add?"Add":"Apply"}}</button>
 <button type="button" class="negButton" onclick="Reload('')">Cancel</button>
 
-<small>**Note**: Any changes made to a role will be available to users once they log out, and back in again.</small>
+<small>**Note**: Changes made to a role take effect immediately, also for users that are already logged in.</small>
 
 </fieldset>
 </form>

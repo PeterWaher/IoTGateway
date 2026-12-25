@@ -34,7 +34,9 @@ namespace Waher.Networking.XMPP.RDP
 		{
 			this.e2e = E2e;
 
-			this.sessions = new Cache<string, RemoteDesktopSession>(int.MaxValue, TimeSpan.MaxValue, TimeSpan.FromMinutes(15));
+			// Sessions have no time limit. When the remote screen is received over SOCKS5, nothing needs to be received over XMPP.
+
+			this.sessions = new Cache<string, RemoteDesktopSession>(int.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue, true);
 			this.sessions.Removed += this.Sessions_Removed;
 
 			Client.RegisterMessageHandler("started", RemoteDesktopNamespace, this.StartedMessageHandler, true);
@@ -125,7 +127,6 @@ namespace Waher.Networking.XMPP.RDP
 		/// </summary>
 		/// <param name="To">Full JID of remote client.</param>
 		/// <param name="SessionId">Session ID</param>
-		/// <returns>Remote Desktop Session object.</returns>
 		public async Task StopSessionAsync(string To, string SessionId)
 		{
 			StringBuilder sb = new StringBuilder();
@@ -141,15 +142,24 @@ namespace Waher.Networking.XMPP.RDP
 
 			TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
 
-			await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, To, sb.ToString(), (Sender, e) =>
+			try
 			{
-				if (e.Ok)
-					Result.TrySetResult(true);
-				else
-					Result.TrySetException(e.StanzaError ?? new Exception("Unable to stop Remote Desktop Session."));
+				await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, To, sb.ToString(), (Sender, e) =>
+				{
+					if (e.Ok)
+						Result.TrySetResult(true);
+					else
+						Result.TrySetException(e.StanzaError ?? new Exception("Unable to stop Remote Desktop Session."));
 
-				return Task.CompletedTask;
-			}, null);
+					return Task.CompletedTask;
+				}, null);
+
+				await Result.Task;
+			}
+			finally
+			{
+				await this.sessions.RemoveAsync(SessionId);
+			}
 		}
 
 		private async Task StartedMessageHandler(object State, MessageEventArgs e)

@@ -25,7 +25,18 @@ namespace Waher.Client.WPF.Controls
 	[SupportedOSPlatform("windows")]
 	public partial class RemoteDesktopView : UserControl, ITabView
 	{
+		private const int unassignedKey = 0xe8;     // Virtual key code Windows does not use for any key.
+
+		private static readonly int[] menuKeys =    // Keys that open a menu, if pressed and released alone.
+		[
+			KeyInterop.VirtualKeyFromKey(Key.LeftAlt),
+			KeyInterop.VirtualKeyFromKey(Key.RightAlt),
+			KeyInterop.VirtualKeyFromKey(Key.LWin),
+			KeyInterop.VirtualKeyFromKey(Key.RWin)
+		];
+
 		private readonly LinkedList<(Pending, int, int)> queue = new();
+		private readonly HashSet<int> pressedKeys = [];
 		private readonly XmppContact node;
 		private readonly XmppClient client;
 		private readonly RemoteDesktopClient rdpClient;
@@ -100,6 +111,11 @@ namespace Waher.Client.WPF.Controls
 				this.CheckStarted();    // The session may have started before the event handlers were registered.
 			}
 		}
+
+		/// <summary>
+		/// If the remote computer can receive input. When the session has ended, keys are left to the client, for example to close the tab.
+		/// </summary>
+		private bool IsSessionActive => this.session?.State is RemoteDesktopSessionState.Starting or RemoteDesktopSessionState.Started;
 
 		private Task Session_StateChanged(object Sender, EventArgs e)
 		{
@@ -445,10 +461,9 @@ namespace Waher.Client.WPF.Controls
 					this.updateScreenTimer = DateTime.MinValue;
 				}
 
-				if (this.session is not null &&
-					this.session.State != RemoteDesktopSessionState.Stopped &&
-					this.session.State != RemoteDesktopSessionState.Stopping)
+				if (this.IsSessionActive)
 				{
+					this.ReleaseKeys();
 					await this.rdpClient.StopSessionAsync(this.session.RemoteJid, this.session.SessionId);
 				}
 
@@ -472,7 +487,7 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_MouseMove(object Sender, MouseEventArgs e)
 		{
-			if (this.session is not null)
+			if (this.IsSessionActive)
 			{
 				this.GetPosition(e, out int X, out int Y);
 				this.session.MouseMoved(X, Y);
@@ -492,7 +507,7 @@ namespace Waher.Client.WPF.Controls
 		{
 			Keyboard.Focus(this);   // Keys are only sent to the remote computer if the view has the focus.
 
-			if (this.session is not null)
+			if (this.IsSessionActive)
 			{
 				this.GetPosition(e, out int X, out int Y);
 
@@ -522,7 +537,7 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_MouseUp(object Sender, MouseButtonEventArgs e)
 		{
-			if (this.session is not null)
+			if (this.IsSessionActive)
 			{
 				this.GetPosition(e, out int X, out int Y);
 
@@ -552,7 +567,7 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_MouseWheel(object Sender, MouseWheelEventArgs e)
 		{
-			if (this.session is not null)
+			if (this.IsSessionActive)
 			{
 				this.GetPosition(e, out int X, out int Y);
 				this.session.MouseWheel(X, Y, e.Delta);
@@ -565,6 +580,32 @@ namespace Waher.Client.WPF.Controls
 			this.heldModifiers = Keyboard.Modifiers;
 		}
 
+		private void UserControl_LostKeyboardFocus(object Sender, KeyboardFocusChangedEventArgs e)
+		{
+			this.ReleaseKeys();
+		}
+
+		/// <summary>
+		/// Releases the keys that are pressed on the remote computer. If the view loses the focus while a key is held down, for example ALT when
+		/// pressing ALT+TAB, the client is not told when the key is released.
+		/// </summary>
+		private void ReleaseKeys()
+		{
+			if (this.IsSessionActive)
+			{
+				if (this.pressedKeys.Overlaps(menuKeys))
+				{
+					this.session.KeyDown(unassignedKey);    // Another key in between prevents the menu from opening.
+					this.session.KeyUp(unassignedKey);
+				}
+
+				foreach (int KeyCode in this.pressedKeys)
+					this.session.KeyUp(KeyCode);
+			}
+
+			this.pressedKeys.Clear();
+		}
+
 		/// <summary>
 		/// If a modifier key has been held down since before the view got the focus. The remote computer has not been told about it, so
 		/// other keys belong to a local shortcut, for example when CTRL is held down, and W pressed several times, to close several tabs.
@@ -575,11 +616,26 @@ namespace Waher.Client.WPF.Controls
 			return this.heldModifiers != ModifierKeys.None;
 		}
 
+		/// <summary>
+		/// Gets the virtual key code of a key. WPF reports some keys in separate properties, for example F10, and keys pressed together with ALT.
+		/// </summary>
+		private static int GetKeyCode(KeyEventArgs e)
+		{
+			return KeyInterop.VirtualKeyFromKey(e.Key switch
+			{
+				Key.System => e.SystemKey,
+				Key.ImeProcessed => e.ImeProcessedKey,
+				Key.DeadCharProcessed => e.DeadCharProcessedKey,
+				_ => e.Key
+			});
+		}
+
 		private void UserControl_KeyDown(object Sender, KeyEventArgs e)
 		{
-			if (this.session is not null && !this.IsLocalShortcut())
+			if (this.IsSessionActive && !this.IsLocalShortcut())
 			{
-				int KeyCode = KeyInterop.VirtualKeyFromKey(e.Key);
+				int KeyCode = GetKeyCode(e);
+				this.pressedKeys.Add(KeyCode);
 				this.session.KeyDown(KeyCode);
 				e.Handled = true;
 			}
@@ -587,9 +643,10 @@ namespace Waher.Client.WPF.Controls
 
 		private void UserControl_KeyUp(object Sender, KeyEventArgs e)
 		{
-			if (this.session is not null && !this.IsLocalShortcut())
+			if (this.IsSessionActive && !this.IsLocalShortcut())
 			{
-				int KeyCode = KeyInterop.VirtualKeyFromKey(e.Key);
+				int KeyCode = GetKeyCode(e);
+				this.pressedKeys.Remove(KeyCode);
 				this.session.KeyUp(KeyCode);
 				e.Handled = true;
 			}

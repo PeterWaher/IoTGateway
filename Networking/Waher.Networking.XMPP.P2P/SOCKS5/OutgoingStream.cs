@@ -201,6 +201,14 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 
 				this.pos += NrRead;
 
+				if (this.pos == this.tempStream.Length)
+				{
+					// Everything has been read. Storage is reused, as a stream can be open for a long time.
+
+					this.tempStream.SetLength(0);
+					this.pos = 0;
+				}
+
 				if (!(this.e2e is null))
 				{
 					KeyValuePair<byte[], IE2eEndpoint> P = await this.e2e.Encrypt(this.id.ToString(), this.sid, this.from, this.to, Block);

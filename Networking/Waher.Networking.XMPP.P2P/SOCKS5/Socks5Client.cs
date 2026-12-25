@@ -85,19 +85,6 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 			this.port = Port;
 			this.jid = JID;
 
-			Task.Run(async () =>
-			{
-				try
-				{
-					await this.SetState(Socks5State.Connecting);
-					this.Information("Connecting to " + this.host + ":" + this.port.ToString());
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
-			});
-
 			this.client = new BinaryTcpClient(false);
 			this.Connect();
 		}
@@ -112,13 +99,23 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 				this.client.OnDisconnected += this.Client_OnDisconnected;
 				this.client.OnWriteQueueEmpty += this.Client_OnWriteQueueEmpty;
 
+				await this.SetState(Socks5State.Connecting);
+				this.Information("Connecting to " + this.host + ":" + this.port.ToString());
+
 				await this.client.ConnectAsync(this.host, this.port);
 				if (this.disposed)
 					return;
 
 				this.Information("Connected to " + this.host + ":" + this.port.ToString());
 
-				this.state = Socks5State.Initializing;
+				lock (this.synchObj)
+				{
+					if (this.state != Socks5State.Connecting)
+						return;     // Connection has already been closed.
+
+					this.state = Socks5State.Initializing;
+				}
+
 				await this.SendPacket(true, new byte[] { 5, 1, 0 });
 			}
 			catch (Exception ex)
@@ -186,13 +183,17 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 
 		internal async Task SetState(Socks5State NewState)
 		{
-			if (this.state != NewState)
+			lock (this.synchObj)
 			{
-				this.state = NewState;
-				this.Information("State changed to " + this.state.ToString());
+				if (this.state == NewState)
+					return;
 
-				await this.OnStateChange.Raise(this, EventArgs.Empty);
+				this.state = NewState;
 			}
+
+			this.Information("State changed to " + NewState.ToString());
+
+			await this.OnStateChange.Raise(this, EventArgs.Empty);
 		}
 
 		internal object CallbackState

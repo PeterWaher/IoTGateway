@@ -90,6 +90,32 @@ namespace Waher.Networking.HTTP.Authentication
 		}
 
 		/// <summary>
+		/// Checks if an embedded authentication scheme can be used by a request. The web server only checks the requirements of the
+		/// embedding scheme, since it does not know about the embedded schemes. If the requirements of the embedded schemes would
+		/// not be checked, passwords would be both requested and accepted over unencrypted connections.
+		///
+		/// Requests that are not received by the web server, such as requests received over XMPP, have no web connection whose
+		/// encryption can be checked.
+		/// </summary>
+		/// <param name="Scheme">Embedded authentication scheme.</param>
+		/// <param name="Request">Request object.</param>
+		/// <returns>If the authentication scheme can be used.</returns>
+		private static bool CanBeUsed(HttpAuthenticationScheme Scheme, HttpRequest Request)
+		{
+			if (!Scheme.RequireEncryption || Request.clientConnection is null)
+				return true;
+
+			if (!Request.Encrypted)
+				return false;
+
+#if !WINDOWS_UWP
+			if (Scheme.MinStrength > Request.CipherStrength)
+				return false;
+#endif
+			return true;
+		}
+
+		/// <summary>
 		/// Gets available challenges for the authenticating client to respond to.
 		/// </summary>
 		/// <param name="Request">Request object.</param>
@@ -97,12 +123,17 @@ namespace Waher.Networking.HTTP.Authentication
 		public override string[] GetChallenges(HttpRequest Request)
 		{
 			ChunkedList<string> Result = new ChunkedList<string>();
+			HttpAuthenticationScheme Scheme;
 			string[] Challenges;
 			int i;
 
 			for (i = 0; i < this.nrAuthenticationSchemes; i++)
 			{
-				Challenges = this.authenticationSchemes[i].GetChallenges(Request);
+				Scheme = this.authenticationSchemes[i];
+				if (!CanBeUsed(Scheme, Request))
+					continue;
+
+				Challenges = Scheme.GetChallenges(Request);
 				if (!(Challenges is null))
 					Result.AddRange(Challenges);
 			}
@@ -124,6 +155,9 @@ namespace Waher.Networking.HTTP.Authentication
 			for (i = 0; i < this.nrAuthenticationSchemes; i++)
 			{
 				Scheme = this.authenticationSchemes[i];
+				if (!CanBeUsed(Scheme, Request))
+					continue;
+
 				User = await Scheme.IsAuthenticated(Request);
 				if (User is null)
 					continue;

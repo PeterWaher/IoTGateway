@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+#if !WINDOWS_UWP
+using System.Net.NetworkInformation;
+#endif
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -141,6 +145,11 @@ namespace Waher.Networking.HTTP
 			{ "X-XSS-Protection", "X-XSS-Protection" }
 		};
 
+		/// <summary>
+		/// Maximum number of redirections to follow. (Same as the default value of <see cref="HttpClientHandler"/>.)
+		/// </summary>
+		private const int MaxRedirections = 50;
+
 		private readonly HttpAuthenticationScheme[] authenticationSchemes;
 		private readonly TimeSpan timeout;
 		private readonly string baseUri;
@@ -150,6 +159,7 @@ namespace Waher.Networking.HTTP
 		private readonly bool encryption;
 		private readonly CommunicationLayer comLayer;
 		private readonly bool authorization;
+		private readonly bool requiresLogin;
 		private readonly bool onlyAbsoluteUris;
 		private AsyncQueue<RequestRec> queue = null;
 		private AsyncProcessor<RequestRec> processor = null;
@@ -275,6 +285,7 @@ namespace Waher.Networking.HTTP
 			this.authenticationSchemes = AuthenticationSchemes;
 			this.privilege = RequiredPrivilege;
 			this.authorization = !string.IsNullOrEmpty(RequiredPrivilege);
+			this.requiresLogin = (AuthenticationSchemes?.Length ?? 0) > 0;
 			this.onlyAbsoluteUris = string.IsNullOrEmpty(RemoteHost);
 			this.encryption = Encryption;
 			this.comLayer = new CommunicationLayer(true, Sniffers);
@@ -358,6 +369,14 @@ namespace Waher.Networking.HTTP
 		/// If only absolute URIs are allowed.
 		/// </summary>
 		public bool OnlyAbsoluteUris => this.onlyAbsoluteUris;
+
+		/// <summary>
+		/// If requests can be forwarded to local and private addresses, when the client selects the web server, i.e. if
+		/// <see cref="OnlyAbsoluteUris"/> is true. The proxy can reach web servers that the client cannot reach itself, such as web
+		/// servers on the same machine, or in the same local network. The default value is false, to avoid that clients use the proxy to
+		/// access them. The property has no effect if the proxy forwards requests to a fixed host (<see cref="RemoteHost"/>).
+		/// </summary>
+		public bool AllowLocalAddresses { get; set; } = false;
 
 		/// <summary>
 		/// If the GET method is allowed.
@@ -624,6 +643,22 @@ namespace Waher.Networking.HTTP
 		{
 			try
 			{
+				string Method = Request.Header.Method.ToUpper();
+				bool HideLogin = this.onlyAbsoluteUris && this.requiresLogin;
+
+				if (HideLogin && Request.User is null)
+				{
+					// The web server does not authenticate users for OPTIONS requests. If the proxy would forward them, anyone could send
+					// requests to any web server, without logging in. For this reason, the proxy responds to such requests itself.
+
+					if (Method == "OPTIONS")
+						await base.OPTIONS(Request, Response);
+					else
+						await Response.SendResponse(new ForbiddenException("Access denied."));
+
+					return;
+				}
+
 				if (this.authorization)
 				{
 					IUser User = Request.User;
@@ -714,14 +749,23 @@ namespace Waher.Networking.HTTP
 
 
 				HttpClientHandler Handler = WebGetter.GetClientHandler();
+				bool OnlyPublicAddresses = this.onlyAbsoluteUris && !this.AllowLocalAddresses;
+
+				if (OnlyPublicAddresses)
+				{
+					// Redirections and cookies are processed by SendToPublicServer. The client must not be able to use certificates that
+					// belong to the server.
+
+					Handler.AllowAutoRedirect = false;
+					Handler.UseCookies = false;
+					Handler.ClientCertificateOptions = ClientCertificateOption.Manual;
+				}
 
 				using (HttpClient HttpClient = new HttpClient(Handler, true)
 				{
 					Timeout = this.timeout
 				})
 				{
-					string Method = Request.Header.Method.ToUpper();
-
 					using (HttpRequestMessage ProxyRequest = new HttpRequestMessage()
 					{
 						RequestUri = RemoteUri,
@@ -753,8 +797,13 @@ namespace Waher.Networking.HTTP
 						{
 							FieldName = Field.Key;
 
-							if (CheckCase && httpHeaderFields.TryGetValue(FieldName, out FieldName2))
+							// Header names are case insensitive. (HTTP/2 only uses lower-case names, but clients using HTTP/1.1 can do so too.)
+							if (httpHeaderFields.TryGetValue(FieldName, out FieldName2))
 								FieldName = FieldName2;
+
+							// The client uses these headers to log in to the proxy. They must not be sent to web servers selected by clients.
+							if (HideLogin && (FieldName == "Authorization" || FieldName == "Proxy-Authorization"))
+								continue;
 
 							switch (FieldName)
 							{
@@ -782,7 +831,7 @@ namespace Waher.Networking.HTTP
 												Handler.CookieContainer.Add(ProxyRequest.RequestUri, new System.Net.Cookie(ProxyCookie.Name, ProxyCookie.Value));
 											}
 										}
-										else
+										else if (!this.onlyAbsoluteUris || P.Key != HttpSessionID)	// The session is a login to the proxy.
 											Handler.CookieContainer.Add(ProxyRequest.RequestUri, new System.Net.Cookie(P.Key, P.Value));
 									}
 									break;
@@ -893,7 +942,9 @@ namespace Waher.Networking.HTTP
 								this.comLayer.TransmitBinary(false, Data);
 						}
 
-						HttpResponseMessage ProxyResponse = await HttpClient.SendAsync(ProxyRequest);
+						HttpResponseMessage ProxyResponse = OnlyPublicAddresses ?
+							await this.SendToPublicServer(HttpClient, ProxyRequest, Handler.CookieContainer) :
+							await HttpClient.SendAsync(ProxyRequest);
 
 						Response.StatusCode = (int)ProxyResponse.StatusCode;
 						Response.StatusMessage = ProxyResponse.ReasonPhrase;
@@ -946,6 +997,11 @@ namespace Waher.Networking.HTTP
 										{
 											Cookie Cookie = Cookie.FromSetCookie(Value);
 											if (Cookie is null)
+												continue;
+
+											// A web server selected by the client must not be able to replace the session the client has with
+											// the proxy.
+											if (this.onlyAbsoluteUris && Cookie.Name == HttpSessionID)
 												continue;
 
 											Response.SetCookie(Cookie);
@@ -1046,6 +1102,411 @@ namespace Waher.Networking.HTTP
 				}
 			}
 		}
+
+		#region Web servers selected by clients
+
+		/// <summary>
+		/// Sends a request to a web server that has been selected by the client. The address of the web server is checked, to make sure
+		/// the client does not use the proxy to reach web servers it is not able to reach itself. If the web server redirects the
+		/// request, the new address is checked in the same way, before the redirection is followed.
+		/// </summary>
+		/// <param name="HttpClient">HTTP client. Automatic redirection and automatic processing of cookies must be disabled.</param>
+		/// <param name="ProxyRequest">Request to send.</param>
+		/// <param name="Cookies">Cookies to use. Cookies in the responses are added.</param>
+		/// <returns>Response.</returns>
+		/// <exception cref="ForbiddenException">If a web server does not have a public address.</exception>
+		private async Task<HttpResponseMessage> SendToPublicServer(HttpClient HttpClient, HttpRequestMessage ProxyRequest,
+			CookieContainer Cookies)
+		{
+			HttpMethod Method = ProxyRequest.Method;
+			Uri RemoteUri = ProxyRequest.RequestUri;
+			byte[] Data = ProxyRequest.Content is null ? null : await ProxyRequest.Content.ReadAsByteArrayAsync();
+			int NrRedirections = 0;
+
+			using (CancellationTokenSource Cancel = new CancellationTokenSource(this.timeout))
+			{
+				try
+				{
+					while (true)
+					{
+						HttpResponseMessage ProxyResponse = await SendToPublicAddress(HttpClient, ProxyRequest, Method, RemoteUri,
+							Data, Cookies, NrRedirections > 0, Cancel.Token);
+
+						AddCookies(ProxyResponse, RemoteUri, Cookies);
+
+						Uri Location = GetRedirection(ProxyResponse, RemoteUri);
+						if (Location is null || ++NrRedirections > MaxRedirections)
+							return ProxyResponse;
+
+						if (RequiresGet(ProxyResponse, Method))
+						{
+							Method = HttpMethod.Get;
+							Data = null;
+						}
+
+						ProxyResponse.Dispose();
+						RemoteUri = Location;
+
+						if (this.comLayer.HasSniffers)
+							this.comLayer.Information("Redirected to " + RemoteUri.ToString());
+					}
+				}
+				catch (OperationCanceledException ex) when (Cancel.IsCancellationRequested)
+				{
+					throw new TimeoutException("Timeout. The web server did not send its response within " +
+						this.timeout.TotalSeconds.ToString() + " seconds.", ex);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Sends a request to a web server, after having made sure it has a public address.
+		/// </summary>
+		/// <param name="HttpClient">HTTP client</param>
+		/// <param name="ProxyRequest">Original request, containing the headers to send.</param>
+		/// <param name="Method">Method to use.</param>
+		/// <param name="RemoteUri">URI of resource.</param>
+		/// <param name="Data">Content to send, or null if none.</param>
+		/// <param name="Cookies">Cookies to use.</param>
+		/// <param name="Redirected">If the request has been redirected.</param>
+		/// <param name="Cancel">Cancellation token.</param>
+		/// <returns>Response.</returns>
+		/// <exception cref="ForbiddenException">If the web server does not have a public address.</exception>
+		private async Task<HttpResponseMessage> SendToPublicAddress(HttpClient HttpClient, HttpRequestMessage ProxyRequest,
+			HttpMethod Method, Uri RemoteUri, byte[] Data, CookieContainer Cookies, bool Redirected, CancellationToken Cancel)
+		{
+			IPAddress[] Addresses = await GetPublicAddresses(RemoteUri);
+			string CookieHeader = Cookies.GetCookieHeader(RemoteUri);
+#if WINDOWS_UWP
+			int NrAddresses = 1;
+#else
+			int NrAddresses = Addresses.Length;
+			bool HasName = RemoteUri.HostNameType != UriHostNameType.IPv4 && RemoteUri.HostNameType != UriHostNameType.IPv6;
+#endif
+			int i = 0;
+
+			while (true)
+			{
+				using (HttpRequestMessage Request = new HttpRequestMessage(Method, RemoteUri))
+				{
+					Request.Version = ProxyRequest.Version;
+
+					foreach (KeyValuePair<string, IEnumerable<string>> Header in ProxyRequest.Headers)
+					{
+						if (Redirected && (Header.Key == "Authorization" || Header.Key == "Host"))
+							continue;   // Only valid for the first web server.
+
+						Request.Headers.TryAddWithoutValidation(Header.Key, Header.Value);
+					}
+
+					if (!string.IsNullOrEmpty(CookieHeader))
+						Request.Headers.TryAddWithoutValidation("Cookie", CookieHeader);
+
+					if (!(Data is null))
+					{
+						Request.Content = new ByteArrayContent(Data);
+
+						foreach (KeyValuePair<string, IEnumerable<string>> Header in ProxyRequest.Content.Headers)
+						{
+							if (Header.Key != "Content-Length")
+								Request.Content.Headers.TryAddWithoutValidation(Header.Key, Header.Value);
+						}
+					}
+
+#if !WINDOWS_UWP
+					if (HasName)
+					{
+						// The connection is made to the address that has been checked. If the name was used, it would be looked up again. The
+						// owner of the name could then return another address. The Host header contains the name. It is also used when the
+						// certificate of the web server is validated.
+
+						if (string.IsNullOrEmpty(Request.Headers.Host))
+						{
+							Request.Headers.Host = RemoteUri.IsDefaultPort ? RemoteUri.IdnHost :
+								RemoteUri.IdnHost + ":" + RemoteUri.Port.ToString();
+						}
+
+						Request.RequestUri = new UriBuilder(RemoteUri)
+						{
+							Host = Addresses[i].ToString()
+						}.Uri;
+					}
+#endif
+					try
+					{
+						return await HttpClient.SendAsync(Request, Cancel);
+					}
+					catch (HttpRequestException ex) when (ex.InnerException is SocketException && i < NrAddresses - 1)
+					{
+						i++;    // Unable to connect to the address. Try the next one.
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Gets the public addresses of a web server.
+		/// </summary>
+		/// <param name="RemoteUri">URI of resource on web server.</param>
+		/// <returns>Public addresses. (At least one.)</returns>
+		/// <exception cref="ForbiddenException">If the web server does not have a public address.</exception>
+		private async Task<IPAddress[]> GetPublicAddresses(Uri RemoteUri)
+		{
+			if (RemoteUri.Scheme != Uri.UriSchemeHttp && RemoteUri.Scheme != Uri.UriSchemeHttps)
+				throw new BadRequestException("The address must begin with http:// or https://.");
+
+			IPAddress[] Addresses;
+
+			if (IPAddress.TryParse(RemoteUri.DnsSafeHost, out IPAddress Address))
+				Addresses = new IPAddress[] { Address };
+			else
+				Addresses = await Dns.GetHostAddressesAsync(RemoteUri.IdnHost);
+
+			List<IPAddress> Result = new List<IPAddress>();
+
+			foreach (IPAddress A in Addresses)
+			{
+				if (this.IsAddressAllowed(A))
+					Result.Add(A);
+			}
+
+			if (Result.Count == 0)
+				throw new ForbiddenException("The proxy only forwards requests to other web servers that have a public address on the Internet.");
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Checks if requests can be forwarded to an address, when the web server has been selected by the client, and local addresses are
+		/// not allowed (<see cref="AllowLocalAddresses"/>).
+		/// </summary>
+		/// <param name="Address">Address of web server.</param>
+		/// <returns>If requests can be forwarded to the address. By default, the address must be public, and must not belong to the machine
+		/// itself.</returns>
+		protected virtual bool IsAddressAllowed(IPAddress Address)
+		{
+			return IsPublicAddress(Address) && !IsOwnAddress(Address);
+		}
+
+		/// <summary>
+		/// Checks if an address is one of the addresses of the machine itself. A public address is not enough to know that a service on the
+		/// machine is available on the Internet: A firewall can protect it from others, but not from the machine itself.
+		/// </summary>
+		/// <param name="Address">Address to check.</param>
+		/// <returns>If the address belongs to the machine itself.</returns>
+		private static bool IsOwnAddress(IPAddress Address)
+		{
+#if !WINDOWS_UWP
+			if (Address.IsIPv4MappedToIPv6)
+				Address = Address.MapToIPv4();
+
+			foreach (NetworkInterface Interface in NetworkInterface.GetAllNetworkInterfaces())
+			{
+				foreach (UnicastIPAddressInformation UnicastAddress in Interface.GetIPProperties().UnicastAddresses)
+				{
+					if (UnicastAddress.Address.Equals(Address))
+						return true;
+				}
+			}
+#endif
+			return false;
+		}
+
+		/// <summary>
+		/// Checks if an address is public, i.e. if it can be used to reach a machine from anywhere on the Internet. Loopback, private,
+		/// link-local, shared and multicast addresses, and addresses reserved for special purposes, are not public.
+		///
+		/// References:
+		/// https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml
+		/// https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml
+		/// </summary>
+		/// <param name="Address">Address to check.</param>
+		/// <returns>If the address is public.</returns>
+		public static bool IsPublicAddress(IPAddress Address)
+		{
+			byte[] A = Address.GetAddressBytes();
+
+			if (A.Length == 4)
+				return IsPublicIPv4Address(A, 0);
+
+			if (Address.IsIPv4MappedToIPv6)                                     // ::ffff:0:0/96, IPv4-mapped addresses
+				return IsPublicIPv4Address(A, 12);
+
+			int Part0 = (A[0] << 8) | A[1];
+			int Part1 = (A[2] << 8) | A[3];
+
+			if (Part0 == 0x0064 && Part1 == 0xff9b)                             // 64:ff9b::/96, translation to IPv4
+			{
+				for (int i = 4; i < 12; i++)
+				{
+					if (A[i] != 0)
+						return false;                                           // 64:ff9b:1::/48, local translation to IPv4
+				}
+
+				return IsPublicIPv4Address(A, 12);
+			}
+
+			if ((Part0 & 0xe000) != 0x2000)                                     // 2000::/3 contains all global unicast addresses.
+				return false;
+
+			switch (Part0)
+			{
+				case 0x2001:
+					return Part1 >= 0x0200 && Part1 != 0x0db8;                  // 2001::/23, protocols; 2001:db8::/32, documentation
+
+				case 0x2002:                                                    // 2002::/16, 6to4
+					return IsPublicIPv4Address(A, 2);
+
+				case 0x3fff:
+					return Part1 >= 0x1000;                                     // 3fff::/20, documentation
+
+				default:
+					return true;
+			}
+		}
+
+		private static bool IsPublicIPv4Address(byte[] Address, int Offset)
+		{
+			byte A = Address[Offset];
+			byte B = Address[Offset + 1];
+			byte C = Address[Offset + 2];
+			byte D = Address[Offset + 3];
+
+			switch (A)
+			{
+				case 0:                                                         // 0.0.0.0/8, this network
+				case 10:                                                        // 10.0.0.0/8, private
+				case 127:                                                       // 127.0.0.0/8, loopback
+					return false;
+
+				case 100:
+					return (B & 0xc0) != 64;                                    // 100.64.0.0/10, shared address space
+
+				case 168:
+					return B != 63 || C != 129 || D != 16;                      // 168.63.129.16, Azure, inside virtual machines
+
+				case 169:
+					return B != 254;                                            // 169.254.0.0/16, link-local
+
+				case 172:
+					return (B & 0xf0) != 16;                                    // 172.16.0.0/12, private
+
+				case 192:
+					switch (B)
+					{
+						case 0:
+							return C != 0 && C != 2;                            // 192.0.0.0/24, protocols; 192.0.2.0/24, documentation
+
+						case 88:
+							return C != 99;                                     // 192.88.99.0/24, 6to4 relays
+
+						case 168:
+							return false;                                       // 192.168.0.0/16, private
+
+						default:
+							return true;
+					}
+
+				case 198:
+					if (B == 18 || B == 19)
+						return false;                                           // 198.18.0.0/15, benchmarking
+
+					return B != 51 || C != 100;                                 // 198.51.100.0/24, documentation
+
+				case 203:
+					return B != 0 || C != 113;                                  // 203.0.113.0/24, documentation
+
+				default:
+					return A < 224;                                             // 224.0.0.0/4, multicast; 240.0.0.0/4, reserved
+			}
+		}
+
+		/// <summary>
+		/// Adds the cookies in a response.
+		/// </summary>
+		/// <param name="ProxyResponse">Response received.</param>
+		/// <param name="RemoteUri">URI of request.</param>
+		/// <param name="Cookies">Collection of cookies.</param>
+		private static void AddCookies(HttpResponseMessage ProxyResponse, Uri RemoteUri, CookieContainer Cookies)
+		{
+			if (!ProxyResponse.Headers.TryGetValues("Set-Cookie", out IEnumerable<string> Values))
+				return;
+
+			foreach (string Value in Values)
+			{
+				try
+				{
+					Cookies.SetCookies(RemoteUri, Value);
+				}
+				catch (CookieException)
+				{
+					// Ignore invalid cookies, and cookies for other domains.
+				}
+			}
+		}
+
+		/// <summary>
+		/// Gets the new address, if a response redirects a request. The rules are the same as for <see cref="HttpClientHandler"/>.
+		/// </summary>
+		/// <param name="ProxyResponse">Response received.</param>
+		/// <param name="RemoteUri">URI of request.</param>
+		/// <returns>New address, or null if the request has not been redirected, or if the redirection is not to be followed.</returns>
+		private static Uri GetRedirection(HttpResponseMessage ProxyResponse, Uri RemoteUri)
+		{
+			switch ((int)ProxyResponse.StatusCode)
+			{
+				case 300:
+				case 301:
+				case 302:
+				case 303:
+				case 307:
+				case 308:
+					break;
+
+				default:
+					return null;
+			}
+
+			Uri Location = ProxyResponse.Headers.Location;
+			if (Location is null)
+				return null;
+
+			if (!Location.IsAbsoluteUri)
+				Location = new Uri(RemoteUri, Location);
+
+			if (Location.Scheme == Uri.UriSchemeHttps ||
+				(Location.Scheme == Uri.UriSchemeHttp && RemoteUri.Scheme == Uri.UriSchemeHttp))
+			{
+				return Location;
+			}
+			else
+				return null;
+		}
+
+		/// <summary>
+		/// If a redirected request is to be made using the GET method. The rules are the same as for <see cref="HttpClientHandler"/>.
+		/// </summary>
+		/// <param name="ProxyResponse">Response received.</param>
+		/// <param name="Method">Method of request.</param>
+		/// <returns>If the GET method is to be used.</returns>
+		private static bool RequiresGet(HttpResponseMessage ProxyResponse, HttpMethod Method)
+		{
+			switch ((int)ProxyResponse.StatusCode)
+			{
+				case 300:
+				case 301:
+				case 302:
+					return Method == HttpMethod.Post;
+
+				case 303:
+					return Method != HttpMethod.Get && Method != HttpMethod.Head;
+
+				default:
+					return false;
+			}
+		}
+
+		#endregion
 
 		/// <summary>
 		/// Event raised before a request is forwarded

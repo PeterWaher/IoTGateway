@@ -306,7 +306,10 @@ namespace Waher.Networking.HTTP
 		/// <param name="Request">Request to validate.</param>
 		public virtual void Validate(HttpRequest Request)
 		{
-			// Do nothing by default.
+			// Requests received over other transports, such as XMPP, have not been checked by the web server.
+
+			if (!Request.Header.HasValidHost)
+				throw new BadRequestException("Invalid Host header field.");
 		}
 
 		/// <summary>

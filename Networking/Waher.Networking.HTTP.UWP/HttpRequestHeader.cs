@@ -385,6 +385,23 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
+		/// If the Host header field, if available, has a valid value. In requests sent over XMPP, the host
+		/// can be an XMPP address (JID).
+		/// </summary>
+		public bool HasValidHost
+		{
+			get
+			{
+				if (this.host is null)
+					return true;
+				else if (string.Compare(this.uriScheme, "httpx", true) == 0)
+					return this.host.IsValidJid;
+				else
+					return this.host.IsValidHost;
+			}
+		}
+
+		/// <summary>
 		/// Idempotency-Key HTTP Field header.
 		/// https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
 		/// </summary>

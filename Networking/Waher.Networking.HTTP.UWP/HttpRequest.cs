@@ -157,8 +157,15 @@ namespace Waher.Networking.HTTP
 				return this.decoded;
 			}
 
-			this.decoded = await InternetContent.DecodeAsync(ContentType.Type, Data, 
-				ContentType.Encoding, ContentType.Fields, new Uri(this.header.GetURL(false, false)));
+			try
+			{
+				this.decoded = await InternetContent.DecodeAsync(ContentType.Type, Data,
+					ContentType.Encoding, ContentType.Fields, new Uri(this.header.GetURL(false, false)));
+			}
+			catch (Exception ex)
+			{
+				this.decoded = new ContentResponse(ex);
+			}
 
 			return this.decoded;
 		}

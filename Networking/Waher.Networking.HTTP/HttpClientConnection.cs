@@ -507,7 +507,7 @@ namespace Waher.Networking.HTTP
 					if (this.HasSniffers)
 						this.ReceiveText("\r\nSM\r\n");
 
-					if (i + 1 < Count)
+					if (i + 1 < c)
 						return await this.Client_OnReceivedHttp2Live(null, ConstantBuffer, Buffer, i + 1, c - i - 1);
 					else
 					{
@@ -2221,6 +2221,14 @@ namespace Waher.Networking.HTTP
 
 				Request.Resource = Resource;
 				Request.SubPath = SubPath;
+
+				if (!Request.Header.HasValidHost)	// RFC 9112, §3.2
+				{
+					await this.SendResponse(Request, null, new BadRequestException("Invalid Host header field."), ContentUnread);
+
+					Request.Dispose();
+					return !ContentUnread;
+				}
 
 				if (!(this.webApplicationFirewall is null))
 				{

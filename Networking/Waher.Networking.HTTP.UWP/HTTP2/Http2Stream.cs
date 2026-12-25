@@ -15,6 +15,8 @@ namespace Waher.Networking.HTTP.HTTP2
 	/// </summary>
 	public class Http2Stream : ICodecProgress
 	{
+		private static readonly char[] invalidCharacters = new char[] { '\0', '\r', '\n' };	// RFC 9113, §8.2.1
+
 		private readonly int streamId;
 		private readonly HttpClientConnection connection;
 		private readonly int headerInputWindowSize;
@@ -234,6 +236,9 @@ namespace Waher.Networking.HTTP.HTTP2
 			if (Name.ToLower() != Name)
 				return "Header not in lower-case";
 
+			if (Name.IndexOfAny(invalidCharacters) >= 0 || (Value?.IndexOfAny(invalidCharacters) ?? -1) >= 0)
+				return "Line breaks and null characters are not permitted in headers.";
+
 			switch (Name)
 			{
 				case ":method":
@@ -260,6 +265,9 @@ namespace Waher.Networking.HTTP.HTTP2
 				case ":scheme":
 					if (!string.IsNullOrEmpty(this.headers.UriScheme))
 						return "Scheme defined multiple times.";
+
+					if (!IsValidScheme(Value))
+						return "Invalid scheme.";
 
 					this.headers.UriScheme = Value;
 					break;
@@ -316,6 +324,33 @@ namespace Waher.Networking.HTTP.HTTP2
 			}
 
 			return null;
+		}
+
+		/// <summary>
+		/// Checks if a URI scheme is valid, as defined in RFC 3986, §3.1. The scheme becomes part of the URL of
+		/// the request.
+		/// </summary>
+		/// <param name="Scheme">URI scheme.</param>
+		/// <returns>If the scheme is valid.</returns>
+		private static bool IsValidScheme(string Scheme)
+		{
+			if (string.IsNullOrEmpty(Scheme))
+				return false;
+
+			foreach (char ch in Scheme)
+			{
+				if (!(ch >= 'a' && ch <= 'z') &&
+					!(ch >= 'A' && ch <= 'Z') &&
+					!(ch >= '0' && ch <= '9') &&
+					ch != '+' &&
+					ch != '-' &&
+					ch != '.')
+				{
+					return false;
+				}
+			}
+
+			return true;
 		}
 
 		/// <summary>

@@ -265,6 +265,11 @@ namespace Waher.Networking.HTTP
 		{
 			this.AssertHeaderOpen();
 
+			// A line break in the value would add another field to the header, or end the header. Line breaks and
+			// null characters are replaced by spaces (RFC 9110, §5.5).
+
+			Value = Value?.Replace('\r', ' ').Replace('\n', ' ').Replace('\0', ' ');
+
 			switch (FieldName.ToLower())
 			{
 				case "date":

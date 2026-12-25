@@ -1012,11 +1012,11 @@ namespace Waher.Content.QR.Encoding
 			if (Quality <= 0)
 				throw new ArgumentException("Invalid quality.", nameof(Quality));
 
+			if ((long)Width * Quality > 8192 || (long)Height * Quality > 8192)	// Products can exceed the range of int.
+				throw new ArgumentException("Invalid quality.", nameof(Quality));
+
 			int QWidth = Width * Quality;
 			int QHeight = Height * Quality;
-
-			if (QWidth > 8192 || QHeight > 8192)
-				throw new ArgumentException("Invalid quality.", nameof(Quality));
 
 			byte[] Result = new byte[Width * Height * 4];
 			int CalcSize = QWidth * 4;

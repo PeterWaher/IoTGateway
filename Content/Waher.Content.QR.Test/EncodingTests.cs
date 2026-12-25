@@ -2,6 +2,7 @@
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Waher.Content.Images;
 using Waher.Content.QR.Encoding;
 using Waher.Runtime.Console;
@@ -608,6 +609,20 @@ namespace Waher.Content.QR.Test
 			string Message = "iotid:2be3be1f-0f8f-7e1b-0808-cc7844e9e732@legal.lab.tagroot.io";
 			QrMatrix M = this.encoder.GenerateMatrix(Level, Message);
 			VersionTests.VersionTests.SaveImage(M, 2048, "CustomLargeAntiAlias4.png", CustomColor, 4);
+		}
+
+		[TestMethod]
+		[DataRow(2048, 2048, 5)]
+		[DataRow(2048, 2048, 2097153)]  // 2048 * 2097153 is 2048, if calculated using 32 bits.
+		[DataRow(400, 400, 21)]
+		[DataRow(400, 400, 0)]
+		[DataRow(400, 400, -1)]
+		public async Task Test_42_InvalidQuality(int Width, int Height, int Quality)
+		{
+			QrMatrix M = this.encoder.GenerateMatrix(CorrectionLevel.H, "Hello");
+			Task<byte[]> Pixels = Task.Run(() => M.ToRGBA(Width, Height, CustomColor, Quality));
+
+			await Assert.ThrowsExactlyAsync<ArgumentException>(() => Pixels.WaitAsync(TimeSpan.FromSeconds(10)));
 		}
 
 		private readonly static SKBitmap Icon = SvgPath.SvgPathToBitmap(

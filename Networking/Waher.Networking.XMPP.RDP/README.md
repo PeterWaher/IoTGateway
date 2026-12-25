@@ -58,6 +58,27 @@ using Waher.Networking.XMPP.RDP;
 var desktop = new RemoteDesktopClient(client, security);
 ```
 
+### Receiving the screen over SOCKS5
+
+If there is a SOCKS5 proxy, the remote computer offers a SOCKS5 stream for its screen, which is faster than XMPP. The Stream ID is the Session ID. The stream is encrypted end-to-end, with keys that only exist during the session. Accept it if `TryOpenStream` returns `true`:
+
+```csharp
+using System.Threading.Tasks;
+using Waher.Networking.XMPP.P2P.SOCKS5;
+
+var proxy = new Socks5Proxy(client);
+
+proxy.OnOpen += (sender, e) =>
+{
+    if (desktop.TryGetSession(e.StreamId, out RemoteDesktopSession session) && session.TryOpenStream(e))
+        e.AcceptStream(DataReceived, StreamClosed, session);
+
+    return Task.CompletedTask;
+};
+```
+
+Each block in the stream starts with its length in two bytes, the most significant byte first. Decrypt each block with `DecryptBlock`, and close the stream if it returns `null`. An application that does not accept the stream receives the screen over XMPP instead, which is also encrypted end-to-end.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking.XMPP.RDP)

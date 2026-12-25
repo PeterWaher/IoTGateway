@@ -1,8 +1,15 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using Waher.Content.Xml;
 using Waher.Events;
+using Waher.Networking.XMPP.Events;
+using Waher.Networking.XMPP.P2P;
+using Waher.Networking.XMPP.P2P.SOCKS5;
+using Waher.Security.EllipticCurves.E2EE;
 
 namespace Waher.Networking.XMPP.RDP
 {
@@ -35,6 +42,8 @@ namespace Waher.Networking.XMPP.RDP
 		private readonly string sessionId;
 		private readonly string remoteJid;
 		private readonly RemoteDesktopClient client;
+		private readonly EndpointSecurity streamSecurity;
+		private readonly TaskCompletionSource<bool> started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		private RemoteDesktopSessionState state = RemoteDesktopSessionState.Starting;
 		private ScreenInfo[] screens = new ScreenInfo[0];
 		private string deviceName = string.Empty;
@@ -44,6 +53,11 @@ namespace Waher.Networking.XMPP.RDP
 		private int width = 0;
 		private int height = 0;
 		private int tileSize = 0;
+		private string streamFrom = null;
+		private string streamTo = null;
+		private bool streamEncrypted = false;
+		private int streamOpened = 0;
+		private int nrStreamBlocks = 0;
 
 		/// <summary>
 		/// Maintains the client-side state of a Remote Desktop Session.
@@ -56,6 +70,10 @@ namespace Waher.Networking.XMPP.RDP
 			this.sessionId = SessionId;
 			this.remoteJid = RemoteJid;
 			this.client = Client;
+
+			// Each session has its own key. It is only used to decrypt what the remote computer sends over SOCKS5.
+
+			this.streamSecurity = new EndpointSecurity(null, 128, new Curve25519Endpoint());
 		}
 
 		/// <summary>
@@ -83,8 +101,116 @@ namespace Waher.Networking.XMPP.RDP
 			if (this.state != value)
 			{
 				this.state = value;
+
+				if (value == RemoteDesktopSessionState.Stopped)
+					this.started.TrySetResult(false);   // If the session never started.
+
 				await this.StateChanged.Raise(this, EventArgs.Empty);
 			}
+		}
+
+		/// <summary>
+		/// Appends the public key of the session, which the remote computer uses to encrypt what it sends over SOCKS5.
+		/// </summary>
+		/// <param name="Xml">XML output</param>
+		internal void AppendStreamKeys(StringBuilder Xml)
+		{
+			this.streamSecurity.AppendE2eInfo(Xml);
+		}
+
+		/// <summary>
+		/// If a message has been sent by the remote computer, and is end-to-end encrypted.
+		/// </summary>
+		/// <param name="e">Message</param>
+		/// <returns>If the message can be trusted.</returns>
+		internal bool IsFromRemoteComputer(MessageEventArgs e)
+		{
+			return e.UsesE2eEncryption && this.IsRemoteJid(e.From);
+		}
+
+		private bool IsRemoteJid(string Jid)
+		{
+			return string.Equals(Jid, this.remoteJid, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// Is called when the remote computer has started the session.
+		/// </summary>
+		/// <param name="StreamKeys">Public key of the remote computer for this session, or null if it does not encrypt what it sends
+		/// over SOCKS5.</param>
+		internal Task Started(XmlElement StreamKeys)
+		{
+			if (!(StreamKeys is null))
+			{
+				this.streamEncrypted = true;    // Also if the key cannot be used. No block is accepted in that case.
+				this.streamSecurity.AddPeerPkiInfo(this.remoteJid, StreamKeys);
+			}
+
+			this.started.TrySetResult(true);
+
+			return this.SetState(RemoteDesktopSessionState.Started);
+		}
+
+		/// <summary>
+		/// Checks if a SOCKS5 stream, offered by a remote entity, contains the screen of this session. If it does, the stream can be accepted.
+		/// Each block received must then be decrypted using <see cref="DecryptBlock(byte[])"/>.
+		/// </summary>
+		/// <param name="e">Event arguments of the offered stream.</param>
+		/// <returns>If the stream belongs to the session. There is only one such stream per session.</returns>
+		public bool TryOpenStream(ValidateStreamEventArgs e)
+		{
+			if (e.StreamId != this.sessionId || !this.IsRemoteJid(e.From) || Interlocked.Exchange(ref this.streamOpened, 1) != 0)
+				return false;
+
+			this.streamFrom = e.From;
+			this.streamTo = e.Client.FullJID;
+
+			return true;
+		}
+
+		/// <summary>
+		/// Decrypts a block received over the SOCKS5 stream of the session. Blocks must be decrypted one at a time, in the order they are
+		/// received.
+		/// </summary>
+		/// <param name="Block">Block received</param>
+		/// <returns>Contents of block. If null, the block is not valid, or the session has ended, and the stream should be closed.</returns>
+		public async Task<byte[]> DecryptBlock(byte[] Block)
+		{
+			// The first block can arrive before the message that starts the session, and that contains the key of the remote computer.
+
+			if (!await this.started.Task || this.state == RemoteDesktopSessionState.Stopped)
+				return null;
+
+			int BlockNr = this.nrStreamBlocks++;
+
+			if (!this.streamEncrypted)
+			{
+				if (BlockNr == 0)
+				{
+					Log.Warning("The remote computer does not encrypt its screen when sending it over SOCKS5. It needs to be updated.",
+						this.sessionId, this.remoteJid);
+				}
+
+				return Block;
+			}
+
+			try
+			{
+				byte[] Decrypted = await this.streamSecurity.Decrypt(null, BlockNr.ToString(), this.sessionId, this.streamFrom, this.streamTo,
+					Block, null);
+
+				if (!(Decrypted is null))
+					return Decrypted;
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+
+			Log.Error("Screen received over SOCKS5 could not be decrypted, and is ignored.", this.sessionId, this.remoteJid,
+				new KeyValuePair<string, object>("Block", BlockNr));
+
+			return null;
 		}
 
 		/// <summary>

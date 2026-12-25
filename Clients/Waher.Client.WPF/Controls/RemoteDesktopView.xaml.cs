@@ -180,8 +180,9 @@ namespace Waher.Client.WPF.Controls
 		private int x = 0;
 		private int y = 0;
 
-		internal Task Socks5DataReceived(object Sender, DataReceivedEventArgs e)
+		internal async Task Socks5DataReceived(object Sender, DataReceivedEventArgs e)
 		{
+			RemoteDesktopSession Session = (RemoteDesktopSession)e.State;
 			byte[] Data = e.Buffer;
 			int i = e.Offset;
 			int c = e.Count;
@@ -199,12 +200,19 @@ namespace Waher.Client.WPF.Controls
 					case 1:
 						this.blockLen <<= 8;
 						this.blockLen |= Data[i++];
+						c--;
+
+						if (this.blockLen == 0)     // End of stream
+						{
+							this.blockState = 0;
+							break;
+						}
+
 						this.blockLeft = this.blockLen;
 						if ((this.block?.Length ?? 0) != this.blockLen)
 							this.block = new byte[this.blockLen];
 						this.blockPos = 0;
 						this.blockState++;
-						c--;
 						break;
 
 					case 2:
@@ -217,14 +225,19 @@ namespace Waher.Client.WPF.Controls
 
 						if (this.blockLeft == 0)
 						{
-							this.BlockReceived(this.block);
+							byte[] Decrypted = await Session.DecryptBlock(this.block);
+							if (Decrypted is null)
+							{
+								await e.Stream.DisposeAsync();
+								return;
+							}
+
+							this.BlockReceived(Decrypted);
 							this.blockState = 0;
 						}
 						break;
 				}
 			}
-
-			return Task.CompletedTask;
 		}
 
 		private void BlockReceived(byte[] Data)
@@ -461,11 +474,7 @@ namespace Waher.Client.WPF.Controls
 					this.updateScreenTimer = DateTime.MinValue;
 				}
 
-				if (this.IsSessionActive)
-				{
-					this.ReleaseKeys();
-					await this.rdpClient.StopSessionAsync(this.session.RemoteJid, this.session.SessionId);
-				}
+				await this.StopSession();
 
 				if (this.disposeRdpClient)
 				{
@@ -479,6 +488,25 @@ namespace Waher.Client.WPF.Controls
 			}
 
 			this.node?.ViewClosed();
+		}
+
+		/// <summary>
+		/// Stops the session, if it is active, so the remote computer does not continue to capture its screen.
+		/// </summary>
+		internal async Task StopSession()
+		{
+			try
+			{
+				if (this.IsSessionActive)
+				{
+					this.ReleaseKeys();
+					await this.rdpClient.StopSessionAsync(this.session.RemoteJid, this.session.SessionId);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		public XmppContact Node => this.node;

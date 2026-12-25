@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using Waher.Content;
 using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Events;
 using Waher.Networking.XMPP.P2P;
 using Waher.Runtime.Cache;
+using Waher.Security.E2EE;
 
 namespace Waher.Networking.XMPP.RDP
 {
@@ -44,6 +46,7 @@ namespace Waher.Networking.XMPP.RDP
 			Client.RegisterMessageHandler("tile", RemoteDesktopNamespace, this.TileMessageHandler, false);
 			Client.RegisterMessageHandler("tiles", RemoteDesktopNamespace, this.TilesMessageHandler, false);
 			Client.RegisterMessageHandler("scanComplete", RemoteDesktopNamespace, this.ScanCompleteHandler, false);
+			Client.RegisterIqGetHandler("isActive", RemoteDesktopNamespace, this.IsActiveHandler, false);
 		}
 
 		/// <summary>
@@ -56,6 +59,7 @@ namespace Waher.Networking.XMPP.RDP
 			this.client.UnregisterMessageHandler("tile", RemoteDesktopNamespace, this.TileMessageHandler, false);
 			this.client.UnregisterMessageHandler("tiles", RemoteDesktopNamespace, this.TilesMessageHandler, false);
 			this.client.UnregisterMessageHandler("scanComplete", RemoteDesktopNamespace, this.ScanCompleteHandler, false);
+			this.client.UnregisterIqGetHandler("isActive", RemoteDesktopNamespace, this.IsActiveHandler, false);
 
 			this.sessions.Dispose();
 			base.Dispose();
@@ -70,6 +74,17 @@ namespace Waher.Networking.XMPP.RDP
 		/// End-to-end encryption
 		/// </summary>
 		public EndpointSecurity E2E => this.e2e;
+
+		/// <summary>
+		/// Tries to get a Remote Desktop session, for example when a SOCKS5 stream has been offered. The Stream ID is the Session ID.
+		/// </summary>
+		/// <param name="SessionId">Session ID</param>
+		/// <param name="Session">Session, if found, null otherwise.</param>
+		/// <returns>If the session was found.</returns>
+		public bool TryGetSession(string SessionId, out RemoteDesktopSession Session)
+		{
+			return this.sessions.TryGetValue(SessionId, out Session);
+		}
 
 		/// <summary>
 		/// Starts a Remote Desktop session.
@@ -91,30 +106,40 @@ namespace Waher.Networking.XMPP.RDP
 		{
 			StringBuilder sb = new StringBuilder();
 			string SessionId = SessionGuid.ToString();
+			RemoteDesktopSession Session = new RemoteDesktopSession(SessionId, To, this);
 
 			sb.Append("<start xmlns='");
 			sb.Append(RemoteDesktopNamespace);
 			sb.Append("'>");
 			sb.Append(SessionId);
+			Session.AppendStreamKeys(sb);
 			sb.Append("</start>");
 
-			TaskCompletionSource<RemoteDesktopSession> Result = new TaskCompletionSource<RemoteDesktopSession>();
+			TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
 
-			await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, To, sb.ToString(), (Sender, e) =>
+			this.sessions[SessionId] = Session;     // The remote computer can offer its SOCKS5 stream before it responds.
+
+			try
 			{
-				if (e.Ok)
+				await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, To, sb.ToString(), (Sender, e) =>
 				{
-					RemoteDesktopSession Session = new RemoteDesktopSession(SessionId, To, this);
-					this.sessions[SessionId] = Session;
-					Result.TrySetResult(Session);
-				}
-				else
-					Result.TrySetException(e.StanzaError ?? new Exception("Unable to start Remote Desktop Session."));
+					if (e.Ok)
+						Result.TrySetResult(true);
+					else
+						Result.TrySetException(e.StanzaError ?? new Exception("Unable to start Remote Desktop Session."));
 
-				return Task.CompletedTask;
-			}, null);
+					return Task.CompletedTask;
+				}, null);
 
-			return await Result.Task;
+				await Result.Task;
+			}
+			catch (Exception)
+			{
+				await this.sessions.RemoveAsync(SessionId);
+				throw;
+			}
+
+			return Session;
 		}
 
 		private Task Sessions_Removed(object Sender, CacheItemEventArgs<string, RemoteDesktopSession> e)
@@ -165,10 +190,19 @@ namespace Waher.Networking.XMPP.RDP
 		private async Task StartedMessageHandler(object State, MessageEventArgs e)
 		{
 			List<ScreenInfo> Screens = new List<ScreenInfo>();
+			XmlElement StreamKeys = null;
 			string SessionId = XML.Attribute(e.Content, "sessionId");
 
 			if (!this.sessions.TryGetValue(SessionId, out RemoteDesktopSession Session))
 				return;
+
+			if (!Session.IsFromRemoteComputer(e))
+			{
+				// Otherwise, anyone along the way could make the client accept a SOCKS5 stream that is not encrypted.
+
+				Log.Warning("Message ignored. It was not sent by the remote computer, using end-to-end encryption.", SessionId, e.From);
+				return;
+			}
 
 			Session.DeviceName = XML.Attribute(e.Content, "deviceName");
 			Session.BitsPerPixel = XML.Attribute(e.Content, "bitsPerPixel", 0);
@@ -180,7 +214,12 @@ namespace Waher.Networking.XMPP.RDP
 
 			foreach (XmlNode N in e.Content.ChildNodes)
 			{
-				if (N is XmlElement E && E.LocalName == "screen" && E.NamespaceURI == RemoteDesktopNamespace)
+				if (!(N is XmlElement E))
+					continue;
+
+				if (E.LocalName == "e2e" && Array.IndexOf(E2eEndpoint.NamespacesIoTHarmonizationE2E, E.NamespaceURI) >= 0)
+					StreamKeys = E;
+				else if (E.LocalName == "screen" && E.NamespaceURI == RemoteDesktopNamespace)
 				{
 					string DeviceName2 = XML.Attribute(E, "deviceName");
 					int BitsPerPixel2 = XML.Attribute(E, "bitsPerPixel", 0);
@@ -195,7 +234,7 @@ namespace Waher.Networking.XMPP.RDP
 			}
 
 			Session.Screens = Screens.ToArray();
-			await Session.SetState(RemoteDesktopSessionState.Started);
+			await Session.Started(StreamKeys);
 
 			Log.Informational("Remote desktop session started.",
 				new KeyValuePair<string, object>("RemoteJid", Session.RemoteJid),
@@ -299,6 +338,18 @@ namespace Waher.Networking.XMPP.RDP
 				return Task.CompletedTask;
 
 			return Session.ScanCompleted();
+		}
+
+		/// <summary>
+		/// The remote computer asks regularly if a session is still active. If it is not, for example if it was closed while the client
+		/// was offline, the remote computer ends the session.
+		/// </summary>
+		private Task IsActiveHandler(object Sender, IqEventArgs e)
+		{
+			bool Active = this.sessions.TryGetValue(e.Query.InnerText, out RemoteDesktopSession Session) &&
+				(Session.State == RemoteDesktopSessionState.Starting || Session.State == RemoteDesktopSessionState.Started);
+
+			return e.IqResult("<isActive xmlns='" + RemoteDesktopNamespace + "'>" + CommonTypes.Encode(Active) + "</isActive>");
 		}
 	}
 }

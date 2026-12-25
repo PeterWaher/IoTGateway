@@ -1770,7 +1770,10 @@ namespace Waher.Client.WPF.Model
 					return Task.CompletedTask;
 			}
 
-			e.AcceptStream(View.Socks5DataReceived, RemoteDesktopView.Socks5StreamClosed, null);
+			if (this.rdpClient is null || !this.rdpClient.TryGetSession(e.StreamId, out RemoteDesktopSession Session) || !Session.TryOpenStream(e))
+				return Task.CompletedTask;
+
+			e.AcceptStream(View.Socks5DataReceived, RemoteDesktopView.Socks5StreamClosed, Session);
 
 			return Task.CompletedTask;
 		}

@@ -276,6 +276,8 @@ namespace Waher.Client.WPF
 				return;
 			}
 
+			this.StopRemoteDesktopSessions();
+
 			scheduler?.Dispose();
 			scheduler = null;
 
@@ -296,6 +298,24 @@ namespace Waher.Client.WPF
 				Task.Run(databaseProvider.Stop).Wait(20000);
 				databaseProvider = null;
 			}
+		}
+
+		/// <summary>
+		/// Stops remote desktop sessions that are active when the client closes. Otherwise, the remote computers continue to capture their screens
+		/// until they notice that the client is gone.
+		/// </summary>
+		private void StopRemoteDesktopSessions()
+		{
+			List<Task> Tasks = [];
+
+			foreach (TabItem Tab in this.Tabs.Items)
+			{
+				if (Tab.Content is RemoteDesktopView View)
+					Tasks.Add(Task.Run(View.StopSession));  // By other threads, as the GUI thread waits for them.
+			}
+
+			if (Tasks.Count > 0)
+				Task.WaitAll([.. Tasks], 5000);
 		}
 
 		private void Hyperlink_RequestNavigate(object Sender, RequestNavigateEventArgs e)

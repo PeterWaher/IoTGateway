@@ -98,6 +98,7 @@ namespace Waher.Networking.XMPP.Test
 				using TcpClient Server = await Listener.AcceptTcpClientAsync().WaitAsync(timeout);
 				NetworkStream Data = Server.GetStream();
 
+				await WaitFor(Data, Stream).WaitAsync(timeout);		// A server answers the stream header of the component.
 				await Send(Data, "<?xml version='1.0'?><stream:stream id='1' from='receiver.example.org' xmlns='jabber:component:accept'" + Stream);
 				await WaitFor(Data, "</handshake>").WaitAsync(timeout);
 				await Send(Data, "<handshake/>");

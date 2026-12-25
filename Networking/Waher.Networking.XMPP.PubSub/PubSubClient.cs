@@ -1884,10 +1884,15 @@ namespace Waher.Networking.XMPP.PubSub
 
 		private Task SubscriptionAuthorizationHandler(object Sender, MessageFormEventArgs e)
 		{
-			if (e.From != this.componentAddress)
+			// Requests to subscribe to personal nodes (XEP-0163) are sent from the account itself.
+
+			if (e.From != this.componentAddress && string.Compare(e.From, this.client.BareJID, true) != 0)
 				return Task.CompletedTask;
 
 			DataForm Form = e.Form;
+			if (Form.Type != FormType.Form)
+				return Task.CompletedTask;      // An answer, sent by a client of the account, that the server does not process.
+
 			string SubscriptionId = Form["pubsub#subid"]?.ValueString ?? string.Empty;
 			string NodeName = Form["pubsub#node"]?.ValueString ?? string.Empty;
 			string Jid = Form["pubsub#subscriber_jid"]?.ValueString ?? string.Empty;

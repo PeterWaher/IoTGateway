@@ -8,6 +8,7 @@ using Waher.Events;
 using Waher.Networking.XMPP.Events;
 using Waher.Networking.XMPP.StanzaErrors;
 using Waher.Networking.XMPP.Provisioning;
+using Waher.Networking.XMPP.Provisioning.Events;
 using Waher.Runtime.Timing;
 using Waher.Things;
 using Waher.Things.SensorData;
@@ -132,28 +133,28 @@ namespace Waher.Networking.XMPP.Sensor
 
 		private Task Client_OnPresenceUnsubscribed(object Sender, PresenceEventArgs e)
 		{
+			// Presence subscriptions are made between accounts (bare JIDs), while event subscriptions are made by connections (full JIDs).
+
 			lock (this.subscriptionsByThing)
 			{
-				if (!this.subscriptionsByJID.TryGetValue(e.From, out Dictionary<string, Subscription> Subscriptions))
-					return Task.CompletedTask;
+				LinkedList<Subscription> ToRemove = null;
 
-				this.subscriptionsByJID.Remove(e.From);
-
-				foreach (Subscription Subscription in Subscriptions.Values)
+				foreach (KeyValuePair<string, Dictionary<string, Subscription>> P in this.subscriptionsByJID)
 				{
-					Subscription.Active = false;
+					if (string.Compare(XmppClient.GetBareJID(P.Key), e.FromBareJID, true) != 0)
+						continue;
 
-					foreach (IThingReference Ref in Subscription.NodeReferences)
-					{
-						if (!this.subscriptionsByThing.TryGetValue(Ref, out LinkedList<Subscription> Subscriptions2))
-							continue;
+					if (ToRemove is null)
+						ToRemove = new LinkedList<Subscription>();
 
-						if (!Subscriptions2.Remove(Subscription))
-							continue;
+					foreach (Subscription Subscription in P.Value.Values)
+						ToRemove.AddLast(Subscription);
+				}
 
-						if (Subscriptions2.First is null)
-							this.subscriptionsByThing.Remove(Ref);
-					}
+				if (!(ToRemove is null))
+				{
+					foreach (Subscription Subscription in ToRemove)
+						this.RemoveSubscriptionLocked(Subscription.From, Subscription.Id, true);
 				}
 			}
 
@@ -1093,23 +1094,76 @@ namespace Waher.Networking.XMPP.Sensor
 
 		private async Task TriggerSubscription(Subscription Subscription)
 		{
+			if (this.provisioningClient is null)
+				await this.PerformReadout(Subscription, Subscription.NodeReferences, Subscription.FieldTypes, Subscription.FieldNames);
+			else
+			{
+				// The owner may have changed what the subscriber can read, since the subscription was accepted. The provisioning client
+				// remembers the response until the provisioning server reports that the rules have changed.
+
+				TaskCompletionSource<CanReadResponseEventArgs> Response =
+					new TaskCompletionSource<CanReadResponseEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+				string[] FieldNames = Subscription.FieldNames;
+
+				await this.provisioningClient.CanRead(XmppClient.GetBareJID(Subscription.From), Subscription.FieldTypes,
+					Subscription.NodeReferences, FieldNames.Length == 0 ? null : FieldNames,
+					Subscription.ServiceToken.Split(space, StringSplitOptions.RemoveEmptyEntries),
+					Subscription.DeviceToken.Split(space, StringSplitOptions.RemoveEmptyEntries),
+					Subscription.UserToken.Split(space, StringSplitOptions.RemoveEmptyEntries),
+					(Sender, e) =>
+					{
+						Response.TrySetResult(e);
+						return Task.CompletedTask;
+					}, null);
+
+				Task Readout = this.PerformReadout(Subscription, Response.Task);
+
+				// If the provisioning server has to be asked, the readout is performed when the response arrives. It must not be awaited
+				// here, since values can be reported by the thread that receives the response.
+
+				if (Response.Task.IsCompleted)
+					await Readout;
+			}
+
+			this.UpdateSubscriptionTimers(Subscription.LastTrigger, Subscription);
+		}
+
+		private async Task PerformReadout(Subscription Subscription, Task<CanReadResponseEventArgs> Response)
+		{
+			try
+			{
+				CanReadResponseEventArgs e = await Response;
+
+				// If the readout is not permitted, nothing is sent. The subscription is kept, in case the owner permits it later.
+
+				if (e.Ok && e.CanRead && Subscription.Active)
+				{
+					await this.PerformReadout(Subscription, e.Nodes ?? Subscription.NodeReferences, e.FieldTypes,
+						e.FieldsNames ?? Subscription.FieldNames);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		private Task PerformReadout(Subscription Subscription, IThingReference[] Nodes, FieldType FieldTypes, string[] FieldNames)
+		{
 			string Key = Subscription.From + " " + Subscription.Id;
 
 			SensorDataServerRequest Request = new SensorDataServerRequest(Subscription.Id, this, Subscription.From,
-				Subscription.From, Subscription.NodeReferences, Subscription.FieldTypes, Subscription.FieldNames,
+				Subscription.From, Nodes, FieldTypes, FieldNames,
 				DateTime.MinValue, DateTime.MaxValue, DateTime.MinValue, Subscription.ServiceToken, Subscription.DeviceToken,
 				Subscription.UserToken, Subscription.Namespace.Replace(":iot:events:", ":iot:sd:"));
-			bool NewRequest;
 
 			lock (this.requests)
 			{
-				if (NewRequest = !this.requests.ContainsKey(Key))
+				if (!this.requests.ContainsKey(Key))
 					this.requests[Key] = Request;
 			}
 
-			await this.PerformReadout(Request);
-
-			this.UpdateSubscriptionTimers(Subscription.LastTrigger, Subscription);
+			return this.PerformReadout(Request);
 		}
 
 		/// <summary>

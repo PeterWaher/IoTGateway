@@ -542,6 +542,8 @@ namespace Waher.Content
 		/// <returns>If an object with the given type can be decoded.</returns>
 		public static bool Decodes(string ContentType, out Grade Grade, out IContentDecoder Decoder)
 		{
+			ContentType = ContentType.ToLowerInvariant();  // Decoders compare types case-sensitively.
+
 			lock (decoderByContentType)
 			{
 				if (decoderByContentType.TryGetValue(ContentType, out KeyValuePair<Grade, IContentDecoder> P))

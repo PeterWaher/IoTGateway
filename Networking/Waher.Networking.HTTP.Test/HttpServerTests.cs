@@ -1226,7 +1226,10 @@ namespace Waher.Networking.HTTP.Test
 			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
 
 			this.server.Register("/Remote/test35.txt", (req, resp) => resp.Return("hej på dej"));
-			this.server.Register(new HttpReverseProxyResource("/Proxy35", TimeSpan.FromSeconds(10)));
+			this.server.Register(new HttpReverseProxyResource("/Proxy35", TimeSpan.FromSeconds(10))
+			{
+				AllowLocalAddresses = true
+			});
 
 			using CookieWebClient Client = new(this.ProtocolVersion);
 			byte[] Data = await Client.DownloadData("http://localhost:8081/Proxy35/" + 

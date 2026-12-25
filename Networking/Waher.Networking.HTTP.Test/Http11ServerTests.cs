@@ -40,7 +40,8 @@ namespace Waher.Networking.HTTP.Test
 				typeof(FilesProvider).Assembly,
 				typeof(ObjectSerializer).Assembly,
 				typeof(OAuthClientInformation).Assembly,
-				typeof(HttpMcpServerResource).Assembly);
+				typeof(HttpMcpServerResource).Assembly,
+				typeof(Waher.Mcp.Models.McpModelsManager).Assembly);
 
 			filesProvider = await FilesProvider.CreateAsync("DB", "Default", 8192, 10000, 8192, Encoding.UTF8, 10000, false);
 			Database.Register(filesProvider);

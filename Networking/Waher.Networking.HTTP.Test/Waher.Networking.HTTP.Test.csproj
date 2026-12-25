@@ -65,6 +65,7 @@
     <ProjectReference Include="..\..\Events\Waher.Events\Waher.Events.csproj" />
     <ProjectReference Include="..\..\Mcp\Waher.Mcp.Events\Waher.Mcp.Events.csproj" />
     <ProjectReference Include="..\..\Mcp\Waher.Mcp.Files\Waher.Mcp.Files.csproj" />
+    <ProjectReference Include="..\..\Mcp\Waher.Mcp.Models\Waher.Mcp.Models.csproj" />
     <ProjectReference Include="..\..\Mcp\Waher.Mcp.Publish\Waher.Mcp.Publish.csproj" />
     <ProjectReference Include="..\..\Persistence\Waher.Persistence.Files\Waher.Persistence.Files.csproj" />
     <ProjectReference Include="..\..\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj" />

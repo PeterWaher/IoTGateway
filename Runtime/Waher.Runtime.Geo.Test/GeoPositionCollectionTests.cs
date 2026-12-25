@@ -1,4 +1,6 @@
-﻿namespace Waher.Runtime.Geo.Test
+﻿using System.Text.RegularExpressions;
+
+namespace Waher.Runtime.Geo.Test
 {
 	[TestClass]
 	public sealed class GeoPositionCollectionTests
@@ -1205,13 +1207,12 @@
 		[DataRow(true)]
 		public void Test_60_Find_SameAsContains(bool LongitudeWrapped)
 		{
-			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
-			int i;
+			AssertSameAsContains(RandomCollection(1000), LongitudeWrapped);
+		}
 
-			for (i = 0; i < 1000; i++)
-				Collection.Add(GeoPositionCollectionBenchmarkingTests.RandomPosition());
-
-			for (i = 0; i < 100; i++)
+		private static void AssertSameAsContains(GeoPositionCollection<GeoSpatialObjectReference> Collection, bool LongitudeWrapped)
+		{
+			for (int i = 0; i < 100; i++)
 			{
 				GeoPosition P1 = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
 				GeoPosition P2 = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
@@ -1231,6 +1232,124 @@
 					Collection.Where(p => Box.Contains(p.Location)).Select(p => p.GeoId).ToList(),
 					Collection.Find(Box).Select(p => p.GeoId).ToList());
 			}
+		}
+
+		[TestMethod]
+		public void Test_61_Find_AfterRemovals()
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = RandomCollection(1000);
+			GeoSpatialObjectReference[] Objects = Collection.ToArray();
+
+			for (int i = 0; i < 500; i++)
+				Assert.IsTrue(Collection.Remove(Objects[i]));
+
+			Assert.AreEqual(500, Collection.Count);
+			AssertSameAsContains(Collection);
+		}
+
+		[TestMethod]
+		public void Test_62_Find_AfterMoves()
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = RandomCollection(1000);
+			GeoSpatialObjectReference[] Objects = Collection.ToArray();
+
+			for (int i = 0; i < 500; i++)
+			{
+				Objects[i].Location = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
+				Assert.IsTrue(Collection.Moved(Objects[i]));
+			}
+
+			Assert.AreEqual(1000, Collection.Count);
+			AssertSameAsContains(Collection);
+		}
+
+		[TestMethod]
+		public void Test_63_Find_AfterSimultaneousMoves()
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = RandomCollection(1000);
+			GeoSpatialObjectReference[] Objects = Collection.ToArray();
+
+			// Objects get their new positions, before the collection is notified.
+
+			for (int i = 0; i < 500; i++)
+				Objects[i].Location = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
+
+			for (int i = 500; i < 600; i++)
+				Assert.IsTrue(Collection.Remove(Objects[i]));
+
+			for (int i = 499; i >= 0; i--)
+				Assert.IsTrue(Collection.Moved(Objects[i]));
+
+			Assert.AreEqual(900, Collection.Count);
+			AssertSameAsContains(Collection);
+		}
+
+		private static GeoPositionCollection<GeoSpatialObjectReference> RandomCollection(int NrObjects)
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
+
+			for (int i = 0; i < NrObjects; i++)
+				Collection.Add(GeoPositionCollectionBenchmarkingTests.RandomPosition());
+
+			return Collection;
+		}
+
+		private static void AssertSameAsContains(GeoPositionCollection<GeoSpatialObjectReference> Collection)
+		{
+			AssertSameAsContains(Collection, false);
+			AssertSameAsContains(Collection, true);
+		}
+
+		[TestMethod]
+		[DataRow(100)]
+		[DataRow(5000)]
+		public void Test_64_Find_Filters(int NrObjects)
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
+			GeoBoundingBox Box = new(new GeoPosition(-90, -180), new GeoPosition(90, 180));
+			Regex Pattern = new("ferry:.*");
+			List<string> Expected = [];
+			List<string> Found = [];
+			GeoSpatialObjectReference[] Page;
+
+			for (int i = 0; i < NrObjects; i++)
+			{
+				GeoPosition Position = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
+				bool Ferry = i % 10 == 0;
+				string Id = (Ferry ? "ferry:" : "bus:") + i.ToString();
+
+				Collection.Add(new GeoSpatialObject(Id, Position));
+
+				if (Ferry && Position.Latitude >= 0)
+					Expected.Add(Id);
+			}
+
+			do
+			{
+				Page = Collection.Find(Box, Found.Count, 10, Pattern, p => p.Location.Latitude >= 0);
+				Found.AddRange(Page.Select(p => p.GeoId));
+			}
+			while (Page.Length == 10);
+
+			CollectionAssert.AreEquivalent(Expected, Found);
+			Assert.HasCount(NrObjects / 10, Collection.Find(Box, Pattern));
+		}
+		[TestMethod]
+		public void Test_65_Find_FilterDoesNotLockCollection()
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = [new GeoSpatialObject("A", new GeoPosition(10, 10))];
+			GeoBoundingBox Box = new(new GeoPosition(-90, -180), new GeoPosition(90, 180));
+			bool Added = false;
+
+			GeoSpatialObjectReference[] Found = Collection.Find(Box, 0, 10, null, p =>
+			{
+				Added = Task.Run(() => Collection.Add(new GeoSpatialObject("B", new GeoPosition(20, 20)))).Wait(5000);
+				return true;
+			});
+
+			Assert.IsTrue(Added, "Other threads have to wait while a filter is evaluated.");
+			Assert.HasCount(1, Found);
+			Assert.AreEqual(2, Collection.Count);
 		}
 
 	}

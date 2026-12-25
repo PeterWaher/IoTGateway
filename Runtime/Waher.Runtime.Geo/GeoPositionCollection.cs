@@ -12,6 +12,8 @@ namespace Waher.Runtime.Geo
 	public class GeoPositionCollection<T> : ICollection<T>
 		where T : IGeoSpatialObjectReference
 	{
+		private const int FirstBatchSize = 1000;
+
 		private readonly Dictionary<string, GeoNode> nodesById = new Dictionary<string, GeoNode>();
 		private readonly object synchObj = new object();
 		private volatile int token = 0;
@@ -22,10 +24,14 @@ namespace Waher.Runtime.Geo
 		{
 			public GeoNode(T Object)
 			{
+				GeoPosition Location = Object.Location;
+
 				this.Object = Object;
+				this.Location = new GeoPosition(Location.Latitude, Location.Longitude, Location.Altitude);
 			}
 
 			public T Object;
+			public GeoPosition Location;    // The location of the object can change, before Moved is called.
 			public GeoNode NW;
 			public GeoNode NE;
 			public GeoNode SW;
@@ -94,14 +100,14 @@ namespace Waher.Runtime.Geo
 				this.root = Node;
 			else
 			{
-				GeoPosition Location = Node.Object.Location;
+				GeoPosition Location = Node.Location;
 				GeoNode Loop = this.root;
 
 				while (true)
 				{
-					if (Location.Latitude >= Loop.Object.Location.Latitude)
+					if (Location.Latitude >= Loop.Location.Latitude)
 					{
-						if (Location.Longitude >= Loop.Object.Location.Longitude)
+						if (Location.Longitude >= Loop.Location.Longitude)
 						{
 							if (Loop.NE is null)
 							{
@@ -126,7 +132,7 @@ namespace Waher.Runtime.Geo
 					}
 					else
 					{
-						if (Location.Longitude >= Loop.Object.Location.Longitude)
+						if (Location.Longitude >= Loop.Location.Longitude)
 						{
 							if (Loop.SE is null)
 							{
@@ -429,35 +435,61 @@ namespace Waher.Runtime.Geo
 			else
 				this.root = null;
 
-			if (!(Node.NW is null))
+			ChunkedList<GeoNode> Detached = new ChunkedList<GeoNode>();
+
+			DetachChildren(Node, Detached);
+
+			if (Detached.HasFirstItem)
 			{
-				Node.NW.Parent = null;
-				this.AddNodeLocked(Node.NW);
-				Node.NW = null;
+				// The first child takes the place of the removed node, together with the nodes below it.
+				// The other nodes must be added one by one, as they can lie in different quadrants of
+				// the nodes now above them, even if they are below the same child.
+
+				this.AddNodeLocked(Detached.RemoveFirst());
+
+				while (Detached.HasFirstItem)
+				{
+					Node = Detached.RemoveFirst();
+
+					DetachChildren(Node, Detached);
+					this.AddNodeLocked(Node);
+				}
 			}
+
+			return true;
+		}
+
+		private static void DetachChildren(GeoNode Node, ChunkedList<GeoNode> Detached)
+		{
+			// NE first, as nodes with the same position as the node are found there.
 
 			if (!(Node.NE is null))
 			{
 				Node.NE.Parent = null;
-				this.AddNodeLocked(Node.NE);
+				Detached.Add(Node.NE);
 				Node.NE = null;
+			}
+
+			if (!(Node.NW is null))
+			{
+				Node.NW.Parent = null;
+				Detached.Add(Node.NW);
+				Node.NW = null;
 			}
 
 			if (!(Node.SW is null))
 			{
 				Node.SW.Parent = null;
-				this.AddNodeLocked(Node.SW);
+				Detached.Add(Node.SW);
 				Node.SW = null;
 			}
 
 			if (!(Node.SE is null))
 			{
 				Node.SE.Parent = null;
-				this.AddNodeLocked(Node.SE);
+				Detached.Add(Node.SE);
 				Node.SE = null;
 			}
-
-			return true;
 		}
 
 		/// <summary>
@@ -562,7 +594,8 @@ namespace Waher.Runtime.Geo
 		/// <param name="GeoIdPattern">Restricting search to items with IDs matching
 		/// this regular expression.</param>
 		/// <param name="CustomFilter">Custom filter applied to object references matching
-		/// other filters.</param>
+		/// other filters. The collection is not locked during calls to the filter. It can be
+		/// called more than once for the same object.</param>
 		/// <returns>Array of items found that reside inside the bounding box.</returns>
 		public T[] Find(IGeoBoundingBox Box, int Offset, int MaxCount, Regex GeoIdPattern,
 			Predicate<T> CustomFilter)
@@ -573,6 +606,58 @@ namespace Waher.Runtime.Geo
 			if (MaxCount <= 0)
 				return Array.Empty<T>();
 
+			if (GeoIdPattern is null && CustomFilter is null)
+				return this.FindInBox(Box, Offset, MaxCount);
+
+			// Pattern and custom filter are evaluated outside of the lock, as they can take a long
+			// time to evaluate. Other threads do not have to wait for them. A limited number of
+			// objects is evaluated first, as they often suffice.
+
+			T[] Objects = this.FindInBox(Box, 0, FirstBatchSize);
+			T[] Result = Filter(Objects, Offset, MaxCount, GeoIdPattern, CustomFilter);
+
+			if (Result.Length < MaxCount && Objects.Length == FirstBatchSize)
+			{
+				Objects = this.FindInBox(Box, 0, int.MaxValue);
+				Result = Filter(Objects, Offset, MaxCount, GeoIdPattern, CustomFilter);
+			}
+
+			return Result;
+		}
+
+		private static T[] Filter(T[] Objects, int Offset, int MaxCount, Regex GeoIdPattern,
+			Predicate<T> CustomFilter)
+		{
+			ChunkedList<T> Result = null;
+
+			foreach (T Obj in Objects)
+			{
+				if (!(GeoIdPattern is null) && !Obj.GeoId.GeoIdPatternCheck(GeoIdPattern))
+					continue;
+
+				if (!(CustomFilter is null) && !CustomFilter(Obj))
+					continue;
+
+				if (Offset > 0)
+				{
+					Offset--;
+					continue;
+				}
+
+				if (Result is null)
+					Result = new ChunkedList<T>();
+
+				Result.Add(Obj);
+
+				if (--MaxCount <= 0)
+					break;
+			}
+
+			return Result?.ToArray() ?? Array.Empty<T>();
+		}
+
+		private T[] FindInBox(IGeoBoundingBox Box, int Offset, int MaxCount)
+		{
 			ChunkedList<T> Result = null;
 			ChunkedList<GeoNode> Queue;
 			GeoPosition Pos;
@@ -593,7 +678,7 @@ namespace Waher.Runtime.Geo
 				{
 					Loop = Queue.RemoveFirst();
 					Obj = Loop.Object;
-					Pos = Obj.Location;
+					Pos = Loop.Location;
 
 					i = 15; // 1 = NW, 2 = NE, 4 = SW, 8 = SE
 
@@ -617,10 +702,7 @@ namespace Waher.Runtime.Geo
 
 					if (i != 0)
 					{
-						if (i == 15 && !East && !West &&
-							Pos.AltitudeCheck(Box) &&
-							(GeoIdPattern is null || Obj.GeoId.GeoIdPatternCheck(GeoIdPattern)) &&
-							(CustomFilter is null || CustomFilter(Obj)))
+						if (i == 15 && !East && !West && Pos.AltitudeCheck(Box))
 						{
 							if (Offset == 0)
 							{

@@ -97,12 +97,17 @@ namespace Waher.Content.Markdown.Model.Multimedia
 		/// <param name="BinaryImage">Binary image.</param>
 		/// <param name="FileExtension">File extension.</param>
 		/// <returns>Temporary file name.</returns>
+		/// <exception cref="ArgumentException">If the file extension contains characters that can give the file name another
+		/// meaning.</exception>
 		public static async Task<string> GetTemporaryFile(byte[] BinaryImage, string FileExtension)
 		{
 			string FileName;
 
 			if (FileExtension.StartsWith("."))
 				FileExtension = FileExtension.Substring(1);
+
+			if (FileExtension.Length > 0 && !Files.IsSafeName(FileExtension))
+				throw new ArgumentException("Invalid file extension.", nameof(FileExtension));
 
 			using (SHA256 H = SHA256.Create())
 			{

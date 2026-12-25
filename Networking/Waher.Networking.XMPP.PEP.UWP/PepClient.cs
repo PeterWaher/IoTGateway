@@ -161,7 +161,7 @@ namespace Waher.Networking.XMPP.PEP
 		/// <returns>ID of published item.</returns>
 		public async Task<string> PublishAsync(string Node)
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			await this.pubSubClient.Publish(string.Empty, Node, string.Empty, this.AsyncCallback, Result);
 			return await Result.Task;
 		}
@@ -174,7 +174,7 @@ namespace Waher.Networking.XMPP.PEP
 		/// <returns>ID of published item.</returns>
 		public async Task<string> PublishAsync(string Node, string PayloadXml)
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			await this.pubSubClient.Publish(string.Empty, Node, string.Empty, PayloadXml, this.AsyncCallback, Result);
 			return await Result.Task;
 		}
@@ -186,7 +186,7 @@ namespace Waher.Networking.XMPP.PEP
 		/// <returns>ID of published item.</returns>
 		public async Task<string> PublishAsync(IPersonalEvent PersonalEvent)
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			string ItemId = PersonalEvent.ItemId;
 
 			if (ItemId is null)
@@ -207,7 +207,7 @@ namespace Waher.Networking.XMPP.PEP
 		/// <returns>ID of published item.</returns>
 		public async Task<string> PublishAsync(string Node, string ItemId, string PayloadXml)
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			await this.pubSubClient.Publish(string.Empty, Node, ItemId, PayloadXml, this.AsyncCallback, Result);
 			return await Result.Task;
 		}
@@ -452,10 +452,10 @@ namespace Waher.Networking.XMPP.PEP
 		#region XEP-0084: User Avatar
 
 		/// <summary>
-		/// Publishes a personal user avatar.
+		/// Publishes a personal user avatar. Contacts are informed about the avatar when the images have been stored on the server.
 		/// </summary>
 		/// <param name="Images">Images of different types, representing the same avatar.</param>
-		public Task Publish(params UserAvatarImage[] Images)
+		public async Task Publish(params UserAvatarImage[] Images)
 		{
 			List<UserAvatarReference> References = new List<UserAvatarReference>();
 
@@ -466,7 +466,7 @@ namespace Waher.Networking.XMPP.PEP
 					Data = Image.Data
 				};
 
-				this.Publish(Data, null, null);
+				await this.PublishAsync(Data);
 
 				References.Add(new UserAvatarReference()
 				{
@@ -479,7 +479,7 @@ namespace Waher.Networking.XMPP.PEP
 				});
 			}
 
-			return this.Publish(new UserAvatarMetaData(References.ToArray()), null, null);
+			await this.PublishAsync(new UserAvatarMetaData(References.ToArray()));
 		}
 
 		/// <summary>

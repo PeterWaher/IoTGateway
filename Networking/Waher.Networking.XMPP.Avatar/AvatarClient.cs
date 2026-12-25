@@ -28,6 +28,7 @@ namespace Waher.Networking.XMPP.Avatar
 		private readonly PepClient pep;
 		private IEndToEndEncryption e2e;
 		private Avatar localAvatar = null;
+		private Task avatarPublished = Task.CompletedTask;
 		private Avatar defaultAvatar = null;
 		private bool includeAvatarInPresence = true;
 
@@ -196,13 +197,39 @@ namespace Waher.Networking.XMPP.Avatar
 					await this.client.SendIqSet(this.client.BareJID, Request.ToString(), null, null);
 				}
 
-				this.pep?.Publish(new UserAvatarImage()
+				if (!(this.pep is null))
 				{
-					ContentType = ContentType,
-					Data = Binary,
-					Width = Width,
-					Height = Height
-				});
+					List<UserAvatarImage> Images = new List<UserAvatarImage>();     // Empty, if the avatar is removed.
+
+					if (!(Binary is null))
+					{
+						Images.Add(new UserAvatarImage()
+						{
+							ContentType = ContentType,
+							Data = Binary,
+							Width = Width,
+							Height = Height
+						});
+					}
+
+					// This method might be called while the client processes a stanza, so it cannot wait for responses from the server.
+
+					Task Previous = this.avatarPublished;
+					this.avatarPublished = Task.Run(() => this.PublishAvatar(Images.ToArray(), Previous));
+				}
+			}
+		}
+
+		private async Task PublishAvatar(UserAvatarImage[] Images, Task Previous)
+		{
+			try
+			{
+				await Previous;     // The last avatar must be published last.
+				await this.pep.Publish(Images);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
 			}
 		}
 

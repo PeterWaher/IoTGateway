@@ -1562,13 +1562,28 @@ namespace Waher.Mcp.Identity
 
 					if (Result.HasValue)
 					{
+						bool Accepted = IsAccepted(Result.Value, Petition);
+
 						await ContractsClient.PetitionIdentityResponseAsync(
 							e.RequestedIdentityId, e.PetitionId, e.RequestorBareJid,
-							Result.Value);
+							Accepted);
 						break;
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// Checks if the user has accepted a petition. It is not enough that the user has
+		/// submitted the form. The form contains a question, and the user can submit the
+		/// form with the answer "no", or without answering the question.
+		/// </summary>
+		/// <param name="Submitted">If the user has submitted the form.</param>
+		/// <param name="Petition">Contents of the form.</param>
+		/// <returns>If the petition has been accepted.</returns>
+		private static bool IsAccepted(bool Submitted, Petition Petition)
+		{
+			return Submitted && Petition.Accept.HasValue && Petition.Accept.Value;
 		}
 
 		private static void AppendQuestionAndRequestor(StringBuilder sb, LegalIdentity Identity,
@@ -1683,9 +1698,10 @@ namespace Waher.Mcp.Identity
 
 					if (Result.HasValue)
 					{
+						bool Accepted = IsAccepted(Result.Value, Petition);
 						byte[] Signature;
 
-						if (Result.Value)
+						if (Accepted)
 						{
 							Signature = await ContractsClient.SignAsync(e.ContentToSign,
 								SignWith.CurrentKeys);
@@ -1695,7 +1711,7 @@ namespace Waher.Mcp.Identity
 
 						await ContractsClient.PetitionSignatureResponseAsync(
 							e.SignatoryIdentityId, e.ContentToSign, Signature, e.PetitionId,
-							e.RequestorBareJid, Result.Value);
+							e.RequestorBareJid, Accepted);
 						break;
 					}
 				}
@@ -1741,9 +1757,11 @@ namespace Waher.Mcp.Identity
 
 					if (Result.HasValue)
 					{
+						bool Accepted = IsAccepted(Result.Value, Petition);
+
 						await ContractsClient.PetitionContractResponseAsync(
 							e.RequestedContractId, e.PetitionId, e.RequestorBareJid,
-							Result.Value);
+							Accepted);
 						break;
 					}
 				}
@@ -2600,7 +2618,7 @@ namespace Waher.Mcp.Identity
 
 						if (Result.HasValue)
 						{
-							if (Result.Value)
+							if (IsAccepted(Result.Value, Petition))
 							{
 								Contract = await ContractsClient.SignContractAsync(Contract, e.Role, false);
 

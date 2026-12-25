@@ -1,6 +1,8 @@
 ﻿using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using Waher.Networking.Sniffers;
+using Waher.Networking.Sniffers.Model;
 
 namespace Waher.Networking.Test
 {
@@ -160,6 +162,261 @@ namespace Waher.Networking.Test
 				Assert.IsTrue(Ok);
 		}
 
+		/// <summary>
+		/// Small packets are sent at once, both by a client that connects, and by a client that a server has accepted.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_04_NoDelay()
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(false);
+			Assert.IsTrue(Client.Client.NoDelay, "Not set when created.");
+
+			using TcpClient Accepted = await Connect(Client, Timeout.Token);
+			Assert.IsTrue(Client.Client.NoDelay, "Not set when connected.");
+			Assert.IsFalse(Accepted.NoDelay, "Already set.");
+
+			await using BinaryTcpClient Server = new(Accepted, false);
+			Assert.IsTrue(Server.Client.NoDelay, "Not set when accepted.");
+		}
+
+		/// <summary>
+		/// A protocol can choose to send fewer packets instead.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_05_NoDelayTurnedOff()
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(false);
+			Client.Client.NoDelay = false;
+
+			using TcpClient Accepted = await Connect(Client, Timeout.Token);
+			Assert.IsFalse(Client.Client.NoDelay);
+
+			await using BinaryTcpClient Server = new(Accepted, false);
+			Server.Client.NoDelay = false;
+			Server.Bind();
+			Assert.IsFalse(Server.Client.NoDelay);
+		}
+
+		/// <summary>
+		/// A connection can be closed before a client is created for it.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_06_ClosedConnection()
+		{
+			TcpClient Closed = new();
+			Closed.Dispose();
+
+			await using BinaryTcpClient Client = new(Closed, false);
+			Assert.AreSame(Closed, Client.Client);
+		}
+
+		/// <summary>
+		/// If events are decoupled, a handler can send another packet on the same connection, and wait for it to be sent.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_07_SendInOnSent()
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(true);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			TaskCompletionSource<bool> Sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Client.OnSent += async (Sender, ConstantBuffer, Buffer, Offset, Count) =>
+			{
+				if (Buffer[Offset] == 1)
+					Sent.TrySetResult(await Client.SendAsync(true, new byte[] { 2 }));
+			};
+
+			Assert.IsTrue(await Client.SendAsync(true, new byte[] { 1 }).WaitAsync(Timeout.Token));
+			Assert.IsTrue(await Sent.Task.WaitAsync(Timeout.Token));
+
+			byte[] Received = new byte[2];
+			await Peer.GetStream().ReadExactlyAsync(Received, Timeout.Token);
+			CollectionAssert.AreEqual(new byte[] { 1, 2 }, Received);
+		}
+
+		/// <summary>
+		/// Handlers are called in the order packets are sent, also if several threads send at the same time, and a call takes time.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_08_OrderOfOnSent(bool DecoupledEvents)
+		{
+			const int NrPackets = 400;
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(DecoupledEvents);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			List<int> Reported = [];
+			int NrActive = 0;
+			int MaxActive = 0;
+
+			Client.OnSent += async (Sender, ConstantBuffer, Buffer, Offset, Count) =>
+			{
+				int Nr = BinaryPrimitives.ReadInt32LittleEndian(Buffer.AsSpan(Offset));
+				if (Nr % 50 == 0)
+					Thread.Sleep(1);
+
+				lock (Reported)
+				{
+					Reported.Add(Nr);
+					MaxActive = Math.Max(MaxActive, ++NrActive);
+				}
+
+				await Task.Yield();
+
+				lock (Reported)
+				{
+					NrActive--;
+				}
+			};
+
+			Task<bool>[] Sent = new Task<bool>[NrPackets];
+			Parallel.For(0, NrPackets, i => Sent[i] = Client.SendAsync(true, ToPacket(i)));
+			await Task.WhenAll(Sent).WaitAsync(Timeout.Token);
+
+			byte[] Received = new byte[NrPackets * 4];
+			await Peer.GetStream().ReadExactlyAsync(Received, Timeout.Token);
+
+			lock (Reported)
+			{
+				Assert.HasCount(NrPackets, Reported);
+
+				for (int i = 0; i < NrPackets; i++)
+				{
+					Assert.AreEqual(BinaryPrimitives.ReadInt32LittleEndian(Received.AsSpan(i * 4)), Reported[i],
+						"Handlers were not called in the order packets were sent.");
+				}
+
+				if (!DecoupledEvents)
+					Assert.AreEqual(1, MaxActive, "A handler was called before the previous call had completed.");
+			}
+		}
+
+		/// <summary>
+		/// A handler that removes itself is not called again, even if there are more packets to send.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_09_RemoveHandlerInOnSent(bool DecoupledEvents)
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(DecoupledEvents);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			int NrCalls = 0;
+
+			Task Once(object Sender, bool ConstantBuffer, byte[] Buffer, int Offset, int Count)
+			{
+				Thread.Sleep(20);
+				Client.OnSent -= Once;
+				Interlocked.Increment(ref NrCalls);
+				return Task.CompletedTask;
+			}
+
+			Client.OnSent += Once;
+
+			Task<bool>[] Sent = new Task<bool>[10];
+			for (int i = 0; i < Sent.Length; i++)
+				Sent[i] = Client.SendAsync(true, ToPacket(i));
+
+			await Task.WhenAll(Sent).WaitAsync(Timeout.Token);
+			Assert.AreEqual(1, Volatile.Read(ref NrCalls));
+		}
+
+		/// <summary>
+		/// If events are not decoupled, the client waits for the handler before it reports the packet as sent, and before it sends
+		/// the next one. If events are decoupled, it does not wait.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_10_WaitForOnSent(bool DecoupledEvents)
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(DecoupledEvents);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			NetworkStream Stream = Peer.GetStream();
+			TaskCompletionSource Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			byte[] Received = new byte[2];
+
+			Client.OnSent += (Sender, ConstantBuffer, Buffer, Offset, Count) => Continue.Task;
+
+			Task<bool[]> Sent = Task.WhenAll(
+				Client.SendAsync(true, new byte[] { 1 }),
+				Client.SendAsync(true, new byte[] { 2 }));
+
+			try
+			{
+				if (DecoupledEvents)
+					CollectionAssert.AreEqual(new bool[] { true, true }, await Sent.WaitAsync(Timeout.Token));
+				else
+				{
+					await Stream.ReadExactlyAsync(Received.AsMemory(0, 1), Timeout.Token);
+					await Task.Delay(200, Timeout.Token);
+
+					Assert.IsFalse(Sent.IsCompleted, "The client did not wait for the handler.");
+					Assert.AreEqual(0, Peer.Available, "The next packet was sent before the handler had completed.");
+				}
+			}
+			finally
+			{
+				Continue.SetResult();
+			}
+
+			CollectionAssert.AreEqual(new bool[] { true, true }, await Sent.WaitAsync(Timeout.Token));
+
+			int NrRead = DecoupledEvents ? 0 : 1;
+			await Stream.ReadExactlyAsync(Received.AsMemory(NrRead), Timeout.Token);
+			CollectionAssert.AreEqual(new byte[] { 1, 2 }, Received);
+		}
+
+		/// <summary>
+		/// An exception in a handler is reported to sniffers, and does not stop the connection.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task Test_11_ExceptionInOnSent(bool DecoupledEvents, bool AfterWaiting)
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			InMemorySniffer Sniffer = new("Exceptions");
+			await using BinaryTcpClient Client = new(DecoupledEvents, Sniffer);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+
+			Client.OnSent += async (Sender, ConstantBuffer, Buffer, Offset, Count) =>
+			{
+				if (AfterWaiting)
+					await Task.Delay(10);
+
+				throw new InvalidOperationException("Exception in handler.");
+			};
+
+			for (byte i = 1; i <= 2; i++)
+				Assert.IsTrue(await Client.SendAsync(true, new byte[] { i }).WaitAsync(Timeout.Token));
+
+			byte[] Received = new byte[2];
+			await Peer.GetStream().ReadExactlyAsync(Received, Timeout.Token);
+			CollectionAssert.AreEqual(new byte[] { 1, 2 }, Received);
+
+			while (Sniffer.ToArray().Count(Event => Event is SnifferException) < 2)
+				await Task.Delay(10, Timeout.Token);
+		}
+
+		private static async Task<TcpClient> Connect(BinaryTcpClient Client, CancellationToken Cancel)
+		{
+			using TcpListener Listener = new(IPAddress.Loopback, 0);
+			Listener.Start();
+
+			int Port = ((IPEndPoint)Listener.LocalEndpoint).Port;
+			Assert.IsTrue(await Client.ConnectAsync(IPAddress.Loopback, Port).WaitAsync(Cancel));
+
+			return await Listener.AcceptTcpClientAsync(Cancel);
+		}
 		private static byte[] ToPacket(int Nr)
 		{
 			byte[] Packet = new byte[4];

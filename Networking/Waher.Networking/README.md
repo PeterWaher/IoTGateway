@@ -21,6 +21,10 @@ var client = new BinaryTcpClient(false);
 bool connected = await client.ConnectAsync("device.example.org", 9000);
 ```
 
+The argument of the constructor tells if events are decoupled. If `true`, the client calls `OnSent` handlers in the order packets are sent, but does not wait for them to complete, so a handler can send something else on the same connection and wait for it. The client always waits for `OnReceived` handlers, as they decide if it should continue reading.
+
+Small packets are sent at once, without waiting for earlier packets to be acknowledged. This keeps response times short. Set `client.Client.NoDelay = false` to send fewer packets instead.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Networking/Waher.Networking)

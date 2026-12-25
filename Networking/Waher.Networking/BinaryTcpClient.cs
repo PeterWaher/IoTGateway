@@ -112,6 +112,8 @@ namespace Waher.Networking
 			this.client = new StreamSocket();
 #else
 			this.tcpClient = new TcpClient();
+
+			this.SetNoDelay();
 #endif
 		}
 
@@ -194,7 +196,25 @@ namespace Waher.Networking
 			this.sniffBinary = SniffBinary;
 			this.tcpClient = Client;
 
+			this.SetNoDelay();
 			this.SetTcpEndPoints();
+		}
+
+		private void SetNoDelay()
+		{
+			// Protocols often send small packets directly after each other, for example a header followed by its content. By
+			// default, such a packet waits until the remote endpoint has acknowledged the previous one, which can take an extra
+			// 40-50 ms. (A StreamSocket sends it at once by default.)
+
+			try
+			{
+				if (!(this.tcpClient.Client is null))
+					this.tcpClient.NoDelay = true;
+			}
+			catch (Exception)
+			{
+				// Ignore. The connection works without the option.
+			}
 		}
 
 		private void SetTcpEndPoints()
@@ -244,7 +264,8 @@ namespace Waher.Networking
 		public StreamSocket Client => this.client;
 #else
 		/// <summary>
-		/// Underlying <see cref="TcpClient"/> object.
+		/// Underlying <see cref="TcpClient"/> object. Small packets are sent at once, as <see cref="TcpClient.NoDelay"/> is set to
+		/// true when the client is created. Set it to false to send fewer packets instead.
 		/// </summary>
 		public TcpClient Client => this.tcpClient;
 
@@ -1643,11 +1664,35 @@ namespace Waher.Networking
 
 			BinaryDataWrittenEventHandler h = this.OnSent;
 			if (!(h is null))
-				await h(this, ConstantBuffer, Buffer, Offset, Count);
+			{
+				if (this.DecoupledEvents)
+				{
+					// Event handlers are called here, in the order packets are sent, but the client does not wait for them to
+					// complete. They can then wait for something else that is sent or received on the same connection.
+
+					_ = this.CallDecoupled(h, ConstantBuffer, Buffer, Offset, Count);
+				}
+				else
+					await h(this, ConstantBuffer, Buffer, Offset, Count);
+			}
+		}
+
+		private async Task CallDecoupled(BinaryDataWrittenEventHandler EventHandler, bool ConstantBuffer, byte[] Buffer,
+			int Offset, int Count)
+		{
+			try
+			{
+				await EventHandler(this, ConstantBuffer, Buffer, Offset, Count);
+			}
+			catch (Exception ex)
+			{
+				this.Exception(ex);
+			}
 		}
 
 		/// <summary>
-		/// Event raised when a packet has been sent.
+		/// Event raised when a packet has been sent. Event handlers are called in the order packets are sent. If events are
+		/// decoupled, the client does not wait for event handlers to complete before it sends the next packet.
 		/// </summary>
 		public event BinaryDataWrittenEventHandler OnSent;
 

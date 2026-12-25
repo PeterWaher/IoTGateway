@@ -1958,7 +1958,7 @@ are available:
 | `GetFtsCollections([Index])`                                                     | Gets database collections indexed for full-text-search. If an index name is provided, a vector of collection names related to that index will be returned. If no arguments are provided, a dictionary will be returned, with collection vectors for each corresponding index will be returned. | `GetFtsCollections("FTS")` |
 | `GetFtsProperties([Collection])`                                                 | Gets properties indexed for full-text-search. If a collection name is provided, a vector of property names related to that collection will be returned. If no arguments are provided, a dictionary will be returned, with property vectors for each corresponding collection will be returned. | `GetFtsProperties("Default")` |
 | `RemoveFtsProperties(Collection,Properties)`                                     | Removes properties defined by the vector `Properties` from the list of properties in the corresponding full-text-search index to the collection named in the collection defined by `Collection`. The function returns a Boolean value indicating if the call represents a change in the configuration. | `RemoveFtsProperties("Default",["Prop1","Prop2"])` |
-| `ReindexFts(Index)`                                                              | Reindexes the full-text-search index defined by `Index`. This process may take some time, as all objects in the corresponding collections will be iterated and reindexed. | `ReindexFts("FTS")` |
+| `ReindexFts([Index])`                                                            | Reindexes full-text-search indices. If an index name is provided, only that index will be reindexed. If no arguments are provided, all indices will be reindexed, including indices of files. The function returns the number of objects reindexed. This process may take some time, as all objects in the corresponding collections will be iterated and reindexed. | `ReindexFts("FTS")` |
 | `Search(Index,Query,Strict[,Offset,MaxCount[,Order[,Type,PaginationStrategy]]])` | Performs a full-text-search of the query `Query` in the full-text-search index `Index`. `Strict` controls if keywords are as-is (`true`) or prefixes (`false`). Pagination is controlled by `Offset` abd `MaxCount`. The sort order is defined by `Order`. Typed searches can be performed, controlled by the optional arguments `Type` and `PaginationStrategy`. | `Search("FTS","Kilroy was here",0,25,"Relevance")` |
 
 ##### Full-text-search query syntax
@@ -3018,9 +3018,52 @@ v:=[{a:1,b:2},{a:2,b:1}];
 select a, b from v
 ```
 
+##### Joined Sources
+
+Sources can be joined. The conditions following `ON` determine which objects belong together. A `LEFT JOIN` also returns the
+objects in the left source that do not match any object in the right source. A `RIGHT JOIN` does the same for the right source, and
+a `FULL JOIN` for both. The conditions following `WHERE` then determine which of these rows are returned.
+
+Example:
+
+```
+select
+	P.Name,
+	count(*) Nr,
+	sum(O.Amount) Total
+from
+	Persons P
+left outer join
+	Orders O
+on
+	O.PersonId=P.PersonId
+where
+	P.Country="SE" or O.Amount>1000
+group by
+	P.Name
+order by
+	Total desc
+```
+
+If several sources have a column with the same name, use the name of the source, as in `P.Name`, to tell which one is meant. If you
+omit the source in a condition, the condition must hold for all sources that have such a column. In the rest of the statement, the
+first source with an object that has the column is used.
+
+##### Missing Values
+
+Objects do not need to have values in all columns. In joined sources, all values from a source are missing in rows without an object
+from that source. Missing values are treated as follows:
+
+* The value of the column is `null`. You can find such rows using conditions such as `Amount=null`.
+* In joined sources, a condition that compares sizes, or uses `LIKE`, is unknown if a value is missing. So is its negation. Neither
+`O.Amount>1000` nor `not (O.Amount>1000)` returns persons without orders, in the example above.
+* Missing values are sorted first, or last if sorting in descending order.
+* `Average`, `Max`, `Median`, `Min`, `StandardDeviation`, `Sum` and `Variance` ignore missing values. If all values in a group are
+missing, the result is `null`. `Count` counts all rows.
+
 ##### Selecting a single object
 
-If you select a single object, using a statement like `SELECT TOP 1 * ...` (here `TOP 1 *` identifies such a selection), either `null` 
+If you select a single object, using a statement like `SELECT TOP 1 * ...` (here `TOP 1 *` identifies such a selection), either `null`
 or an object will be returned, instead of an empty array or an array of one or multiple objects.
 
 ##### SELECT FROM XML

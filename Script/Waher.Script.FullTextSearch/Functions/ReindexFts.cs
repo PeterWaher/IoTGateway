@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Threading.Tasks;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Model;
 using Waher.Script.Objects;
@@ -6,10 +7,21 @@ using Waher.Script.Objects;
 namespace Waher.Script.FullTextSearch.Functions
 {
 	/// <summary>
-	/// Reindexes the full-text-search index defined by `Index`.
+	/// Reindexes the full-text-search index defined by `Index`, or all indices, if no index is provided.
 	/// </summary>
-	public class ReindexFts : FunctionOneScalarStringVariable
+	public class ReindexFts : FunctionMultiVariate
 	{
+		/// <summary>
+		/// Reindexes all full-text-search indices.
+		/// </summary>
+		/// <param name="Start">Start position in script expression.</param>
+		/// <param name="Length">Length of expression covered by node.</param>
+		/// <param name="Expression">Expression.</param>
+		public ReindexFts(int Start, int Length, Expression Expression)
+			: base(Array.Empty<ScriptNode>(), argumentTypes0, Start, Length, Expression)
+		{
+		}
+
 		/// <summary>
 		/// Reindexes the full-text-search index defined by `Index`.
 		/// </summary>
@@ -18,7 +30,7 @@ namespace Waher.Script.FullTextSearch.Functions
 		/// <param name="Length">Length of expression covered by node.</param>
 		/// <param name="Expression">Expression.</param>
 		public ReindexFts(ScriptNode IndexCollection, int Start, int Length, Expression Expression)
-			: base(IndexCollection, Start, Length, Expression)
+			: base(new ScriptNode[] { IndexCollection }, argumentTypes1Scalar, Start, Length, Expression)
 		{
 		}
 
@@ -39,25 +51,30 @@ namespace Waher.Script.FullTextSearch.Functions
 		public override bool IsAsynchronous => true;
 
 		/// <summary>
-		/// Evaluates the function on a scalar argument.
+		/// Evaluates the function.
 		/// </summary>
-		/// <param name="Argument">Function argument.</param>
+		/// <param name="Arguments">Function arguments.</param>
 		/// <param name="Variables">Variables collection.</param>
 		/// <returns>Function result.</returns>
-		public override IElement EvaluateScalar(string Argument, Variables Variables)
+		public override IElement Evaluate(IElement[] Arguments, Variables Variables)
 		{
-			return this.EvaluateScalarAsync(Argument, Variables).Result;
+			return this.EvaluateAsync(Arguments, Variables).Result;
 		}
 
 		/// <summary>
-		/// Evaluates the function on a scalar argument.
+		/// Evaluates the function.
 		/// </summary>
-		/// <param name="Argument">Function argument.</param>
+		/// <param name="Arguments">Function arguments.</param>
 		/// <param name="Variables">Variables collection.</param>
 		/// <returns>Function result.</returns>
-		public override async Task<IElement> EvaluateScalarAsync(string Argument, Variables Variables)
+		public override async Task<IElement> EvaluateAsync(IElement[] Arguments, Variables Variables)
 		{
-			long NrObjects = await Waher.Persistence.FullTextSearch.Search.ReindexCollection(Argument);
+			long NrObjects;
+
+			if (Arguments.Length == 0)
+				NrObjects = await Waher.Persistence.FullTextSearch.Search.ReindexCollections();
+			else
+				NrObjects = await Waher.Persistence.FullTextSearch.Search.ReindexCollection(ToString(Arguments[0]));
 
 			return new DoubleNumber(NrObjects);
 		}

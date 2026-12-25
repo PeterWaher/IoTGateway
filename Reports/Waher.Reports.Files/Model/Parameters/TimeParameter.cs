@@ -113,7 +113,7 @@ namespace Waher.Reports.Files.Model.Parameters
 
 					Variables[Name] = null;
 				}
-				else if (TimeSpan.TryParse(s, out TimeSpan Parsed))
+				else if (TimeDataType.Instance.Parse(s) is TimeSpan Parsed)
 					Variables[Name] = Parsed;
 				else
 					Result.AddError(Name, await Language.GetStringAsync(typeof(ReportFileNode), 2, "Invalid value."));

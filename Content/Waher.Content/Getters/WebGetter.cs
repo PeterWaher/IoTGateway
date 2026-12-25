@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -7,6 +8,7 @@ using System.Net.Security;
 using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content.Binary;
 using Waher.Events;
@@ -386,6 +388,12 @@ namespace Waher.Content.Getters
 		public static async Task<ContentResponse> ProcessResponse(HttpResponseMessage Response, Uri Uri)
 		{
 			byte[] Bin = await Response.Content.ReadAsByteArrayAsync();
+
+			return await ProcessResponse(Response, Uri, Bin);
+		}
+
+		private static async Task<ContentResponse> ProcessResponse(HttpResponseMessage Response, Uri Uri, byte[] Bin)
+		{
 			string ContentType;
 			ContentResponse Decoded;
 
@@ -513,7 +521,7 @@ namespace Waher.Content.Getters
 		/// <param name="Uri">URI</param>
 		/// <param name="Certificate">Optional client certificate to use in a Mutual TLS session.</param>
 		/// <param name="RemoteCertificateValidator">Optional validator of remote certificates.</param>
-		/// <param name="TimeoutMs">Timeout, in milliseconds. (Default=<see cref="InternetContent.DefaultTimeout"/>)</param>
+		/// <param name="TimeoutMs">Maximum time to wait for a response, or for more content, in milliseconds. The total time is not limited. (Default=<see cref="InternetContent.DefaultTimeout"/>)</param>
 		/// <param name="Headers">Optional headers. Interpreted in accordance with the corresponding URI scheme.</param>
 		/// <returns>Content-Type, together with a Temporary file, if resource has been downloaded, or null if resource is data-less.</returns>
 		public Task<ContentStreamResponse> GetTempStreamAsync(Uri Uri, X509Certificate Certificate,
@@ -528,7 +536,7 @@ namespace Waher.Content.Getters
 		/// <param name="Uri">URI</param>
 		/// <param name="Certificate">Optional client certificate to use in a Mutual TLS session.</param>
 		/// <param name="RemoteCertificateValidator">Optional validator of remote certificates.</param>
-		/// <param name="TimeoutMs">Timeout, in milliseconds. (Default=<see cref="InternetContent.DefaultTimeout"/>)</param>
+		/// <param name="TimeoutMs">Maximum time to wait for a response, or for more content, in milliseconds. The total time is not limited. (Default=<see cref="InternetContent.DefaultTimeout"/>)</param>
 		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.</param>
 		/// <param name="Headers">Optional headers. Interpreted in accordance with the corresponding URI scheme.</param>
 		/// <returns>Content-Type, together with a Temporary file, if resource has been downloaded, or null if resource is data-less.</returns>
@@ -539,7 +547,7 @@ namespace Waher.Content.Getters
 			HttpClientHandler Handler = GetClientHandler(Certificate, RemoteCertificateValidator, Uri);
 			using (HttpClient HttpClient = new HttpClient(Handler, true)
 			{
-				Timeout = TimeSpan.FromMilliseconds(10000)
+				Timeout = TimeSpan.FromMilliseconds(TimeoutMs)
 			})
 			{
 				using (HttpRequestMessage Request = new HttpRequestMessage()
@@ -554,8 +562,13 @@ namespace Waher.Content.Getters
 
 					if (!Response.IsSuccessStatusCode)
 					{
-						ContentResponse Temp = await ProcessResponse(Response, Uri);
-						return new ContentStreamResponse(Temp.Error);
+						using (MemoryStream Bin = new MemoryStream())
+						{
+							await CopyContent(Response.Content, Bin, TimeoutMs);
+
+							ContentResponse Temp = await ProcessResponse(Response, Uri, Bin.ToArray());
+							return new ContentStreamResponse(Temp.Error);
+						}
 					}
 
 					string ContentType = Response.Content.Headers.ContentType.ToString();
@@ -569,7 +582,7 @@ namespace Waher.Content.Getters
 
 					try
 					{
-						await Response.Content.CopyToAsync(Destination);
+						await CopyContent(Response.Content, Destination, TimeoutMs);
 					}
 					catch (Exception ex)
 					{
@@ -583,6 +596,46 @@ namespace Waher.Content.Getters
 					}
 
 					return new ContentStreamResponse(ContentType, Destination);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Copies the content of a response to a stream. The total time is not limited, as the content can be big. Instead, the operation is
+		/// aborted if no more content is received for some time. A connection can remain open, even if the server or the network is lost.
+		/// </summary>
+		/// <param name="Content">Content of response.</param>
+		/// <param name="Destination">Content will be output to this stream.</param>
+		/// <param name="TimeoutMs">Maximum time to wait for more content, in milliseconds.</param>
+		/// <exception cref="TimeoutException">If no content was received within the given time.</exception>
+		private static async Task CopyContent(HttpContent Content, Stream Destination, int TimeoutMs)
+		{
+			using (Stream Source = await Content.ReadAsStreamAsync())
+			{
+				using (CancellationTokenSource Stalled = new CancellationTokenSource())
+				{
+					byte[] Buffer = new byte[65536];
+					int NrRead;
+
+					do
+					{
+						Stalled.CancelAfter(TimeoutMs);
+
+						try
+						{
+							NrRead = await Source.ReadAsync(Buffer, 0, Buffer.Length, Stalled.Token);
+						}
+						catch (OperationCanceledException) when (Stalled.IsCancellationRequested)
+						{
+							throw new TimeoutException("No content received within the given time.");
+						}
+
+						Stalled.CancelAfter(Timeout.Infinite);	// The time it takes to store the content is not limited.
+
+						if (NrRead > 0)
+							await Destination.WriteAsync(Buffer, 0, NrRead);
+					}
+					while (NrRead > 0);
 				}
 			}
 		}

@@ -42,6 +42,22 @@ namespace Waher.Runtime.Temporary
 		/// </summary>
 		public event EventHandlerAsync<IoBytesEventArgs> OnWrite;
 
+		/// <summary>
+		/// Sets the length of the current stream. If the stream is emptied, the totals reported by <see cref="OnRead"/> and
+		/// <see cref="OnWrite"/> start from zero again.
+		/// </summary>
+		/// <param name="value">The desired length of the current stream in bytes.</param>
+		public override void SetLength(long value)
+		{
+			base.SetLength(value);
+
+			if (value == 0)
+			{
+				this.nrReadTotal = 0;
+				this.nrWrittenTotal = 0;
+			}
+		}
+
 		/// <inheritdoc/>
 		public override void Write(byte[] array, int offset, int count)
 		{

@@ -18,19 +18,19 @@ Parameter: RequestId
 A contract has been received for signature
 ===============================================
 
-| `{{
+| <code>{{
 if (try Page.Request.ObjectId!=RequestId catch true) then
 (
 	Page.Request:=select top 1 * from ContractSignatureRequest where ObjectId=RequestId;
 	if !exists(Page.Request) then NotFound("Signature Request not found.");
 );
 Contract:=Page.Request.GetContract();
-Contract.ContractId}}` ||
+MarkdownEncode(Contract.ContractId)}}</code> ||
 |:-------------|:---------------|
-| Received:    | {{MarkdownEncode((Page.Request.Received?.ToShortDateString() ?? "") + (Page.Request.Received?.ToLongTimeString() ?? ""))}} |
+| Received:    | {{MarkdownEncode((Page.Request.Received?.ToShortDateString() ?? "") + " " + (Page.Request.Received?.ToLongTimeString() ?? ""))}} |
 | Role:        | {{MarkdownEncode(Page.Request.Role)}} |
 | Purpose:     | {{MarkdownEncode(Page.Request.Purpose)}} |
-| Provider:    | `{{Contract.Provider}}` |
+| Provider:    | <code>{{MarkdownEncode(Contract.Provider)}}</code> |
 | Module:      | `{{Page.Request.Module}}` |
 
 {{
@@ -53,7 +53,7 @@ foreach Language in Languages do
 	]]
 
 <fieldset>
-<legend>((Translator.GetLanguageAsync(Language)?.Name ?? Language))</legend>
+<legend>((MarkdownEncode(Translator.GetLanguageAsync(Language)?.Name ?? Language) ))</legend>
 
 Roles
 ----------
@@ -77,7 +77,7 @@ Parts Mode: **((Contract.PartsMode))**
 
 	foreach Part in (Contract.Parts ?? []) do
 		]]
-| `((Part.LegalId))` | ((MarkdownEncode(Part.Role) )) |[[;
+| <code>((MarkdownEncode(Part.LegalId) ))</code> | ((MarkdownEncode(Part.Role) )) |[[;
 
 	]]
 
@@ -89,7 +89,7 @@ Parameters
 
 	foreach Parameter in (Contract.Parameters ?? []) do
 		]]
-| **((MarkdownEncode(Parameter.Name) ))** | ((Parameter.ObjectValue)) | ((OneRow(Parameter.ToMarkdown(Language, Contract) ) )) |[[;
+| **((MarkdownEncode(Parameter.Name) ))** | ((MarkdownEncode(Parameter.ObjectValue?.ToString() ) )) | ((OneRow(Parameter.ToMarkdown(Language, Contract) ) )) |[[;
 
 	]]
 
@@ -119,7 +119,7 @@ Client Signatures
 
 foreach S in (Contract.ClientSignatures ?? []) do
 	]]
-| `((S.LegalId))` | `((S.BareJid))` | ((MarkdownEncode(S.Role) )) | ((S.Transferable ? "✔" : "✗")) | ((MarkdownEncode(S.Timestamp.ToShortDateString() ) )) | ((MarkdownEncode(S.Timestamp.ToLongTimeString() ) )) | ((SignatureStyle(S.DigitalSignature) )) |[[;
+| <code>((MarkdownEncode(S.LegalId) ))</code> | <code>((MarkdownEncode(S.BareJid) ))</code> | ((MarkdownEncode(S.Role) )) | ((S.Transferable ? "✔" : "✗")) | ((MarkdownEncode(S.Timestamp.ToShortDateString() ) )) | ((MarkdownEncode(S.Timestamp.ToLongTimeString() ) )) | ((SignatureStyle(S.DigitalSignature) )) |[[;
 
 ]]
 

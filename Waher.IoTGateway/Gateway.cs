@@ -5828,7 +5828,10 @@ namespace Waher.IoTGateway
 
 					Variables Variables = HttpServer.CreateSessionVariables();
 					Variables["RequestId"] = Request.ObjectId;
-					Variables["Request"] = Request;
+					Variables["Page"] = new Variables()
+					{
+						{ "Request", Request }
+					};
 
 					MarkdownSettings Settings = new MarkdownSettings(emoji1_24x24, false, Variables);
 					Markdown = await MarkdownDocument.Preprocess(Markdown, Settings);
@@ -5836,9 +5839,10 @@ namespace Waher.IoTGateway
 					StringBuilder sb = new StringBuilder(Markdown);
 
 					sb.AppendLine();
-					sb.Append("Link: [`");
-					sb.Append(Request.ContractId);
-					sb.Append("](");
+					sb.AppendLine();
+					sb.Append("Link: [<code>");
+					sb.Append(MarkdownDocument.Encode(Request.ContractId));
+					sb.Append("</code>](");
 					sb.Append(GetUrl("/SignatureRequest.md?RequestId=" + Request.ObjectId));
 					sb.AppendLine(")");
 
@@ -5846,7 +5850,7 @@ namespace Waher.IoTGateway
 				}
 				else
 				{
-					Markdown = "**Reminder**: Smart Contract [" + Request.ContractId + "](" +
+					Markdown = "**Reminder**: Smart Contract [" + MarkdownDocument.Encode(Request.ContractId) + "](" +
 						GetUrl("/SignatureRequest.md?RequestId=" + Request.ObjectId) + ") is waiting for your signature.";
 				}
 

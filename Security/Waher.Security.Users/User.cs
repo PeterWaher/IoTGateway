@@ -34,6 +34,7 @@ namespace Waher.Security.Users
 		private string personalNumber = string.Empty;
 		private string country = string.Empty;
 		private Role[] roles = null;
+		private int rolesVersion = 0;
 		private UserMetaData[] metaData = null;
 
 		/// <summary>
@@ -162,21 +163,52 @@ namespace Waher.Security.Users
 		/// <returns>Array of roles</returns>
 		public async Task<Role[]> LoadRoles()
 		{
-			Role[] Roles = this.roles;
+			Role[] Roles;
+			string[] Ids;
+			int Version;
+
+			lock (this.privileges)
+			{
+				Version = this.CheckRolesVersion();
+				Roles = this.roles;
+				Ids = this.roleIds;
+			}
 
 			if (Roles is null)
 			{
-				string[] Ids = this.roleIds;
 				int i, c = Ids?.Length ?? 0;
 
 				Roles = new Role[c];
 				for (i = 0; i < c; i++)
 					Roles[i] = await Security.Users.Roles.GetRole(Ids[i]);
 
-				this.roles = Roles;
+				lock (this.privileges)
+				{
+					if (this.rolesVersion == Version && this.roleIds == Ids)
+						this.roles = Roles;
+				}
 			}
 
 			return Roles;
+		}
+
+		/// <summary>
+		/// Forgets loaded roles, and decisions based on them, if roles have been changed since they were loaded. Must be called from
+		/// within a lock on <see cref="privileges"/>.
+		/// </summary>
+		/// <returns>Current version of roles.</returns>
+		private int CheckRolesVersion()
+		{
+			int Version = Security.Users.Roles.Version;
+
+			if (this.rolesVersion != Version)
+			{
+				this.rolesVersion = Version;
+				this.roles = null;
+				this.privileges.Clear();
+			}
+
+			return Version;
 		}
 
 		/// <summary>
@@ -189,13 +221,20 @@ namespace Waher.Security.Users
 			if (string.IsNullOrEmpty(Privilege))
 				return true;
 
+			string[] Ids;
+			int Version;
+
 			lock (this.privileges)
 			{
+				Version = this.CheckRolesVersion();
+
 				if (this.privileges.TryGetValue(Privilege, out bool Result))
 					return Result;
+
+				Ids = this.roleIds;
 			}
 
-			Role[] Roles = this.roles ?? this.LoadRoles().Result;
+			Role[] Roles = this.LoadRoles().Result;
 
 			bool HasPrivilege = false;
 
@@ -210,7 +249,8 @@ namespace Waher.Security.Users
 
 			lock (this.privileges)
 			{
-				this.privileges[Privilege] = HasPrivilege;
+				if (this.rolesVersion == Version && this.roleIds == Ids)
+					this.privileges[Privilege] = HasPrivilege;
 			}
 
 			Task.Run(async () =>

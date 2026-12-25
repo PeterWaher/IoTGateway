@@ -105,7 +105,7 @@ namespace Waher.Script.Functions.DateAndTime
 				if (Obj is System.DateTime TP)
 					return new DateTimeValue(TP.ToUniversalTime());
 				else if (Obj is System.DateTimeOffset TPO)
-					return new DateTimeValue(TPO.ToUniversalTime().DateTime);
+					return new DateTimeValue(TPO.UtcDateTime);
 				else if (Obj is long L)
 					return new DateTimeValue(DateTime.FromInteger(L, DateTimeKind.Utc));
 				else if (Obj is double Dbl)

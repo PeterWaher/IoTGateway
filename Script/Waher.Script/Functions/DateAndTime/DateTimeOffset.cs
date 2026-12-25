@@ -179,7 +179,7 @@ namespace Waher.Script.Functions.DateAndTime
 					return false;
 				}
 
-				if (!TimeSpan.TryParse(s.Substring(i + 1), out TimeZone))
+				if (!DateTime.TryParseOffset(s.Substring(i + 1), out TimeZone))
 				{
 					TP = default;
 					return false;

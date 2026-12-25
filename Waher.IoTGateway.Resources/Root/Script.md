@@ -1157,6 +1157,10 @@ The following table lists available string-related functions:
 mean the number of seconds from the UNIX Epoch (at 1970-01-01 00:00:00), if ticks
 fit as a 32-bit integer, or the number of 100ns ticks since 0001-01-01 00:00:00.
 
+**Note 2**: If a string includes a time zone (such as `Z`, `+02:00` or `+0200`), `DateTime(s)` and `DateTimeUtc(s)`
+return the corresponding date and time in Universal Time Coordinates, and `DateTimeLocal(s)` returns it in local time
+coordinates.
+
 ### Vector Functions
 
 The following functions operate on vectors:
@@ -2972,6 +2976,22 @@ from
 where
 	Type=EventType.Notice
 ```
+
+##### Dates and time zones
+
+Conditions and sort orders compare dates by the points in time they represent. Dates in unspecified time coordinates are
+considered to be in local time. The following example therefore finds events since midnight, local time. To find events since
+midnight in Universal Time Coordinates, use `DateTimeUtc(2026,12,24)` instead. The same rule applies to conditions in other
+statements, such as `UPDATE`, `DELETE` and `REPLAY`.
+
+Example:
+
+```
+select * from PersistedEvent where Timestamp>=DateTime(2026,12,24)
+```
+
+**Note**: Outside of such statements, script compares dates and times of day as they are written, regardless of time
+coordinates: `DateTime(2026,12,24)=DateTimeUtc(2026,12,24)` is `true`.
 
 ##### Type Sources
 

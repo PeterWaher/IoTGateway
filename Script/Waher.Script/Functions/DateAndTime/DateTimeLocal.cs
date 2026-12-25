@@ -105,7 +105,7 @@ namespace Waher.Script.Functions.DateAndTime
 				if (Obj is System.DateTime TP)
 					return new DateTimeValue(TP.ToLocalTime());
 				else if (Obj is System.DateTimeOffset TPO)
-					return new DateTimeValue(TPO.ToLocalTime().DateTime);
+					return new DateTimeValue(TPO.LocalDateTime);
 				else if (Obj is long L)
 					return new DateTimeValue(DateTime.FromInteger(L, DateTimeKind.Local));
 				else if (Obj is double Dbl)
@@ -116,7 +116,9 @@ namespace Waher.Script.Functions.DateAndTime
 
 					if (DateTime.TryParse(s, out TP))
 					{
-						if (TP.Kind != DateTimeKind.Local)
+						if (TP.Kind == DateTimeKind.Utc)
+							TP = TP.ToLocalTime();
+						else if (TP.Kind != DateTimeKind.Local)
 							TP = new System.DateTime(TP.Year, TP.Month, TP.Day, TP.Hour, TP.Minute, TP.Second, TP.Millisecond, DateTimeKind.Local);
 
 						return new DateTimeValue(TP);

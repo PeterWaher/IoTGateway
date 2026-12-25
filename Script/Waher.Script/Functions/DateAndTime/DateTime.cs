@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Exceptions;
 using Waher.Script.Model;
@@ -105,7 +106,7 @@ namespace Waher.Script.Functions.DateAndTime
 				if (Obj is System.DateTime TP)
 					return new DateTimeValue(TP);
 				else if (Obj is System.DateTimeOffset TPO)
-					return new DateTimeValue(TPO.DateTime);
+					return new DateTimeValue(TPO.UtcDateTime);
 				else if (Obj is long L)
 					return new DateTimeValue(FromInteger(L, DateTimeKind.Unspecified));
 				else if (Obj is double Dbl)
@@ -206,7 +207,7 @@ namespace Waher.Script.Functions.DateAndTime
 
 					if (i >= j)
 					{
-						if (!System.TimeSpan.TryParse(s.Substring(i + 1), out System.TimeSpan TZ))
+						if (!TryParseOffset(s.Substring(i + 1), out System.TimeSpan TZ))
 						{
 							TP = System.DateTime.MinValue;
 							return false;
@@ -239,7 +240,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, 1, 1, 0, 0, 0, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -253,7 +254,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, Month, 1, 0, 0, 0, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -267,7 +268,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, Month, Day, 0, 0, 0, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -281,7 +282,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, Month, Day, Hour, 0, 0, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -295,7 +296,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, Month, Day, Hour, Minute, 0, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -309,7 +310,7 @@ namespace Waher.Script.Functions.DateAndTime
 			{
 				TP = new System.DateTime(Year, Month, Day, Hour, Minute, Second, Kind);
 				if (TimeZone.HasValue)
-					TP = TP.Add(TimeZone.Value);
+					TP = ToUniversalTime(TP, TimeZone.Value);
 
 				return true;
 			}
@@ -334,10 +335,57 @@ namespace Waher.Script.Functions.DateAndTime
 
 			TP = new System.DateTime(Year, Month, Day, Hour, Minute, Second, MilliSecond, Kind);
 			if (TimeZone.HasValue)
-				TP = TP.Add(TimeZone.Value);
+				TP = ToUniversalTime(TP, TimeZone.Value);
 
 			return true;
 		}
+
+		/// <summary>
+		/// Converts a point in time in a given time zone to universal time.
+		/// </summary>
+		/// <param name="TP">Point in time, in the time zone.</param>
+		/// <param name="TimeZone">Offset of the time zone from universal time.</param>
+		/// <returns>Universal time. If outside of the range of possible values, the closest possible value.</returns>
+		private static System.DateTime ToUniversalTime(System.DateTime TP, System.TimeSpan TimeZone)
+		{
+			long Ticks = TP.Ticks - TimeZone.Ticks;
+
+			Ticks = Math.Max(Ticks, System.DateTime.MinValue.Ticks);
+			Ticks = Math.Min(Ticks, System.DateTime.MaxValue.Ticks);
+
+			return new System.DateTime(Ticks, DateTimeKind.Utc);
+		}
+
+		/// <summary>
+		/// Parses the offset of a time zone from universal time: hh:mm, hhmm or hh.
+		/// </summary>
+		/// <param name="s">String, without sign.</param>
+		/// <param name="Offset">Parsed offset.</param>
+		/// <returns>If successful or not.</returns>
+		internal static bool TryParseOffset(string s, out System.TimeSpan Offset)
+		{
+			s = s.Trim();
+
+			if (s.Length <= 4 && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int i))
+			{
+				if (s.Length <= 2)
+					i *= 100;
+
+				if (i % 100 >= 60)
+				{
+					Offset = default;
+					return false;
+				}
+
+				Offset = new System.TimeSpan(i / 100, i % 100, 0);
+			}
+			else if (!System.TimeSpan.TryParse(s, out Offset))
+				return false;
+
+			return Offset >= System.TimeSpan.Zero && Offset <= maxOffset;
+		}
+
+		private static readonly System.TimeSpan maxOffset = new System.TimeSpan(14, 0, 0);
 
 		internal static bool TryParseInt(string s, ref int Index, char ExpectedDelimiter, out int i, out int Len)
 		{
@@ -374,7 +422,7 @@ namespace Waher.Script.Functions.DateAndTime
 			if (!(Obj is System.DateTime TP))
 			{
 				if (Obj is System.DateTimeOffset TPO)
-					TP = TPO.DateTime;
+					TP = TPO.UtcDateTime;
 				else if (Obj is double d)
 					TP = FromInteger((long)d, DateTimeKind.Unspecified);
 				else

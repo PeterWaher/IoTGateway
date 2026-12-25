@@ -59,7 +59,7 @@ namespace Waher.Script.Model
 
 			if (R is null)
 			{
-				if (!(BL is null) && !this.bothBool.HasValue)
+				if (!(BL is null))
 				{
 					try
 					{
@@ -68,7 +68,9 @@ namespace Waher.Script.Model
 
 						if (!(BR is null))
 						{
-							this.bothBool = true;
+							if (!this.bothBool.HasValue)
+								this.bothBool = true;
+
 							return this.Evaluate(BL.Value, BR.Value);
 						}
 						else
@@ -81,7 +83,9 @@ namespace Waher.Script.Model
 							ExceptionDispatchInfo.Capture(ex).Throw();
 						else
 						{
-							this.bothBool = true;
+							if (!this.bothBool.HasValue)
+								this.bothBool = true;
+
 							return Result;
 						}
 					}
@@ -148,7 +152,7 @@ namespace Waher.Script.Model
 
 			if (R is null)
 			{
-				if (!(BL is null) && !this.bothBool.HasValue)
+				if (!(BL is null))
 				{
 					try
 					{
@@ -157,7 +161,9 @@ namespace Waher.Script.Model
 
 						if (!(BR is null))
 						{
-							this.bothBool = true;
+							if (!this.bothBool.HasValue)
+								this.bothBool = true;
+
 							return await this.EvaluateAsync(BL.Value, BR.Value);
 						}
 						else
@@ -170,7 +176,9 @@ namespace Waher.Script.Model
 							ExceptionDispatchInfo.Capture(ex).Throw();
 						else
 						{
-							this.bothBool = true;
+							if (!this.bothBool.HasValue)
+								this.bothBool = true;
+
 							return Result;
 						}
 					}
@@ -201,6 +209,49 @@ namespace Waher.Script.Model
 			}
 
 			return await this.EvaluateAsync(L, R, Variables);
+		}
+
+		/// <summary>
+		/// Evaluates the operator. A null value to the right is ignored, if the left value is sufficient to determine the result.
+		/// </summary>
+		/// <param name="Left">Left value.</param>
+		/// <param name="Right">Right value.</param>
+		/// <param name="Variables">Variables collection.</param>
+		/// <returns>Result</returns>
+		public override IElement Evaluate(IElement Left, IElement Right, Variables Variables)
+		{
+			// Comparing types first avoids boxing the values of all elements, when evaluating lists.
+
+			if (Left.GetType() != Right.GetType() &&
+				Left.IsScalar && Left.AssociatedObjectValue is bool BL &&
+				Right.IsScalar && Right.AssociatedObjectValue is null)
+			{
+				IElement Result = this.EvaluateOptimizedResult(BL);
+				if (!(Result is null))
+					return Result;
+			}
+
+			return base.Evaluate(Left, Right, Variables);
+		}
+
+		/// <summary>
+		/// Evaluates the operator. A null value to the right is ignored, if the left value is sufficient to determine the result.
+		/// </summary>
+		/// <param name="Left">Left value.</param>
+		/// <param name="Right">Right value.</param>
+		/// <param name="Variables">Variables collection.</param>
+		/// <returns>Result</returns>
+		public override Task<IElement> EvaluateAsync(IElement Left, IElement Right, Variables Variables)
+		{
+			if (Left.GetType() != Right.GetType() &&
+				Left.IsScalar && Left.AssociatedObjectValue is bool BL &&
+				Right.IsScalar && Right.AssociatedObjectValue is null &&
+				!(this.EvaluateOptimizedResult(BL) is null))
+			{
+				return this.EvaluateOptimizedResultAsync(BL);
+			}
+
+			return base.EvaluateAsync(Left, Right, Variables);
 		}
 
 		/// <summary>

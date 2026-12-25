@@ -304,6 +304,21 @@ namespace Waher.Script.Model
 		public ScriptNode ParseObject() => this.expression.ParseObject();
 
 		/// <summary>
+		/// Custom parsers that call themselves recursively must call this method before each recursive call, and
+		/// <see cref="LeaveNestedLevel"/> when the recursive call has returned. This way, script that is nested too deeply is
+		/// refused, instead of exhausting the stack. Constructs parsed using the other methods in this class are already
+		/// counted by them.
+		/// </summary>
+		/// <exception cref="SyntaxException">If the script is nested too deeply. The maximum number of nested levels is
+		/// defined by <see cref="Waher.Script.Expression.MaxNestingDepth"/>.</exception>
+		public void EnterNestedLevel() => this.expression.EnterNestedLevel();
+
+		/// <summary>
+		/// Must be called when a nested level, entered by calling <see cref="EnterNestedLevel"/>, has been parsed.
+		/// </summary>
+		public void LeaveNestedLevel() => this.expression.LeaveNestedLevel();
+
+		/// <summary>
 		/// If position is at end of script.
 		/// </summary>
 		public bool EndOfScript => this.expression.EndOfScript;

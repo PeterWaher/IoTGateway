@@ -72,8 +72,10 @@ namespace Waher.Script.Operators.Logical
 		/// <returns>Result</returns>
 		public override IElement Evaluate(bool Left, Exception Right)
 		{
-			ExceptionDispatchInfo.Capture(Right).Throw();
-			return ObjectValue.Null;
+			if (Left)
+				ExceptionDispatchInfo.Capture(Right).Throw();
+
+			return BooleanValue.True;
 		}
 
 		/// <summary>

@@ -204,6 +204,49 @@ namespace Waher.Script.Model
 		}
 
 		/// <summary>
+		/// Evaluates the operator. A null value to the right is ignored, if the left value is sufficient to determine the result.
+		/// </summary>
+		/// <param name="Left">Left value.</param>
+		/// <param name="Right">Right value.</param>
+		/// <param name="Variables">Variables collection.</param>
+		/// <returns>Result</returns>
+		public override IElement Evaluate(IElement Left, IElement Right, Variables Variables)
+		{
+			// Comparing types first avoids boxing the values of all elements, when evaluating lists.
+
+			if (Left.GetType() != Right.GetType() &&
+				Left.IsScalar && Left.AssociatedObjectValue is bool BL &&
+				Right.IsScalar && Right.AssociatedObjectValue is null)
+			{
+				IElement Result = this.EvaluateOptimizedResult(BL);
+				if (!(Result is null))
+					return Result;
+			}
+
+			return base.Evaluate(Left, Right, Variables);
+		}
+
+		/// <summary>
+		/// Evaluates the operator. A null value to the right is ignored, if the left value is sufficient to determine the result.
+		/// </summary>
+		/// <param name="Left">Left value.</param>
+		/// <param name="Right">Right value.</param>
+		/// <param name="Variables">Variables collection.</param>
+		/// <returns>Result</returns>
+		public override Task<IElement> EvaluateAsync(IElement Left, IElement Right, Variables Variables)
+		{
+			if (Left.GetType() != Right.GetType() &&
+				Left.IsScalar && Left.AssociatedObjectValue is bool BL &&
+				Right.IsScalar && Right.AssociatedObjectValue is null &&
+				!(this.EvaluateOptimizedResult(BL) is null))
+			{
+				return this.EvaluateOptimizedResultAsync(BL);
+			}
+
+			return base.EvaluateAsync(Left, Right, Variables);
+		}
+
+		/// <summary>
 		/// Evaluates the operator on scalar operands.
 		/// </summary>
 		/// <param name="Left">Left value.</param>

@@ -1,5 +1,7 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
@@ -11,6 +13,7 @@ using Waher.Runtime.Console;
 using Waher.Runtime.Inventory;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Objects.Matrices;
+using Waher.Script.Persistence.SQL.LedgerExports;
 using Waher.Script.Xml;
 
 namespace Waher.Script.Test
@@ -2125,6 +2128,202 @@ namespace Waher.Script.Test
 			await Test(
 				"record into WebUsers delete objects [foreach i in 25..27 do {UserName:\"User\"+i,Password:\"Pwd\"+i}];",
 				3);
+		}
+
+		#endregion
+
+		#region Dates
+
+		private const int NrDates = 40;
+
+		/// <summary>
+		/// Creates objects with dates in universal time, in local time, without time zone and with an offset.
+		/// </summary>
+		private static async Task CreateDates()
+		{
+			await Database.Clear("Dates");
+			await Database.Clear("DateNumbers");
+
+			for (int i = 0; i < NrDates; i++)
+			{
+				int Nr = (i * 7) % NrDates;
+
+				await Database.Insert(new GenericObject("Dates", string.Empty, Guid.Empty,
+					new KeyValuePair<string, object>("Nr", Nr),
+					new KeyValuePair<string, object>("Created", CreateDate(Nr, i))));
+
+				await Database.Insert(new GenericObject("DateNumbers", string.Empty, Guid.Empty,
+					new KeyValuePair<string, object>("Nr", Nr)));
+			}
+		}
+
+		private static object CreateDate(int Nr, int Kind)
+		{
+			DateTime TP = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc).AddMinutes(30 * Nr);
+
+			return (Kind % 4) switch
+			{
+				0 => (object)TP,
+				1 => TP.ToLocalTime(),
+				2 => DateTime.SpecifyKind(TP.ToLocalTime(), DateTimeKind.Unspecified),
+				_ => new DateTimeOffset(TP).ToOffset(TimeSpan.FromHours(5))
+			};
+		}
+
+		private static async Task<int[]> GetNumbers(string Script, Variables Variables)
+		{
+			Array Result = Assert.IsInstanceOfType<Array>(await new Expression(Script).EvaluateAsync(Variables), Script);
+
+			return [.. Result.Cast<object>().Select(Nr => Convert.ToInt32(Nr))];
+		}
+
+		/// <summary>
+		/// Dates are compared by the points in time they represent, whether the database or script evaluates the condition. Dates
+		/// without a time zone are in local time.
+		/// </summary>
+		/// <param name="Script">Script, except for the condition.</param>
+		/// <param name="Field">Reference to the date in the condition.</param>
+		/// <param name="Ranges">If ranges are tested also.</param>
+		[TestMethod]
+		[DataRow("select Nr from Dates where ", "Created", true)]
+		[DataRow("select Nr from Dates where ", "Created.AddDays(0)", true)]
+		[DataRow("X:=select * from Dates;select Nr from X where ", "Created", true)]
+		[DataRow("select D.Nr from Dates D inner join DateNumbers O on D.Nr=O.Nr where ", "D.Created", false)]
+		[DataRow("select Nr from Dates group by Nr having ", "Max(Created)", true)]
+		public async Task DATES_Test_01_Conditions(string Script, string Field, bool Ranges)
+		{
+			await CreateDates();
+
+			for (int Kind = 0; Kind < 4; Kind++)
+			{
+				Variables v = new()
+				{
+					{ "T1", CreateDate(10, Kind) },
+					{ "T2", CreateDate(20, Kind + 1) }
+				};
+
+				await AssertFound("#=T1", Nr => Nr == 10);
+				await AssertFound("T1===#", Nr => Nr == 10);
+				await AssertFound("#<>T1", Nr => Nr != 10);
+				await AssertFound("#<T1", Nr => Nr < 10);
+				await AssertFound("#<=T1", Nr => Nr <= 10);
+				await AssertFound("#>T1", Nr => Nr > 10);
+				await AssertFound("T1<=#", Nr => Nr >= 10);
+				await AssertFound("# in [T1,T2]", Nr => Nr == 10 || Nr == 20);
+				await AssertFound("# in {T1,T2}", Nr => Nr == 10 || Nr == 20);
+				await AssertFound("# not in [T1,T2]", Nr => Nr != 10 && Nr != 20);
+				await AssertFound("#>=T1 and #<T2", Nr => Nr >= 10 && Nr < 20);
+				await AssertFound("#<T1 or #>T2", Nr => Nr < 10 || Nr > 20);
+				await AssertFound("#<T2 xor #<T1", Nr => Nr >= 10 && Nr < 20);
+				await AssertFound("not (#<T1)", Nr => Nr >= 10);
+
+				if (Ranges)
+				{
+					await AssertFound("T1<=#<T2", Nr => Nr >= 10 && Nr < 20);
+					await AssertFound("T2>=#>T1", Nr => Nr > 10 && Nr <= 20);
+				}
+
+				async Task AssertFound(string Condition, Predicate<int> Expected)
+				{
+					string s = Script + Condition.Replace("#", Field);
+					int[] Numbers = await GetNumbers(s, v);
+
+					Array.Sort(Numbers);
+					CollectionAssert.AreEqual(Enumerable.Range(0, NrDates).Where(Nr => Expected(Nr)).ToArray(), Numbers,
+						s + ", T1: " + v["T1"] + ", found: " + string.Join(", ", Numbers));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Dates are sorted by the points in time they represent, whether the database or script sorts them.
+		/// </summary>
+		[TestMethod]
+		[DataRow("select Nr from Dates order by Created")]
+		[DataRow("select Nr from Dates order by Created.AddDays(0)")]
+		public async Task DATES_Test_02_OrderBy(string Script)
+		{
+			await CreateDates();
+
+			int[] Expected = [.. Enumerable.Range(0, NrDates)];
+
+			CollectionAssert.AreEqual(Expected, await GetNumbers(Script, []));
+
+			Array.Reverse(Expected);
+			CollectionAssert.AreEqual(Expected, await GetNumbers(Script + " desc", []));
+		}
+
+		/// <summary>
+		/// Timestamps and properties in the ledger are compared by the points in time they represent.
+		/// </summary>
+		[TestMethod]
+		public async Task DATES_Test_03_Ledger()
+		{
+			for (int Kind = 0; Kind < 4; Kind++)
+			{
+				Variables v = new()
+				{
+					{ "T1", CreateDate(10, Kind) },
+					{ "T2", CreateDate(20, Kind + 1) }
+				};
+				ExportCounter Counter = new(new ExportToJson());
+				ExportCondition Condition = new(Counter, new Expression("Timestamp>=T1 and Created<T2").Root, v, null);
+
+				await Condition.StartCollection("Dates");
+				await Condition.StartBlock("Block");
+
+				for (int Nr = 0; Nr < NrDates; Nr++)
+				{
+					await Condition.StartEntry(Guid.NewGuid().ToString(), string.Empty, EntryType.New, (DateTimeOffset)CreateDate(Nr, 3));
+					await Condition.ReportProperty("Created", CreateDate(Nr, Nr));
+					await Condition.EndEntry();
+				}
+
+				await Condition.EndBlock();
+				await Condition.EndCollection();
+
+				Assert.AreEqual(10, Counter.NrEntries, "T1: " + v["T1"]);
+			}
+		}
+
+		/// <summary>
+		/// Conditions in statements that change objects compare dates in the same way.
+		/// </summary>
+		/// <param name="Field">Reference to the date in the condition.</param>
+		[TestMethod]
+		[DataRow("Created")]
+		[DataRow("Created.AddDays(0)")]
+		public async Task DATES_Test_04_UpdateAndDelete(string Field)
+		{
+			for (int Kind = 0; Kind < 4; Kind++)
+			{
+				Variables v = new()
+				{
+					{ "T1", CreateDate(10, Kind) },
+					{ "T2", CreateDate(20, Kind + 1) }
+				};
+
+				await CreateDates();
+
+				await Expression.EvalAsync("update Dates set Found=true where " + Field + ">=T1", v);
+				CollectionAssert.AreEqual(Enumerable.Range(10, NrDates - 10).ToArray(),
+					await GetNumbers("select Nr from Dates where Found=true order by Nr", v));
+
+				await Expression.EvalAsync("delete from Dates where " + Field + "<T2", v);
+				CollectionAssert.AreEqual(Enumerable.Range(20, NrDates - 20).ToArray(),
+					await GetNumbers("select Nr from Dates order by Nr", v));
+			}
+		}
+
+		/// <summary>
+		/// Outside of searches, script compares dates and times of day as they are written, regardless of time zones.
+		/// </summary>
+		[TestMethod]
+		public async Task DATES_Test_05_OutsideOfSearches()
+		{
+			await ScriptEvaluationTests.Test("DateTime(2026,12,24)=DateTimeUtc(2026,12,24)", true);
+			await ScriptEvaluationTests.Test("DateTime(2026,12,24)<=DateTimeUtc(2026,12,24)<DateTime(2026,12,24,0,0,1)", true);
+			await ScriptEvaluationTests.Test("DateTimeUtc(2026,12,24) in [DateTime(2026,12,24)]", true);
 		}
 
 		#endregion

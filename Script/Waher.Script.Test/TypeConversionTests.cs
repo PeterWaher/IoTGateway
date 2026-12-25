@@ -1,5 +1,7 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Numerics;
+using System.Threading.Tasks;
 using Waher.Persistence;
 using Waher.Script.Objects;
 using Waher.Script.Units;
@@ -99,6 +101,19 @@ namespace Waher.Script.Test
 			To = CheckValue(To);
 			Assert.IsTrue(Expression.TryConvert(From, To.GetType(), true, out object Result));
 			Assert.AreEqual(To, Result);
+		}
+
+		/// <summary>
+		/// Exceptions are represented by their messages.
+		/// </summary>
+		[TestMethod]
+		[DataRow("Hello World.")]
+		[DataRow("Row 1\r\nRow 2, \"quoted\" \\ {a}")]
+		[DataRow("")]
+		public async Task Test_05_ExceptionToExpression(string Message)
+		{
+			string s = Expression.ToExpressionString(new Exception(Message));
+			Assert.AreEqual(Message, await Expression.EvalAsync(s));
 		}
 
 		private static object CheckValue(object From)

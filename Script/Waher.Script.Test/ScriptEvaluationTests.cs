@@ -1485,6 +1485,166 @@ namespace Waher.Script.Test
 			AssertEqual(false, await Exp.EvaluateAsync(v), Exp.Script);
 		}
 
+		[TestMethod]
+		[DataRow("a AND b", false, false, false, new double[] { 1, 0 })]
+		[DataRow("a OR b", false, true, true, new double[] { 1, 2 })]
+		[DataRow("a NAND b", false, false, true, new double[] { unchecked((ulong)-2), unchecked((ulong)-1) })]
+		[DataRow("a NOR b", false, true, false, new double[] { unchecked((ulong)-2), unchecked((ulong)-3) })]
+		[DataRow("(exists(a) && a) AND b", true, false, false, new double[] { 1, 0 })]
+		[DataRow("(exists(a) && a) OR b", true, true, true, new double[] { 1, 2 })]
+		[DataRow("(exists(a) && a) NAND b", true, false, true, new double[] { unchecked((ulong)-2), unchecked((ulong)-1) })]
+		[DataRow("(exists(a) && a) NOR b", true, true, false, new double[] { unchecked((ulong)-2), unchecked((ulong)-3) })]
+		public async Task Evaluation_Test_68_LogicalOperatorsAndPreviousOperands(string Script, bool Asynchronous,
+			bool SufficientLeft, bool ExpectedResult, double[] ExpectedListResult)
+		{
+			Expression Exp = new(Script);
+			Assert.AreEqual(Asynchronous, Exp.IsAsynchronous, Script);
+
+			// The left operand is sufficient. The error in the right operand is ignored.
+
+			Variables v = new()
+			{
+				{ "a", SufficientLeft }
+			};
+
+			AssertEqual(ExpectedResult, await Exp.EvaluateAsync(v), Script);
+
+			// Both operands are required, and the right operand is not a Boolean value.
+
+			v["a"] = !SufficientLeft;
+			v["b"] = new double[] { 1, 2 };
+			AssertEqual(ExpectedListResult, await Exp.EvaluateAsync(v), Script);
+
+			// The error in the right operand is still ignored, if the left operand is sufficient.
+
+			v["a"] = SufficientLeft;
+			v.Remove("b");
+			AssertEqual(ExpectedResult, await Exp.EvaluateAsync(v), Script);
+
+			// Both operands are required. The original error is returned.
+
+			v["a"] = !SufficientLeft;
+			await Assert.ThrowsAsync<VariableNotFoundScriptException>(() => Exp.EvaluateAsync(v), Script);
+		}
+
+		[TestMethod]
+		[DataRow("a AND b", false, false, false)]
+		[DataRow("a OR b", false, true, true)]
+		[DataRow("a NAND b", false, false, true)]
+		[DataRow("a NOR b", false, true, false)]
+		[DataRow("a && b", false, false, false)]
+		[DataRow("a || b", false, true, true)]
+		[DataRow("a => b", false, false, true)]
+		[DataRow("(exists(a) && a) AND b", true, false, false)]
+		[DataRow("(exists(a) && a) OR b", true, true, true)]
+		[DataRow("(exists(a) && a) NAND b", true, false, true)]
+		[DataRow("(exists(a) && a) NOR b", true, true, false)]
+		[DataRow("(exists(a) && a) && b", true, false, false)]
+		[DataRow("(exists(a) && a) || b", true, true, true)]
+		[DataRow("(exists(a) && a) => b", true, false, true)]
+		public async Task Evaluation_Test_69_LogicalOperatorsAndNull(string Script, bool Asynchronous,
+			bool SufficientLeft, bool ExpectedResult)
+		{
+			Expression Exp = new(Script);
+			Assert.AreEqual(Asynchronous, Exp.IsAsynchronous, Script);
+
+			// The left operand is sufficient. A null value in the right operand is ignored, also in a list.
+
+			Variables v = new()
+			{
+				{ "a", SufficientLeft },
+				{ "b", null }
+			};
+
+			AssertEqual(ExpectedResult, await Exp.EvaluateAsync(v), Script);
+
+			v["b"] = new object[] { null, true };
+			AssertEqual(new bool[] { ExpectedResult, ExpectedResult }, await Exp.EvaluateAsync(v), Script);
+
+			// An unknown right operand is also ignored.
+
+			v.Remove("b");
+			AssertEqual(ExpectedResult, await Exp.EvaluateAsync(v), Script);
+
+			// A string is not compatible with a Boolean value, neither here, nor in a new expression.
+
+			v["b"] = "x";
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(v), Script);
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => new Expression(Script).EvaluateAsync(v), Script);
+
+			// Both operands are required.
+
+			v["a"] = !SufficientLeft;
+			v["b"] = null;
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(v), Script);
+		}
+
+		/// <summary>
+		/// Dates given with a time zone are converted to universal time, or to local time if asked for.
+		/// </summary>
+		/// <param name="Text">Date in text form</param>
+		/// <param name="UtcHour">Hour of day, universal time.</param>
+		[TestMethod]
+		[DataRow("2026-12-24T12:00:00Z", 12)]
+		[DataRow("2026-12-24T12:00:00+02:00", 10)]
+		[DataRow("2026-12-24T12:00:00-03:00", 15)]
+		[DataRow("2026-12-24T12:00:00.000+0200", 10)]
+		[DataRow("2026-12-24T12:00-0300", 15)]
+		[DataRow("2026-12-24T12:00:00+02", 10)]
+		public async Task Evaluation_Test_70_DatesWithTimeZone(string Text, int UtcHour)
+		{
+			await TestDate("DateTime(\"" + Text + "\")", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeUtc(\"" + Text + "\")", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeLocal(\"" + Text + "\")", UtcHour, DateTimeKind.Local);
+
+			await TestDate("DateTime(DateTimeOffset(\"" + Text + "\"))", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeUtc(DateTimeOffset(\"" + Text + "\"))", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeLocal(DateTimeOffset(\"" + Text + "\"))", UtcHour, DateTimeKind.Local);
+
+			await TestDate("DateTime(X):=\"" + Text + "\";X", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeUtc(X):=\"" + Text + "\";X", UtcHour, DateTimeKind.Utc);
+			await TestDate("DateTimeLocal(X):=\"" + Text + "\";X", UtcHour, DateTimeKind.Local);
+			await TestDate("DateTime(X):=DateTimeOffset(\"" + Text + "\");X", UtcHour, DateTimeKind.Utc);
+		}
+
+		/// <summary>
+		/// Dates without a time zone are not converted.
+		/// </summary>
+		[TestMethod]
+		public async Task Evaluation_Test_71_DatesWithoutTimeZone()
+		{
+			DateTime Expected = new(2026, 12, 24, 12, 0, 0);
+
+			AssertDate(DateTimeKind.Unspecified, "DateTime(\"2026-12-24T12:00:00\")");
+			AssertDate(DateTimeKind.Unspecified, "DateTime(X):=\"2026-12-24T12:00:00\";X");
+			AssertDate(DateTimeKind.Utc, "DateTimeUtc(\"2026-12-24T12:00:00\")");
+			AssertDate(DateTimeKind.Local, "DateTimeLocal(\"2026-12-24T12:00:00\")");
+
+			await Test("DateTime(\"0001-01-01T00:00:00+02:00\")", DateTime.MinValue);
+			await Test("DateTime(\"9999-12-31T23:59:59-02:00\")", DateTime.MaxValue);
+
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Test("DateTime(\"2026-12-24T12:00:00+15:00\")", null));
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Test("DateTime(\"2026-12-24T12:00:00+2000\")", null));
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Test("DateTime(\"2026-12-24T12:00:00+0260\")", null));
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Test("DateTimeOffset(\"2026-12-24T12:00:00+2000\")", null));
+
+			void AssertDate(DateTimeKind Kind, string Script)
+			{
+				DateTime Result = Assert.IsInstanceOfType<DateTime>(new Expression(Script).EvaluateAsync(new Variables()).Result, Script);
+
+				Assert.AreEqual(Expected, Result, Script);
+				Assert.AreEqual(Kind, Result.Kind, Script);
+			}
+		}
+
+		private static async Task TestDate(string Script, int UtcHour, DateTimeKind Kind)
+		{
+			DateTime Result = Assert.IsInstanceOfType<DateTime>(await new Expression(Script).EvaluateAsync(new Variables()), Script);
+
+			Assert.AreEqual(new DateTime(2026, 12, 24, UtcHour, 0, 0, DateTimeKind.Utc), Result.ToUniversalTime(), Script);
+			Assert.AreEqual(Kind, Result.Kind, Script);
+		}
+
 		private static Task TestNotFound(string Script)
 		{
 			return Assert.ThrowsAsync<VariableNotFoundScriptException>(() => Test(Script, null), Script);

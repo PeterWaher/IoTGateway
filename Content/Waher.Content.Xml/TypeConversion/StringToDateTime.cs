@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Objects;
 using Waher.Script.TypeConversion;
@@ -49,14 +50,14 @@ namespace Waher.Content.Xml.TypeConversion
 					Result = TP;
 					return true;
 				}
-				else if (DateTime.TryParse(s, out TP))
+				else if (DateTime.TryParse(s, CultureInfo.CurrentCulture, DateTimeStyles.AdjustToUniversal, out TP))
 				{
 					Result = TP;
 					return true;
 				}
 				else if (CommonTypes.TryParseRfc822(s, out DateTimeOffset TPO))
 				{
-					Result = TPO.ToUniversalTime().DateTime;
+					Result = TPO.UtcDateTime;
 					return true;
 				}
 			}
@@ -81,14 +82,14 @@ namespace Waher.Content.Xml.TypeConversion
 					Result = new DateTimeValue(TP);
 					return true;
 				}
-				else if (DateTime.TryParse(s, out TP))
+				else if (DateTime.TryParse(s, CultureInfo.CurrentCulture, DateTimeStyles.AdjustToUniversal, out TP))
 				{
 					Result = new DateTimeValue(TP);
 					return true;
 				}
 				else if (CommonTypes.TryParseRfc822(s, out DateTimeOffset TPO))
 				{
-					Result = new ObjectValue(TPO);
+					Result = new DateTimeValue(TPO.UtcDateTime);
 					return true;
 				}
 			}

@@ -80,13 +80,16 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 
 				foreach (string Key in Keys)
 				{
+					if (GetToken(Key) != Key)
+						continue;	// Older blocks are loaded together with the newest block of the token.
+
 					Match M = this.Parsed.Match(Key);
 					if (M.Success && M.Index == 0 && M.Length == Key.Length)
 					{
 						foreach (KeyValuePair<string, object> P in await Process.Index.GetEntriesAsync(Key, Key + "!"))
 						{
-							if (P.Value is TokenReferences References)
-								Result.Add(new KeyValuePair<string, TokenReferences>(P.Key, References));
+							if (P.Value is TokenReferences References && GetToken(P.Key) == Key)
+								Result.Add(new KeyValuePair<string, TokenReferences>(Key, References));
 						}
 					}
 				}
@@ -97,13 +100,30 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 
 				foreach (KeyValuePair<string, object> Rec in Records)
 				{
-					Match M = this.Parsed.Match(Rec.Key);
-					if (M.Success && M.Index == 0 && M.Length == Rec.Key.Length && Rec.Value is TokenReferences References)
-						Result.Add(new KeyValuePair<string, TokenReferences>(Rec.Key, References));
+					string Token = GetToken(Rec.Key);
+					Match M = this.Parsed.Match(Token);
+					if (M.Success && M.Index == 0 && M.Length == Token.Length && Rec.Value is TokenReferences References)
+						Result.Add(new KeyValuePair<string, TokenReferences>(Token, References));
 				}
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Gets the token of a record in the index. References to a token are stored in multiple blocks, if there are many. The key of the
+		/// newest block is the token itself. The keys of older blocks consist of the token, a space and the number of the block.
+		/// </summary>
+		/// <param name="Key">Key of record in the index.</param>
+		/// <returns>Token</returns>
+		internal static string GetToken(string Key)
+		{
+			int i = Key.LastIndexOf(' ');
+
+			if (i > 0 && uint.TryParse(Key.Substring(i + 1), out uint _))
+				return Key.Substring(0, i);
+			else
+				return Key;
 		}
 
 		/// <summary>

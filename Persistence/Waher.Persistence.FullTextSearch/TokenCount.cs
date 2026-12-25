@@ -70,15 +70,23 @@ namespace Waher.Persistence.FullTextSearch
 		/// <inheritdoc/>
 		public override bool Equals(object obj)
 		{
+			return obj is TokenCount Token &&
+				this.Block == Token.Block &&
+				this.IsSame(Token);
+		}
+
+		/// <summary>
+		/// If the object represents the same occurrences of the same token as another object. The blocks are not compared, as the block
+		/// is only known when the token has been added to the index.
+		/// </summary>
+		/// <param name="Token">Object to compare with.</param>
+		/// <returns>If token and occurrences are the same.</returns>
+		internal bool IsSame(TokenCount Token)
+		{
 			int i, c = this.DocIndex.Length;
 
-			if (!(obj is TokenCount Token) ||
-				this.Token != Token.Token ||
-				c != Token.DocIndex.Length ||
-				this.Block != Token.Block)
-			{
+			if (this.Token != Token.Token || c != Token.DocIndex.Length)
 				return false;
-			}
 
 			for (i = 0; i < c; i++)
 			{

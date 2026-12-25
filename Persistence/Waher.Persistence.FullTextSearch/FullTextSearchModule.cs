@@ -241,7 +241,13 @@ namespace Waher.Persistence.FullTextSearch
 				}
 				else
 				{
-					References.LastBlock++;
+					// Indices made by earlier versions can contain blocks that have not been accounted for. They must not be overwritten.
+
+					do
+					{
+						References.LastBlock++;
+					}
+					while (await Index.ContainsKeyAsync(Token.Token + " " + References.LastBlock.ToString()));
 
 					TokenReferences NewBlock = new TokenReferences()
 					{
@@ -1119,11 +1125,14 @@ namespace Waher.Persistence.FullTextSearch
 
 			foreach (TokenCount Token in Ref.Tokens)
 			{
-				string Suffix = " " + Token.Block.ToString();
-				KeyValuePair<bool, object> P = await Index.TryGetValueAsync(Token.Token + Suffix);
+				string Key = Token.Token + " " + Token.Block.ToString();
+				KeyValuePair<bool, object> P = await Index.TryGetValueAsync(Key);
 
 				if (!P.Key)
-					P = await Index.TryGetValueAsync(Token.Token);
+				{
+					Key = Token.Token;	// Newest block.
+					P = await Index.TryGetValueAsync(Key);
+				}
 
 				if (!P.Key || !(P.Value is TokenReferences References))
 					continue;
@@ -1133,6 +1142,13 @@ namespace Waher.Persistence.FullTextSearch
 					continue;
 
 				int c = References.ObjectReferences.Length;
+
+				if (c == 1 && Key != Token.Token)
+				{
+					await Index.RemoveAsync(Key);	// References are only added to the newest block.
+					continue;
+				}
+
 				ulong[] NewReferences = new ulong[c - 1];
 				uint[] NewCounts = new uint[c - 1];
 				DateTime[] NewTimestamps = new DateTime[c - 1];
@@ -1155,7 +1171,7 @@ namespace Waher.Persistence.FullTextSearch
 				References.Counts = NewCounts;
 				References.Timestamps = NewTimestamps;
 
-				await Index.AddAsync(Token.Token, References, true);
+				await Index.AddAsync(Key, References, true);
 			}
 		}
 
@@ -1188,20 +1204,23 @@ namespace Waher.Persistence.FullTextSearch
 				if (GenObj is null)
 					Tokens = await TypeInfo.Tokenize(Object, CollectionInfo.Properties);
 				else
-					Tokens = await Tokenize(GenObj, CollectionInfo.Properties);
+					Tokens = await Tokenize(GenObj, CollectionInfo.Properties) ?? Array.Empty<TokenCount>();
 
-				ObjectReference Ref = await Database.FindFirstIgnoreRest<ObjectReference>(new FilterAnd(
-					new FilterFieldEqualTo("Collection", P.Item1.CollectionName),
-					new FilterFieldEqualTo("ObjectInstanceId", ObjectId)));
-
-				if (AreSame(Tokens, Ref?.Tokens))
-					return;
-
+				ObjectReference Ref;
 				bool Added = false;
 
 				await synchObj.BeginWrite();
 				try
 				{
+					// Loaded in the lock, as the index might not have been updated yet, if the object was recently updated.
+
+					Ref = await Database.FindFirstIgnoreRest<ObjectReference>(new FilterAnd(
+						new FilterFieldEqualTo("Collection", P.Item1.CollectionName),
+						new FilterFieldEqualTo("ObjectInstanceId", ObjectId)));
+
+					if (AreSame(Tokens, Ref?.Tokens))
+						return;
+
 					if (Ref is null)
 					{
 						if (Tokens.Length == 0)
@@ -1271,7 +1290,7 @@ namespace Waher.Persistence.FullTextSearch
 
 			for (i = 0; i < c; i++)
 			{
-				if (!Tokens1[i].Equals(Tokens2[i]))
+				if (!Tokens1[i].IsSame(Tokens2[i]))
 					return false;
 			}
 
@@ -1352,6 +1371,14 @@ namespace Waher.Persistence.FullTextSearch
 			ReindexCollectionIteration Iteration = new ReindexCollectionIteration();
 
 			await Database.Iterate(Iteration, Collections);
+
+			// The index of a file is defined by the reference to the file, not by the collection of references.
+
+			foreach (FileReference Reference in await Database.Find<FileReference>(
+				new FilterFieldEqualTo("IndexCollection", IndexCollectionName)))
+			{
+				await Iteration.ProcessObject(Reference);
+			}
 
 			return Iteration.NrObjectsProcessed;
 		}

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Xsl;
 using Waher.Runtime.Inventory;
+using Waher.Script;
 
 namespace Waher.Content.Xsl.Text
 {
@@ -14,6 +15,9 @@ namespace Waher.Content.Xsl.Text
 	/// </summary>
 	public class XsltDecoder : IContentDecoder
 	{
+		private const string xsltNamespace = "http://www.w3.org/1999/XSL/Transform";
+		private const int maxNrInstructions = 1000;
+
 		/// <summary>
 		/// XSLT decoder.
 		/// </summary>
@@ -82,6 +86,8 @@ namespace Waher.Content.Xsl.Text
 		public Task<ContentResponse> DecodeAsync(string ContentType, byte[] Data, Encoding Encoding,
 			KeyValuePair<string, string>[] Fields, Uri BaseUri, ICodecProgress Progress)
 		{
+			CheckComplexity(Data);
+
 			using (Stream f = new MemoryStream(Data))
 			{
 				using (XmlReader r = XmlReader.Create(f))
@@ -92,6 +98,92 @@ namespace Waher.Content.Xsl.Text
 					return Task.FromResult(new ContentResponse(ContentType, Xslt, Data));
 				}
 			}
+		}
+
+		/// <summary>
+		/// .NET compiles transforms recursively, and a stack overflow ends the process. Nested elements and parentheses add
+		/// levels to the recursion, but so do operators and location steps in expressions, and instructions and declarations
+		/// that follow or refer to each other.
+		/// </summary>
+		/// <param name="Data">Encoded XSLT document.</param>
+		private static void CheckComplexity(byte[] Data)
+		{
+			int NrInstructions = 0;
+
+			using (Stream f = new MemoryStream(Data))
+			{
+				using (XmlReader r = XmlReader.Create(f))
+				{
+					while (r.Read())
+					{
+						if (r.NodeType != XmlNodeType.Element)
+							continue;
+
+						if (r.Depth >= Expression.MaxNestingDepth)
+							throw new Exception("XSLT nested too deeply.");
+
+						bool IsInstruction = r.NamespaceURI == xsltNamespace;
+
+						if (IsInstruction && ++NrInstructions > maxNrInstructions)
+							throw new Exception("XSLT contains too many instructions.");
+
+						while (r.MoveToNextAttribute())
+						{
+							// Attributes of other elements only contain expressions within braces.
+
+							if ((IsInstruction || r.Value.IndexOf('{') >= 0) &&
+								CountOperators(r.Value) > Expression.MaxNestingDepth)
+							{
+								throw new Exception("XSLT expression too complex.");
+							}
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Counts everything in an expression that can add a level to the recursion.
+		/// </summary>
+		/// <param name="Text">Expression, or attribute containing expressions.</param>
+		/// <returns>Number of parentheses, brackets, location steps and operators.</returns>
+		private static int CountOperators(string Text)
+		{
+			int Result = 0;
+			int i = 0;
+			int c = Text.Length;
+
+			while (i < c)
+			{
+				char ch = Text[i];
+
+				if (char.IsLetter(ch) || ch == '_')
+				{
+					int Start = i++;
+
+					while (i < c && (char.IsLetterOrDigit(ch = Text[i]) || ch == '_' || ch == '-' || ch == '.'))
+						i++;
+
+					switch (Text.Substring(Start, i - Start))
+					{
+						case "and":
+						case "or":
+						case "div":
+						case "mod":
+							Result++;
+							break;
+					}
+				}
+				else
+				{
+					i++;
+
+					if ("([/|+-*=<>!".IndexOf(ch) >= 0)
+						Result++;
+				}
+			}
+
+			return Result;
 		}
 
 		/// <summary>

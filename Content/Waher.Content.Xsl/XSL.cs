@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Schema;
 using System.Xml.Xsl;
+using Waher.Content.Xml;
 using Waher.Runtime.Inventory;
 
 namespace Waher.Content.Xsl
@@ -145,9 +146,12 @@ namespace Waher.Content.Xsl
 		/// <param name="ExpectedRootElementNamespace">Expected Root Element namespace.</param>
 		/// <param name="Schemas">XML schemas.</param>
 		/// <exception cref="XmlSchemaException">If a validation exception occurred.</exception>
+		/// <exception cref="XmlNestingDepthException">If elements are nested too deeply.</exception>
 		public static void Validate(string ObjectID, XmlDocument Xml, string ExpectedRootElement, string ExpectedRootElementNamespace,
 			params XmlSchema[] Schemas)
 		{
+			XML.AssertNestingDepth(Xml);	// Validation is recursive.
+
 			if (!string.IsNullOrEmpty(ExpectedRootElement))
 			{
 				if (Xml.DocumentElement is null)

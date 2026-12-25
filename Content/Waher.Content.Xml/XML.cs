@@ -795,14 +795,27 @@ namespace Waher.Content.Xml
 		/// <see cref="Expression.MaxNestingDepth"/> levels.</exception>
 		public static void AssertNestingDepth(XmlDocument Xml)
 		{
-			XmlNode Root = Xml.DocumentElement;
+			if (IsNestedTooDeeply(Xml.DocumentElement))
+				throw new XmlNestingDepthException();
+		}
+
+		/// <summary>
+		/// Checks if elements in an XML element are nested too deeply, i.e. in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels. Methods that parse XML elements recursively, and that can be given XML that has not been loaded using
+		/// <see cref="ParseXml(string, bool)"/>, should call this method first. See <see cref="AssertNestingDepth(XmlDocument)"/>.
+		/// </summary>
+		/// <param name="Xml">XML Element. It counts as the first level.</param>
+		/// <returns>If elements are nested too deeply.</returns>
+		public static bool IsNestedTooDeeply(XmlElement Xml)
+		{
+			XmlNode Root = Xml;
 			XmlNode Node = Root;
 			int Depth = 1;
 
 			while (!(Node is null))
 			{
 				if (Depth > Expression.MaxNestingDepth && Node is XmlElement)
-					throw new XmlNestingDepthException();
+					return true;
 
 				XmlNode Next = Node.FirstChild;
 
@@ -819,6 +832,8 @@ namespace Waher.Content.Xml
 
 				Node = Next;
 			}
+
+			return false;
 		}
 
 		/// <summary>

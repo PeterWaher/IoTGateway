@@ -125,7 +125,7 @@ namespace Waher.Things.Script.Parameters
 
                     Values[this.ParameterName] = null;
                 }
-                else if (TimeSpan.TryParse(s, out TimeSpan Parsed))
+                else if (TimeDataType.Instance.Parse(s) is TimeSpan Parsed)
                     Values[this.ParameterName] = Parsed;
                 else
                     Result.AddError(this.ParameterName, await Language.GetStringAsync(typeof(ScriptNode), 49, "Invalid value."));

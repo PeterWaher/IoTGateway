@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Events;
@@ -98,12 +99,24 @@ namespace Waher.Things.ControlParameters
 		/// <returns>If the parameter could be set (true), or if the value could not be parsed or its value was invalid (false).</returns>
 		public override async Task<bool> SetStringValue(IThingReference Node, string StringValue)
 		{
-			if (!TimeSpan.TryParse(StringValue, out TimeSpan Value))
+			if (!TryParse(StringValue, out TimeSpan Value))
 				return false;
 
 			await this.Set(Node, Value);
 
 			return true;
+		}
+
+		private static bool TryParse(string s, out TimeSpan Value)
+		{
+			// TimeSpan.TryParse interprets a number without colons, and hours above 23, as days. Here, the number is an hour, and days
+			// have to be written as such, as in 1.12:30:00.
+
+			if (int.TryParse(s, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out int Hour))
+				s = Hour + ":00";
+
+			return TimeSpan.TryParse(s, out Value) &&
+				(Value.Days == 0 || s.IndexOf('.') >= 0 || s.Split(':').Length > 3);
 		}
 
 		/// <summary>

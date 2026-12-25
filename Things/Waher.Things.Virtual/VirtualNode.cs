@@ -276,7 +276,7 @@ namespace Waher.Things.Virtual
 					}
 					else if (Prev is TimeSpan)
 					{
-						if (!TimeSpan.TryParse(Field.ValueString, out _))
+						if (!(TimeDataType.Instance.Parse(Field.ValueString) is TimeSpan))
 							Field.Error = "Value must be a valid TimeSpan value.";
 					}
 					else if (Prev is DateTime)
@@ -360,7 +360,7 @@ namespace Waher.Things.Virtual
 					}
 					else if (Prev.Value is TimeSpan)
 					{
-						if (TimeSpan.TryParse(Field.ValueString, out TimeSpan TS))
+						if (TimeDataType.Instance.Parse(Field.ValueString) is TimeSpan TS)
 							Prev.Value = TS;
 					}
 					else if (Prev.Value is DateTime)

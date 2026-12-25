@@ -578,6 +578,8 @@ namespace Waher.Runtime.Geo
 			GeoPosition Pos;
 			GeoNode Loop;
 			T Obj;
+			bool East;
+			bool West;
 			int i;
 
 			lock (this.synchObj)
@@ -601,20 +603,26 @@ namespace Waher.Runtime.Geo
 					if (Pos.SouthOf(Box))
 						i &= 3;
 
-					if (Pos.EastOf(Box))
+					East = Pos.EastOf(Box);
+					West = Pos.WestOf(Box);
+
+					// If the box passes the +-180 degrees longitude, a position outside of it is
+					// both east and west of it, and the box can be reached in both directions.
+
+					if (East && !West)
 						i &= 5;
 
-					if (Pos.WestOf(Box))
+					if (West && !East)
 						i &= 10;
 
 					if (i != 0)
 					{
-						if (i == 15 &&
+						if (i == 15 && !East && !West &&
 							Pos.AltitudeCheck(Box) &&
 							(GeoIdPattern is null || Obj.GeoId.GeoIdPatternCheck(GeoIdPattern)) &&
 							(CustomFilter is null || CustomFilter(Obj)))
 						{
-							if (Offset >= 0)
+							if (Offset == 0)
 							{
 								if (Result is null)
 									Result = new ChunkedList<T>();

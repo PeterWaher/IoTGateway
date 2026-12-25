@@ -195,30 +195,32 @@ namespace Waher.Runtime.Geo
 
 		/// <summary>
 		/// If a <paramref name="Position"/> is east of a bounding box
-		/// <paramref name="Reference"/>.
+		/// <paramref name="Reference"/>. If the bounding box passes the +-180 degrees
+		/// longitude, a longitude outside of it is both east and west of it.
 		/// </summary>
 		/// <param name="Position">Position.</param>
 		/// <param name="Reference">Reference bounding box.</param>
 		/// <returns>If Position is east of reference bounding box.</returns>
 		public static bool EastOf(this GeoPosition Position, IGeoBoundingBox Reference)
 		{
-			if (Reference.LongitudeWrapped)
-				return Position.EastOf(Reference.Min, !Reference.IncludeMin);
+			if (Reference.LongitudeWrapped && !Position.WestOf(Reference.Min, !Reference.IncludeMin))
+				return false;
 			else
 				return Position.EastOf(Reference.Max, !Reference.IncludeMax);
 		}
 
 		/// <summary>
 		/// If a <paramref name="Position"/> is west of a bounding box
-		/// <paramref name="Reference"/>.
+		/// <paramref name="Reference"/>. If the bounding box passes the +-180 degrees
+		/// longitude, a longitude outside of it is both east and west of it.
 		/// </summary>
 		/// <param name="Position">Position.</param>
 		/// <param name="Reference">Reference bounding box.</param>
 		/// <returns>If Position is west of reference bounding box.</returns>
 		public static bool WestOf(this GeoPosition Position, IGeoBoundingBox Reference)
 		{
-			if (Reference.LongitudeWrapped)
-				return Position.WestOf(Reference.Max, !Reference.IncludeMax);
+			if (Reference.LongitudeWrapped && !Position.EastOf(Reference.Max, !Reference.IncludeMax))
+				return false;
 			else
 				return Position.WestOf(Reference.Min, !Reference.IncludeMin);
 		}

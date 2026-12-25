@@ -217,5 +217,19 @@
 			Assert.IsFalse(BoundingBox.Contains(OutsidePoint));
 		}
 
+		[TestMethod]
+		[DataRow(175.0, false)]
+		[DataRow(-175.0, false)]
+		[DataRow(0.0, true)]
+		public void Test_16_GeoBoundingBox_LongitudeWrapped_EastWest(double Longitude, bool Outside)
+		{
+			GeoBoundingBox BoundingBox = new(new GeoPosition(-30.0, 170.0), new GeoPosition(30.0, -170.0));
+			GeoPosition Position = new(0.0, Longitude);
+
+			Assert.AreEqual(Outside, Position.EastOf(BoundingBox));
+			Assert.AreEqual(Outside, Position.WestOf(BoundingBox));
+			Assert.AreEqual(!Outside, BoundingBox.Contains(Position));
+		}
+
 	}
 }

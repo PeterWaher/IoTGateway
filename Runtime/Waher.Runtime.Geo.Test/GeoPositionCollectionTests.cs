@@ -1149,5 +1149,89 @@
 			}
 		}
 
+		[TestMethod]
+		public void Test_58_Find_Offset()
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
+			GeoBoundingBox Box = new(new GeoPosition(-90, -180), new GeoPosition(90, 180));
+			List<string> Found = [];
+
+			for (int i = 0; i < 25; i++)
+				Collection.Add(GeoPositionCollectionBenchmarkingTests.RandomPosition());
+
+			foreach (int Count in new int[] { 10, 10, 5, 0 })
+			{
+				GeoSpatialObjectReference[] Page = Collection.Find(Box, Found.Count, 10);
+
+				Assert.HasCount(Count, Page);
+				Found.AddRange(Page.Select(p => p.GeoId));
+			}
+
+			CollectionAssert.AreEqual(Collection.Find(Box).Select(p => p.GeoId).ToList(), Found);
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public void Test_59_Find_LongitudeWrapped(bool IncludeEdges)
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection =
+			[
+				new GeoSpatialObject("Harare", new GeoPosition(-17.8, 31.0)),
+				new GeoSpatialObject("Suva", new GeoPosition(-18.1, 178.4)),
+				new GeoSpatialObject("Apia", new GeoPosition(-13.8, -171.8)),
+				new GeoSpatialObject("Lima", new GeoPosition(-12.0, -77.0)),
+				new GeoSpatialObject("Anadyr", new GeoPosition(64.7, 177.5)),
+				new GeoSpatialObject("PointOnMin", new GeoPosition(-20.0, 170.0)),
+				new GeoSpatialObject("PointOnMax", new GeoPosition(-20.0, -170.0)),
+			];
+
+			GeoBoundingBox Box = new(new GeoPosition(-30.0, 170.0), new GeoPosition(0.0, -170.0), IncludeEdges, IncludeEdges);
+			List<string> Results = [.. Collection.Find(Box).Select(p => p.GeoId)];
+
+			Assert.HasCount(IncludeEdges ? 4 : 2, Results);
+			Assert.Contains("Suva", Results);
+			Assert.Contains("Apia", Results);
+
+			if (IncludeEdges)
+			{
+				Assert.Contains("PointOnMin", Results);
+				Assert.Contains("PointOnMax", Results);
+			}
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Test_60_Find_SameAsContains(bool LongitudeWrapped)
+		{
+			GeoPositionCollection<GeoSpatialObjectReference> Collection = [];
+			int i;
+
+			for (i = 0; i < 1000; i++)
+				Collection.Add(GeoPositionCollectionBenchmarkingTests.RandomPosition());
+
+			for (i = 0; i < 100; i++)
+			{
+				GeoPosition P1 = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
+				GeoPosition P2 = GeoPositionCollectionBenchmarkingTests.RandomPosition().Location;
+				double West = Math.Min(P1.Longitude, P2.Longitude);
+				double East = Math.Max(P1.Longitude, P2.Longitude);
+
+				if (LongitudeWrapped)
+					(West, East) = (East, West);
+
+				GeoBoundingBox Box = new(
+					new GeoPosition(Math.Min(P1.Latitude, P2.Latitude), West),
+					new GeoPosition(Math.Max(P1.Latitude, P2.Latitude), East));
+
+				Assert.AreEqual(LongitudeWrapped, Box.LongitudeWrapped);
+
+				CollectionAssert.AreEquivalent(
+					Collection.Where(p => Box.Contains(p.Location)).Select(p => p.GeoId).ToList(),
+					Collection.Find(Box).Select(p => p.GeoId).ToList());
+			}
+		}
+
 	}
 }

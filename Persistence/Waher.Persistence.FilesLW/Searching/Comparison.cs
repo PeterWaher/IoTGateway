@@ -243,6 +243,55 @@ namespace Waher.Persistence.Files.Searching
 		}
 
 		/// <summary>
+		/// Compares the value of a field in an object with another value. Object IDs are compared in the same way as objects are
+		/// sorted in the file, regardless of how they are represented.
+		/// </summary>
+		/// <param name="FieldValue">Value of field in object.</param>
+		/// <param name="Value">Value to compare with.</param>
+		/// <param name="FieldName">Name of field.</param>
+		/// <param name="Serializer">Serializer of object.</param>
+		/// <returns>
+		/// Negative, if <paramref name="FieldValue"/>&lt;<paramref name="Value"/>.
+		/// Positive, if <paramref name="FieldValue"/>&gt;<paramref name="Value"/>.
+		/// Zero, if <paramref name="FieldValue"/>=<paramref name="Value"/>.
+		/// </returns>
+		internal static int? Compare(object FieldValue, object Value, string FieldName, IObjectSerializer Serializer)
+		{
+			if (Serializer is ObjectSerializer ObjectSerializer &&
+				FieldName == ObjectSerializer.ObjectIdMemberName &&
+				TryGetGuid(FieldValue, out Guid Id1) &&
+				TryGetGuid(Value, out Guid Id2))
+			{
+				return Id1.CompareTo(Id2);
+			}
+			else
+				return Compare(FieldValue, Value);
+		}
+
+		private static bool TryGetGuid(object ObjectId, out Guid Id)
+		{
+			if (ObjectId is Guid Guid)
+			{
+				Id = Guid;
+				return true;
+			}
+			else if (ObjectId is string s)
+				return Guid.TryParse(s, out Id);
+			else if (ObjectId is CaseInsensitiveString cis)
+				return Guid.TryParse(cis.Value, out Id);
+			else if (ObjectId is byte[] Bin && Bin.Length == 16)
+			{
+				Id = new Guid(Bin);
+				return true;
+			}
+			else
+			{
+				Id = Guid.Empty;
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// Increments <paramref name="Value"/> to the smallest value greater than <paramref name="Value"/>.
 		/// </summary>
 		/// <param name="Value">Value</param>

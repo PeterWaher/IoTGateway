@@ -53,7 +53,7 @@ namespace Waher.Persistence.Files.Searching
 				}
 			}
 
-			int? ComparisonResult = Comparison.Compare(Value, this.Value);
+			int? ComparisonResult = Comparison.Compare(Value, this.Value, this.FieldName, Serializer);
 
 			return ComparisonResult.HasValue && ComparisonResult.Value < 0;
 		}

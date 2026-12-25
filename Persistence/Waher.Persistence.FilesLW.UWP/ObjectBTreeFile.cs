@@ -6105,7 +6105,7 @@ namespace Waher.Persistence.Files
 												ChildrenLeft[j - 1] = ChildFilters[j];
 										}
 
-										Rest = new FilterAnd(ChildFilters);
+										Rest = new FilterAnd(ChildrenLeft);
 									}
 
 									ApplicableFilter = this.ConvertFilter(Rest);
@@ -6479,24 +6479,28 @@ namespace Waher.Persistence.Files
 		{
 			object Value = FilterFieldValue.Value;
 			IPrimaryKey PrimaryKey = this.recordHandler.CreateKey();
+			bool IsObjectId;
 
 			if (Value is Guid Guid)
-			{
-				if (!PrimaryKey.Set(Guid))
-					return new Searching.EmptyCursor<T>();
-			}
+				IsObjectId = PrimaryKey.Set(Guid);
 			else if (Value is string s)
-			{
-				if (!PrimaryKey.Set(s))
-					return new Searching.EmptyCursor<T>();
-			}
+				IsObjectId = PrimaryKey.Set(s);
+			else if (Value is CaseInsensitiveString cis)
+				IsObjectId = PrimaryKey.Set(cis.Value);
 			else if (Value is byte[] ba)
-			{
-				if (!PrimaryKey.Set(ba))
-					return new Searching.EmptyCursor<T>();
-			}
+				IsObjectId = PrimaryKey.Set(ba);
 			else
-				return new Searching.EmptyCursor<T>();
+				IsObjectId = false;
+
+			if (!IsObjectId)
+			{
+				// No object can have such an Object ID. Other conditions than equality have to be tested on each object.
+
+				if (FilterFieldValue is FilterFieldEqualTo)
+					return new Searching.EmptyCursor<T>();
+				else
+					return null;
+			}
 
 			if (FilterFieldValue is FilterFieldEqualTo)
 			{

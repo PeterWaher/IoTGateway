@@ -526,6 +526,8 @@ namespace Waher.Persistence.Serialization
 			{
 				if (GenObj.TryGetFieldValue(FieldName, out object Value))
 					return Value;
+				else if (FieldName == this.ObjectIdMemberName && GenObj.ObjectId != Guid.Empty)
+					return GenObj.ObjectId;
 				else
 					return null;
 			}

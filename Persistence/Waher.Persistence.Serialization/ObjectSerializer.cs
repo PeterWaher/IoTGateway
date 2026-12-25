@@ -5543,6 +5543,8 @@ namespace Waher.Persistence.Serialization
 #endif
 				if (this.membersByName.TryGetValue(FieldName, out Member Member))
 					return Task.FromResult<object>(Member.Get(Object));
+				else if (!(this.objectIdMember is null) && FieldName == this.objectIdMember.Name)
+					return Task.FromResult<object>(this.objectIdMember.Get(Object));
 				else
 					return Task.FromResult<object>(null);
 #if COMPILED

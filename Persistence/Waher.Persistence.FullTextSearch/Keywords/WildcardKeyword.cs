@@ -70,12 +70,8 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 				return await base.GetTokenReferences(Process);
 
 			string Preamble = this.Keyword.Substring(0, i);
-			char[] Characters = Preamble.ToCharArray();
-			Characters[i - 1]++;
-			string ToExclusive = new string(Characters);
-
 			ChunkedList<KeyValuePair<string, TokenReferences>> Result = new ChunkedList<KeyValuePair<string, TokenReferences>>();
-			KeyValuePair<string, object>[] Records = await Process.Index.GetEntriesAsync(Preamble, ToExclusive);
+			KeyValuePair<string, object>[] Records = await Process.Index.GetEntriesAsync(Preamble, GetUpperLimit(Preamble));
 
 			foreach (KeyValuePair<string, object> Rec in Records)
 			{

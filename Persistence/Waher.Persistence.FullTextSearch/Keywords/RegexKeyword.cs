@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Persistence.Filters;
@@ -92,11 +93,7 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 			}
 			else
 			{
-				char[] Characters = Preamble.ToCharArray();
-				Characters[Characters.Length - 1]++;
-				string ToExclusive = new string(Characters);
-
-				KeyValuePair<string, object>[] Records = await Process.Index.GetEntriesAsync(Preamble, ToExclusive);
+				KeyValuePair<string, object>[] Records = await Process.Index.GetEntriesAsync(Preamble, GetUpperLimit(Preamble));
 
 				foreach (KeyValuePair<string, object> Rec in Records)
 				{
@@ -107,6 +104,31 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Gets an upper limit for all tokens that begin with a given prefix.
+		/// </summary>
+		/// <param name="Prefix">Prefix. Cannot be empty.</param>
+		/// <returns>Exclusive upper limit, or null if there is none.</returns>
+		internal static string GetUpperLimit(string Prefix)
+		{
+			// Tokens are sorted by the rules of the current culture, not by character codes. ({ is sorted before a, for example,
+			// even though it follows z in Unicode.) U+FFFF is defined to be sorted after all other characters. On UWP, U+FA6C is.
+
+			string Limit = Prefix + "\uFFFF\uFA6C";
+
+			// Some cultures sort pairs of characters as separate letters, after all other strings beginning with the first of them.
+			// (Examples: aa in Danish and Norwegian, ch in Czech.) If the prefix can end inside such a pair, the limit of a shorter
+			// prefix is used.
+
+			foreach (char ch in "abcdefghijklmnopqrstuvwxyz'ħž")
+			{
+				if (string.Compare(Prefix + ch, Limit, StringComparison.CurrentCulture) >= 0)
+					return Prefix.Length == 1 ? null : GetUpperLimit(Prefix.Substring(0, Prefix.Length - 1));
+			}
+
+			return Limit;
 		}
 	}
 }

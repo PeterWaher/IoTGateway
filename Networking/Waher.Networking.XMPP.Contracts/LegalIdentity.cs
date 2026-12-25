@@ -206,8 +206,12 @@ namespace Waher.Networking.XMPP.Contracts
 		/// </summary>
 		/// <param name="Xml">XML representation</param>
 		/// <returns>Legal identity</returns>
+		/// <exception cref="XmlNestingDepthException">If elements are nested too deeply.</exception>
 		public static LegalIdentity Parse(XmlElement Xml)
 		{
+			if (XML.IsNestedTooDeeply(Xml))		// The InnerText property is recursive.
+				throw new XmlNestingDepthException();
+
 			List<Property> Properties = new List<Property>();
 			List<Attachment> Attachments = new List<Attachment>();
 			LegalIdentity Result = new LegalIdentity()

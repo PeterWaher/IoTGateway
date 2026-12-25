@@ -496,6 +496,14 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <returns>Parsed contract (or null if it contains errors and <paramref name="ExceptionIfError"/> is false).</returns>
 		public static async Task<ParsedContract> Parse(XmlElement Xml, ContractsClient Client, bool ExceptionIfError)
 		{
+			if (XML.IsNestedTooDeeply(Xml))		// Human-readable text is parsed recursively.
+			{
+				if (ExceptionIfError)
+					throw new XmlNestingDepthException();
+				else
+					return null;
+			}
+
 			bool HasVisibility = false;
 			Contract Result = new Contract()
 			{
@@ -1411,8 +1419,18 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="Xml">XML element to normalize</param>
 		/// <param name="Output">Normalized XML will be output here</param>
 		/// <param name="CurrentNamespace">Namespace at the encapsulating entity.</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels.</exception>
 		public static void NormalizeXml(XmlElement Xml, StringBuilder Output, string CurrentNamespace)
 		{
+			NormalizeXml(Xml, Output, CurrentNamespace, 0);
+		}
+
+		private static void NormalizeXml(XmlElement Xml, StringBuilder Output, string CurrentNamespace, int Depth)
+		{
+			if (Depth >= Expression.MaxNestingDepth)
+				throw new XmlNestingDepthException();
+
 			Output.Append('<');
 
 			SortedDictionary<string, string> Attributes = null;
@@ -1463,7 +1481,7 @@ namespace Waher.Networking.XMPP.Contracts
 						Output.Append('>');
 					}
 
-					NormalizeXml(E, Output, CurrentNamespace);
+					NormalizeXml(E, Output, CurrentNamespace, Depth + 1);
 				}
 				else if (N is XmlText || N is XmlCDataSection || N is XmlSignificantWhitespace)
 				{

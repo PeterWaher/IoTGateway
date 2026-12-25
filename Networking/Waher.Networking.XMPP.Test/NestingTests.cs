@@ -136,6 +136,65 @@ namespace Waher.Networking.XMPP.Test
 			}
 		}
 
+		[TestMethod]
+		public async Task Test_04_ParseContract()
+		{
+			const int LevelsOutside = 4;	// Contract, human readable text, paragraph and text.
+
+			static XmlDocument LoadContract(int Levels)
+			{
+				XmlDocument Doc = new();
+
+				Doc.LoadXml("<contract xmlns='" + ContractsClient.NamespaceSmartContractsCurrent +		// Does not check nesting.
+					"' visibility='Public' duration='P1Y' archiveReq='P1Y' archiveOpt='P1Y' canActAsTemplate='false'>" +
+					"<Nop xmlns='urn:example'/><parts><open/></parts><humanReadableText xml:lang='en'><paragraph>" +
+					Nest("<bold>", "<text>x</text>", "</bold>", Levels) + "</paragraph></humanReadableText></contract>");
+
+				return Doc;
+			}
+
+			XmlDocument Doc = LoadContract(Expression.MaxNestingDepth - LevelsOutside);
+			ParsedContract Parsed = await Contract.Parse(Doc.DocumentElement, null, false);
+
+			Assert.IsNotNull(Parsed);
+			Assert.HasCount(1, Parsed.Contract.ForHumans);
+			Assert.IsNotNull(await Contract.Parse(Doc.DocumentElement, null, true));
+			Assert.IsNotNull(await Contract.Parse(Doc, null));
+
+			foreach (int Levels in new int[] { Expression.MaxNestingDepth - LevelsOutside + 1, Many })
+			{
+				Doc = LoadContract(Levels);
+
+				Assert.IsNull(await Contract.Parse(Doc.DocumentElement, null, false));
+				await Assert.ThrowsExactlyAsync<XmlNestingDepthException>(() => Contract.Parse(Doc.DocumentElement, null, true));
+				await Assert.ThrowsExactlyAsync<XmlNestingDepthException>(() => Contract.Parse(Doc, null));
+			}
+		}
+
+		[TestMethod]
+		[DataRow("clientSignature")]
+		[DataRow("serverSignature")]
+		public void Test_05_ParseIdentity(string Element)
+		{
+			XmlElement LoadIdentity(int Levels)
+			{
+				XmlDocument Doc = new();
+
+				Doc.LoadXml("<identity xmlns='" + ContractsClient.NamespaceLegalIdentitiesCurrent + "' id='1'><" + Element + ">" +
+					Nest("<a>", "AQID", "</a>", Levels) + "</" + Element + "></identity>");		// Does not check nesting.
+
+				return Doc.DocumentElement;
+			}
+
+			LegalIdentity Identity = LegalIdentity.Parse(LoadIdentity(Expression.MaxNestingDepth - 2));
+
+			Assert.AreEqual("1", Identity.Id);
+			CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, Element == "clientSignature" ? Identity.ClientSignature : Identity.ServerSignature);
+
+			foreach (int Levels in new int[] { Expression.MaxNestingDepth - 1, Many })
+				Assert.ThrowsExactly<XmlNestingDepthException>(() => LegalIdentity.Parse(LoadIdentity(Levels)));
+		}
+
 		private static async Task Send(NetworkStream Stream, string Xml)
 		{
 			await Stream.WriteAsync(Encoding.UTF8.GetBytes(Xml));

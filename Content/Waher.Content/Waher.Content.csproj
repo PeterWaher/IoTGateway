@@ -17,9 +17,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>internet content data type encoding decoding extensible</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>3.6.5</AssemblyVersion>
-    <FileVersion>3.6.5</FileVersion>
-    <Version>3.6.5</Version>
+    <AssemblyVersion>3.6.6</AssemblyVersion>
+    <FileVersion>3.6.6</FileVersion>
+    <Version>3.6.6</Version>
     <PackageIconUrl />
     <FileUpgradeFlags>40</FileUpgradeFlags>
     <UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Content\Waher.Content\</UpgradeBackupLocation>

@@ -108,17 +108,17 @@ namespace Waher.Mcp.Models.Model
 		/// Sets the arguments of the input.
 		/// </summary>
 		/// <param name="Variables">Variables</param>
-		/// <param name="Parameters">Parameters</param>
+		/// <param name="Parameters">Parameters. The special arguments, processed by <see cref="McpVariables"/>, come first.</param>
 		public void SetArguments(McpVariables Variables, object?[] Parameters)
 		{
-			int c = Parameters.Length;
+			int c = Parameters.Length - McpVariables.NrSpecialArguments;
 			int i;
 
 			if (c > this.arguments.Length)
 				throw new ArgumentException("Too many parameters.", nameof(Parameters));
 
 			for (i = 0; i < c; i++)
-				this.arguments[i].SetArgument(Variables, Parameters[i]);
+				this.arguments[i].SetArgument(Variables, Parameters[i + McpVariables.NrSpecialArguments]);
 		}
 	}
 }

@@ -4,17 +4,32 @@ using Waher.Networking.HTTP.JsonRpc.Methods;
 
 namespace Waher.Mcp.Models.Model
 {
+	/// <summary>
+	/// Information about a special parameter, whose value is provided by the server, and not by the client.
+	/// </summary>
 	internal class SpecialParameterInfo : IProtectedParameterInfo
 	{
 		private readonly Type type;
 		private readonly string name;
 		private readonly int position;
+		private readonly bool isMetaData;
+		private readonly bool isId;
 
-		public SpecialParameterInfo(Type Type, string Name, int Position)
+		/// <summary>
+		/// Information about a special parameter, whose value is provided by the server, and not by the client.
+		/// </summary>
+		/// <param name="Type">Type of parameter.</param>
+		/// <param name="Name">Name of parameter.</param>
+		/// <param name="Position">Position of parameter.</param>
+		/// <param name="IsMetaData">If the parameter contains the meta-data of the request.</param>
+		/// <param name="IsId">If the parameter contains the ID of the request.</param>
+		public SpecialParameterInfo(Type Type, string Name, int Position, bool IsMetaData = false, bool IsId = false)
 		{
 			this.type = Type;
 			this.name = Name;
 			this.position = Position;
+			this.isMetaData = IsMetaData;
+			this.isId = IsId;
 		}
 
 		public string Name => this.name;
@@ -23,8 +38,8 @@ namespace Waher.Mcp.Models.Model
 		public bool IsOptional => false;
 		public bool HasDefaultValue => false;
 		public object? DefaultValue => null;
-		public bool IsMetaDataArgument => false;
-		public bool IsIdArgument => false;
+		public bool IsMetaDataArgument => this.isMetaData;
+		public bool IsIdArgument => this.isId;
 
 		public KeyValuePair<bool, string>[] GetDocumentation()
 		{

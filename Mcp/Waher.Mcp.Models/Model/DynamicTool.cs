@@ -262,8 +262,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of required privileges, or null if none.</returns>
 		public string[]? GetRequiredPrivileges()
 		{
-			// TODO: Privileges
-			return null;
+			return this.RequiredPrivileges.Length == 0 ? null : this.RequiredPrivileges;
 		}
 
 		/// <summary>

@@ -40,8 +40,8 @@ namespace Waher.Mcp.Models.Model
 			if (c > 2 && Arguments![2] is HttpResponse Response)
 				this.Response = Response;
 
-			if (c > 3 && Arguments![3] is string Id)
-				this.Id = Id;
+			if (c > 3 && !(Arguments![3] is null))
+				this.Id = Arguments[3]!.ToString();     // IDs can be strings or numbers.
 
 			if (c > 4 && Arguments![4] is Dictionary<string, object?> MetaData)
 				this.MetaData = MetaData;
@@ -83,7 +83,8 @@ namespace Waher.Mcp.Models.Model
 		public Dictionary<string, object?>? MetaData { get; }
 
 		/// <summary>
-		/// Sets parameter information for special arguments.
+		/// Sets parameter information for special arguments. These are provided by the server when the tool or prompt is called. They
+		/// are neither shown to clients, nor can they be provided by clients.
 		/// </summary>
 		/// <param name="Parameters">Parameter information</param>
 		internal static void SetSpecialArguments(IProtectedParameterInfo[] Parameters)
@@ -91,8 +92,8 @@ namespace Waher.Mcp.Models.Model
 			Parameters[0] = new SpecialParameterInfo(typeof(IJsonRpcCall), "JsonRpcCall", 0);
 			Parameters[1] = new SpecialParameterInfo(typeof(HttpRequest), "HttpRequest", 1);
 			Parameters[2] = new SpecialParameterInfo(typeof(HttpResponse), "HttpResponse", 2);
-			Parameters[3] = new SpecialParameterInfo(typeof(string), "JsonRpcId", 3);
-			Parameters[4] = new SpecialParameterInfo(typeof(Dictionary<string, object?>), "JsonRpcMetaData", 4);
+			Parameters[3] = new SpecialParameterInfo(typeof(object), "JsonRpcId", 3, false, true);
+			Parameters[4] = new SpecialParameterInfo(typeof(Dictionary<string, object?>), "JsonRpcMetaData", 4, true, false);
 		}
 
 		/// <summary>

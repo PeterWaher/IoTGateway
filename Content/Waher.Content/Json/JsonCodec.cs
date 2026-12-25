@@ -145,7 +145,11 @@ namespace Waher.Content.Json
             else if (ContentType.StartsWith("application/") && ContentType.EndsWith("+json"))
             {
                 FileExtension = ContentType.Substring(12, ContentType.Length - 5 - 12);
-                return true;
+                if (Files.IsSafeName(FileExtension))
+                    return true;
+
+                FileExtension = string.Empty;
+                return false;
             }
             else
             {

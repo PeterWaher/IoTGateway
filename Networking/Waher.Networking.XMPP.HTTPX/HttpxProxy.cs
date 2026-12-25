@@ -18,6 +18,7 @@ namespace Waher.Networking.XMPP.HTTPX
 		IHttpTraceMethod, IHttpDeleteMethod
 	{
 		private readonly XmppClient defaultXmppClient;
+		private readonly HttpAuthenticationScheme[] authenticationSchemes;
 		private HttpxClient httpxClient;
 		private XmppServerlessMessaging serverlessMessaging;
 		private IHttpxCache httpxCache;
@@ -58,11 +59,30 @@ namespace Waher.Networking.XMPP.HTTPX
 		/// <param name="ServerlessMessaging">Serverless messaging manager.</param>
 		/// <param name="HttpxCache">HTTPX cache object.</param>
 		public HttpxProxy(string ResourceName, XmppClient DefaultXmppClient, int MaxChunkSize, XmppServerlessMessaging ServerlessMessaging,
-			IHttpxCache HttpxCache) : base(ResourceName)
+			IHttpxCache HttpxCache)
+			: this(ResourceName, DefaultXmppClient, MaxChunkSize, ServerlessMessaging, HttpxCache, null)
+		{
+		}
+
+		/// <summary>
+		/// Implements a Proxy resource that allows Web clients to fetch HTTP-based resources over HTTPX.
+		/// </summary>
+		/// <param name="ResourceName">Resource name of proxy resource.</param>
+		/// <param name="DefaultXmppClient">Default XMPP client.</param>
+		/// <param name="MaxChunkSize">Max Chunk Size to use.</param>
+		/// <param name="ServerlessMessaging">Serverless messaging manager.</param>
+		/// <param name="HttpxCache">HTTPX cache object.</param>
+		/// <param name="AuthenticationSchemes">Authentication schemes used to authenticate users that make requests that can change
+		/// something, i.e. requests that use any other method than GET, HEAD or OPTIONS. The proxy makes all requests in the name of
+		/// <paramref name="DefaultXmppClient"/>. If no authentication schemes are provided, anyone that can access the web server can
+		/// make such requests.</param>
+		public HttpxProxy(string ResourceName, XmppClient DefaultXmppClient, int MaxChunkSize, XmppServerlessMessaging ServerlessMessaging,
+			IHttpxCache HttpxCache, params HttpAuthenticationScheme[] AuthenticationSchemes) : base(ResourceName)
 		{
 			this.defaultXmppClient = DefaultXmppClient;
 			this.serverlessMessaging = ServerlessMessaging;
 			this.httpxCache = HttpxCache;
+			this.authenticationSchemes = AuthenticationSchemes;
 
 			this.httpxClient = new HttpxClient(this.defaultXmppClient, MaxChunkSize)
 			{
@@ -189,6 +209,34 @@ namespace Waher.Networking.XMPP.HTTPX
 			get
 			{
 				return false;
+			}
+		}
+
+		/// <summary>
+		/// If users have to log in to the proxy, to make requests that can change something.
+		/// </summary>
+		private bool HasAuthenticationSchemes => (this.authenticationSchemes?.Length ?? 0) > 0;
+
+		/// <summary>
+		/// Any authentication schemes used to authenticate users before access is granted to the corresponding resource. Content published
+		/// by contacts can be read without logging in, since it can be included in public pages. All other requests can make contacts do
+		/// something, and are made in the name of the XMPP client, not in the name of the user.
+		/// </summary>
+		/// <param name="Request">Current request</param>
+		/// <returns>Array of authentication schemes (possibly empty) available for
+		/// authenticating the user making the request. If no default authentication
+		/// is to be performed, null can be returned.</returns>
+		public override HttpAuthenticationScheme[] GetAuthenticationSchemes(HttpRequest Request)
+		{
+			switch (Request.Header.Method)
+			{
+				case "GET":
+				case "HEAD":
+				case "OPTIONS":
+					return null;
+
+				default:
+					return this.authenticationSchemes;
 			}
 		}
 
@@ -415,6 +463,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			HttpRequest Request, HttpResponse Response)
 		{
 			LinkedList<HttpField> Headers = new LinkedList<HttpField>();
+			bool HideLogin = this.HasAuthenticationSchemes;
 
 			foreach (HttpField Header in Request.Header)
 			{
@@ -427,6 +476,14 @@ namespace Waher.Networking.XMPP.HTTPX
 					case "cookie":
 					case "set-cookie":
 						// Do not forward cookies.
+						break;
+
+					case "authorization":
+					case "proxy-authorization":
+						// Users log in to the proxy using these headers. Browsers then send them with all requests, also when no login is
+						// required. They must not be sent to the contact.
+						if (!HideLogin)
+							Headers.AddLast(Header);
 						break;
 
 					default:
@@ -718,7 +775,13 @@ namespace Waher.Networking.XMPP.HTTPX
 		/// <exception cref="HttpException">If an error occurred when processing the method.</exception>
 		public override Task OPTIONS(HttpRequest Request, HttpResponse Response)
 		{
-			return this.Request("OPTIONS", Request, Response);
+			// The login is made by the proxy, not by the contact. The proxy therefore answers questions about what is permitted. Browsers ask
+			// such questions (CORS), before pages on other sites are permitted to log in.
+
+			if (this.HasAuthenticationSchemes)
+				return base.OPTIONS(Request, Response);
+			else
+				return this.Request("OPTIONS", Request, Response);
 		}
 
 		/// <summary>

@@ -42,6 +42,7 @@ namespace Waher.Script.Test
 				typeof(Duration).Assembly,
 				typeof(Waher.Persistence.FullTextSearch.Search).Assembly,
 				typeof(FullTextSearch.Functions.Search).Assembly,
+				typeof(Waher.Runtime.Settings.RuntimeSettings).Assembly,
 				typeof(Threading.Functions.Sleep).Assembly,
 				typeof(Waher.Content.Semantic.RdfDocument).Assembly,
 				typeof(XmlFileLedger).Assembly);

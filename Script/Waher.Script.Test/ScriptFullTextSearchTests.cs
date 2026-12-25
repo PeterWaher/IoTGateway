@@ -204,6 +204,26 @@ namespace Waher.Script.Test
 			Assert.AreEqual(c + 1, ResultSet.Length);
 		}
 
+		[TestMethod]
+		[Priority(15)]
+		public async Task Test_15_Reindex_Search_2()
+		{
+			int NrFound = await Count("Search('TestIndex','+Kilroy',false)");
+			Assert.IsTrue(NrFound > 0);
+
+			await (await Database.GetDictionary("TestIndex")).ClearAsync();
+			Assert.AreEqual(0, await Count("Search('TestIndex','Kilroy',false)"));
+
+			double NrObjects = (double)await Test("ReindexFts()");
+			Assert.IsTrue(NrObjects >= NrFound, "Only " + NrObjects.ToString() + " objects reindexed. Expected at least " + NrFound.ToString() + ".");
+			Assert.AreEqual(NrFound, await Count("Search('TestIndex','Kilroy',false)"));
+		}
+
+		private static async Task<int> Count(string Script)
+		{
+			return ((Array)await Test(Script)).Length;
+		}
+
 		private static async Task<object> Test(string Script)
 		{
 			Variables v = new();

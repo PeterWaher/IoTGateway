@@ -224,7 +224,7 @@ namespace Waher.Networking.HTTP.OAuth
 						{
 							foreach (string RedirectUri in RedirectUris)
 							{
-								if (!Uri.TryCreate(RedirectUri, UriKind.Absolute, out Uri Parsed) ||
+								if (!TryParseRedirectUri(RedirectUri, out Uri? Parsed) ||
 									!string.IsNullOrEmpty(Parsed.Fragment) ||
 									!string.IsNullOrEmpty(Parsed.Query))
 								{
@@ -264,6 +264,12 @@ namespace Waher.Networking.HTTP.OAuth
 
 					case "contacts":
 						Contacts = ToStrings(P.Value);
+
+						if (!(Contacts is null) && Array.Exists(Contacts, ContainsControlCharacters))
+						{
+							await BadRequest(Response, "invalid_client_metadata", "Invalid contacts.");
+							return null;
+						}
 						break;
 
 					case "token_endpoint_auth_method":
@@ -280,6 +286,12 @@ namespace Waher.Networking.HTTP.OAuth
 
 					case "client_name":
 						ClientName = P.Value?.ToString();
+
+						if (!(ClientName is null) && ContainsControlCharacters(ClientName))
+						{
+							await BadRequest(Response, "invalid_client_metadata", "Invalid client_name.");
+							return null;
+						}
 						break;
 
 					case "software_id":

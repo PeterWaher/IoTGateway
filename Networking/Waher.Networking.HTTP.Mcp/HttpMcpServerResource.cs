@@ -480,10 +480,10 @@ namespace Waher.Networking.HTTP.Mcp
 				?? string.Empty;
 
 			Markdown.Append("<form id='InputForm' action='");
-			Markdown.Append(Request.Header.GetURL(false, false));
+			Markdown.Append(PageEncoder.EncodeAttribute(Request.Header.GetURL(false, false)));
 			Markdown.AppendLine("' method='post' enctype='multipart/form-data'>");
 			Markdown.Append("<input type='hidden' name='_p_' value='");
-			Markdown.Append(XML.HtmlAttributeEncode(ParametersToken));
+			Markdown.Append(PageEncoder.EncodeAttribute(ParametersToken));
 			Markdown.AppendLine("'/>");
 			Markdown.AppendLine("<input type='hidden' id='_r_' name='_r_' value=''/>");
 			Markdown.AppendLine();
@@ -491,6 +491,7 @@ namespace Waher.Networking.HTTP.Mcp
 			Type T = ClientRequest.Tag!.GetType();
 			McpParameterAttribute? ParameterInfo;
 			Dictionary<string, string> InputAttributes = new Dictionary<string, string>();
+			Dictionary<string, string> TextAreas = new Dictionary<string, string>();
 			Type ValueType;
 			string s;
 			object Value;
@@ -619,7 +620,7 @@ namespace Waher.Networking.HTTP.Mcp
 							Input.Append(' ');
 							Input.Append(P.Key);
 							Input.Append("=\"");
-							Input.Append(XML.HtmlAttributeEncode(P.Value));
+							Input.Append(PageEncoder.EncodeAttribute(P.Value));
 							Input.Append('"');
 						}
 
@@ -628,7 +629,7 @@ namespace Waher.Networking.HTTP.Mcp
 						foreach (McpEnumValueAttribute Option in Options)
 						{
 							Input.Append("<option value=\"");
-							Input.Append(XML.HtmlAttributeEncode(Option.Value.ToString()));
+							Input.Append(PageEncoder.EncodeAttribute(Option.Value.ToString()));
 
 							if (!(EnumValue is null) && Option.Value.Equals(EnumValue))
 								Input.Append("\" selected=\"selected");
@@ -652,29 +653,20 @@ namespace Waher.Networking.HTTP.Mcp
 						Input.Append(' ');
 						Input.Append(P.Key);
 						Input.Append("=\"");
-						Input.Append(XML.HtmlAttributeEncode(P.Value));
+						Input.Append(PageEncoder.EncodeAttribute(P.Value));
 						Input.Append('"');
 					}
 
 					Input.Append(">");
 
-					if (Value is string[] Rows)
-					{
-						bool First = true;
+					// The Markdown syntax has no means of encoding the contents of a text area. The contents are inserted 
+					// when the page has been converted to HTML.
 
-						foreach (string Row in Rows)
-						{
-							if (First)
-								First = false;
-							else
-								Input.AppendLine();
+					string Placeholder = Guid.NewGuid().ToString("N");
 
-							Input.Append(Row);
-						}
-					}
-					else
-						Input.Append(Value.ToString());
+					TextAreas[Placeholder] = Value is string[] Rows ? string.Join("\r\n", Rows) : Value.ToString();
 
+					Input.Append(Placeholder);
 					Input.AppendLine("</textarea>");
 				}
 				else
@@ -686,7 +678,7 @@ namespace Waher.Networking.HTTP.Mcp
 						Input.Append(' ');
 						Input.Append(P.Key);
 						Input.Append("=\"");
-						Input.Append(XML.HtmlAttributeEncode(P.Value));
+						Input.Append(PageEncoder.EncodeAttribute(P.Value));
 						Input.Append('"');
 					}
 
@@ -716,7 +708,7 @@ namespace Waher.Networking.HTTP.Mcp
 			Markdown.AppendLine("</form>");
 			Markdown.AppendLine();
 
-			return await ReturnHtml(Response, Markdown.ToString());
+			return await ReturnHtml(Response, Markdown.ToString(), TextAreas);
 		}
 
 		/// <summary>
@@ -787,7 +779,8 @@ namespace Waher.Networking.HTTP.Mcp
 			return await ReturnHtml(Response, Markdown.ToString());
 		}
 
-		private static async Task<HtmlDocument> ReturnHtml(HttpResponse Response, string Markdown)
+		private static async Task<HtmlDocument> ReturnHtml(HttpResponse Response, string Markdown,
+			Dictionary<string, string>? TextAreas = null)
 		{
 			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown,
 				new MarkdownSettings()
@@ -796,6 +789,12 @@ namespace Waher.Networking.HTTP.Mcp
 				});
 
 			string Html = await Doc.GenerateHTML();
+
+			if (!(TextAreas is null))
+			{
+				foreach (KeyValuePair<string, string> P in TextAreas)
+					Html = Html.Replace(P.Key, XML.HtmlValueEncode(P.Value));
+			}
 
 			Response.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
 			Response.SetHeader("Pragma", "no-cache");
@@ -2669,9 +2668,9 @@ namespace Waher.Networking.HTTP.Mcp
 			Markdown.AppendLine("-----------------------");
 			Markdown.AppendLine();
 			Markdown.Append("This [MCP Server](https://modelcontextprotocol.io/specification/2025-11-25) ");
-			Markdown.AppendLine("is accessible on this endpoint: `");
-			Markdown.Append(Request.Header.GetURL(false, false));
-			Markdown.AppendLine("`");
+			Markdown.Append("is accessible on this endpoint: <code>");
+			Markdown.Append(PageEncoder.EncodeText(Request.Header.GetURL(false, false)));
+			Markdown.AppendLine("</code>");
 			Markdown.AppendLine();
 
 			if (this.hasScopes)

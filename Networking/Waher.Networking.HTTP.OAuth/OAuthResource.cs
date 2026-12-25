@@ -320,6 +320,45 @@ namespace Waher.Networking.HTTP.OAuth
 		}
 
 		/// <summary>
+		/// Tries to parse a redirection URI. Only characters that can be part of a URI, as defined in
+		/// RFC 3986, are accepted. The <see cref="Uri"/> class accepts others, such as line breaks and
+		/// characters that are replaced by others when the URI is sent in a header.
+		/// </summary>
+		/// <param name="RedirectUri">String representation of redirection URI.</param>
+		/// <param name="ParsedUri">Parsed URI, if valid.</param>
+		/// <returns>If the redirection URI is valid.</returns>
+		protected static bool TryParseRedirectUri(string RedirectUri,
+			[NotNullWhen(true)] out Uri? ParsedUri)
+		{
+			foreach (char ch in RedirectUri)
+			{
+				if (!PageEncoder.IsUriCharacter(ch))
+				{
+					ParsedUri = null;
+					return false;
+				}
+			}
+
+			return Uri.TryCreate(RedirectUri, UriKind.Absolute, out ParsedUri);
+		}
+
+		/// <summary>
+		/// Checks if a string contains control characters, such as line breaks.
+		/// </summary>
+		/// <param name="Value">String to check.</param>
+		/// <returns>If the string contains control characters.</returns>
+		protected static bool ContainsControlCharacters(string Value)
+		{
+			foreach (char ch in Value)
+			{
+				if (char.IsControl(ch))
+					return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		/// Checks if a user has the privileges associated with a set of scopes.
 		/// </summary>
 		/// <param name="Scopes">A space-separated list of scopes.</param>

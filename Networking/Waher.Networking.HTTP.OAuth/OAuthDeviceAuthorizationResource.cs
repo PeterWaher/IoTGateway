@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Html;
 using Waher.Content.Markdown;
-using Waher.Content.Xml;
 using Waher.Networking.HTTP.Authentication;
 using Waher.Networking.HTTP.OAuth.Interfaces;
 using Waher.Runtime.Cache;
@@ -282,7 +281,7 @@ namespace Waher.Networking.HTTP.OAuth
 				sb.Append(UserCode);
 
 				sb.Append("&client_id=");
-				sb.Append(ClientId);
+				sb.Append(Uri.EscapeDataString(ClientId));
 
 				string VerificationUrlComplete = sb.ToString();
 
@@ -386,9 +385,9 @@ namespace Waher.Networking.HTTP.OAuth
 
 			if (!string.IsNullOrEmpty(ClientId))
 			{
-				Markdown.Append(" with ID `");
-				Markdown.Append(ClientId);
-				Markdown.Append("`");
+				Markdown.Append(" with ID <code>");
+				Markdown.Append(PageEncoder.EncodeText(ClientId));
+				Markdown.Append("</code>");
 			}
 
 			Markdown.Append(" is requesting authorization to connect. As its registered ");
@@ -408,7 +407,7 @@ namespace Waher.Networking.HTTP.OAuth
 					new KeyValuePair<string, object>("client_id", ClientId));
 
 				Markdown.Append("<input type='hidden' name='p' value='");
-				Markdown.Append(XML.HtmlAttributeEncode(ParametersToken));
+				Markdown.Append(PageEncoder.EncodeAttribute(ParametersToken));
 				Markdown.AppendLine("'/>");
 				Markdown.AppendLine();
 				Markdown.AppendLine("<p>");
@@ -418,7 +417,7 @@ namespace Waher.Networking.HTTP.OAuth
 				if (!string.IsNullOrEmpty(UserCode))
 				{
 					Markdown.Append("' value='");
-					Markdown.Append(XML.HtmlAttributeEncode(UserCode));
+					Markdown.Append(PageEncoder.EncodeAttribute(UserCode));
 				}
 
 				Markdown.AppendLine("'/>");
@@ -451,7 +450,7 @@ namespace Waher.Networking.HTTP.OAuth
 				if (!string.IsNullOrEmpty(UserName))
 				{
 					Markdown.Append("' value='");
-					Markdown.Append(XML.HtmlAttributeEncode(UserName));
+					Markdown.Append(PageEncoder.EncodeAttribute(UserName));
 				}
 				Markdown.AppendLine("'/>");
 				Markdown.AppendLine("</p>");
@@ -469,7 +468,7 @@ namespace Waher.Networking.HTTP.OAuth
 			{
 				Markdown.AppendLine("<p>");
 				Markdown.Append("<strong id='errorMessage'>");
-				Markdown.Append(XML.HtmlValueEncode(ErrorMessage));
+				Markdown.Append(PageEncoder.EncodeText(ErrorMessage));
 				Markdown.AppendLine("</strong>");
 				Markdown.AppendLine("</p>");
 				Markdown.AppendLine();

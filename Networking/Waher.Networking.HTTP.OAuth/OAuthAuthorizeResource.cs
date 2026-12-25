@@ -6,7 +6,6 @@ using System.Web;
 using Waher.Content;
 using Waher.Content.Html;
 using Waher.Content.Markdown;
-using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.HTTP.Authentication;
 using Waher.Networking.HTTP.OAuth.Clients;
@@ -31,6 +30,9 @@ namespace Waher.Networking.HTTP.OAuth
 		/// Default authorize resource path: /oauth/authorize
 		/// </summary>
 		public const string DefaultResourcePath = "/oauth/authorize";
+
+		private static readonly string[] webSchemes = new string[] { "https", "http" };
+		private static readonly string[] contactSchemes = new string[] { "mailto", "tel", "https", "http" };
 
 		/// <summary>
 		/// OAUTH authorize resource, as defined in RFC 6749.
@@ -131,7 +133,7 @@ namespace Waher.Networking.HTTP.OAuth
 						return;
 					}
 
-					if (!Uri.TryCreate(RedirectUri, UriKind.Absolute, out Uri? RedirectUri2))
+					if (!TryParseRedirectUri(RedirectUri, out Uri? RedirectUri2))
 					{
 						await BadRequest(Response, "invalid_redirect_uri",
 							"Invalid redirection URI.");
@@ -296,21 +298,24 @@ namespace Waher.Networking.HTTP.OAuth
 			Markdown.AppendLine("========");
 			Markdown.AppendLine();
 
-			int i = RedirectUri.IndexOf("://");
 			string? Host = null;
 			string? Origin = null;
 
-			if (i > 0)
+			// Note: The host is taken from the parsed URI. The user information part of the URI can
+			// contain any text, for instance the name of another host.
+
+			if (TryParseRedirectUri(RedirectUri, out Uri? ParsedUri) &&
+				!string.IsNullOrEmpty(ParsedUri.Host))
 			{
-				int j = RedirectUri.IndexOf('/', i + 3);
-				if (j > i)
-				{
-					Host = RedirectUri.Substring(i + 3, j - i - 3);
-					Origin = RedirectUri[..j];
-				}
+				Host = ParsedUri.Authority;
+				Origin = ParsedUri.Scheme + "://" + (ParsedUri.HostNameType == UriHostNameType.IPv6 ?
+					ParsedUri.Host : ParsedUri.IdnHost);
+
+				if (!ParsedUri.IsDefaultPort)
+					Origin += ":" + ParsedUri.Port.ToString();
 			}
 
-			i = RedirectUri.IndexOf('?');
+			int i = RedirectUri.IndexOf('?');
 			OAuthRedirectUri? RegisteredUri = await Database.FindFirstIgnoreRest<OAuthRedirectUri>(
 				new FilterFieldEqualTo("Uri", i > 0 ? RedirectUri[..i] : RedirectUri));
 			OAuthClientInformation? ClientInfo = RegisteredUri is null ? null :
@@ -319,29 +324,31 @@ namespace Waher.Networking.HTTP.OAuth
 
 			if (!(ClientInfo is null))
 			{
-				if (!string.IsNullOrEmpty(ClientInfo.LogoUri))
+				if (PageEncoder.TryEncodeLink(ClientInfo.LogoUri, out string? LogoLink, webSchemes))
 				{
 					Markdown.Append("![](");
-					Markdown.Append(ClientInfo.LogoUri);
+					Markdown.Append(LogoLink);
 					Markdown.AppendLine(")");
 				}
 
 				Markdown.AppendLine();
 
-				if (!string.IsNullOrEmpty(ClientInfo.ClientName))
+				if (!string.IsNullOrWhiteSpace(ClientInfo.ClientName))
 				{
-					if (!string.IsNullOrEmpty(ClientInfo.ClientUri))
+					string ClientName = PageEncoder.EncodeText(ClientInfo.ClientName.Trim());
+
+					if (PageEncoder.TryEncodeLink(ClientInfo.ClientUri, out string? ClientLink, webSchemes))
 					{
 						Markdown.Append("You have been requested to log in by [*");
-						Markdown.Append(ClientInfo.ClientName);
+						Markdown.Append(ClientName);
 						Markdown.Append("*](");
-						Markdown.Append(ClientInfo.ClientUri);
+						Markdown.Append(ClientLink);
 						Markdown.Append("). ");
 					}
 					else
 					{
 						Markdown.Append("You have been requested to log in by *");
-						Markdown.Append(ClientInfo.ClientName);
+						Markdown.Append(ClientName);
 						Markdown.Append("*. ");
 					}
 				}
@@ -352,9 +359,9 @@ namespace Waher.Networking.HTTP.OAuth
 			else if (!string.IsNullOrEmpty(Host))
 			{
 				Markdown.Append("You have been requested to log in by an **unregistered** ");
-				Markdown.Append("remote service at `");
-				Markdown.Append(Host);
-				Markdown.Append("`. ");
+				Markdown.Append("remote service at <code>");
+				Markdown.Append(PageEncoder.EncodeText(Host));
+				Markdown.Append("</code>. ");
 			}
 			else
 			{
@@ -377,7 +384,7 @@ namespace Waher.Networking.HTTP.OAuth
 			Markdown.Append(this.ResourceName);
 			Markdown.Append("' method='post'>");
 			Markdown.Append("<input type='hidden' name='p' value='");
-			Markdown.Append(XML.HtmlAttributeEncode(ParametersToken));
+			Markdown.Append(PageEncoder.EncodeAttribute(ParametersToken));
 			Markdown.AppendLine("'/>");
 			Markdown.AppendLine();
 
@@ -388,7 +395,7 @@ namespace Waher.Networking.HTTP.OAuth
 			if (!string.IsNullOrEmpty(UserName))
 			{
 				Markdown.Append("' value='");
-				Markdown.Append(XML.HtmlAttributeEncode(UserName));
+				Markdown.Append(PageEncoder.EncodeAttribute(UserName));
 			}
 
 			Markdown.AppendLine("'/>");
@@ -406,7 +413,7 @@ namespace Waher.Networking.HTTP.OAuth
 			{
 				Markdown.AppendLine("<p>");
 				Markdown.Append("<strong id='errorMessage'>");
-				Markdown.Append(XML.HtmlValueEncode(ErrorMessage));
+				Markdown.Append(PageEncoder.EncodeText(ErrorMessage));
 				Markdown.AppendLine("</strong>");
 				Markdown.AppendLine("</p>");
 				Markdown.AppendLine();
@@ -416,17 +423,17 @@ namespace Waher.Networking.HTTP.OAuth
 			Markdown.AppendLine("</form>");
 			Markdown.AppendLine();
 
-			if (!string.IsNullOrEmpty(ClientInfo?.TosUri))
+			if (PageEncoder.TryEncodeLink(ClientInfo?.TosUri, out string? TosLink, webSchemes))
 			{
 				Markdown.Append("[Terms of Service](");
-				Markdown.Append(ClientInfo.TosUri);
+				Markdown.Append(TosLink);
 				Markdown.AppendLine(")");
 			}
 
-			if (!string.IsNullOrEmpty(ClientInfo?.PolicyUri))
+			if (PageEncoder.TryEncodeLink(ClientInfo?.PolicyUri, out string? PolicyLink, webSchemes))
 			{
 				Markdown.Append("[Privacy Policy](");
-				Markdown.Append(ClientInfo.PolicyUri);
+				Markdown.Append(PolicyLink);
 				Markdown.AppendLine(")");
 			}
 
@@ -436,18 +443,22 @@ namespace Waher.Networking.HTTP.OAuth
 				{
 					if (!string.IsNullOrEmpty(Contact))
 					{
-						Markdown.Append("[Contact](");
+						string ContactUri = Contact;
 
 						if (Contact.IndexOf(':') < 0)
 						{
 							if (Contact.Contains('@'))
-								Markdown.Append("mailto:");
+								ContactUri = "mailto:" + Contact;
 							else
-								Markdown.Append("tel:");
+								ContactUri = "tel:" + Contact;
 						}
 
-						Markdown.Append(Contact);
-						Markdown.AppendLine(")");
+						if (PageEncoder.TryEncodeLink(ContactUri, out string? ContactLink, contactSchemes))
+						{
+							Markdown.Append("[Contact](");
+							Markdown.Append(ContactLink);
+							Markdown.AppendLine(")");
+						}
 					}
 				}
 			}

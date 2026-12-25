@@ -902,9 +902,9 @@ namespace Waher.Networking.HTTP.JsonRpc
 			Markdown.AppendLine("---------------------");
 			Markdown.AppendLine();
 			Markdown.Append("This [JSON-RPC](https://www.jsonrpc.org/specification) ");
-			Markdown.AppendLine("Web Service is accessible on this endpoint: `");
-			Markdown.Append(Request.Header.GetURL(false, false));
-			Markdown.AppendLine("`");
+			Markdown.Append("Web Service is accessible on this endpoint: <code>");
+			Markdown.Append(PageEncoder.EncodeText(Request.Header.GetURL(false, false)));
+			Markdown.AppendLine("</code>");
 			Markdown.AppendLine();
 
 			Markdown.Append("The following subsections list JSON-RPC methods that are ");

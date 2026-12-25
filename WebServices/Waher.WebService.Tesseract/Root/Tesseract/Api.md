@@ -19,19 +19,21 @@ Authentication
 
 To access the API, the client needs to authenticate itself. This is done using `WWW-Authenticate` in the HTTP request.
 The client can choose to provide credentials that match a user on the gateway, or a Bearer-token containing a JWT-token
-issued by the gateway, to gain access to the OCR api. No special privileges are required.
+issued by the gateway to such a user, to gain access to the OCR API. No special privileges are required.
 
 Performing OCR
 ----------------
 
-OCR is performed, by sending a `POST` request to `/Tesseract/Apí` with an image as content. The image will be sent to
-the Tesseract application, and the text result will be returned as plain text. You can affect how OCR is performed by
-adding the following optional HTTP headers to the request:
+OCR is performed, by sending a `POST` request to `/Tesseract/Api` with an image as content. The image will be sent to
+the Tesseract application, and the text result will be returned as plain text. The image must be a PNG, JPEG, BMP, GIF or
+WebP image, that the gateway can decode, and the `Content-Type` header must contain a corresponding content type, such as
+`image/png`. Other content is not sent to Tesseract, and results in a `415 Unsupported Media Type` response. You can affect
+how OCR is performed by adding the following optional HTTP headers to the request:
 
 | HTTP Header | Description |
 |:------------|:------------|
-| X\-LANGUAGE | Language to expect in image. |
-| X\-PSM      | Page Segmentation mode. Possible values: `DetectOrientationAndScript`, `AutomaticPageSegmentationWithOsd`, `AutomaticPageSegmentationNoOsdOrOsr`, `FullyAutomaticPageSegmentationd`, `SingleColumnOf`, `SingleUniBlockOfVerticallyAlignedText`, `SingliformBlockOfText`, `SingleLineOfText`, `SingleWord`, `SingleWordInCircle`, `SingleCharacter`, `SparseText`, `SparseTextWithOsd`, `RawLine` |
+| X\-LANGUAGE | Language to expect in image, as named by Tesseract, for example `eng`. Several languages can be combined, for example `eng+swe`. The languages must be installed with Tesseract. |
+| X\-PSM      | Page Segmentation mode. Possible values: `DetectOrientationAndScript`, `AutomaticPageSegmentationWithOsd`, `AutomaticPageSegmentationNoOsdOrOsr`, `FullyAutomaticPageSegmentationNoOsd` (default), `SingleColumnOfText`, `SingleUniformBlockOfVerticallyAlignedText`, `SingleUniformBlockOfText`, `SingleLineOfText`, `SingleWord`, `SingleWordInCircle`, `SingleCharacter`, `SparseText`, `SparseTextWithOsd`, `RawLine` |
 
 Personal Data
 ----------------

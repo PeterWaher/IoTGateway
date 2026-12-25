@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Events;
@@ -30,6 +30,7 @@ namespace Waher.WebService.Tesseract
 		private const string FolderPrefix = "Tesseract";
 		private const string ExecutableName = "tesseract.exe";
 
+		private static readonly Regex languages = new Regex(@"^[A-Za-z0-9_][A-Za-z0-9_/+\-]*\z", RegexOptions.Singleline | RegexOptions.Compiled);
 		private static readonly Random rnd = new Random();
 		private static Scheduler scheduler = null;
 		private static ApiResource apiResource;
@@ -358,6 +359,81 @@ namespace Waher.WebService.Tesseract
 		}
 
 		/// <summary>
+		/// Checks that an image can be passed on to Tesseract. The Content-Type must be recognized, and the content must be
+		/// possible to decode.
+		/// </summary>
+		/// <param name="Image">Binary representation of image.</param>
+		/// <param name="ContentType">Content-Type of image representation.</param>
+		/// <exception cref="UnsupportedMediaTypeException">If the image cannot be passed on to Tesseract.</exception>
+		private static async Task CheckImage(byte[] Image, string ContentType)
+		{
+			if (!IsImage(Image))
+				throw new UnsupportedMediaTypeException("Image format not supported.");
+
+			object Decoded = null;
+
+			try
+			{
+				InternetContent.ParseContentType(ref ContentType, out _, out _);
+				ContentType = ContentType.ToLowerInvariant();
+
+				if (ContentType.StartsWith("image/") && InternetContent.Decodes(ContentType, out _, out _))
+				{
+					ContentResponse Content = await InternetContent.DecodeAsync(ContentType, Image, null);
+					Decoded = Content.HasError ? null : Content.Decoded;
+				}
+			}
+			catch (Exception)
+			{
+				// Content-Type, or image, cannot be decoded.
+			}
+
+			if (Decoded is null)
+				throw new UnsupportedMediaTypeException("Content-Type not recognized, or image cannot be decoded.");
+
+			if (Decoded is IDisposable Disposable)
+				Disposable.Dispose();
+		}
+
+		/// <summary>
+		/// Checks if binary data starts as an image in a format known to Tesseract. Tesseract treats all other data as a list
+		/// of names of files on the machine, reads these files, and returns the text it finds in them. The signatures must
+		/// therefore be at least as long as the ones Tesseract looks for. That the data can be decoded is not sufficient,
+		/// as there are image formats that can be decoded, but are not known to Tesseract.
+		/// </summary>
+		/// <param name="Image">Binary representation of image.</param>
+		/// <returns>If the data starts as an image known to Tesseract.</returns>
+		private static bool IsImage(byte[] Image)
+		{
+			if (Image is null || Image.Length < 12) // Tesseract does not look for a signature in shorter files.
+				return false;
+
+			return StartsWith(Image, 0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ||  // PNG
+				StartsWith(Image, 0, 0xff, 0xd8) ||                                         // JPEG
+				StartsWith(Image, 0, 0x49, 0x49, 0x2a, 0x00) ||                             // TIFF, little-endian
+				StartsWith(Image, 0, 0x4d, 0x4d, 0x00, 0x2a) ||                             // TIFF, big-endian
+				StartsWith(Image, 0, 0x42, 0x4d) ||                                         // BMP
+				StartsWith(Image, 0, 0x47, 0x49, 0x46, 0x38, 0x37, 0x61) ||                 // GIF87a
+				StartsWith(Image, 0, 0x47, 0x49, 0x46, 0x38, 0x39, 0x61) ||                 // GIF89a
+				(StartsWith(Image, 0, 0x52, 0x49, 0x46, 0x46) &&                            // WebP
+				StartsWith(Image, 8, 0x57, 0x45, 0x42, 0x50));
+		}
+
+		private static bool StartsWith(byte[] Data, int Offset, params byte[] Signature)
+		{
+			if (Data.Length < Offset + Signature.Length)
+				return false;
+
+			for (int i = 0; i < Signature.Length; i++)
+			{
+				if (Data[Offset + i] != Signature[i])
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
 		/// Performs OCR on an image.
 		/// </summary>
 		/// <param name="Image">Binary representation of image.</param>
@@ -384,6 +460,15 @@ namespace Waher.WebService.Tesseract
 		public async Task<string> PerformOcr(byte[] Image, string ContentType, PageSegmentationMode? PageSegmentationMode,
 			string Language)
 		{
+			// Note: It is not sufficient to pass the language as one argument to Tesseract. Windows converts the command line
+			// to the ANSI code page before Tesseract reads it. Characters such as the fullwidth quotation mark (U+FF02) become
+			// ordinary quotation marks in that conversion, and what follows them becomes options of its own.
+
+			if (!string.IsNullOrEmpty(Language) && !languages.IsMatch(Language))
+				throw new BadRequestException("Invalid language.");
+
+			await CheckImage(Image, ContentType);
+
 			string Extension = InternetContent.GetFileExtension(ContentType);
 			TemporaryFile TempFile = null;
 			string ResultFileName = null;
@@ -413,37 +498,9 @@ namespace Waher.WebService.Tesseract
 					if (!string.IsNullOrEmpty(imagesFolder))
 						await Files.WriteAllBytesAsync(FileName, Image);
 
-					StringBuilder Arguments = new StringBuilder();
-
-					Arguments.Append('"');
-					Arguments.Append(FileName);
-					Arguments.Append("\" \"");
-					Arguments.Append(FileName);
-					Arguments.Append('"');
-
-					if (!string.IsNullOrEmpty(Language))
-					{
-						Arguments.Append(" -l ");
-						Arguments.Append(Language);
-					}
-
-					if (PageSegmentationMode.HasValue)
-					{
-						Arguments.Append(" --psm ");
-						Arguments.Append(((int)PageSegmentationMode.Value).ToString());
-					}
-
-					if (!string.IsNullOrEmpty(tesseractDataFolder))
-					{
-						Arguments.Append(" --tessdata-dir \"");
-						Arguments.Append(tesseractDataFolder);
-						Arguments.Append('"');
-					}
-
 					ProcessStartInfo ProcessInformation = new ProcessStartInfo()
 					{
 						FileName = tesseractExe,
-						Arguments = Arguments.ToString(),
 						UseShellExecute = false,
 						RedirectStandardError = true,
 						RedirectStandardOutput = true,
@@ -451,6 +508,27 @@ namespace Waher.WebService.Tesseract
 						CreateNoWindow = true,
 						WindowStyle = ProcessWindowStyle.Hidden
 					};
+
+					ProcessInformation.ArgumentList.Add(FileName);
+					ProcessInformation.ArgumentList.Add(FileName);
+
+					if (!string.IsNullOrEmpty(Language))
+					{
+						ProcessInformation.ArgumentList.Add("-l");
+						ProcessInformation.ArgumentList.Add(Language);
+					}
+
+					if (PageSegmentationMode.HasValue)
+					{
+						ProcessInformation.ArgumentList.Add("--psm");
+						ProcessInformation.ArgumentList.Add(((int)PageSegmentationMode.Value).ToString());
+					}
+
+					if (!string.IsNullOrEmpty(tesseractDataFolder))
+					{
+						ProcessInformation.ArgumentList.Add("--tessdata-dir");
+						ProcessInformation.ArgumentList.Add(tesseractDataFolder);
+					}
 
 					Process P = new Process();
 					TaskCompletionSource<string> ResultSource = new TaskCompletionSource<string>();
@@ -489,7 +567,19 @@ namespace Waher.WebService.Tesseract
 					P.EnableRaisingEvents = true;
 					P.Start();
 
-					return await ResultSource.Task;
+					string Text = null;
+
+					try
+					{
+						Text = await ResultSource.Task;
+					}
+					finally
+					{
+						if (Text is null)
+							StopProcess(P, ResultFileName);
+					}
+
+					return Text;
 				}
 			}
 			finally
@@ -501,6 +591,30 @@ namespace Waher.WebService.Tesseract
 					if (!string.IsNullOrEmpty(ResultFileName))
 						File.Delete(ResultFileName);
 				}
+			}
+		}
+
+		/// <summary>
+		/// Stops a Tesseract process that did not provide a result, if it is still running, and deletes the file it created
+		/// for the result. If the file remained, it would be returned as the result, the next time the same image is sent.
+		/// </summary>
+		/// <param name="Process">Tesseract process.</param>
+		/// <param name="ResultFileName">Name of the file created for the result.</param>
+		private static void StopProcess(Process Process, string ResultFileName)
+		{
+			try
+			{
+				if (!Process.HasExited)
+				{
+					Process.Kill();
+					Process.WaitForExit(5000);  // The file cannot be deleted before the process has terminated.
+				}
+
+				File.Delete(ResultFileName);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
 			}
 		}
 	}

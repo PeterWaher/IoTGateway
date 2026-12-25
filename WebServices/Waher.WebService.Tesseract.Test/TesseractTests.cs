@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Images;
@@ -129,6 +130,58 @@ namespace Waher.WebService.Tesseract.Test
 				Assert.IsNotNull(Text, "Unexpected response.");
 
 				ConsoleOut.WriteLine(Text);
+			}
+			finally
+			{
+				await Api.Stop();
+			}
+		}
+
+		[TestMethod]
+		[DataRow("eng --psm 6")]
+		[DataRow("eng\" --psm \"6")]
+		[DataRow("eng\uff02 --psm \uff026")]    // Quotation marks in the ANSI code page
+		[DataRow("eng\n")]
+		[DataRow("--version")]
+		[DataRow("../eng")]
+		public async Task Test_004_InvalidLanguage(string Language)
+		{
+			byte[] Bin = await Runtime.IO.Files.ReadAllBytesAsync(Path.Combine("Data", "MRZ.jpg"));
+
+			await AssertRefused<BadRequestException>(Bin, ImageCodec.ContentTypeJpg, Language);
+		}
+
+		[TestMethod]
+		[DataRow(ImageCodec.ContentTypeJpg, "C:\\Images\\Private.jpg", DisplayName = "File name")]
+		[DataRow(ImageCodec.ContentTypeGif, "GIF8\\..\\..\\Images\\Private.jpg", DisplayName = "File name starting as an image")]
+		[DataRow(ImageCodec.ContentTypeBmp, "BM, but not an image.", DisplayName = "Image that cannot be decoded")]
+		[DataRow(ImageCodec.ContentTypeSvg, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>", DisplayName = "Image unknown to Tesseract")]
+		public Task Test_005_InvalidImage(string ContentType, string Content)
+		{
+			return AssertRefused<UnsupportedMediaTypeException>(Encoding.UTF8.GetBytes(Content), ContentType, "eng");
+		}
+
+		[TestMethod]
+		[DataRow("text/plain")]
+		[DataRow("application/x-unknown")]
+		[DataRow(ImageCodec.ContentTypeJpg + "; charset=unknown")]
+		public async Task Test_006_InvalidContentType(string ContentType)
+		{
+			byte[] Bin = await Runtime.IO.Files.ReadAllBytesAsync(Path.Combine("Data", "MRZ.jpg"));
+
+			await AssertRefused<UnsupportedMediaTypeException>(Bin, ContentType, "eng");
+		}
+
+		private static async Task AssertRefused<T>(byte[] Image, string ContentType, string Language)
+			where T : Exception
+		{
+			TesseractApi Api = new();
+
+			await Api.Start();
+			try
+			{
+				await Assert.ThrowsExactlyAsync<T>(() =>
+					Api.PerformOcr(Image, ContentType, (PageSegmentationMode?)null, Language));
 			}
 			finally
 			{

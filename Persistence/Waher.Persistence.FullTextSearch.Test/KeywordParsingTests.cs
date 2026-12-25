@@ -6,6 +6,7 @@ using Waher.Persistence.FullTextSearch.Keywords;
 using Waher.Persistence.FullTextSearch.Test.Classes;
 using Waher.Persistence.Serialization;
 using Waher.Runtime.Inventory;
+using Waher.Runtime.Settings;
 
 namespace Waher.Persistence.FullTextSearch.Test
 {
@@ -23,6 +24,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 				typeof(FilesProvider).Assembly,
 				typeof(ObjectSerializer).Assembly,
 				typeof(FullTextSearchModule).Assembly,
+				typeof(RuntimeSettings).Assembly,
 				typeof(TestClass).Assembly);
 
 			filesProvider = await FilesProvider.CreateAsync("Data", "Default", 8192, 10000, 8192, Encoding.UTF8, 10000, true);

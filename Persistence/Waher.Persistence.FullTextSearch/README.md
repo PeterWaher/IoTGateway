@@ -12,7 +12,7 @@ dotnet add package Waher.Persistence.FullTextSearch
 
 ## Initializing the type inventory
 
-The library finds tokenizers for objects and files (`ITokenizer` and `IFileTokenizer` implementations) and the classes of indexed objects through `Waher.Runtime.Inventory`, and stores its index in the object database (`Waher.Persistence`). Initialize the inventory once, when the application starts, before using the library. Until then, these lookups throw an exception saying that the inventory engine is not initialized properly. Implementations in assemblies that are not part of the inventory are not found.
+The library finds tokenizers for objects and files (`ITokenizer` and `IFileTokenizer` implementations) and the classes of indexed objects through `Waher.Runtime.Inventory`, and stores its index in the object database (`Waher.Persistence`). The version of the library is stored as a runtime setting (`Waher.Runtime.Settings`). Initialize the inventory once, when the application starts, before using the library. Until then, these lookups throw an exception saying that the inventory engine is not initialized properly. Implementations in assemblies that are not part of the inventory are not found.
 
 **Explicit initialization:** list the assemblies to include. The following example includes this library and the libraries it uses that contain implementations. Add your own assemblies that contain implementations as well.
 
@@ -20,7 +20,9 @@ The library finds tokenizers for objects and files (`ITokenizer` and `IFileToken
 Waher.Runtime.Inventory.Types.Initialize(
     typeof(Waher.Persistence.FullTextSearch.Search).Assembly,
     typeof(Waher.Content.InternetContent).Assembly,
+    typeof(Waher.Content.Xml.XML).Assembly,
     typeof(Waher.Persistence.Database).Assembly,
+    typeof(Waher.Runtime.Settings.RuntimeSettings).Assembly,
     typeof(Waher.Script.Expression).Assembly);
 ```
 
@@ -47,6 +49,10 @@ using Waher.Persistence.FullTextSearch;
 
 var keywords = Search.ParseKeywords("temperature sensor");
 ```
+
+## Reindexing
+
+The first time the module starts with a new version of the library, it reindexes all collections before the start completes. This may take some time. An event is logged when it is done. Call `Search.ReindexCollections` to reindex all collections at any other time, or `Search.ReindexCollection` to reindex the collections of a specific index.
 
 ## Documentation and feedback
 

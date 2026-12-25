@@ -17,6 +17,7 @@ using Waher.Persistence.Serialization;
 using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Runtime.Settings;
 using Waher.Runtime.Threading;
 using Waher.Script.Model;
 
@@ -63,6 +64,46 @@ namespace Waher.Persistence.FullTextSearch
 			Database.CollectionCleared += this.Database_CollectionCleared;
 
 			Types.OnInvalidated += this.Types_OnInvalidated;
+
+			await this.CheckVersion();
+		}
+
+		/// <summary>
+		/// Reindexes all collections, if they were last reindexed by another version of the library.
+		/// </summary>
+		private async Task CheckVersion()
+		{
+			string Key = typeof(FullTextSearchModule).FullName;
+
+			try
+			{
+				string Version = typeof(FullTextSearchModule).Assembly.GetName().Version.ToString();
+				string PreviousVersion = await RuntimeSettings.GetAsync(Key, string.Empty);
+
+				if (PreviousVersion == Version)
+					return;
+
+				Log.Informational("Reindexing all full-text-search collections, as the version of the library has changed. This may take some time.", Key,
+					new KeyValuePair<string, object>("Version", Version),
+					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion));
+
+				long NrObjects = await ReindexCollections();
+
+				if (instance != this)
+					return;     // Module has been stopped. Collections will be reindexed the next time it is started.
+
+				Log.Notice("All full-text-search collections have been reindexed.", Key,
+					new KeyValuePair<string, object>("Version", Version),
+					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion),
+					new KeyValuePair<string, object>("NrObjects", NrObjects));
+
+				await RuntimeSettings.SetAsync(Key, Version);
+			}
+			catch (Exception ex)
+			{
+				if (instance == this)
+					Log.Exception(ex, Key);
+			}
 		}
 
 		/// <summary>
@@ -106,8 +147,8 @@ namespace Waher.Persistence.FullTextSearch
 			}
 			finally
 			{
-				await synchObj.EndWrite();
 				instance = null;
+				await synchObj.EndWrite();
 			}
 		}
 
@@ -1381,6 +1422,30 @@ namespace Waher.Persistence.FullTextSearch
 			}
 
 			return Iteration.NrObjectsProcessed;
+		}
+
+		/// <summary>
+		/// Reindexes all full-text-search collections available, including collections of indexed files.
+		/// </summary>
+		/// <returns>Number of objects reindexed.</returns>
+		public static async Task<long> ReindexCollections()
+		{
+			Dictionary<string, bool> IndexCollectionNames = new Dictionary<string, bool>();
+			long NrObjects = 0;
+
+			foreach (string IndexCollectionName in (await GetCollectionNames()).Keys)
+				IndexCollectionNames[IndexCollectionName] = true;
+
+			foreach (FileReference Reference in await Database.Find<FileReference>())
+			{
+				if (!string.IsNullOrEmpty(Reference.IndexCollection))
+					IndexCollectionNames[Reference.IndexCollection] = true;
+			}
+
+			foreach (string IndexCollectionName in IndexCollectionNames.Keys)
+				NrObjects += await ReindexCollection(IndexCollectionName);
+
+			return NrObjects;
 		}
 
 		private static bool IsEmpty(IEnumerable<ObjectReference> Objects)

@@ -288,6 +288,15 @@ namespace Waher.Persistence.FullTextSearch
 		}
 
 		/// <summary>
+		/// Reindexes all full-text-search collections available, including collections of indexed files.
+		/// </summary>
+		/// <returns>Number of objects reindexed.</returns>
+		public static Task<long> ReindexCollections()
+		{
+			return FullTextSearchModule.ReindexCollections();
+		}
+
+		/// <summary>
 		/// Indexes or reindexes files in a folder.
 		/// </summary>
 		/// <param name="IndexCollection">Name of index collection.</param>

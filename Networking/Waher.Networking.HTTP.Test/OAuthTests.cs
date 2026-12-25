@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
@@ -18,6 +19,7 @@ using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Events.Console;
 using Waher.Networking.HTTP.OAuth;
+using Waher.Networking.HTTP.OAuth.Clients;
 using Waher.Networking.HTTP.OAuth.Interfaces;
 using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
@@ -3334,6 +3336,184 @@ namespace Waher.Networking.HTTP.Test
 			public Dictionary<string, object> Body;
 			public string ContentType;
 			public string[] AuthenticationChallenges;
+		}
+
+		/// <summary>
+		/// Values in requests must be presented as they are, and not be interpreted as script, Markdown or HTML.
+		/// </summary>
+		[TestMethod]
+		[DataRow("my_device-1")]
+		[DataRow("a{{6007*7}}b")]
+		[DataRow("a`{6007*7}`b")]
+		[DataRow("a\r\n\r\n```async\r\n6007*7\r\n```\r\n\r\nb")]
+		[DataRow("a' onfocus='alert(1)")]
+		[DataRow("a\" onfocus=\"alert(1)")]
+		[DataRow("</code><script>alert(1)</script>")]
+		[DataRow("[a](javascript:alert(1)) ![b](http://example.org/) http://example.org/")]
+		[DataRow("(c) (r) -- --- ... << >> <-> => 1^st a_b_c a*b*c :smile: #tag &amp; &#65;")]
+		[DataRow(" !\"#$%&'()*+,-./0123456789:;<=>?@ABC[\\]^_`abc{|}~åäö")]
+		public async Task Test_118_Values_In_Requests_Are_Encoded(string Value)
+		{
+			string Encoded = Uri.EscapeDataString(Value);
+			string Text = Value.Replace("\r", " ").Replace("\n", " ");
+
+			string Html = await GetPage(OAuthDeviceAuthorizationResource.DefaultResourcePath +
+				"?client_id=" + Encoded + "&user_code=" + Encoded);
+
+			AssertPageContains(Html, "with ID <code>([^<]*)</code> is requesting", Text);
+			AssertPageContains(Html, "<input id='user_code'[^>]* autocomplete='off' value='([^']*)'/>", Value);
+
+			string Parameters = "response_type=code&client_id=" + Encoded + "&redirect_uri=" +
+				Uri.EscapeDataString("https://example.org/cb");
+
+			Html = await GetPage(OAuthAuthorizeResource.DefaultResourcePath + "?" + Parameters);
+			AssertPageContains(Html, "<input id='client_id'[^>]* autocomplete='username' value='([^']*)'/>", Value);
+
+			Html = await PostForm(OAuthAuthorizeResource.DefaultResourcePath, Parameters);
+			AssertPageContains(Html, "<input id='client_id'[^>]* autocomplete='username' value='([^']*)'/>", Value);
+
+			// The values are also presented if the form is not accepted.
+
+			Html = await PostForm(OAuthDeviceAuthorizationResource.DefaultResourcePath, "user_code=" + Encoded +
+				"&UserName=" + Encoded + "&p=" + Uri.EscapeDataString(this.jwtFactory.Create(
+				new KeyValuePair<string, object>("client_id", Value))));
+
+			AssertPageContains(Html, "with ID <code>([^<]*)</code> is requesting", Text);
+			AssertPageContains(Html, "<input id='user_code'[^>]* autocomplete='off' value='([^']*)'/>", Value);
+			AssertPageContains(Html, "<input id='UserName'[^>]* autocomplete='username' value='([^']*)'/>", Value);
+		}
+
+		private static async Task<string> GetPage(string Resource)
+		{
+			using HttpClient Client = new();
+			Client.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+			using HttpResponseMessage Response = await Client.GetAsync(BaseUrl + Resource);
+			string Html = await Response.Content.ReadAsStringAsync();
+
+			Assert.AreEqual(System.Net.HttpStatusCode.OK, Response.StatusCode, Html);
+			return Html;
+		}
+
+		private static async Task<string> PostForm(string Resource, string Form)
+		{
+			using HttpClient Client = new();
+			Client.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+			using StringContent Content = new(Form, Encoding.UTF8, "application/x-www-form-urlencoded");
+			using HttpResponseMessage Response = await Client.PostAsync(BaseUrl + Resource, Content);
+			string Html = await Response.Content.ReadAsStringAsync();
+
+			Assert.AreEqual(System.Net.HttpStatusCode.OK, Response.StatusCode, Html);
+			return Html;
+		}
+
+		private static void AssertPageContains(string Html, string Pattern, string Expected)
+		{
+			Match Match = Regex.Match(Html, Pattern);
+
+			Assert.IsTrue(Match.Success, Html);
+			Assert.AreEqual(Expected, System.Net.WebUtility.HtmlDecode(Match.Groups[1].Value));
+		}
+
+		[TestMethod]
+		[DataRow("https://a; script-src-attr 'unsafe-inline'; x@example.org/cb")]
+		[DataRow("https://a{{6007*7}}b@example.org/cb")]
+		[DataRow("https://example.org\uFF0F@trusted.example/cb")]
+		[DataRow("https://example.org/cb\r\nX-Injected: a")]
+		[DataRow("https://example.org/<b>")]
+		[DataRow("https://bücher.example/cb")]
+		public async Task Test_119_Redirect_Uri_With_Invalid_Characters_Is_Refused(string RedirectUri)
+		{
+			using HttpClient Client = new();
+			using HttpResponseMessage Response = await Client.GetAsync(BaseUrl + OAuthAuthorizeResource.DefaultResourcePath +
+				"?response_type=code&client_id=a&redirect_uri=" + Uri.EscapeDataString(RedirectUri));
+
+			Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, Response.StatusCode);
+			Assert.IsFalse(Response.Headers.Contains("X-Injected"));
+
+			Dictionary<string, object> Error = await DoPost(
+				BaseUrl + OAuthRegistrationResource.DefaultResourcePath, null,
+				CreatePublicClientRegistrationRequest("Unit Test Client", RedirectUri),
+				System.Net.HttpStatusCode.BadRequest);
+
+			Assert.AreEqual("invalid_redirect_uri", Required<string>(Error, "error"));
+		}
+
+		/// <summary>
+		/// The user must see where the authorization code is sent.
+		/// </summary>
+		[TestMethod]
+		[DataRow("https://example.org/cb?a=1&b=2", "example.org", "https://example.org")]
+		[DataRow("https://trusted.example:443@example.org:8443/cb", "example.org:8443", "https://example.org:8443")]
+		[DataRow("https://trusted.example%2F@example.org/cb", "example.org", "https://example.org")]
+		[DataRow("https://[::1]:8443/cb", "[::1]:8443", "https://[::1]:8443")]
+		[DataRow("https://xn--bcher-kva.example/cb", "xn--bcher-kva.example", "https://xn--bcher-kva.example")]
+		[DataRow("http://localhost:1234/cb", "localhost:1234", "http://localhost:1234")]
+		public async Task Test_120_Host_Of_Redirect_Uri_Is_Presented(string RedirectUri, string Host, string Origin)
+		{
+			using HttpClient Client = new();
+			using HttpResponseMessage Response = await Client.GetAsync(BaseUrl + OAuthAuthorizeResource.DefaultResourcePath +
+				"?response_type=code&client_id=a&redirect_uri=" + Uri.EscapeDataString(RedirectUri));
+			string Html = await Response.Content.ReadAsStringAsync();
+
+			Assert.AreEqual(System.Net.HttpStatusCode.OK, Response.StatusCode, Html);
+			AssertPageContains(Html, "remote service at <code>([^<]*)</code>", Host);
+			Assert.EndsWith("; form-action 'self' " + Origin,
+				string.Join(", ", Response.Headers.GetValues("Content-Security-Policy")));
+		}
+
+		/// <summary>
+		/// Anyone can register a client. Clients can have been registered before their information was checked.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_121_Information_About_Registered_Client_Is_Encoded()
+		{
+			const string Script = ")\r\n\r\n```async\r\n6007*7\r\n```\r\n\r\n{{6007*7}}<b>'\"";
+
+			await Database.Insert(new OAuthClientInformation()
+			{
+				ClientId = "Client",
+				ClientName = "Name" + Script,
+				ClientUri = "https://example.org/client" + Script,
+				LogoUri = "https://example.org/logo" + Script,
+				TosUri = "javascript:alert(1)",
+				PolicyUri = "https://example.org/policy" + Script,
+				Contacts = ["info@example.org" + Script, "javascript:alert(1)", "+46 8 123" + Script]
+			});
+			await Database.Insert(new OAuthRedirectUri()
+			{
+				ClientId = "Client",
+				Uri = "https://example.org/cb"
+			});
+
+			string Html = await GetPage(OAuthAuthorizeResource.DefaultResourcePath +
+				"?response_type=code&client_id=a&redirect_uri=" + Uri.EscapeDataString("https://example.org/cb"));
+
+			AssertPageContains(Html, "requested to log in by <a href=\"https://example.org/client[^\"]*\"[^>]*><em>([^<]*)</em></a>",
+				"Name" + Script.Replace("\r", " ").Replace("\n", " "));
+
+			Assert.Contains("https://example.org/logo", Html);
+			Assert.Contains("https://example.org/policy", Html);
+			Assert.Contains("mailto:info@example.org", Html);
+			Assert.Contains("tel:+46%208%20123", Html);
+			Assert.DoesNotContain("42049", Html);
+			Assert.DoesNotContain("<b>", Html);
+			Assert.DoesNotContain("javascript", Html);
+		}
+
+		[TestMethod]
+		[DataRow("client_name", "Name\r\n\r\n{{6007*7}}", "invalid_client_metadata")]
+		[DataRow("contacts", "info@example.org\r\n\r\n{{6007*7}}", "invalid_client_metadata")]
+		public async Task Test_122_Registration_Rejects_Line_Breaks(string Name, string Value, string ExpectedError)
+		{
+			Dictionary<string, object> Request = CreatePublicClientRegistrationRequest("Unit Test Client",
+				BaseUrl + CallbackResource);
+			Request[Name] = Name == "contacts" ? new string[] { Value } : Value;
+
+			Dictionary<string, object> Error = await DoPost(
+				BaseUrl + OAuthRegistrationResource.DefaultResourcePath, null, Request,
+				System.Net.HttpStatusCode.BadRequest);
+
+			Assert.AreEqual(ExpectedError, Required<string>(Error, "error"));
 		}
 
 		private static Task<IntrospectionHttpResponse> IntrospectToken(

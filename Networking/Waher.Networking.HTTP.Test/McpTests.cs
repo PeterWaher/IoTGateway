@@ -1258,6 +1258,41 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual(Content, File.ReadAllText(this.GetPublishedFileName(LocalFileName)));
 		}
 
+		[TestMethod]
+		[DataRow("a{{6007*7}}b")]
+		[DataRow("a\" onfocus=\"alert(1)")]
+		[DataRow("Text with *Markdown*, <b>HTML</b>, 'quotes' and [links](http://example.org/)...")]
+		[DataRow("Row 1\r\n\r\n* {{6007*7}}\r\n</textarea><script>alert(1)</script>\r\n\r\n```async\r\n6007*7\r\n```\r\n\r\n\tRow  2")]
+		public async Task Test_042_Values_In_Forms_Are_Encoded(string Value)
+		{
+			this.WriteFile(Value, TestUserName, "editable.txt");
+
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, true);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			string Url = Required<string>(RequiredDictionary(Elicitation, "params"), "url");
+
+			HtmlFormResponse Form = await Connection.GetInputFormAsync(Url);
+			Assert.AreEqual(HttpStatusCode.OK, Form.StatusCode, Form.Body);
+
+			Match Match = Regex.Match(Form.Body, Value.Contains('\n') ?
+				"<textarea id=\"FileContents\"[^>]*>([^<]*)</textarea>" :
+				"<input id=\"FileContents\" name=\"FileContents\" value=\"([^\"]*)\"");
+
+			Assert.IsTrue(Match.Success, Form.Body);
+			Assert.AreEqual(Value, WebUtility.HtmlDecode(Match.Groups[1].Value));
+
+			await Connection.PostInputFormAsync(Url, ExtractHiddenInput(Form.Body, "_p_"), true,
+				new Dictionary<string, string>()
+				{
+					{ "FileContents", "Edited." }
+				});
+
+			AssertMcpOperationSucceeded(await ToolTask);
+		}
+
 		private string GetPublishedFileName(string LocalFileName)
 		{
 			return Path.Combine(this.fileStorageRoot, "Root", LocalFileName);

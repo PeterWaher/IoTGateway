@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
@@ -80,6 +81,14 @@ namespace Waher.Networking.HTTP.Test
 			{
 				throw new ForbiddenException("Refused.");
 			}
+		}
+
+		private class DocumentedWebService()
+			: JsonRpcWebService("/documented", false, true)
+		{
+			public override string Title => "Documented WS";
+			public override string ShortDescription => "Web Service with a documentation page";
+			public override string MarkdownDescription => "This web service is used for testing the documentation page.";
 		}
 
 		[TestCleanup]
@@ -443,6 +452,77 @@ namespace Waher.Networking.HTTP.Test
 			using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/endpoint", Content);
 
 			return await Response.Content.ReadAsStringAsync();
+		}
+
+		[TestMethod]
+		[DataRow("GET /documented HTTP/1.1\r\nHost: a{{6007*7}}b\r\n\r\n")]
+		[DataRow("GET http://a{{6007*7}}b/documented HTTP/1.1\r\n\r\n")]
+		[DataRow("GET /documented HTTP/1.1\r\nHost: a<b>c\r\n\r\n")]
+		[DataRow("GET /documented HTTP/1.1\r\nHost: a`b\r\n\r\n")]
+		[DataRow("GET /documented HTTP/1.1\r\nHost: a'b\r\n\r\n")]
+		[DataRow("GET /documented HTTP/1.1\r\nHost: a/b\r\n\r\n")]
+		public async Task Test_16_Invalid_Host_Is_Refused(string Request)
+		{
+			this.server.Register(new DocumentedWebService());
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send(Request);
+			KeyValuePair<int, string> Response = await Connection.ReadResponse();
+
+			Assert.DoesNotContain("42049", Response.Value);
+			Assert.AreEqual(400, Response.Key);
+
+			// The connection can be used for other requests.
+
+			await Connection.Send("GET /documented HTTP/1.1\r\nHost: localhost\r\n\r\n");
+			Response = await Connection.ReadResponse();
+
+			Assert.AreEqual(200, Response.Key, Response.Value);
+		}
+
+		[TestMethod]
+		[DataRow("localhost:8081")]
+		[DataRow("127.0.0.1")]
+		[DataRow("[::1]:8081")]
+		[DataRow("my_host-1.example.org")]
+		[DataRow("xn--bcher-kva.example")]
+		[DataRow("")]
+		[DataRow(null)]
+		public async Task Test_17_Valid_Host_Is_Accepted(string Host)
+		{
+			this.server.Register(new DocumentedWebService());
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send("GET /documented HTTP/1.1\r\n" +
+				(Host is null ? string.Empty : "Host: " + Host + "\r\n") + "\r\n");
+			KeyValuePair<int, string> Response = await Connection.ReadResponse();
+
+			Assert.AreEqual(200, Response.Key, Response.Value);
+			Assert.Contains("http://" + Host + "/documented", WebUtility.HtmlDecode(Response.Value));
+		}
+
+		/// <summary>
+		/// Requests received over XMPP are not checked by the web server. They are only checked by the resource.
+		/// </summary>
+		[TestMethod]
+		[DataRow("httpx", "gateway@example.org", true)]
+		[DataRow("httpx", "gateway@example.org/a1b2c3", true)]
+		[DataRow("httpx", "a{{6007*7}}b@example.org", false)]
+		[DataRow("httpx", "gateway@example.org/<b>", false)]
+		[DataRow("http", "localhost:8081", true)]
+		[DataRow("http", "gateway@example.org", false)]
+		public void Test_18_Host_Is_Checked_By_Resource(string UriScheme, string Host, bool Valid)
+		{
+			HttpRequestHeader Header = new("GET", "/endpoint", "1.1", UriScheme, null,
+				new KeyValuePair<string, string>("Host", Host));
+			using HttpRequest Request = new(this.server, Header, null, "client@example.org/1", "gateway@example.org/2");
+
+			if (Valid)
+				this.jsonRpcWebService.Validate(Request);
+			else
+				Assert.ThrowsExactly<BadRequestException>(() => this.jsonRpcWebService.Validate(Request));
 		}
 
 		// TODO: Server-sent Events (SSE) over HTTP/1

@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Waher.Content;
 using Waher.Content.Text;
 using Waher.Networking.HTTP.Authentication;
 using Waher.Runtime.IO;
@@ -1541,6 +1542,69 @@ namespace Waher.Networking.HTTP.Test
 				Finish.TrySetResult();
 				await Finished.Task.WaitAsync(Client.Timeout);
 			}
+		}
+
+		[TestMethod]
+		[DataRow("HTTP_42_rfc7540.xml", false, false, false, false)]
+		[DataRow("HTTP_42_deflate_rfc7540.xml", false, true, false, false)]
+		[DataRow("HTTP_42_gzip_rfc7540.xml", false, false, true, false)]
+		[DataRow("HTTP_42_br_rfc7540.xml", false, false, false, true)]
+		[DataRow("HTTP_42_rfc9218.xml", true, false, false, false)]
+		[DataRow("HTTP_42_deflate_rfc9218.xml", true, true, false, false)]
+		[DataRow("HTTP_42_gzip_rfc9218.xml", true, false, true, false)]
+		[DataRow("HTTP_42_br_rfc9218.xml", true, false, false, true)]
+		public async Task Test_42_POST_NestedContent(string SnifferFileName, bool NoRfc7540Priorities,
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli)
+		{
+			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
+			this.server.Register("/test42.txt", null, async (req, resp) =>
+			{
+				ContentResponse Content = await req.DecodeDataAsync();
+				if (Content.HasError)
+					await resp.SendResponse(new BadRequestException(Content.Error.Message));
+				else
+					await resp.Return("OK");
+			});
+
+			using HttpClient Client = new()
+			{
+				DefaultRequestVersion = this.ProtocolVersion,
+				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Timeout = TimeSpan.FromSeconds(10)
+			};
+
+			foreach (int Levels in new int[] { 50000, 50 })		// The server still responds after the first request.
+			{
+				using StringContent Content = new(new string('[', Levels) + new string(']', Levels), Encoding.UTF8, "application/json");
+				using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/test42.txt", Content);
+				Assert.AreEqual(Levels > 100 ? HttpStatusCode.BadRequest : HttpStatusCode.OK, Response.StatusCode);
+			}
+		}
+
+		/// <summary>
+		/// Values can come from the request. Line breaks in them must not add headers, or contents, to the response.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_43_Line_Breaks_In_Header_Values()
+		{
+			this.Setup(true, "HTTP_43.xml", false, false, false, false);
+			this.server.Register("/test43.txt", (req, resp) =>
+			{
+				resp.SetHeader("X-Test", "a\r\nX-Injected: b\nX-Injected: c\0d");
+				return resp.Return("OK");
+			});
+
+			using HttpClient Client = new()
+			{
+				DefaultRequestVersion = this.ProtocolVersion,
+				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Timeout = TimeSpan.FromSeconds(10)
+			};
+			using HttpResponseMessage Response = await Client.GetAsync("http://localhost:8081/test43.txt");
+
+			Assert.AreEqual("OK", await Response.Content.ReadAsStringAsync());
+			Assert.IsFalse(Response.Headers.Contains("X-Injected"));
+			Assert.AreEqual("a  X-Injected: b X-Injected: c d", string.Join(", ", Response.Headers.GetValues("X-Test")));
 		}
 
 		private HttpClient CreateIdempotentClient()

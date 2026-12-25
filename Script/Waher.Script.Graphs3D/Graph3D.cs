@@ -1719,6 +1719,8 @@ namespace Waher.Script.Graphs3D
 				}
 			}
 
+			CheckImportedSize(this.Settings.Width, this.Settings.Height, this.overSampling);
+
 			foreach (XmlNode N in Xml.ChildNodes)
 			{
 				if (N is XmlElement E)
@@ -1766,7 +1768,7 @@ namespace Waher.Script.Graphs3D
 							break;
 
 						case "Painter":
-							this.painters.Add((IPainter3D)Types.Instantiate(Types.GetType(E.InnerText)));
+							this.painters.Add(CreatePainter<IPainter3D>(E.InnerText));
 							break;
 					}
 				}

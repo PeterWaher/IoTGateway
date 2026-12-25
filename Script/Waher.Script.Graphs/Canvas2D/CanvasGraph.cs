@@ -301,6 +301,8 @@ namespace Waher.Script.Graphs.Canvas2D
 				}
 			}
 
+			CheckImportedSize(this.width, this.height, 1);
+
 			string OperationNamespace = typeof(CanvasOperation).Namespace + ".";
 
 			foreach (XmlNode N in Xml.ChildNodes)

@@ -1425,7 +1425,7 @@ namespace Waher.Script.Graphs
 							break;
 
 						case "Painter":
-							this.painters.Add((IPainter2D)Types.Instantiate(Types.GetType(E.InnerText)));
+							this.painters.Add(CreatePainter<IPainter2D>(E.InnerText));
 							break;
 					}
 				}

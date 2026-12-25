@@ -3559,14 +3559,7 @@ namespace Waher.Script.Graphs3D
 				}
 			}
 
-			if (this.width <= 0)
-				throw new ArgumentOutOfRangeException("Width must be a positive integer.");
-
-			if (this.height <= 0)
-				throw new ArgumentOutOfRangeException("Height must be a positive integer.");
-
-			if (this.overSampling <= 0)
-				throw new ArgumentOutOfRangeException("Oversampling must be a positive integer.");
+			CheckImportedSize(this.width, this.height, this.overSampling);
 
 			this.w = this.width * this.overSampling;
 			this.h = this.height * this.overSampling;

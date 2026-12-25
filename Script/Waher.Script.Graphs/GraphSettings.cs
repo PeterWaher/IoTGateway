@@ -10,6 +10,8 @@ namespace Waher.Script.Graphs
 	/// </summary>
 	public class GraphSettings
 	{
+		private const int maxImportedLabels = 1000;
+
 		private SKColor backgroundColor = SKColors.White;
 		private SKColor axisColor = SKColors.Black;
 		private SKColor gridColor = SKColors.LightGray;
@@ -340,10 +342,10 @@ namespace Waher.Script.Graphs
 			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("gridWidth")) && int.TryParse(s, out i))
 				Result.gridWidth = i;
 
-			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("approxNrLabelsX")) && int.TryParse(s, out i))
+			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("approxNrLabelsX")) && int.TryParse(s, out i) && i > 0 && i <= maxImportedLabels)
 				Result.approxNrLabelsX = i;
 
-			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("approxNrLabelsY")) && int.TryParse(s, out i))
+			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("approxNrLabelsY")) && int.TryParse(s, out i) && i > 0 && i <= maxImportedLabels)
 				Result.approxNrLabelsY = i;
 
 			if (!string.IsNullOrEmpty(s = Xml.GetAttribute("width")) && int.TryParse(s, out i))

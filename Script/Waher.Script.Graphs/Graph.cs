@@ -11,15 +11,17 @@ using Waher.Runtime.Inventory;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Abstraction.Sets;
 using Waher.Script.Exceptions;
-using Waher.Script.Functions.Runtime;
 using Waher.Script.Graphs.Functions.Colors;
 using Waher.Script.Model;
 using Waher.Script.Objects;
 using Waher.Script.Objects.Sets;
 using Waher.Script.Objects.VectorSpaces;
 using Waher.Script.Operators;
+using Waher.Script.Operators.Arithmetics;
 using Waher.Script.Operators.Assignments;
+using Waher.Script.Operators.Matrices;
 using Waher.Script.Operators.Membership;
+using Waher.Script.Operators.Vectors;
 using Waher.Script.Units;
 using Boolean = Waher.Script.Functions.Scalar.Boolean;
 
@@ -1594,98 +1596,143 @@ namespace Waher.Script.Graphs
 		}
 
 		/// <summary>
-		/// Parses an element expression string.
+		/// Parses an element expression string. Graphs can come from anyone, for instance in Markdown texts. Only 
+		/// expressions defining values are permitted.
 		/// </summary>
 		/// <param name="s">Expression</param>
 		/// <param name="Variables">Current set of variables.</param>
 		/// <returns>Parsed element.</returns>
+		/// <exception cref="UnauthorizedAccessException">If the expression contains anything but values.</exception>
 		public static async Task<IElement> ParseAsync(string s, Variables Variables)
 		{
 			Expression Exp = new Expression(s);
-			string ScriptAssemblyName = typeof(Expression).Assembly.FullName;
-			string GraphAssemblyName = typeof(Graph).Assembly.FullName;
+			ScriptNode Root = Exp.Root;
 			ScriptNode Prohibited = null;
-			IElement Result;
 
 			bool Safe = Exp.ForAll((ScriptNode Node, out ScriptNode NewNode, object State) =>
 			{
-				NewNode = null;
-
-				if (Node is ConstantElement || Node is Color)
+				if (IsValue(Node, out NewNode))
 					return true;
 
-				string AssemblyName = Node.GetType().Assembly.FullName;
-
-				if (AssemblyName != ScriptAssemblyName && AssemblyName != GraphAssemblyName)
+				if (Node == Root)
 				{
-					Prohibited = Node;
-					return false;
+					// The first time values are used, they are assigned to a variable (X1:=[1,2,3]). Afterwards, the name 
+					// of the variable is used (X1). None of these forms are permitted as parts of other expressions. A few
+					// characters of script could otherwise generate values of any size.
+
+					if (Node is Assignment)
+						return true;
+
+					if (Node is VariableReference Reference && (Variables?.ContainsVariable(Reference.VariableName) ?? false))
+						return true;
 				}
 
-				if (Node is NamedMemberAssignment ||
-					Node is LambdaDefinition ||
-					Node is NamedMethodCall ||
-					Node is DynamicFunctionCall ||
-					Node is DynamicMember ||
-					Node is DynamicIndex ||
-					Node is Create ||
-					Node is Destroy ||
-					Node is Error ||
-					Node is ImplicitPrint)
-				{
-					Prohibited = Node;
-					return false;
-				}
-				else if (Node is NamedMember Property)
-				{
-					ScriptNode Loop = Property.Operand;
-
-					while (Loop is NamedMember Property2)
-						Loop = Property2.Operand;
-
-					if (!(Loop is VariableReference))   // Enum values are permitted.
-					{
-						Prohibited = Node;
-						return false;
-					}
-				}
-				else if (Node is Function)
-				{
-					if (Node.GetType().Namespace != typeof(Script.Functions.DateAndTime.DateTimeUtc).Namespace)
-					{
-						Prohibited = Node;
-						return false;
-					}
-				}
-
-				return true;
+				Prohibited = Node;
+				return false;
 
 			}, null, SearchMethod.TreeOrder);
 
 			if (!Safe)
 				throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited?.SubExpression);
 
-			try
+			return await Exp.Root.EvaluateAsync(Variables);
+		}
+
+		/// <summary>
+		/// Checks if a script node is part of the definition of a value. New script elements are prohibited, until they 
+		/// are added here.
+		/// </summary>
+		/// <param name="Node">Script node.</param>
+		/// <param name="NewNode">Constant to replace the node with, if the node is a name. Names are never evaluated, as 
+		/// they give access to types, properties, functions and variables.</param>
+		/// <returns>If the node is part of the definition of a value.</returns>
+		private static bool IsValue(ScriptNode Node, out ScriptNode NewNode)
+		{
+			NewNode = null;
+
+			if (valueNodes.Contains(Node.GetType()))
+				return true;
+
+			// Operators with two operands only accept scalar values. If the operands are vectors of different sizes, all 
+			// elements are combined with each other.
+
+			if (Node is CreateMeasurement Measurement)      // 1 ± 0.1
+				return IsScalarValue(Measurement.LeftOperand) && IsScalarValue(Measurement.RightOperand);
+
+			if (Node is Divide Rational)                    // (#1/#3)
+				return IsScalarValue(Rational.LeftOperand) && IsScalarValue(Rational.RightOperand);
+
+			if (Node is Function)                           // DateTime(2026,12,24)
+				return Node.GetType().Namespace == typeof(Script.Functions.DateAndTime.DateTimeUtc).Namespace;
+
+			if (Node is VariableReference Reference)
 			{
-				Result = await Exp.Root.EvaluateAsync(Variables);
-			}
-			catch (ScriptReturnValueException ex)
-			{
-				Result = ex.ReturnValue;
-				//ScriptReturnValueException.Reuse(ex);
-			}
-			catch (ScriptBreakLoopException ex)
-			{
-				Result = ex.LoopValue ?? ObjectValue.Null;
-				//ScriptBreakLoopException.Reuse(ex);
-			}
-			catch (ScriptContinueLoopException ex)
-			{
-				Result = ex.LoopValue ?? ObjectValue.Null;
-				//ScriptContinueLoopException.Reuse(ex);
+				if (Reference.VariableName != "Infinity" && Reference.VariableName != "∞")
+					return false;
+
+				NewNode = new ConstantElement(new DoubleNumber(double.PositiveInfinity),
+					Node.Start, Node.Length, Node.Expression);
+				return true;
 			}
 
-			return Result;
+			if (TryGetEnumValue(Node, out object Value))    // System.DayOfWeek.Friday
+			{
+				NewNode = new ConstantElement(Expression.Encapsulate(Value),
+					Node.Start, Node.Length, Node.Expression);
+				return true;
+			}
+
+			return false;
+		}
+
+		private static readonly HashSet<Type> valueNodes = new HashSet<Type>()
+		{
+			typeof(ConstantElement),
+			typeof(VectorDefinition),
+			typeof(MatrixDefinition),
+			typeof(ElementList),    // Complex numbers: (1, 2)
+			typeof(Negate),
+			typeof(SetUnit),
+			typeof(Percent),
+			typeof(Permil),
+			typeof(Perdiezmil),
+			typeof(DegToRad),
+			typeof(Color)
+		};
+
+		private static bool IsScalarValue(ScriptNode Node)
+		{
+			while (Node is Negate || Node is SetUnit)
+				Node = ((UnaryOperator)Node).Operand;
+
+			return Node is ConstantElement Constant && Constant.Constant.IsScalar;
+		}
+
+		private static bool TryGetEnumValue(ScriptNode Node, out object Value)
+		{
+			Value = null;
+
+			if (!(Node is NamedMember Member))
+				return false;
+
+			ScriptNode Loop = Member.Operand;
+			string TypeName = string.Empty;
+
+			while (Loop is NamedMember Part)
+			{
+				TypeName = "." + Part.Name + TypeName;
+				Loop = Part.Operand;
+			}
+
+			if (!(Loop is VariableReference Reference))
+				return false;
+
+			Type T = Types.GetType(Reference.VariableName + TypeName);
+			if (T is null || !T.IsEnum || !Enum.IsDefined(T, Member.Name))
+				return false;
+
+			Value = Enum.Parse(T, Member.Name);
+			return true;
 		}
 
 		/// <summary>
@@ -1702,6 +1749,22 @@ namespace Waher.Script.Graphs
 				Result[i] = v.GetElement(i).AssociatedObjectValue;
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Creates a painter for an imported graph. Objects of other types are not created.
+		/// </summary>
+		/// <typeparam name="T">Painter interface the type must implement.</typeparam>
+		/// <param name="TypeName">Full name of the painter type.</param>
+		/// <returns>Painter</returns>
+		protected static T CreatePainter<T>(string TypeName)
+			where T : class
+		{
+			Type PainterType = Types.GetType(TypeName);
+			if (PainterType is null || !typeof(T).IsAssignableFrom(PainterType))
+				throw new Exception("Painter type not recognized: " + TypeName);
+
+			return (T)Types.Instantiate(PainterType);
 		}
 
 		/// <summary>
@@ -1862,7 +1925,7 @@ namespace Waher.Script.Graphs
 			}
 
 			Type T = Types.GetType(TypeName);
-			if (T is null)
+			if (T is null || !typeof(Graph).IsAssignableFrom(T))
 			{
 				if (ThrowException)
 					throw new Exception("Type not recognized: " + TypeName);
@@ -1873,24 +1936,52 @@ namespace Waher.Script.Graphs
 			Graph G = (Graph)Types.Instantiate(T);
 			G.SameScale = Boolean.ToBoolean(Xml.GetAttribute("sameScale")) ?? false;
 
-			bool First = true;
+			XmlElement Definition = null;
 
 			foreach (XmlNode N in Xml.ChildNodes)
 			{
 				if (!(N is XmlElement E))
 					continue;
 
-				if (First)
-				{
-					await G.ImportGraphAsync(E);
-					First = false;
-				}
+				if (Definition is null)
+					Definition = E;
 				else if (E.LocalName=="Settings" && E.NamespaceURI == GraphNamespace)
+				{
 					G.settings = GraphSettings.Import(E);
+					CheckImportedSize(G.settings.Width, G.settings.Height, 1);
+				}
 			}
+
+			if (!(Definition is null))
+				await G.ImportGraphAsync(Definition);
 
 			return G;
 		}
+
+		/// <summary>
+		/// Checks the size of an imported graph. Imported graphs can come from anyone, and the size determines how much 
+		/// memory is needed to draw the graph.
+		/// </summary>
+		/// <param name="Width">Width of graph, in pixels.</param>
+		/// <param name="Height">Height of graph, in pixels.</param>
+		/// <param name="OverSampling">Number of subpixels for each generated pixel, along each axis.</param>
+		/// <exception cref="ArgumentOutOfRangeException">If the size is not permitted.</exception>
+		protected static void CheckImportedSize(int Width, int Height, int OverSampling)
+		{
+			if (Width <= 0)
+				throw new ArgumentOutOfRangeException(nameof(Width), "Width must be a positive integer.");
+
+			if (Height <= 0)
+				throw new ArgumentOutOfRangeException(nameof(Height), "Height must be a positive integer.");
+
+			if (OverSampling <= 0)
+				throw new ArgumentOutOfRangeException(nameof(OverSampling), "Oversampling must be a positive integer.");
+
+			if ((double)Width * Height * OverSampling * OverSampling > maxImportedPixels)
+				throw new ArgumentOutOfRangeException(nameof(Width), "Graph too large to import.");
+		}
+
+		private const int maxImportedPixels = 8192 * 4096;
 
 	}
 }

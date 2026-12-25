@@ -266,7 +266,7 @@ namespace Waher.Networking.XMPP.Provisioning.Events
 			{
 				Xml.Append("<f n='");
 				Xml.Append(XML.Encode(Name));
-				Xml.Append("</f>");
+				Xml.Append("'/>");
 			}
 
 			Xml.Append("</partial>");
@@ -348,16 +348,24 @@ namespace Waher.Networking.XMPP.Provisioning.Events
 			Xml.Append(CommonTypes.Encode(CanRead));
 			Xml.Append("'>");
 			Xml.Append(RuleXml);
-			Xml.Append("</canRaedRule>");
+			Xml.Append("</canReadRule>");
 
+			// The provisioning server is normally a component. Components are not in the roster, and have no presence.
+
+			string To = this.From;
 			RosterItem Item = this.Client.Client[this.FromBareJID];
-			if (Item.HasLastPresence && Item.LastPresence.IsOnline)
+
+			if (!(Item is null) && Item.HasLastPresence)
 			{
-				await this.Client.Client.SendIqSet(Item.LastPresenceFullJid, Xml.ToString(), Callback, State);
-				return true;
+				if (!Item.LastPresence.IsOnline)
+					return false;
+
+				To = Item.LastPresenceFullJid;
 			}
-			else
-				return false;
+
+			await this.Client.Client.SendIqSet(To, Xml.ToString(), Callback, State);
+
+			return true;
 		}
 
 	}

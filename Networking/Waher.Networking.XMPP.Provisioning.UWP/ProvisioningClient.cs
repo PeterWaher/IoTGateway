@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Xml;
+using System.Threading;
 using System.Threading.Tasks;
 #if WINDOWS_UWP
 using Windows.Security.Cryptography;
@@ -36,11 +37,13 @@ namespace Waher.Networking.XMPP.Provisioning
 	public class ProvisioningClient : XmppExtension
 	{
 		private readonly Dictionary<string, CertificateUse> certificates = new Dictionary<string, CertificateUse>();
+		private readonly SemaphoreSlim cacheSynchObject = new SemaphoreSlim(1);
 		private readonly string provisioningServerAddress;
 		private string ownerJid = string.Empty;
 		private DateTime lastCheck = DateTime.MinValue;
 		private Duration cacheUnusedLifetime = Duration.FromMonths(13);
 		private bool managePresenceSubscriptionRequests = true;
+		private int cacheVersion = 0;
 
 		/// <summary>
 		/// urn:ieee:iot:prov:t:1.0
@@ -147,6 +150,7 @@ namespace Waher.Networking.XMPP.Provisioning
 			this.client.RegisterIqGetHandler("tokenChallenge", NamespaceProvisioningTokenNeuroFoundationV1, this.TokenChallengeHandler, true);
 
 			this.client.RegisterIqSetHandler("clearCache", NamespaceProvisioningDeviceNeuroFoundationV1, this.ClearCacheHandler, true);
+			this.client.RegisterMessageHandler("clearCache", NamespaceProvisioningDeviceNeuroFoundationV1, this.ClearCacheHandler, false);
 			this.client.RegisterMessageHandler("unfriend", NamespaceProvisioningDeviceNeuroFoundationV1, this.UnfriendHandler, false);
 			this.client.RegisterMessageHandler("friend", NamespaceProvisioningDeviceNeuroFoundationV1, this.FriendHandler, false);
 
@@ -161,6 +165,7 @@ namespace Waher.Networking.XMPP.Provisioning
 			this.client.RegisterIqGetHandler("tokenChallenge", NamespaceProvisioningTokenIeeeV1, this.TokenChallengeHandler, true);
 
 			this.client.RegisterIqSetHandler("clearCache", NamespaceProvisioningDeviceIeeeV1, this.ClearCacheHandler, true);
+			this.client.RegisterMessageHandler("clearCache", NamespaceProvisioningDeviceIeeeV1, this.ClearCacheHandler, false);
 			this.client.RegisterMessageHandler("unfriend", NamespaceProvisioningDeviceIeeeV1, this.UnfriendHandler, false);
 			this.client.RegisterMessageHandler("friend", NamespaceProvisioningDeviceIeeeV1, this.FriendHandler, false);
 
@@ -182,6 +187,7 @@ namespace Waher.Networking.XMPP.Provisioning
 			this.client.UnregisterIqGetHandler("tokenChallenge", NamespaceProvisioningTokenNeuroFoundationV1, this.TokenChallengeHandler, true);
 
 			this.client.UnregisterIqSetHandler("clearCache", NamespaceProvisioningDeviceNeuroFoundationV1, this.ClearCacheHandler, true);
+			this.client.UnregisterMessageHandler("clearCache", NamespaceProvisioningDeviceNeuroFoundationV1, this.ClearCacheHandler, false);
 			this.client.UnregisterMessageHandler("unfriend", NamespaceProvisioningDeviceNeuroFoundationV1, this.UnfriendHandler, false);
 			this.client.UnregisterMessageHandler("friend", NamespaceProvisioningDeviceNeuroFoundationV1, this.FriendHandler, false);
 
@@ -196,6 +202,7 @@ namespace Waher.Networking.XMPP.Provisioning
 			this.client.UnregisterIqGetHandler("tokenChallenge", NamespaceProvisioningTokenIeeeV1, this.TokenChallengeHandler, true);
 
 			this.client.UnregisterIqSetHandler("clearCache", NamespaceProvisioningDeviceIeeeV1, this.ClearCacheHandler, true);
+			this.client.UnregisterMessageHandler("clearCache", NamespaceProvisioningDeviceIeeeV1, this.ClearCacheHandler, false);
 			this.client.UnregisterMessageHandler("unfriend", NamespaceProvisioningDeviceIeeeV1, this.UnfriendHandler, false);
 			this.client.UnregisterMessageHandler("friend", NamespaceProvisioningDeviceIeeeV1, this.FriendHandler, false);
 
@@ -1010,7 +1017,7 @@ namespace Waher.Networking.XMPP.Provisioning
 					{
 						foreach (string ParameterName in ParameterNames)
 						{
-							Xml.Append("<parameter name='");
+							Xml.Append("<p n='");
 							Xml.Append(XML.Encode(ParameterName));
 							Xml.Append("'/>");
 						}
@@ -1079,11 +1086,11 @@ namespace Waher.Networking.XMPP.Provisioning
 												Nodes2.Add(new ThingReference(NodeId, SourceId, Partition));
 											break;
 
-										case "parameter":
+										case "p":
 											if (ParameterNames2 is null)
 												ParameterNames2 = new List<string>();
 
-											ParameterNames2.Add(XML.Attribute((XmlElement)N, "name"));
+											ParameterNames2.Add(XML.Attribute((XmlElement)N, "n"));
 											break;
 									}
 								}
@@ -1120,6 +1127,13 @@ namespace Waher.Networking.XMPP.Provisioning
 
 		#region Cached queries
 
+		/// <summary>
+		/// If a cached response has not been used for this number of days, the provisioning server is asked again. When rules change
+		/// while the client is offline, the message about it is only stored for a limited time (30 days). After that time, the client
+		/// cannot know if its cached responses are still valid.
+		/// </summary>
+		private const int maxDaysUnused = 14;
+
 		private Task<bool> CachedIqGet(string Xml, EventHandlerAsync<IqResultEventArgs> Callback, object State)
 		{
 			return this.CachedIq(Xml, "get", Callback, State);
@@ -1127,45 +1141,96 @@ namespace Waher.Networking.XMPP.Provisioning
 
 		private async Task<bool> CachedIq(string Xml, string Method, EventHandlerAsync<IqResultEventArgs> Callback, object State)
 		{
+			int Version = this.cacheVersion;
 			CachedQuery Query = await Database.FindFirstDeleteRest<CachedQuery>(new FilterAnd(
 				new FilterFieldEqualTo("Xml", Xml), new FilterFieldEqualTo("Method", Method)));
 
 			if (!(Query is null))
 			{
-				Query.LastUsed = DateTime.Now;
-				await Database.Update(Query);
+				IqResultEventArgs e = GetCachedResponse(Query, State);
 
-				try
+				if (!(e is null))
 				{
-					XmlDocument Doc = XML.ParseXml(Query.Response, true);
+					DateTime Now = DateTime.Now;
 
-					XmlElement E = Doc.DocumentElement;
-					string Type = XML.Attribute(E, "type");
-					string Id = XML.Attribute(E, "id");
-					string To = XML.Attribute(E, "to");
-					string From = XML.Attribute(E, "from");
-					bool Ok = (Type == "result");
-
-					IqResultEventArgs e = new IqResultEventArgs(E, Id, To, From, Ok, State);
+					if ((Now - Query.LastUsed).TotalDays >= 1)  // Avoids writing to the database every time a response is used.
+					{
+						Query.LastUsed = Now;
+						await this.SaveResponse(Query, Version);
+					}
 
 					await Callback.Raise(this.client, e);
 
 					return true;
 				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
 
-				return false;
+				await Database.Delete<CachedQuery>(new FilterAnd(
+					new FilterFieldEqualTo("Xml", Xml), new FilterFieldEqualTo("Method", Method)));
 			}
-			else
-			{
-				await this.client.SendIq(null, this.provisioningServerAddress, Xml, Method, this.CachedIqCallback, new object[] { Callback, State, Xml, Method },
-					this.client.DefaultRetryTimeout, this.client.DefaultNrRetries,
-					this.client.DefaultDropOff, this.client.DefaultMaxRetryTimeout);
 
-				return true;
+			await this.client.SendIq(null, this.provisioningServerAddress, Xml, Method, this.CachedIqCallback,
+				new object[] { Callback, State, Xml, Method, Version },
+				this.client.DefaultRetryTimeout, this.client.DefaultNrRetries,
+				this.client.DefaultDropOff, this.client.DefaultMaxRetryTimeout);
+
+			return true;
+		}
+
+		/// <summary>
+		/// Saves a response in the cache, unless the cache has been cleared since the query was made. The rules may have changed since
+		/// the provisioning server created such a response, regardless of whether it arrived before or after the message to clear the
+		/// cache.
+		/// </summary>
+		/// <param name="Query">Cached query.</param>
+		/// <param name="Version">Version of the cache, when the query was made.</param>
+		private async Task SaveResponse(CachedQuery Query, int Version)
+		{
+			await this.cacheSynchObject.WaitAsync();
+			try
+			{
+				if (Version != this.cacheVersion)
+					return;
+
+				if (Query.ObjectId == Guid.Empty)
+					await Database.Insert(Query);
+				else
+					await Database.Update(Query);
+			}
+			finally
+			{
+				this.cacheSynchObject.Release();
+			}
+		}
+
+		/// <summary>
+		/// Gets the response of a cached query.
+		/// </summary>
+		/// <param name="Query">Cached query.</param>
+		/// <param name="State">State object to pass on to the callback method.</param>
+		/// <returns>Response, or null if the provisioning server has to be asked again.</returns>
+		private static IqResultEventArgs GetCachedResponse(CachedQuery Query, object State)
+		{
+			if ((DateTime.Now - Query.LastUsed).TotalDays >= maxDaysUnused)
+				return null;
+
+			try
+			{
+				XmlDocument Doc = XML.ParseXml(Query.Response, true);
+				XmlElement E = Doc.DocumentElement;
+
+				if (XML.Attribute(E, "type") != "result")   // Earlier versions also cached errors.
+					return null;
+
+				string Id = XML.Attribute(E, "id");
+				string To = XML.Attribute(E, "to");
+				string From = XML.Attribute(E, "from");
+
+				return new IqResultEventArgs(E, Id, To, From, true, State);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				return null;
 			}
 		}
 
@@ -1176,16 +1241,22 @@ namespace Waher.Networking.XMPP.Provisioning
 			object State = P[1];
 			string Xml = (string)P[2];
 			string Method = (string)P[3];
+			int Version = (int)P[4];
 
-			CachedQuery Query = new CachedQuery()
+			// An error, for example that the provisioning server did not respond, is not a decision, and is not remembered.
+
+			if (e.Ok)
 			{
-				Xml = Xml,
-				Method = Method,
-				Response = e.Response.OuterXml,
-				LastUsed = DateTime.Now
-			};
+				CachedQuery Query = new CachedQuery()
+				{
+					Xml = Xml,
+					Method = Method,
+					Response = e.Response.OuterXml,
+					LastUsed = DateTime.Now
+				};
 
-			await Database.Insert(Query);
+				await this.SaveResponse(Query, Version);
+			}
 
 			e.State = State;
 			await Callback.Raise(Sender, e);
@@ -1245,13 +1316,23 @@ namespace Waher.Networking.XMPP.Provisioning
 
 		private async Task ClearInternalCache(string NodeId, string SourceId, string Partition)
 		{
-			if (string.IsNullOrEmpty(NodeId) && string.IsNullOrEmpty(SourceId) && string.IsNullOrEmpty(Partition))
-				await Database.Clear("CachedProvisioningQueries");
-			else
-			{
-				// TODO: Only delete rules related to specific node.
+			Interlocked.Increment(ref this.cacheVersion);	// Responses that have not been saved yet, will not be saved.
 
-				await Database.Clear("CachedProvisioningQueries");
+			await this.cacheSynchObject.WaitAsync();
+			try
+			{
+				if (string.IsNullOrEmpty(NodeId) && string.IsNullOrEmpty(SourceId) && string.IsNullOrEmpty(Partition))
+					await Database.Clear("CachedProvisioningQueries");
+				else
+				{
+					// TODO: Only delete rules related to specific node.
+
+					await Database.Clear("CachedProvisioningQueries");
+				}
+			}
+			finally
+			{
+				this.cacheSynchObject.Release();
 			}
 
 			await this.CacheCleared.Raise(this, EventArgs.Empty);

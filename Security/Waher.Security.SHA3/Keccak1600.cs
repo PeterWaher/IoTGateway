@@ -481,9 +481,11 @@ namespace Waher.Security.SHA3
 		{
 			this.reportStates = !(this.NewState is null);
 
+			// Blocks are counted using bytes. The number of bits cannot be represented by an int,
+			// if the array is 256 MB or larger.
+
 			int Len = N.Length;
-			int m = Len << 3;
-			int nm1 = m / this.r;
+			int nm1 = Len / this.r8;
 			byte[] S = new byte[200];
 			int Pos = 0;
 			int i, k;
@@ -719,9 +721,11 @@ namespace Waher.Security.SHA3
 		{
 			this.reportStates = !(this.NewState is null);
 
+			// Blocks are counted using bytes. The number of bits cannot be represented by an int,
+			// if the array is 256 MB or larger.
+
 			int Len = N.Length;
-			int m = Len << 3;
-			int nm1 = m / this.r;
+			int nm1 = Len / this.r8;
 			byte[] S = new byte[200];
 			int Pos = 0;
 			int i, k;

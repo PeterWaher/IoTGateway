@@ -48,7 +48,7 @@ namespace Waher.Utility.Sign
             string OutputFileName = null;
             string CurrentDirectory = Directory.GetCurrentDirectory();
             string s;
-            byte[] Bin, Bin2;
+            byte[] Bin;
             XmlWriter Output = null;
             int i = 0;
             int c = args.Length;
@@ -257,21 +257,24 @@ namespace Waher.Utility.Sign
 
                             s = args[i++];
 
-                            Bin = File.ReadAllBytes(s);
-
                             if (i >= c)
                                 throw new Exception("Missing signature.");
 
                             try
                             {
-                                Bin2 = Convert.FromBase64String(args[i++]);
+                                Bin = Convert.FromBase64String(args[i++]);
                             }
                             catch (Exception)
                             {
                                 throw new Exception("Invalid signature.");
                             }
 
-                            bool Valid = Endpoint.Verify(Bin, Bin2);
+                            bool Valid;
+
+                            using (FileStream f = File.OpenRead(s))
+                            {
+                                Valid = Endpoint.Verify(f, Bin);
+                            }
 
                             if (Output is null)
                                 ConsoleOut.WriteLine("Valid: " + Valid.ToString());

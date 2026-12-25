@@ -4,10 +4,12 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using System.Xml.Schema;
 using System.Xml.Xsl;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Content.Multipart;
 using Waher.Content.Xml;
+using Waher.Content.Xsl;
 using Waher.Content.Xsl.Text;
 using Waher.Script;
 
@@ -285,6 +287,37 @@ namespace Waher.Content.Test
 			{
 				Assert.IsTrue(Result);
 				Assert.AreEqual(Expected, FileExtension);
+			}
+		}
+
+		[TestMethod]
+		public void Test_15_XML_Element()
+		{
+			XmlElement Root = Load("<r>" + Xml(Expression.MaxNestingDepth) + Xml(Many) + "</r>").DocumentElement;
+
+			Assert.IsTrue(XML.IsNestedTooDeeply(Root));
+			Assert.IsFalse(XML.IsNestedTooDeeply((XmlElement)Root.FirstChild));		// Siblings are not included.
+			Assert.IsTrue(XML.IsNestedTooDeeply((XmlElement)Root.LastChild));
+
+			Root.RemoveChild(Root.LastChild);
+			Assert.IsTrue(XML.IsNestedTooDeeply(Root));		// The element itself is the first level.
+			Assert.IsFalse(XML.IsNestedTooDeeply(Load("<r>" + Xml(Expression.MaxNestingDepth - 1) + "</r>").DocumentElement));
+		}
+
+		[TestMethod]
+		public void Test_16_XML_Validate()
+		{
+			using StringReader Reader = new("<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'><xs:element name='a'><xs:complexType>" +
+				"<xs:sequence><xs:element ref='a' minOccurs='0'/></xs:sequence></xs:complexType></xs:element></xs:schema>");
+			XmlSchema Schema = XmlSchema.Read(Reader, null);
+
+			XSL.Validate(string.Empty, Load(Xml(Expression.MaxNestingDepth)), "a", string.Empty, Schema);
+			Assert.ThrowsExactly<XmlSchemaValidationException>(() => XSL.Validate(string.Empty, Load("<a><b/></a>"), Schema));
+
+			foreach (int Levels in new int[] { Expression.MaxNestingDepth + 1, Many })
+			{
+				Assert.ThrowsExactly<XmlNestingDepthException>(() => XSL.Validate(string.Empty, Load(Xml(Levels)), Schema));
+				Assert.ThrowsExactly<XmlNestingDepthException>(() => XSL.Validate(string.Empty, Load(Xml(Levels)), "a", string.Empty, Schema));
 			}
 		}
 	}

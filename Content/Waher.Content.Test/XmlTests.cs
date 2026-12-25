@@ -4,7 +4,9 @@ using System.Xml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Content.Binary;
 using Waher.Content.Xml;
+using Waher.Content.Xml.TypeConversion;
 using Waher.Runtime.IO;
+using Waher.Script.Abstraction.Elements;
 
 namespace Waher.Content.Test
 {
@@ -61,6 +63,59 @@ namespace Waher.Content.Test
 			string RepairedXml = XML.RepairXml(Xml);
 			XmlDocument Doc = XML.ParseXml(RepairedXml);
 			Console.Out.WriteLine(Doc.OuterXml);
+		}
+
+		[TestMethod]
+		[DataRow("2026-12-24T12:30:00Z", 12, 0)]
+		[DataRow("2026-12-24T12:30:00+02:00", 10, 2)]
+		[DataRow("2026-12-24T12:30:00-03:00", 15, -3)]
+		[DataRow("2026-12-24T12:30:00+0200", 10, 2)]
+		[DataRow("2026-12-24T12:30:00-03", 15, -3)]
+		public void Test_05_TimeZones(string Text, int UtcHour, int OffsetHours)
+		{
+			DateTime Expected = new(2026, 12, 24, UtcHour, 30, 0, DateTimeKind.Utc);
+
+			Assert.IsTrue(XML.TryParse(Text, out DateTime TP));
+			Assert.AreEqual(Expected, TP);
+			Assert.AreEqual(DateTimeKind.Utc, TP.Kind);
+
+			Assert.IsTrue(XML.TryParse(Text, out DateTimeOffset TPO));
+			Assert.AreEqual(Expected, TPO.UtcDateTime);
+			Assert.AreEqual(TimeSpan.FromHours(OffsetHours), TPO.Offset);
+		}
+
+		[TestMethod]
+		[DataRow("2026-12-24T12:30:00+15:00")]
+		[DataRow("2026-12-24T12:30:00+2000")]
+		[DataRow("2026-12-24T12:30:00+0260")]
+		[DataRow("2026-12-24T12:30:00+x")]
+		public void Test_06_InvalidTimeZones(string Text)
+		{
+			Assert.IsFalse(XML.TryParse(Text, out DateTime _));
+			Assert.IsFalse(XML.TryParse(Text, out DateTimeOffset _));
+		}
+
+		[TestMethod]
+		[DataRow("2026-12-24T12:30:00+02:00", 10)]
+		[DataRow("2026-12-24 12:30:00Z", 12)]
+		[DataRow("2026-12-24 12:30:00 +02:00", 10)]
+		[DataRow("Thu, 24 Dec 2026 12:30:00 GMT", 12)]
+		[DataRow("Thu, 24 Dec 2026 12:30:00 +0200", 10)]
+		public void Test_07_StringToDateTime(string Text, int UtcHour)
+		{
+			DateTime Expected = new(2026, 12, 24, UtcHour, 30, 0, DateTimeKind.Utc);
+			StringToDateTime Converter = new();
+
+			Assert.IsTrue(Converter.TryConvert(Text, out object Value));
+			Assert.IsTrue(Converter.TryConvertToElement(Text, out IElement Element));
+
+			foreach (object Result in new object[] { Value, Element.AssociatedObjectValue })
+			{
+				DateTime TP = Assert.IsInstanceOfType<DateTime>(Result);
+
+				Assert.AreEqual(Expected, TP);
+				Assert.AreEqual(DateTimeKind.Utc, TP.Kind);
+			}
 		}
 	}
 }

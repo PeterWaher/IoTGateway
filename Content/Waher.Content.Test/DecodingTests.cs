@@ -188,5 +188,14 @@ namespace Waher.Content.Test
 			ConsoleOut.WriteLine();
 		}
 
+		[TestMethod]
+		public void Test_06_ContentTypeUpperCase()
+		{
+			// The result of the first call is reused by the second.
+
+			Assert.IsTrue(InternetContent.Decodes(ImageCodec.ContentTypeBmp.ToUpperInvariant(), out _, out _));
+			Assert.IsTrue(InternetContent.Decodes(ImageCodec.ContentTypeBmp, out _, out _));
+		}
+
 	}
 }

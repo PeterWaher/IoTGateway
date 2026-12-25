@@ -6158,8 +6158,17 @@ namespace Waher.IoTGateway
 							Markdown = Strings.GetString(Content, Encoding);
 							if (IsText)
 							{
-								MarkdownSettings Settings2 = new MarkdownSettings(null, false);
-								Detail = await MarkdownDocument.CreateAsync("```\r\n" + Markdown + "\r\n```", Settings2);
+								// Note: The text can contain parts of the request. It is encoded, to avoid it ending the code 
+								// block, and starting other types of blocks, containing script.
+
+								MarkdownSettings Settings2 = new MarkdownSettings(null, false)
+								{
+									AllowInlineScript = false
+								};
+
+								Detail = await MarkdownDocument.CreateAsync("```base64\r\n" +
+									Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Markdown)) +
+									"\r\n```", Settings2);
 							}
 							else
 								Detail = await MarkdownDocument.CreateAsync(Markdown, Doc.Settings);

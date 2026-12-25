@@ -41,9 +41,10 @@ namespace Waher.Networking.XMPP.DataForms.DataTypes
 			if (i == 10)
 			{
 				DateTime? DT = DateDataType.ParseDate(Value.Substring(0, 10));
-				
-				if (DT.HasValue && TimeSpan.TryParse(Value.Substring(11), out TimeSpan TS))
-					return DT.Value + TS;
+				TimeSpan? TS = TimeDataType.ParseTime(Value.Substring(11));
+
+				if (DT.HasValue && TS.HasValue && TS.Value >= TimeSpan.Zero && TS.Value.Days == 0)
+					return DT.Value + TS.Value;
 			}
 
 			if (DateTime.TryParse(Value, out DateTime DT2))

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 
 namespace Waher.Networking.XMPP.DataForms.DataTypes
 {
@@ -36,8 +37,27 @@ namespace Waher.Networking.XMPP.DataForms.DataTypes
 		/// <returns>Parsed value, if possible, null otherwise.</returns>
 		public override object Parse(string Value)
 		{
-			if (TimeSpan.TryParse(Value, out TimeSpan Result))
-				return Result;
+			TimeSpan? TS = ParseTime(Value);
+
+			if (TS.HasValue)
+				return TS.Value;
+			else
+				return null;
+		}
+
+		internal static TimeSpan? ParseTime(string Value)
+		{
+			// TimeSpan.TryParse interprets a number without colons, and hours above 23, as days. Here, the number is an hour, and days
+			// have to be written as such, as in 1.12:30:00.
+
+			if (int.TryParse(Value, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out int Hour))
+				Value = Hour + ":00";
+
+			if (TimeSpan.TryParse(Value, out TimeSpan TS) &&
+				(TS.Days == 0 || Value.IndexOf('.') >= 0 || Value.Split(':').Length > 3))
+			{
+				return TS;
+			}
 			else
 				return null;
 		}

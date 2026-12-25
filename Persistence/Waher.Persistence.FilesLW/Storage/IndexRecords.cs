@@ -186,6 +186,40 @@ namespace Waher.Persistence.Files.Storage
 		}
 
 		/// <summary>
+		/// Serializes a position in the index. The position is either before or after all objects whose first index fields
+		/// have the given values.
+		/// </summary>
+		/// <param name="Values">Values of the first index fields. A null value represents a missing field.</param>
+		/// <param name="NrValues">Number of values to use.</param>
+		/// <param name="After">If the position is after (true) or before (false) the objects.</param>
+		/// <returns>Serialized position. It will be empty if any of the values cannot be indexed.</returns>
+		internal BinaryPrimaryKey SerializePosition(object[] Values, int NrValues, bool After)
+		{
+			BinarySerializer Writer = new BinarySerializer(this.collectionName, this.encoding);
+			int i;
+
+			Writer.WriteBit(true);
+
+			for (i = 0; i < NrValues; i++)
+			{
+				if (!this.Serialize(Writer, Values[i]))
+					return new BinaryPrimaryKey(this);
+			}
+
+			for (; i < this.fieldCount; i++)
+			{
+				if (this.ascending[i] == After)
+					Writer.WriteBits((byte)ObjectSerializer.TYPE_MAX, 6);
+				else
+					Writer.WriteBits((byte)ObjectSerializer.TYPE_MIN, 6);
+			}
+
+			Writer.Write(After ? IndexBTreeFile.GuidMax : Guid.Empty);
+
+			return new BinaryPrimaryKey(this, Writer.GetSerialization());
+		}
+
+		/// <summary>
 		/// Serializes a value.
 		/// </summary>
 		/// <param name="Writer">Serializer.</param>

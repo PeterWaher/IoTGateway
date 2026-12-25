@@ -272,11 +272,8 @@ namespace Waher.Persistence.Files
 
 			this.provider.RemoveBlocks(this.id);
 
-			if (!(this.fileAccess is null))
-			{
-				if (!this.fileAccess.Disposed)  // Object shared between object file and index files.
-					this.fileAccess.Dispose();
-			}
+			if (this.mainSynch && !this.fileAccess.Disposed)    // Object shared between object file and index files.
+				this.fileAccess.Dispose();
 		}
 
 		internal IRecordHandler RecordHandler => this.recordHandler;
@@ -387,12 +384,13 @@ namespace Waher.Persistence.Files
 		/// Each call to <see cref="BeginRead"/> must be followed by exactly one call to <see cref="EndRead"/>.
 		/// </summary>
 		/// <exception cref="TimeoutException">If read access could not be given within the <see cref="TimeoutMilliseconds"/> time.</exception>
+		/// <exception cref="ObjectDisposedException">If the file has been closed, or the collection dropped.</exception>
 		public async Task BeginRead()
 		{
 			if (this.mainSynch)
 			{
 				if (!await this.fileAccess.TryBeginRead(this.timeoutMilliseconds))
-					throw new TimeoutException("Unable to get read access to " + this.collectionName);
+					throw this.AccessNotGiven("read");
 
 				await this.AccessGiven();
 			}
@@ -425,12 +423,13 @@ namespace Waher.Persistence.Files
 		/// Each call to <see cref="BeginWrite"/> must be followed by exactly one call to <see cref="EndWrite"/>.
 		/// </summary>
 		/// <exception cref="TimeoutException">If write access could not be given within the <see cref="TimeoutMilliseconds"/> time.</exception>
+		/// <exception cref="ObjectDisposedException">If the file has been closed, or the collection dropped.</exception>
 		public async Task BeginWrite()
 		{
 			if (this.mainSynch)
 			{
 				if (!await this.fileAccess.TryBeginWrite(this.timeoutMilliseconds))
-					throw new TimeoutException("Unable to get write access to " + this.collectionName);
+					throw this.AccessNotGiven("write");
 
 				await this.AccessGiven();
 			}
@@ -506,6 +505,19 @@ namespace Waher.Persistence.Files
 			}
 
 			this.lockToken = this.fileAccess.Token;
+		}
+
+		/// <summary>
+		/// Creates an exception, when access to the file could not be given.
+		/// </summary>
+		/// <param name="Access">Type of access.</param>
+		/// <returns>Exception object.</returns>
+		private Exception AccessNotGiven(string Access)
+		{
+			if (this.fileAccess.Disposed)
+				return new ObjectDisposedException(this.collectionName);
+			else
+				return new TimeoutException("Unable to get " + Access + " access to " + this.collectionName);
 		}
 
 		/// <summary>
@@ -5741,9 +5753,8 @@ namespace Waher.Persistence.Files
 			Dictionary<string, int> PropertyOrder = new Dictionary<string, int>();
 			IndexBTreeFile Best = null;
 			int i, c = Properties?.Length ?? 0;
-			int MinOrdinal, NrFields;
+			int MinOrdinal, NrFields, ExpectedOptional;
 			int BestMinOrdinal = int.MaxValue;
-			int ExpectedOptional = FirstRequired;
 			bool RequiredMismatch;
 			string s;
 
@@ -5762,6 +5773,7 @@ namespace Waher.Persistence.Files
 			{
 				MinOrdinal = int.MaxValue;
 				NrFields = 0;
+				ExpectedOptional = FirstRequired;
 				RequiredMismatch = false;
 
 				foreach (string FieldName in Index.FieldNames)
@@ -5825,16 +5837,16 @@ namespace Waher.Persistence.Files
 		/// <returns>If successful in checkin indices.</returns>
 		public async Task CheckIndicesInitialized(ObjectSerializer Serializer)
 		{
-			if (!(Serializer.Tag is bool b) || !b)
+			if (!(Serializer.Tag is ObjectBTreeFile File) || File.Disposed) // Collection might have been dropped, and created again.
 			{
 				string CollectionName = await Serializer.CollectionName(null) ?? this.collectionName;
-				ObjectBTreeFile File = await this.provider.GetFile(CollectionName);
+				File = await this.provider.GetFile(CollectionName);
 				if (File == this)
 				{
 					foreach (string[] Index in Serializer.Indices)
 						await this.provider.GetIndexFile(File, RegenerationOptions.RegenerateIfIndexNotInstantiated, Index);
 
-					Serializer.Tag = true;
+					Serializer.Tag = File;
 				}
 			}
 		}
@@ -6103,20 +6115,7 @@ namespace Waher.Persistence.Files
 							}
 						}
 
-						if (IsFull)
-						{
-							this.nrFullFileScans++;
-							Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-								this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-								string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-								new KeyValuePair<string, object>("Collection", this.collectionName),
-								new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-								new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-						}
-
-						ApplicableFilter = this.ConvertFilter(Filter);
-						return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
-							ApplicableFilter, false, true, this.provider);
+						return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 					}
 
 					Searching.RangeInfo[] RangeInfo = new Searching.RangeInfo[NrFields];
@@ -6134,7 +6133,6 @@ namespace Waher.Persistence.Files
 					}
 
 					bool Consistent = true;
-					bool Smaller;
 
 					foreach (Filter ChildFilter in ChildFilters)
 					{
@@ -6150,50 +6148,11 @@ namespace Waher.Persistence.Files
 								continue;
 							}
 
-							RangeInfo[i].AddFilterReference(ChildFilter);
-
-							if (FilterFieldValue is FilterFieldEqualTo)
+							if (!this.SetRange(RangeInfo[i], FilterFieldValue))
 							{
-								if (!RangeInfo[i].SetPoint(FilterFieldValue.Value))
-								{
-									Consistent = false;
-									break;
-								}
+								Consistent = false;
+								break;
 							}
-							else if (FilterFieldValue is FilterFieldGreaterOrEqualTo)
-							{
-								if (!RangeInfo[i].SetMin(FilterFieldValue.Value, true, out Smaller))
-								{
-									Consistent = false;
-									break;
-								}
-							}
-							else if (FilterFieldValue is FilterFieldLesserOrEqualTo)
-							{
-								if (!RangeInfo[i].SetMax(FilterFieldValue.Value, true, out Smaller))
-								{
-									Consistent = false;
-									break;
-								}
-							}
-							else if (FilterFieldValue is FilterFieldGreaterThan)
-							{
-								if (!RangeInfo[i].SetMin(FilterFieldValue.Value, false, out Smaller))
-								{
-									Consistent = false;
-									break;
-								}
-							}
-							else if (FilterFieldValue is FilterFieldLesserThan)
-							{
-								if (!RangeInfo[i].SetMax(FilterFieldValue.Value, false, out Smaller))
-								{
-									Consistent = false;
-									break;
-								}
-							}
-							else
-								throw this.UnknownFilterType(Filter);
 						}
 						else if (ChildFilter is FilterFieldLikeRegEx FilterFieldLikeRegEx)
 						{
@@ -6214,31 +6173,13 @@ namespace Waher.Persistence.Files
 
 							RangeInfo[i].AddFilterReference(ChildFilter);
 
-							int c = ConstantPrefix.Length - 1;
-							char LastChar = ConstantPrefix[c];
-							string ConstantPrefix2;
-							bool MaxInclusive;
-
-							if (LastChar < char.MaxValue)
-							{
-								ConstantPrefix2 = ConstantPrefix.Substring(0, c) + new string((char)(LastChar + 1), 1);
-								MaxInclusive = false;
-							}
-							else
-							{
-								ConstantPrefix2 = ConstantPrefix;
-								MaxInclusive = true;
-							}
-
-							if (!RangeInfo[i].SetMin(ConstantPrefix, true, out Smaller) ||
-								!RangeInfo[i].SetMax(ConstantPrefix2, MaxInclusive, out Smaller))
+							if (!SetRange(RangeInfo[i], ConstantPrefix))
 							{
 								Consistent = false;
 								break;
 							}
 
-
-							c = NrFields;
+							int c = NrFields;
 							NrFields = ++i;
 
 							if (i < c)
@@ -6262,12 +6203,12 @@ namespace Waher.Persistence.Files
 								Array.Resize(ref RangeInfo, NrFields);
 							}
 						}
-						else if (ChildFilter is ICustomFilter CustomFilter)
+						else if (ChildFilter is ICustomFilter)
 						{
 							if (AdditionalFields is null)
 								AdditionalFields = new ChunkedList<Searching.IApplicableFilter>();
 
-							AdditionalFields.Add(new Searching.FilterCustom(CustomFilter));
+							AdditionalFields.Add(this.ConvertFilter(ChildFilter));
 						}
 						else
 							throw this.UnknownFilterType(Filter);
@@ -6298,10 +6239,12 @@ namespace Waher.Persistence.Files
 						}
 					}
 
-					if (Consistent)
-						return new Searching.RangesCursor<T>(Index, RangeInfo, AdditionalFields?.ToArray(), this.provider);
-					else
+					if (!Consistent)
 						return new Searching.UnionCursor<T>(Array.Empty<Filter>(), this);   // Empty result set.
+					else if (await this.CanSearchLocked(Index, RangeInfo))
+						return new Searching.RangesCursor<T>(Index, RangeInfo, AdditionalFields?.ToArray(), true, this.provider);
+					else
+						return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 				}
 				else if (Filter is FilterOr)
 				{
@@ -6318,20 +6261,7 @@ namespace Waher.Persistence.Files
 
 					if (DoFullScan)
 					{
-						if (IsFull)
-						{
-							this.nrFullFileScans++;
-							Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-								this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-								string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-								new KeyValuePair<string, object>("Collection", this.collectionName),
-								new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-								new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-						}
-
-						ApplicableFilter = this.ConvertFilter(Filter);
-						return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
-							ApplicableFilter, false, true, this.provider);
+						return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 					}
 					else
 						return new Searching.UnionCursor<T>(ChildFilters, this);
@@ -6347,20 +6277,7 @@ namespace Waher.Persistence.Files
 
 					if (NegatedFilter is FilterNot)
 					{
-						if (IsFull)
-						{
-							this.nrFullFileScans++;
-							Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-								this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-								string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-								new KeyValuePair<string, object>("Collection", this.collectionName),
-								new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-								new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-						}
-
-						ApplicableFilter = this.ConvertFilter(Filter);
-						return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
-							ApplicableFilter, false, true, this.provider);
+						return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 					}
 					else
 						return await this.ConvertFilterToCursorLocked<T>(NegatedFilter, SortOrder, IsFull);
@@ -6370,9 +6287,7 @@ namespace Waher.Persistence.Files
 			}
 			else if (Filter is FilterFieldValue FilterFieldValue)
 			{
-				object Value = FilterFieldValue.Value;
 				IndexBTreeFile Index = this.FindBestIndex(out int _, FilterFieldValue.FieldName, SortOrder);
-				ICursor<T> Cursor;
 
 				if (Index is null)
 				{
@@ -6381,144 +6296,29 @@ namespace Waher.Persistence.Files
 						Serializer.HasObjectIdField &&
 						Serializer.ObjectIdMemberName == FilterFieldValue.FieldName)
 					{
-						Cursor = await this.TryGetObjectIdCursorLocked<T>(FilterFieldValue, Serializer);
+						ICursor<T> Cursor = await this.TryGetObjectIdCursorLocked<T>(FilterFieldValue, Serializer);
 						if (!(Cursor is null))
 							return Cursor;
 					}
-
-					if (IsFull)
-					{
-						this.nrFullFileScans++;
-						Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-							this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-							string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-							new KeyValuePair<string, object>("Collection", this.collectionName),
-							new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-							new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-					}
-
-					ApplicableFilter = this.ConvertFilter(Filter);
-					return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
-						ApplicableFilter, false, true, this.provider);
 				}
-				else if (Filter is FilterFieldEqualTo)
+				else if (!(Filter is FilterFieldNotEqualTo))
 				{
-					bool UntilFirstFail;
+					Searching.RangeInfo Range = new Searching.RangeInfo(FilterFieldValue.FieldName);
 
-					ApplicableFilter = this.ConvertFilter(Filter);
-
-					if (Index.SameSortOrder(ApplicableFilter.ConstantFields, SortOrder))
+					if (this.SetRange(Range, FilterFieldValue) && await this.CanSearchLocked(Index, Range))
 					{
-						UntilFirstFail = true;
-						Cursor = await Index.FindFirstGreaterOrEqualToLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value));
-					}
-					else if (Index.ReverseSortOrder(ApplicableFilter.ConstantFields, SortOrder))
-					{
-						UntilFirstFail = true;
-						Cursor = new Searching.ReversedCursor<T>(await Index.FindLastLesserOrEqualToLocked<T>(
-							new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value)));
-					}
-					else
-					{
-						Log.Notice("Search resulted in large part of the file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-							this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-							string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-							new KeyValuePair<string, object>("Collection", this.collectionName),
-							new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-							new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
+						ICursor<T> Result = new Searching.RangesCursor<T>(Index, new Searching.RangeInfo[] { Range }, null, false, this.provider);
 
-						UntilFirstFail = false;
-						Cursor = await Index.FindFirstGreaterOrEqualToLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value));
-					}
+						// If there is only one limit, objects closest to it come first.
 
-					return new Searching.FilteredCursor<T>(Cursor, ApplicableFilter, UntilFirstFail, true, this.provider);
+						if (Range.IsRange && Range.HasMax == Index.Ascending[0])
+							Result = new Searching.ReversedCursor<T>(Result);
+
+						return Result;
+					}
 				}
-				else if (Filter is FilterFieldNotEqualTo)
-				{
-					if (IsFull)
-					{
-						this.nrFullFileScans++;
-						Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-							this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-							string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-							new KeyValuePair<string, object>("Collection", this.collectionName),
-							new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-							new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-					}
 
-					ApplicableFilter = this.ConvertFilter(Filter);
-					return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
-						ApplicableFilter, false, true, this.provider);
-				}
-				else
-				{
-					bool IsSorted = (!(SortOrder is null) && SortOrder.Length > 0);
-
-					ApplicableFilter = this.ConvertFilter(Filter);
-
-					if (Filter is FilterFieldGreaterOrEqualTo)
-					{
-						if (IsSorted && Index.ReverseSortOrder(ApplicableFilter.ConstantFields, SortOrder))
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.GetTypedEnumeratorLocked<T>(),
-								ApplicableFilter, true, false, this.provider);
-						}
-						else
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.FindFirstGreaterOrEqualToLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value)),
-								null, false, true, this.provider);
-						}
-					}
-					else if (Filter is FilterFieldLesserOrEqualTo)
-					{
-						if (IsSorted && Index.SameSortOrder(ApplicableFilter.ConstantFields, SortOrder))
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.GetTypedEnumeratorLocked<T>(),
-								ApplicableFilter, true, true, this.provider);
-						}
-						else
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.FindLastLesserOrEqualToLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value)),
-								null, false, false, this.provider);
-						}
-					}
-					else if (Filter is FilterFieldGreaterThan)
-					{
-						if (IsSorted && Index.ReverseSortOrder(ApplicableFilter.ConstantFields, SortOrder))
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.GetTypedEnumeratorLocked<T>(),
-								ApplicableFilter, true, false, this.provider);
-						}
-						else
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.FindFirstGreaterThanLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value)),
-								null, false, true, this.provider);
-						}
-					}
-					else if (Filter is FilterFieldLesserThan)
-					{
-						if (IsSorted && Index.SameSortOrder(ApplicableFilter.ConstantFields, SortOrder))
-						{
-							return new Searching.FilteredCursor<T>(
-								await Index.GetTypedEnumeratorLocked<T>(),
-								ApplicableFilter, true, true, this.provider);
-						}
-						else
-						{
-							return new Searching.FilteredCursor<T>(
-							await Index.FindLastLesserThanLocked<T>(new KeyValuePair<string, object>(FilterFieldValue.FieldName, Value)),
-							null, false, false, this.provider);
-						}
-					}
-					else
-						throw this.UnknownFilterType(Filter);
-				}
+				return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 			}
 			else if (Filter is FilterFieldLikeRegEx FilterFieldLikeRegEx)
 			{
@@ -6527,60 +6327,151 @@ namespace Waher.Persistence.Files
 
 				string ConstantPrefix = Index is null ? string.Empty : FilterFieldLikeRegEx.GetRegExConstantPrefix(FilterFieldLikeRegEx.RegularExpression, FilterFieldLikeRegEx2.Regex);
 
-				if (string.IsNullOrEmpty(ConstantPrefix))
+				if (!string.IsNullOrEmpty(ConstantPrefix))
 				{
-					if (IsFull)
+					Searching.RangeInfo Range = new Searching.RangeInfo(FilterFieldLikeRegEx.FieldName);
+
+					if (SetRange(Range, ConstantPrefix) && await this.CanSearchLocked(Index, Range))
 					{
-						this.nrFullFileScans++;
-						Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-							this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-							string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-							new KeyValuePair<string, object>("Collection", this.collectionName),
-							new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-							new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
+						return new Searching.RangesCursor<T>(Index, new Searching.RangeInfo[] { Range },
+							new Searching.IApplicableFilter[] { FilterFieldLikeRegEx2 }, false, this.provider);
 					}
-
-					return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(), FilterFieldLikeRegEx2,
-						false, true, this.provider);
 				}
-				else
-				{
-					ICursor<T> Cursor = await Index.FindFirstGreaterOrEqualToLocked<T>(
-						new KeyValuePair<string, object>(FilterFieldLikeRegEx.FieldName, ConstantPrefix));
 
-					int c = ConstantPrefix.Length - 1;
-					char LastChar = ConstantPrefix[c];
-
-					if (LastChar < char.MaxValue)
-					{
-						string ConstantPrefix2 = ConstantPrefix.Substring(0, c) + new string((char)(LastChar + 1), 1);
-
-						Cursor = new Searching.FilteredCursor<T>(Cursor,
-							new Searching.FilterFieldLesserThan(FilterFieldLikeRegEx.FieldName, ConstantPrefix2),
-							true, true, this.Provider);
-					}
-
-					return new Searching.FilteredCursor<T>(Cursor, FilterFieldLikeRegEx2, false, true, this.provider);
-				}
+				return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 			}
-			else if (Filter is ICustomFilter CustomFilter)
-			{
-				if (IsFull)
-				{
-					this.nrFullFileScans++;
-					Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
-						this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
-						string.Empty, Log.CleanStackTrace(Environment.StackTrace),
-						new KeyValuePair<string, object>("Collection", this.collectionName),
-						new KeyValuePair<string, object>("Filter", Filter?.ToString()),
-						new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
-				}
-
-				return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(), new Searching.FilterCustom(CustomFilter),
-					false, true, this.provider);
-			}
+			else if (Filter is ICustomFilter)
+				return await this.ScanFileLocked<T>(Filter, SortOrder, IsFull);
 			else
 				throw this.UnknownFilterType(Filter);
+		}
+
+		/// <summary>
+		/// Finds objects by going through all objects in the file, applying a filter to each one.
+		/// </summary>
+		/// <typeparam name="T">Class defining how to deserialize objects found.</typeparam>
+		/// <param name="Filter">Filter to apply.</param>
+		/// <param name="SortOrder">Requested sort order.</param>
+		/// <param name="IsFull">If all matching objects are requested.</param>
+		/// <returns>Objects found.</returns>
+		private async Task<ICursor<T>> ScanFileLocked<T>(Filter Filter, string[] SortOrder, bool IsFull)
+		{
+			if (IsFull)
+			{
+				this.nrFullFileScans++;
+				Log.Notice("Search resulted in entire file to be scanned. Consider either adding indices, or enumerate objects using an object enumerator.",
+					this.fileName, string.Empty, "DBOpt", EventLevel.Minor, string.Empty,
+					string.Empty, Log.CleanStackTrace(Environment.StackTrace),
+					new KeyValuePair<string, object>("Collection", this.collectionName),
+					new KeyValuePair<string, object>("Filter", Filter?.ToString()),
+					new KeyValuePair<string, object>("SortOrder", ToString(SortOrder)));
+			}
+
+			return new Searching.FilteredCursor<T>(await this.GetTypedEnumeratorAsyncLocked<T>(),
+				this.ConvertFilter(Filter), false, true, this.provider);
+		}
+
+		/// <summary>
+		/// Limits a range to values that match a filter.
+		/// </summary>
+		/// <param name="Range">Range to limit.</param>
+		/// <param name="Filter">Filter</param>
+		/// <returns>If range is consistent.</returns>
+		private bool SetRange(Searching.RangeInfo Range, FilterFieldValue Filter)
+		{
+			Range.AddFilterReference(Filter);
+
+			if (Filter is FilterFieldEqualTo)
+				return Range.SetPoint(Filter.Value);
+			else if (Filter is FilterFieldGreaterOrEqualTo)
+				return Range.SetMin(Filter.Value, true, out bool _);
+			else if (Filter is FilterFieldLesserOrEqualTo)
+				return Range.SetMax(Filter.Value, true, out bool _);
+			else if (Filter is FilterFieldGreaterThan)
+				return Range.SetMin(Filter.Value, false, out bool _);
+			else if (Filter is FilterFieldLesserThan)
+				return Range.SetMax(Filter.Value, false, out bool _);
+			else
+				throw this.UnknownFilterType(Filter);
+		}
+
+		/// <summary>
+		/// Limits a range to strings beginning with a given prefix.
+		/// </summary>
+		/// <param name="Range">Range to limit.</param>
+		/// <param name="Prefix">Prefix. Cannot be empty.</param>
+		/// <returns>If range is consistent.</returns>
+		private static bool SetRange(Searching.RangeInfo Range, string Prefix)
+		{
+			if (!Range.SetMin(Prefix, true, out bool _))
+				return false;
+
+			// Strings are sorted by the rules of the current culture, not by character codes. ({ is sorted before a, for example,
+			// even though it follows z in Unicode.) U+FFFF is defined to be sorted after all other characters. On UWP, U+FA6C is.
+
+			string Limit = Prefix + "\uFFFF\uFA6C";
+
+			// Some cultures sort pairs of characters as separate letters, after all other strings beginning with the first of them.
+			// (Examples: aa in Danish and Norwegian, ch in Czech.) If the prefix can end inside such a pair, there is no upper limit.
+
+			foreach (char ch in "abcdefghijklmnopqrstuvwxyz'ħž")
+			{
+				if (string.Compare(Prefix + ch, Limit, StringComparison.CurrentCulture) >= 0)
+					return true;
+			}
+
+			return Range.SetMax(Limit, false, out bool _);
+		}
+
+		/// <summary>
+		/// Checks if an index can be used to find objects in given ranges. Objects are not included in the index, if their
+		/// values are too long. The index can only be used to search for such values, if it includes all objects in the file.
+		/// It cannot be used for ranges of values that are compared in a different way than they are sorted in the index.
+		/// </summary>
+		/// <param name="Index">Index</param>
+		/// <param name="Ranges">Ranges of values, corresponding to the first fields of the index.</param>
+		/// <returns>If the index can be used.</returns>
+		private async Task<bool> CanSearchLocked(IndexBTreeFile Index, params Searching.RangeInfo[] Ranges)
+		{
+			int i, c = Ranges.Length;
+			object[] Min = new object[c];
+			object[] Max = new object[c];
+
+			for (i = 0; i < c; i++)
+			{
+				Searching.RangeInfo Range = Ranges[i];
+
+				if (Range.IsRange && (IsSortedAsText(Range.Min) || IsSortedAsText(Range.Max)))
+					return false;
+
+				Min[i] = Range.IsPoint ? Range.Point : Range.Min;
+				Max[i] = Range.IsPoint ? Range.Point : Range.Max;
+			}
+
+			BinaryPrimaryKey MinPosition = Index.GetPosition(Min, c, false);
+			BinaryPrimaryKey MaxPosition = Index.GetPosition(Max, c, true);
+
+			if (MinPosition.Empty || MaxPosition.Empty)
+				return false;
+			else if (MinPosition.Length <= Index.InlineObjectSizeLimit && MaxPosition.Length <= Index.InlineObjectSizeLimit)
+				return true;
+			else
+				return await Index.CountAsyncLocked == await this.CountAsyncLocked;
+		}
+
+		/// <summary>
+		/// Checks if values of the same type as a given value are sorted by their string representations in indices.
+		/// </summary>
+		/// <param name="Value">Value, can be null.</param>
+		/// <returns>If values are sorted by their string representations.</returns>
+		private static bool IsSortedAsText(object Value)
+		{
+			if (Value is null)
+				return false;
+
+			uint TypeCode = ObjectSerializer.GetFieldDataTypeCode(Value.GetType());
+
+			return TypeCode == ObjectSerializer.TYPE_ENUM || TypeCode == ObjectSerializer.TYPE_OBJECT;
 		}
 
 		internal async Task<ICursor<T>> TryGetObjectIdCursorLocked<T>(FilterFieldValue FilterFieldValue,

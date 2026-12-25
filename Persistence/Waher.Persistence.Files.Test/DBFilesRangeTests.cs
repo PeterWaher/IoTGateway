@@ -304,5 +304,53 @@ namespace Waher.Persistence.FilesLW.Test
 			Assert.IsNull(this.range.Min);
 			Assert.IsNull(this.range.Max);
 		}
+
+		[TestMethod]
+		public void DBFiles_Range_29_Null_Point()
+		{
+			Assert.IsTrue(this.range.SetPoint(null));
+			Assert.IsTrue(this.range.IsPoint);
+			Assert.IsFalse(this.range.IsRange);
+			Assert.AreEqual(0, this.range.Compare(null, true, true));
+			Assert.AreEqual(1, this.range.Compare(10, true, true));
+			Assert.IsFalse(this.range.SetPoint(10));
+		}
+
+		[TestMethod]
+		public void DBFiles_Range_30_Null_MinExclusive()
+		{
+			Assert.IsTrue(this.range.SetMin(null, false, out bool Smaller));
+			Assert.IsTrue(Smaller);
+			Assert.IsTrue(this.range.IsRange);
+			Assert.IsTrue(this.range.HasMin);
+			Assert.IsFalse(this.range.HasMax);
+			Assert.AreEqual(-1, this.range.Compare(null, true, true));
+			Assert.AreEqual(0, this.range.Compare(10, true, true));
+		}
+
+		[TestMethod]
+		public void DBFiles_Range_31_Null_MaxInclusive()
+		{
+			Assert.IsTrue(this.range.SetMax(null, true, out bool Smaller));
+			Assert.IsTrue(Smaller);
+			Assert.IsTrue(this.range.IsRange);
+			Assert.IsFalse(this.range.HasMin);
+			Assert.IsTrue(this.range.HasMax);
+			Assert.AreEqual(0, this.range.Compare(null, true, true));
+			Assert.AreEqual(1, this.range.Compare(10, true, true));
+		}
+
+		[TestMethod]
+		public void DBFiles_Range_32_Compare()
+		{
+			Assert.IsTrue(this.range.SetMin(10, true, out _));
+			Assert.IsTrue(this.range.SetMax(20, false, out _));
+			Assert.AreEqual(-1, this.range.Compare(9, true, true));
+			Assert.AreEqual(0, this.range.Compare(10, true, true));
+			Assert.AreEqual(0, this.range.Compare(19, true, true));
+			Assert.AreEqual(1, this.range.Compare(20, true, true));
+			Assert.AreEqual(0, this.range.Compare(9, false, true));
+			Assert.AreEqual(0, this.range.Compare(20, true, false));
+		}
 	}
 }

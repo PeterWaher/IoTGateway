@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Persistence.Files.Storage;
+using Waher.Persistence.Files.Storage.PrimaryKeys;
 using Waher.Persistence.Serialization;
-using Waher.Runtime.Collections;
 
 namespace Waher.Persistence.Files.Searching
 {
@@ -17,40 +16,38 @@ namespace Waher.Persistence.Files.Searching
 		private readonly RangeInfo[] ranges;
 		private readonly IndexBTreeFile index;
 		private readonly IApplicableFilter[] additionalFilters;
-		private RangeInfo[] currentLimits;
-		private ICursor<T> currentRange;
-		private KeyValuePair<string, IApplicableFilter>[] startRangeFilters;
-		private KeyValuePair<string, IApplicableFilter>[] endRangeFilters;
 		private readonly FilesProvider provider;
-		private readonly int nrRanges;
-		private int limitsUpdatedAt;
-		private readonly bool firstAscending;
 		private readonly bool[] ascending;
+		private readonly object[] values;
+		private readonly int nrRanges;
+		private readonly bool checkStart;
+		private IndexBTreeFileCursor<T> currentRange = null;
+		private BinaryPrimaryKey lastPosition = null;
+		private bool lastForward = true;
 		private IObjectSerializer prevSerializer = null;
 		private Type prevType = null;
 
-
 		/// <summary>
-		/// Provides a cursor that joins results from multiple cursors. It only returns an object once, regardless of how many times
-		/// it appears in the different child cursors.
+		/// Provides a cursor that enumerates ranges of values using an index.
 		/// </summary>
 		/// <param name="Index">Index.</param>
-		/// <param name="Ranges">Ranges to enumerate.</param>
+		/// <param name="Ranges">Ranges to enumerate. They correspond to the first fields of the index, in the same order.</param>
 		/// <param name="AdditionalFilters">Additional filters.</param>
+		/// <param name="CheckStart">If values of objects are compared to both ends of each range (true), or if the position in
+		/// the index determines where ranges start (false). Results differ only for values that are sorted differently in the 
+		/// index, such as dates and times without a time zone, which are considered to be local in the index.</param>
 		/// <param name="Provider">Files provider.</param>
-		public RangesCursor(IndexBTreeFile Index, RangeInfo[] Ranges,
-			IApplicableFilter[] AdditionalFilters, FilesProvider Provider)
+		public RangesCursor(IndexBTreeFile Index, RangeInfo[] Ranges, IApplicableFilter[] AdditionalFilters, bool CheckStart, 
+			FilesProvider Provider)
 		{
 			this.index = Index;
 			this.ranges = Ranges;
 			this.additionalFilters = AdditionalFilters;
-			this.currentRange = null;
 			this.ascending = Index.Ascending;
-			this.firstAscending = this.ascending[0];
 			this.nrRanges = this.ranges.Length;
+			this.values = new object[this.nrRanges];
+			this.checkStart = CheckStart;
 			this.provider = Provider;
-
-			this.Reset();
 		}
 
 		/// <summary>
@@ -127,13 +124,8 @@ namespace Waher.Persistence.Files.Searching
 		/// </summary>
 		public void Reset()
 		{
-			int i;
-
-			this.currentLimits = new RangeInfo[this.nrRanges];
 			this.currentRange = null;
-
-			for (i = 0; i < this.nrRanges; i++)
-				this.currentLimits[i] = this.ranges[i].Copy();
+			this.lastPosition = null;
 		}
 
 		/// <summary>
@@ -142,245 +134,9 @@ namespace Waher.Persistence.Files.Searching
 		/// <returns>true if the enumerator was successfully advanced to the next element; false if
 		/// the enumerator has passed the end of the collection.</returns>
 		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
-		public async Task<bool> MoveNextAsyncLocked()
+		public Task<bool> MoveNextAsyncLocked()
 		{
-			int i;
-
-			while (true)
-			{
-				if (this.currentRange is null)
-				{
-					ChunkedList<KeyValuePair<string, object>> SearchParameters = new ChunkedList<KeyValuePair<string, object>>();
-					ChunkedList<KeyValuePair<string, IApplicableFilter>> StartFilters = null;
-					ChunkedList<KeyValuePair<string, IApplicableFilter>> EndFilters = null;
-					RangeInfo Range;
-					object Value;
-
-					for (i = 0; i < this.nrRanges; i++)
-					{
-						Range = this.currentLimits[i];
-
-						if (Range.IsPoint)
-						{
-							if (EndFilters is null)
-								EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-							SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Range.Point));
-							EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldEqualTo(Range.FieldName, Range.Point)));
-						}
-						else
-						{
-							if (Range.HasMin)
-							{
-								Value = Range.Min;
-
-								if (this.ascending[i])
-								{
-									if (StartFilters is null)
-										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MinInclusive)
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
-									else
-									{
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterThan(Range.FieldName, Value)));
-
-										if (!Comparison.Increment(ref Value))
-											return false;
-									}
-
-									SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Value));
-								}
-								else
-								{
-									if (EndFilters is null)
-										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MinInclusive)
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
-									else
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterThan(Range.FieldName, Value)));
-								}
-							}
-
-							if (Range.HasMax)
-							{
-								Value = Range.Max;
-
-								if (this.ascending[i])
-								{
-									if (EndFilters is null)
-										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MaxInclusive)
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
-									else
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserThan(Range.FieldName, Value)));
-								}
-								else
-								{
-									if (StartFilters is null)
-										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MaxInclusive)
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
-									else
-									{
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserThan(Range.FieldName, Value)));
-
-										if (!Comparison.Decrement(ref Value))
-											return false;
-									}
-
-									SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Value));
-								}
-							}
-						}
-					}
-
-					if (this.firstAscending)
-					{
-						this.currentRange = await this.index.FindFirstGreaterOrEqualToLocked<T>(
-							SearchParameters.ToArray());
-					}
-					else
-					{
-						this.currentRange = await this.index.FindLastLesserOrEqualToLocked<T>(
-							SearchParameters.ToArray());
-					}
-
-					this.startRangeFilters = StartFilters?.ToArray();
-					this.endRangeFilters = EndFilters?.ToArray();
-					this.limitsUpdatedAt = this.nrRanges;
-				}
-
-				if (!await this.currentRange.MoveNextAsyncLocked())
-				{
-					this.currentRange = null;
-
-					if (this.limitsUpdatedAt >= this.nrRanges)
-						return false;
-
-					continue;
-				}
-
-				if (!this.currentRange.CurrentTypeCompatible)
-					continue;
-
-				object CurrentValue = this.currentRange.Current;
-				Type CurrentType = CurrentValue.GetType();
-				IObjectSerializer CurrentSerializer = this.currentRange.CurrentSerializer;
-				int OutOfStartRangeFieldIndex = -1;
-				int OutOfEndRangeFieldIndex = -1;
-				bool Ok = true;
-				bool Smaller;
-
-				if (CurrentSerializer.ValueType != CurrentType)
-				{
-					if (CurrentType == this.prevType)
-						CurrentSerializer = this.prevSerializer;
-					else
-					{
-						CurrentSerializer = this.prevSerializer = await this.provider.GetObjectSerializer(CurrentType);
-						this.prevType = CurrentType;
-					}
-				}
-
-				if (!(this.additionalFilters is null))
-				{
-					foreach (IApplicableFilter Filter in this.additionalFilters)
-					{
-						if (!await Filter.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							Ok = false;
-							break;
-						}
-					}
-				}
-
-				if (!(this.startRangeFilters is null))
-				{
-					i = 0;
-					foreach (KeyValuePair<string, IApplicableFilter> Filter in this.startRangeFilters)
-					{
-						if (!await Filter.Value.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							OutOfStartRangeFieldIndex = i;
-							Ok = false;
-							break;
-						}
-						else
-							i++;
-					}
-				}
-
-				if (!(this.endRangeFilters is null) && OutOfStartRangeFieldIndex < 0)
-				{
-					i = 0;
-					foreach (KeyValuePair<string, IApplicableFilter> Filter in this.endRangeFilters)
-					{
-						if (!await Filter.Value.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							OutOfEndRangeFieldIndex = i;
-							Ok = false;
-							break;
-						}
-						else
-							i++;
-					}
-				}
-
-				for (i = 0; i < this.limitsUpdatedAt; i++)
-				{
-					object FieldValue = await CurrentSerializer.TryGetFieldValue(this.ranges[i].FieldName, CurrentValue);
-					if (FieldValue is null)
-						continue;
-
-					bool Inclusive = OutOfStartRangeFieldIndex >= 0;
-
-					if (this.ascending[i])
-					{
-						if (this.currentLimits[i].SetMin(FieldValue,
-							Inclusive, out Smaller) && Smaller)
-						{
-							i++;
-							this.limitsUpdatedAt = i;
-
-							while (i < this.nrRanges)
-							{
-								this.ranges[i].CopyTo(this.currentLimits[i]);
-								i++;
-							}
-						}
-					}
-					else
-					{
-						if (this.currentLimits[i].SetMax(FieldValue,
-							Inclusive, out Smaller) && Smaller)
-						{
-							i++;
-							this.limitsUpdatedAt = i;
-
-							while (i < this.nrRanges)
-							{
-								this.ranges[i].CopyTo(this.currentLimits[i]);
-								i++;
-							}
-						}
-					}
-				}
-
-				if (Ok)
-					return true;
-
-				if (OutOfStartRangeFieldIndex >= 0 || OutOfEndRangeFieldIndex >= 0)
-				{
-					this.currentRange = null;
-
-					if (this.limitsUpdatedAt >= this.nrRanges)
-						return false;
-				}
-			}
+			return this.MoveAsyncLocked(true);
 		}
 
 		/// <summary>
@@ -389,138 +145,30 @@ namespace Waher.Persistence.Files.Searching
 		/// <returns>true if the enumerator was successfully advanced to the previous element; false if
 		/// the enumerator has passed the beginning of the collection.</returns>
 		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
-		public async Task<bool> MovePreviousAsyncLocked()
+		public Task<bool> MovePreviousAsyncLocked()
 		{
-			int i;
+			return this.MoveAsyncLocked(false);
+		}
 
-			while (true)
+		/// <summary>
+		/// Moves the enumerator to the next element inside the ranges, in the given direction. Parts of the index that lie 
+		/// outside of the ranges are skipped.
+		/// </summary>
+		/// <param name="Forward">If the enumerator moves forward (true) or backward (false) in the index.</param>
+		/// <returns>If an element was found.</returns>
+		private async Task<bool> MoveAsyncLocked(bool Forward)
+		{
+			if (this.currentRange is null)
+				await this.GoToLocked(this.GetStart(0, Forward), Forward);
+
+			while (Forward ? await this.currentRange.MoveNextAsyncLocked() : await this.currentRange.MovePreviousAsyncLocked())
 			{
-				if (this.currentRange is null)
-				{
-					ChunkedList<KeyValuePair<string, object>> SearchParameters = new ChunkedList<KeyValuePair<string, object>>();
-					ChunkedList<KeyValuePair<string, IApplicableFilter>> StartFilters = null;
-					ChunkedList<KeyValuePair<string, IApplicableFilter>> EndFilters = null;
-					RangeInfo Range;
-					object Value;
-
-					for (i = 0; i < this.nrRanges; i++)
-					{
-						Range = this.currentLimits[i];
-
-						if (Range.IsPoint)
-						{
-							if (EndFilters is null)
-								EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-							SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Range.Point));
-							EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldEqualTo(Range.FieldName, Range.Point)));
-						}
-						else
-						{
-							if (Range.HasMin)
-							{
-								Value = Range.Min;
-
-								if (this.ascending[i])
-								{
-									if (EndFilters is null)
-										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MinInclusive)
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
-									else
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterThan(Range.FieldName, Value)));
-								}
-								else
-								{
-									if (StartFilters is null)
-										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MinInclusive)
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterOrEqualTo(Range.FieldName, Value)));
-									else
-									{
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldGreaterThan(Range.FieldName, Value)));
-
-										if (!Comparison.Increment(ref Value))
-											return false;
-									}
-
-									SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Value));
-								}
-							}
-
-							if (Range.HasMax)
-							{
-								Value = Range.Max;
-
-								if (this.ascending[i])
-								{
-									if (StartFilters is null)
-										StartFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MaxInclusive)
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
-									else
-									{
-										StartFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserThan(Range.FieldName, Value)));
-
-										if (!Comparison.Decrement(ref Value))
-											return false;
-									}
-
-									SearchParameters.Add(new KeyValuePair<string, object>(Range.FieldName, Value));
-								}
-								else
-								{
-									if (EndFilters is null)
-										EndFilters = new ChunkedList<KeyValuePair<string, IApplicableFilter>>();
-
-									if (Range.MaxInclusive)
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserOrEqualTo(Range.FieldName, Value)));
-									else
-										EndFilters.Add(new KeyValuePair<string, IApplicableFilter>(Range.FieldName, new FilterFieldLesserThan(Range.FieldName, Value)));
-								}
-							}
-						}
-					}
-
-					if (this.firstAscending)
-					{
-						this.currentRange = await this.index.FindLastLesserOrEqualToLocked<T>(
-							SearchParameters.ToArray());
-					}
-					else
-					{
-						this.currentRange = await this.index.FindFirstGreaterOrEqualToLocked<T>(
-							SearchParameters.ToArray());
-					}
-
-					this.startRangeFilters = StartFilters?.ToArray();
-					this.endRangeFilters = EndFilters?.ToArray();
-					this.limitsUpdatedAt = this.nrRanges;
-				}
-
-				if (!await this.currentRange.MovePreviousAsyncLocked())
-				{
-					this.currentRange = null;
-
-					if (this.limitsUpdatedAt >= this.nrRanges)
-						return false;
-
-					continue;
-				}
-
 				if (!this.currentRange.CurrentTypeCompatible)
 					continue;
 
 				object CurrentValue = this.currentRange.Current;
 				Type CurrentType = CurrentValue.GetType();
 				IObjectSerializer CurrentSerializer = this.currentRange.CurrentSerializer;
-				int OutOfStartRangeFieldIndex = -1;
-				int OutOfEndRangeFieldIndex = -1;
-				bool Ok = true;
-				bool Smaller;
 
 				if (CurrentSerializer.ValueType != CurrentType)
 				{
@@ -533,101 +181,140 @@ namespace Waher.Persistence.Files.Searching
 					}
 				}
 
-				if (!(this.additionalFilters is null))
+				int? Order = 0;
+				int i;
+
+				for (i = 0; i < this.nrRanges; i++)
 				{
-					foreach (IApplicableFilter Filter in this.additionalFilters)
-					{
-						if (!await Filter.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							Ok = false;
-							break;
-						}
-					}
+					RangeInfo Range = this.ranges[i];
+					bool StartsAtMin = this.ascending[i] == Forward;
+
+					this.values[i] = await CurrentSerializer.TryGetFieldValue(Range.FieldName, CurrentValue);
+					Order = Range.Compare(this.values[i], this.checkStart || !StartsAtMin, this.checkStart || StartsAtMin);
+
+					if (Order != 0)
+						break;
 				}
 
-				if (!(this.startRangeFilters is null))
+				if (i >= this.nrRanges)
 				{
-					i = 0;
-					foreach (KeyValuePair<string, IApplicableFilter> Filter in this.startRangeFilters)
-					{
-						if (!await Filter.Value.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							OutOfStartRangeFieldIndex = i;
-							Ok = false;
-							break;
-						}
-						else
-							i++;
-					}
+					if (await this.PassesAdditionalFilters(CurrentValue, CurrentSerializer))
+						return true;
 				}
-
-				if (!(this.endRangeFilters is null) && OutOfStartRangeFieldIndex < 0)
+				else if (Order.HasValue)
 				{
-					i = 0;
-					foreach (KeyValuePair<string, IApplicableFilter> Filter in this.endRangeFilters)
+					BinaryPrimaryKey Position;
+
+					if ((Order.Value < 0) == (this.ascending[i] == Forward))
 					{
-						if (!await Filter.Value.AppliesTo(CurrentValue, CurrentSerializer, this.provider))
-						{
-							OutOfEndRangeFieldIndex = i;
-							Ok = false;
-							break;
-						}
-						else
-							i++;
-					}
-				}
+						// The range of the field begins further ahead, among objects having the same values in previous fields.
 
-				for (i = 0; i < this.limitsUpdatedAt; i++)
-				{
-					object FieldValue = await CurrentSerializer.TryGetFieldValue(this.ranges[i].FieldName, CurrentValue);
-					if (FieldValue is null)
-						continue;
-
-					bool Inclusive = OutOfStartRangeFieldIndex >= 0;
-
-					if (this.ascending[i])
-					{
-						if (this.currentLimits[i].SetMax(FieldValue, 
-							Inclusive, out Smaller) && Smaller)
-						{
-							i++;
-							this.limitsUpdatedAt = i;
-
-							while (i < this.nrRanges)
-							{
-								this.ranges[i].CopyTo(this.currentLimits[i]);
-								i++;
-							}
-						}
+						Position = this.GetStart(i, Forward);
 					}
 					else
 					{
-						if (this.currentLimits[i].SetMin(FieldValue, 
-							Inclusive, out Smaller) && Smaller)
+						// The range of the field has ended. It begins again with the next value of a previous field, if any of
+						// them can have more than one value.
+
+						do
 						{
-							i++;
-							this.limitsUpdatedAt = i;
-
-							while (i < this.nrRanges)
-							{
-								this.ranges[i].CopyTo(this.currentLimits[i]);
-								i++;
-							}
+							i--;
 						}
+						while (i >= 0 && this.ranges[i].IsPoint);
+
+						if (i < 0)
+							break;
+
+						Position = this.index.GetPosition(this.values, i + 1, Forward);
 					}
+
+					await this.GoToLocked(Position, Forward);
 				}
+			}
 
-				if (Ok)
-					return true;
+			this.Reset();
 
-				if (OutOfStartRangeFieldIndex >= 0 || OutOfEndRangeFieldIndex >= 0)
+			return false;
+		}
+
+		private async Task<bool> PassesAdditionalFilters(object Object, IObjectSerializer Serializer)
+		{
+			if (!(this.additionalFilters is null))
+			{
+				foreach (IApplicableFilter Filter in this.additionalFilters)
 				{
-					this.currentRange = null;
-
-					if (this.limitsUpdatedAt >= this.nrRanges)
+					if (!await Filter.AppliesTo(Object, Serializer, this.provider))
 						return false;
 				}
 			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Gets the position in the index where the ranges begin, given the current values of the first fields.
+		/// </summary>
+		/// <param name="NrValues">Number of fields whose current values are to be used.</param>
+		/// <param name="Forward">If the enumerator moves forward (true) or backward (false) in the index.</param>
+		/// <returns>Position in index.</returns>
+		private BinaryPrimaryKey GetStart(int NrValues, bool Forward)
+		{
+			bool Inclusive = true;
+
+			while (Inclusive && NrValues < this.nrRanges)
+			{
+				RangeInfo Range = this.ranges[NrValues];
+
+				if (Range.IsPoint)
+					this.values[NrValues] = Range.Point;
+				else if (this.ascending[NrValues] == Forward)
+				{
+					if (!Range.HasMin)
+						break;
+
+					this.values[NrValues] = Range.Min;
+					Inclusive = Range.MinInclusive;
+				}
+				else
+				{
+					if (!Range.HasMax)
+						break;
+
+					this.values[NrValues] = Range.Max;
+					Inclusive = Range.MaxInclusive;
+				}
+
+				NrValues++;
+			}
+
+			return this.index.GetPosition(this.values, NrValues, Inclusive != Forward);
+		}
+
+		/// <summary>
+		/// Continues the enumeration from a given position in the index.
+		/// </summary>
+		/// <param name="Position">Position in index.</param>
+		/// <param name="Forward">If the enumerator moves forward (true) or backward (false) in the index.</param>
+		private async Task GoToLocked(BinaryPrimaryKey Position, bool Forward)
+		{
+			if (!(this.lastPosition is null) && this.lastForward == Forward)
+			{
+				// Each position must lie ahead of the previous one. Otherwise, the enumeration would never end, if objects are 
+				// sorted in a different way in the index, than in the ranges. An example is strings that are different, but
+				// considered equal in the current culture. In such cases, the enumeration continues with the next object.
+
+				if (Position.Empty)
+					return;
+
+				int Order = Position.CompareTo(this.lastPosition);
+
+				if (Forward ? Order <= 0 : Order >= 0)
+					return;
+			}
+
+			this.currentRange = await this.index.GetCursorLocked<T>(Position);
+			this.lastPosition = Position;
+			this.lastForward = Forward;
 		}
 
 		/// <summary>
@@ -660,7 +347,7 @@ namespace Waher.Persistence.Files.Searching
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public Task ContinueAfterLocked(T LastItem)
 		{
-			throw new NotSupportedException("Paginated search is not supported for queries with multiple ranges.");
+			return this.ContinueLocked(LastItem, true);
 		}
 
 		/// <summary>
@@ -669,7 +356,19 @@ namespace Waher.Persistence.Files.Searching
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public Task ContinueBeforeLocked(T LastItem)
 		{
-			throw new NotSupportedException("Paginated search is not supported for queries with multiple ranges.");
+			return this.ContinueLocked(LastItem, false);
+		}
+
+		private async Task ContinueLocked(T LastItem, bool Forward)
+		{
+			this.currentRange = await this.index.GetTypedEnumeratorLocked<T>();
+			this.lastPosition = await this.index.GetPosition(LastItem);
+			this.lastForward = Forward;
+
+			if (Forward)
+				await this.currentRange.ContinueAfterLocked(LastItem);
+			else
+				await this.currentRange.ContinueBeforeLocked(LastItem);
 		}
 
 		/// <summary>

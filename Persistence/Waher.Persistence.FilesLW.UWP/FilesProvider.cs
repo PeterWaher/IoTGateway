@@ -1477,7 +1477,7 @@ namespace Waher.Persistence.Files
 		}
 
 		/// <summary>
-		/// Gets the files of all collections and dictionaries. Files being opened are represented by null.
+		/// Gets the files of all collections and dictionaries. Files being opened or deleted are represented by null.
 		/// </summary>
 		private ObjectBTreeFile[] GetAllFiles()
 		{
@@ -1571,14 +1571,13 @@ namespace Waher.Persistence.Files
 				CollectionName = this.defaultCollectionName;
 
 			string s = this.GetFileName(CollectionName);
-
-			if (!CreateIfNotExists && !System.IO.File.Exists(Path.GetFullPath(s + ".btree")))
-				return null;
-
 			bool Wait;
 
 			do
 			{
+				if (!CreateIfNotExists && !System.IO.File.Exists(Path.GetFullPath(s + ".btree")))
+					return null;    // Checked again after waiting, since the collection might have been dropped.
+
 				Wait = false;
 
 				lock (this.files)
@@ -1601,30 +1600,44 @@ namespace Waher.Persistence.Files
 			}
 			while (Wait);
 
-			LabelFile Labels = await LabelFile.Create(CollectionName, this.timeoutMilliseconds, this.encrypted, this);
+			LabelFile Labels = null;
+			bool LabelsOpen = false;
 
-			File = await ObjectBTreeFile.Create(s + ".btree", CollectionName, s + ".blob", this.blockSize, this.blobBlockSize,
-				this, this.encoding, this.timeoutMilliseconds, this.encrypted);
-
-			bool Closed;
-
-			lock (this.files)
+			try
 			{
-				Closed = this.closed;
-
-				if (!Closed)
+				lock (this.files)
 				{
+					LabelsOpen = this.labelFiles.TryGetValue(CollectionName, out Labels);   // If collection has been dropped.
+				}
+
+				if (!LabelsOpen)
+					Labels = await LabelFile.Create(CollectionName, this.timeoutMilliseconds, this.encrypted, this);
+
+				File = await ObjectBTreeFile.Create(s + ".btree", CollectionName, s + ".blob", this.blockSize, this.blobBlockSize,
+					this, this.encoding, this.timeoutMilliseconds, this.encrypted);
+
+				lock (this.files)
+				{
+					if (this.closed)
+						throw new InvalidOperationException("Provider has been stopped.");
+
 					this.files[CollectionName] = File;
 					this.labelFiles[CollectionName] = Labels;
 				}
 			}
-
-			if (Closed)
+			catch (Exception)
 			{
-				File.Dispose();
-				Labels.Dispose();
+				File?.Dispose();
 
-				throw new InvalidOperationException("Provider has been stopped.");
+				if (!LabelsOpen)
+					Labels?.Dispose();
+
+				lock (this.files)
+				{
+					this.files.Remove(CollectionName);  // Others might be waiting for the file.
+				}
+
+				throw;
 			}
 
 			StringBuilder sb = new StringBuilder();
@@ -1693,42 +1706,18 @@ namespace Waher.Persistence.Files
 		private async Task<IndexBTreeFile> GetIndexFile(ObjectBTreeFile File, bool CanRetry, 
 			RegenerationOptions RegenerationOptions, params string[] FieldNames)
 		{
-			IndexBTreeFile IndexFile;
-			IndexBTreeFile[] Indices = File.Indices;
-			string[] PrefixedFields;
+			IndexBTreeFile IndexFile = FindIndex(File, FieldNames);
 			string s, s2;
-			int i, c;
 			bool Regenerate = RegenerationOptions == RegenerationOptions.Regenerate;
 
-			foreach (IndexBTreeFile I in Indices)
+			if (!(IndexFile is null))
 			{
-				if ((c = (PrefixedFields = I.PrefixedFieldNames).Length) != FieldNames.Length)
-					continue;
-
-				for (i = 0; i < c; i++)
-				{
-					s = PrefixedFields[i];
-					s2 = FieldNames[i];
-
-					if (s.StartsWith("+"))
-						s = s.Substring(1);
-
-					if (s2.StartsWith("+"))
-						s2 = s2.Substring(1);
-
-					if (s != s2)
-						break;
-				}
-
-				if (i < c)
-					continue;
-
 				if (Regenerate)
 				{
 					await File.BeginWrite();
 					try
 					{
-						await I.RegenerateLocked();
+						await IndexFile.RegenerateLocked();
 					}
 					finally
 					{
@@ -1736,13 +1725,11 @@ namespace Waher.Persistence.Files
 					}
 				}
 
-				return I;
+				return IndexFile;
 			}
 
 			if (RegenerationOptions == RegenerationOptions.RegenerateIfIndexNotInstantiated)
 				Regenerate = true;
-
-			StringBuilder sb = new StringBuilder();
 
 			s = this.GetIndexFileName(File, FieldNames);
 			bool Exists = System.IO.File.Exists(s);
@@ -1759,6 +1746,23 @@ namespace Waher.Persistence.Files
 				IndexFile = await IndexBTreeFile.Create(s, File, this, FieldNames);
 
 				await File.AddIndexLocked(IndexFile, Regenerate);
+
+				StringBuilder sb = new StringBuilder();
+
+				sb.AppendLine("Index");
+				sb.AppendLine(File.CollectionName);
+
+				foreach (string FieldName in FieldNames)
+					sb.AppendLine(FieldName);
+
+				if (s.StartsWith(this.folder))
+					s = s.Substring(this.folder.Length);
+
+				KeyValuePair<bool, object> P = await this.master.TryGetValueAsync(s);
+				s2 = sb.ToString();
+
+				if (this.NeedsMasterRegistryUpdate(P, s2))
+					await this.master.AddAsync(s, s2, true);
 			}
 			catch (IOException) when (CanRetry)
 			{
@@ -1776,24 +1780,46 @@ namespace Waher.Persistence.Files
 					await File.EndWrite();
 			}
 
-			sb.Clear();
-
-			sb.AppendLine("Index");
-			sb.AppendLine(File.CollectionName);
-
-			foreach (string FieldName in FieldNames)
-				sb.AppendLine(FieldName);
-
-			if (s.StartsWith(this.folder))
-				s = s.Substring(this.folder.Length);
-
-			KeyValuePair<bool, object> P = await this.master.TryGetValueAsync(s);
-			s2 = sb.ToString();
-
-			if (this.NeedsMasterRegistryUpdate(P, s2))
-				await this.master.AddAsync(s, s2, true);
-
 			return IndexFile;
+		}
+
+		/// <summary>
+		/// Finds an open index file.
+		/// </summary>
+		/// <param name="File">Object file.</param>
+		/// <param name="FieldNames">Field names the index is built on. By default, sort order is ascending.
+		/// If descending sort order is desired, prefix the corresponding field name by a hyphen (minus) sign.</param>
+		/// <returns>Index file, or null if there is no such index.</returns>
+		private static IndexBTreeFile FindIndex(ObjectBTreeFile File, string[] FieldNames)
+		{
+			foreach (IndexBTreeFile Index in File.Indices)
+			{
+				string[] PrefixedFields = Index.PrefixedFieldNames;
+				int i, c = PrefixedFields.Length;
+
+				if (c != FieldNames.Length)
+					continue;
+
+				for (i = 0; i < c; i++)
+				{
+					string s = PrefixedFields[i];
+					string s2 = FieldNames[i];
+
+					if (s.StartsWith("+"))
+						s = s.Substring(1);
+
+					if (s2.StartsWith("+"))
+						s2 = s2.Substring(1);
+
+					if (s != s2)
+						break;
+				}
+
+				if (i >= c)
+					return Index;
+			}
+
+			return null;
 		}
 
 		/// <summary>
@@ -1867,7 +1893,7 @@ namespace Waher.Persistence.Files
 
 			lock (this.files)
 			{
-				if (!this.files.TryGetValue(CollectionName, out File))
+				if (!this.files.TryGetValue(CollectionName, out File) || File is null)
 					return false;
 
 				this.files.Remove(CollectionName);
@@ -2026,48 +2052,64 @@ namespace Waher.Persistence.Files
 
 		/// <summary>
 		/// Drops a collection, if it exist.
+		/// 
+		/// Operations in progress are allowed to complete first. The file containing field names is not deleted. The names are 
+		/// used by serializers, and by objects embedded in other collections.
 		/// </summary>
 		/// <param name="CollectionName">Name of collection.</param>
 		public async Task DropCollection(string CollectionName)
 		{
+			if (string.IsNullOrEmpty(CollectionName))
+				CollectionName = this.defaultCollectionName;
+
 			ObjectBTreeFile File = await this.GetFile(CollectionName, false);
 			if (File is null)
 				return;
 
-			foreach (IndexBTreeFile Index in File.Indices)
-				await this.RemoveIndex(File, Index);
+			bool Locked = false;
 
-			LabelFile Labels;
-			string s, s2;
-
-			lock (this.files)
+			await File.BeginWrite();
+			try
 			{
-				this.files.Remove(CollectionName);
+				Locked = true;
 
-				if (this.labelFiles.TryGetValue(CollectionName, out Labels))
-					this.labelFiles.Remove(CollectionName);
-				else
-					Labels = null;
+				foreach (IndexBTreeFile Index in File.Indices)
+					await this.RemoveIndexLocked(File, Index);
+
+				lock (this.files)
+				{
+					if (this.closed)
+						throw new InvalidOperationException("Provider has been stopped.");
+
+					this.files[CollectionName] = null;  // Makes others wait, until the files have been deleted.
+				}
+
+				try
+				{
+					string FileName = File.FileName;
+					string BlobFileName = File.BlobFileName;
+
+					Locked = false;
+					File.Dispose();
+
+					if (System.IO.File.Exists(FileName))
+						System.IO.File.Delete(FileName);
+
+					if (System.IO.File.Exists(BlobFileName))
+						System.IO.File.Delete(BlobFileName);
+				}
+				finally
+				{
+					lock (this.files)
+					{
+						this.files.Remove(CollectionName);
+					}
+				}
 			}
-
-			s = File.FileName;
-			s2 = File.BlobFileName;
-
-			File.Dispose();
-
-			if (System.IO.File.Exists(s))
-				System.IO.File.Delete(s);
-
-			if (System.IO.File.Exists(s2))
-				System.IO.File.Delete(s2);
-
-			if (!(Labels is null))
+			finally
 			{
-				s = Labels.FileName;
-				Labels.Dispose();
-
-				if (System.IO.File.Exists(s))
-					System.IO.File.Delete(s);
+				if (Locked)
+					await File.EndWrite();
 			}
 		}
 
@@ -4702,7 +4744,7 @@ namespace Waher.Persistence.Files
 		public async Task AddIndex(string CollectionName, string[] FieldNames)
 		{
 			ObjectBTreeFile File = await this.GetFile(CollectionName);
-			await this.GetIndexFile(File, RegenerationOptions.RegenerateIfFileNotFound, FieldNames);
+			await this.GetIndexFile(File, RegenerationOptions.RegenerateIfIndexNotInstantiated, FieldNames);
 		}
 
 		/// <summary>
@@ -4713,66 +4755,43 @@ namespace Waher.Persistence.Files
 		/// If descending sort order is desired, prefix the field name by a hyphen (minus) sign.</param>
 		public async Task RemoveIndex(string CollectionName, string[] FieldNames)
 		{
-			ObjectBTreeFile File = await this.GetFile(CollectionName);
-			IndexBTreeFile[] Indices = File.Indices;
-			string[] Fields;
-			int i, c;
+			ObjectBTreeFile File = await this.GetFile(CollectionName, false);
+			if (File is null)
+				return;
 
-			foreach (IndexBTreeFile I in Indices)
+			await File.BeginWrite();
+			try
 			{
-				if ((c = (Fields = I.FieldNames).Length) != FieldNames.Length)
-					continue;
+				IndexBTreeFile IndexFile = FindIndex(File, FieldNames);
 
-				for (i = 0; i < c; i++)
-				{
-					if (Fields[i] != FieldNames[i])
-						break;
-				}
-
-				if (i < c)
-					continue;
-
-				await this.RemoveIndex(File, I);
-				break;
+				if (!(IndexFile is null))
+					await this.RemoveIndexLocked(File, IndexFile);
+			}
+			finally
+			{
+				await File.EndWrite();
 			}
 		}
 
-		private async Task RemoveIndex(ObjectBTreeFile File, IndexBTreeFile IndexFile)
+		private async Task RemoveIndexLocked(ObjectBTreeFile File, IndexBTreeFile IndexFile)
 		{
-			string s = IndexFile.FileName;
-			bool Exists = System.IO.File.Exists(s);
+			string FileName = IndexFile.FileName;
+			string Key = FileName;
 
-			if (!(IndexFile is null))
-			{
-				File.RemoveIndex(IndexFile);
-				IndexFile.Dispose();
-			}
+			if (Key.StartsWith(this.folder))
+				Key = Key.Substring(this.folder.Length);
 
-			if (Exists)
-				System.IO.File.Delete(s);
+			await this.master.RemoveAsync(Key); // First, so the index is not used again without being regenerated, if interrupted.
 
-			StringBuilder sb = new StringBuilder();
-			int i, c = IndexFile.FieldNames.Length;
+			File.RemoveIndex(IndexFile);
+			IndexFile.Dispose();
 
-			sb.AppendLine("Index");
-			sb.AppendLine(File.CollectionName);
-
-			for (i = 0; i < c; i++)
-			{
-				if (!IndexFile.Ascending[i])
-					sb.Append('-');
-
-				sb.AppendLine(IndexFile.FieldNames[i]);
-			}
-
-			if (s.StartsWith(this.folder))
-				s = s.Substring(this.folder.Length);
-
-			await this.master.RemoveAsync(s);
+			if (System.IO.File.Exists(FileName))
+				System.IO.File.Delete(FileName);
 		}
 
 		/// <summary>
-		/// Removes an index from a collection, if one exist.
+		/// Gets available indices in a collection.
 		/// </summary>
 		/// <param name="CollectionName">Name of collection.</param>
 		/// <returns>Sort order of each index. Each string represents a field name. 
@@ -4782,7 +4801,7 @@ namespace Waher.Persistence.Files
 		{
 			ObjectBTreeFile File = await this.GetFile(CollectionName, false);
 			if (File is null)
-				return new string[0][];
+				return Array.Empty<string[]>();
 
 			ChunkedList<string[]> Indices = new ChunkedList<string[]>();
 
@@ -4795,7 +4814,7 @@ namespace Waher.Persistence.Files
 				for (i = 0; i < c; i++)
 				{
 					if (!Ascending[i])
-						FieldNames[i] = "-" + FieldNames;
+						FieldNames[i] = "-" + FieldNames[i];
 				}
 
 				Indices.Add(FieldNames);

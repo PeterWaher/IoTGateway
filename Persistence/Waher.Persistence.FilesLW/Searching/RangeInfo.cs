@@ -16,6 +16,8 @@ namespace Waher.Persistence.Files.Searching
 		private object min;
 		private object max;
 		private object point;
+		private bool hasMin;
+		private bool hasMax;
 		private bool minInclusive;
 		private bool maxInclusive;
 		private bool isRange;
@@ -87,23 +89,23 @@ namespace Waher.Persistence.Files.Searching
 		/// </summary>
 		public bool IsOpenEndedRange
 		{
-			get { return this.IsRange && (this.min is null || this.max is null); }
+			get { return this.IsRange && (!this.hasMin || !this.hasMax); }
 		}
 
 		/// <summary>
-		/// If the range has a minimum endpoint.
+		/// If the range has a minimum endpoint. The endpoint can be null, which is lesser than all other values.
 		/// </summary>
 		public bool HasMin
 		{
-			get { return (this.isRange && !(this.min is null)) || (this.isPoint && !(this.point is null)); }
+			get { return (this.isRange && this.hasMin) || this.isPoint; }
 		}
 
 		/// <summary>
-		/// If the range has a maximum endpoint.
+		/// If the range has a maximum endpoint. The endpoint can be null, which is lesser than all other values.
 		/// </summary>
 		public bool HasMax
 		{
-			get { return (this.isRange && !(this.max is null)) || (this.isPoint && !(this.point is null)); }
+			get { return (this.isRange && this.hasMax) || this.isPoint; }
 		}
 
 		/// <summary>
@@ -134,7 +136,7 @@ namespace Waher.Persistence.Files.Searching
 
 			if (this.isRange)
 			{
-				if (!(this.min is null))
+				if (this.hasMin)
 				{
 					i = Comparison.Compare(this.min, Value);
 
@@ -142,9 +144,10 @@ namespace Waher.Persistence.Files.Searching
 						return false;
 
 					this.min = null;
+					this.hasMin = false;
 				}
 
-				if (!(this.max is null))
+				if (this.hasMax)
 				{
 					i = Comparison.Compare(this.max, Value);
 
@@ -152,6 +155,7 @@ namespace Waher.Persistence.Files.Searching
 						return false;
 
 					this.max = null;
+					this.hasMax = false;
 				}
 
 				this.point = Value;
@@ -187,7 +191,7 @@ namespace Waher.Persistence.Files.Searching
 
 			if (this.isRange)
 			{
-				if (!(this.min is null))
+				if (this.hasMin)
 				{
 					i = Comparison.Compare(this.min, Value);
 
@@ -223,11 +227,12 @@ namespace Waher.Persistence.Files.Searching
 				else
 				{
 					this.min = Value;
+					this.hasMin = true;
 					this.minInclusive = Inclusive;
 					Smaller = true;
 				}
 
-				if (!(this.max is null))
+				if (this.hasMax)
 				{
 					i = Comparison.Compare(this.max, this.min);
 					if (!i.HasValue || i.Value < 0)
@@ -242,6 +247,8 @@ namespace Waher.Persistence.Files.Searching
 						this.isRange = false;
 						this.min = null;
 						this.max = null;
+						this.hasMin = false;
+						this.hasMax = false;
 					}
 				}
 
@@ -259,6 +266,7 @@ namespace Waher.Persistence.Files.Searching
 			else
 			{
 				this.min = Value;
+				this.hasMin = true;
 				this.minInclusive = Inclusive;
 				this.isRange = true;
 				Smaller = true;
@@ -281,7 +289,7 @@ namespace Waher.Persistence.Files.Searching
 
 			if (this.isRange)
 			{
-				if (!(this.max is null))
+				if (this.hasMax)
 				{
 					i = Comparison.Compare(this.max, Value);
 
@@ -317,11 +325,12 @@ namespace Waher.Persistence.Files.Searching
 				else
 				{
 					this.max = Value;
+					this.hasMax = true;
 					this.maxInclusive = Inclusive;
 					Smaller = true;
 				}
 
-				if (!(this.min is null))
+				if (this.hasMin)
 				{
 					i = Comparison.Compare(this.max, this.min);
 					if (!i.HasValue || i.Value < 0)
@@ -336,6 +345,8 @@ namespace Waher.Persistence.Files.Searching
 						this.isRange = false;
 						this.min = null;
 						this.max = null;
+						this.hasMin = false;
+						this.hasMax = false;
 					}
 				}
 
@@ -350,11 +361,50 @@ namespace Waher.Persistence.Files.Searching
 			else
 			{
 				this.max = Value;
+				this.hasMax = true;
 				this.maxInclusive = Inclusive;
 				this.isRange = true;
 				Smaller = true;
 				return true;
 			}
+		}
+
+		/// <summary>
+		/// Compares a value to the range.
+		/// </summary>
+		/// <param name="Value">Value to compare.</param>
+		/// <param name="CheckMin">If the minimum value of the range, if any, is to be considered.</param>
+		/// <param name="CheckMax">If the maximum value of the range, if any, is to be considered.</param>
+		/// <returns>Zero if the value lies inside the range, lesser than zero if it is too small, greater than zero if it
+		/// is too large, or null if the value cannot be compared to the range.</returns>
+		public int? Compare(object Value, bool CheckMin, bool CheckMax)
+		{
+			int? i;
+
+			if (this.isPoint)
+				return Comparison.Compare(Value, this.point);
+
+			if (CheckMin && this.hasMin)
+			{
+				i = Comparison.Compare(Value, this.min);
+
+				if (!i.HasValue)
+					return null;
+				else if (i.Value < 0 || (i.Value == 0 && !this.minInclusive))
+					return -1;
+			}
+
+			if (CheckMax && this.hasMax)
+			{
+				i = Comparison.Compare(Value, this.max);
+
+				if (!i.HasValue)
+					return null;
+				else if (i.Value > 0 || (i.Value == 0 && !this.maxInclusive))
+					return 1;
+			}
+
+			return 0;
 		}
 
 		/// <summary>
@@ -377,6 +427,8 @@ namespace Waher.Persistence.Files.Searching
 			Destination.min = this.min;
 			Destination.max = this.max;
 			Destination.point = this.point;
+			Destination.hasMin = this.hasMin;
+			Destination.hasMax = this.hasMax;
 			Destination.minInclusive = this.minInclusive;
 			Destination.maxInclusive = this.maxInclusive;
 			Destination.isRange = this.isRange;

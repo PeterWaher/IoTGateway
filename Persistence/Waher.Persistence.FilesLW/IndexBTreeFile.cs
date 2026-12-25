@@ -739,6 +739,51 @@ namespace Waher.Persistence.Files
 		}
 
 		/// <summary>
+		/// Gets a position in the index. The position is either before or after all objects whose first index fields have 
+		/// the given values.
+		/// </summary>
+		/// <param name="Values">Values of the first index fields. A null value represents a missing field.</param>
+		/// <param name="NrValues">Number of values to use.</param>
+		/// <param name="After">If the position is after (true) or before (false) the objects.</param>
+		/// <returns>Position. It will be empty if any of the values cannot be indexed.</returns>
+		internal BinaryPrimaryKey GetPosition(object[] Values, int NrValues, bool After)
+		{
+			return this.recordHandler.SerializePosition(Values, NrValues, After);
+		}
+
+		/// <summary>
+		/// Gets the position of an object in the index.
+		/// </summary>
+		/// <param name="Object">Object stored in the collection.</param>
+		/// <returns>Position. It will be empty if the object cannot be indexed.</returns>
+		internal async Task<BinaryPrimaryKey> GetPosition(object Object)
+		{
+			ObjectSerializer Serializer = await this.objectFile.Provider.GetObjectSerializerEx(Object.GetType());
+			Guid ObjectId = await Serializer.GetObjectId(Object, false, null);
+
+			return await this.recordHandler.Serialize(ObjectId, Object, Serializer, MissingFieldAction.Null);
+		}
+
+		/// <summary>
+		/// Gets a cursor that enumerates objects in index order, starting from a given position. Unlike keys of objects in 
+		/// the index, there is no limit to the length of a position.
+		/// </summary>
+		/// <typeparam name="T">The typed enumerator uses
+		/// the object serializer of <typeparamref name="T"/> to deserialize objects by default.</typeparam>
+		/// <param name="Position">Position in the index.</param>
+		/// <returns>Enumerator that can be used to enumerate the objects that come after the position, or before it, depending 
+		/// on the direction it is moved. If the position is that of an object in the index, that object comes first.</returns>
+		internal async Task<IndexBTreeFileCursor<T>> GetCursorLocked<T>(BinaryPrimaryKey Position)
+		{
+			IndexBTreeFileCursor<T> Result = await IndexBTreeFileCursor<T>.CreateLocked(this, this.recordHandler);
+
+			BlockInfo Node = await this.indexFile.FindNodeLocked(Position, true);
+			Result.SetStartingPoint(Node);
+
+			return Result;
+		}
+
+		/// <summary>
 		/// Goes through the entire file and computes statistics abouts its composition.
 		/// </summary>
 		/// <param name="ExistingIds">Object ID available in master file.</param>

@@ -501,7 +501,8 @@ namespace Waher.Persistence.Files
 				}
 				while (this.currentReader.Position < this.currentObjPos);
 
-				BlockLink = this.currentReader.ReadBlockLink();
+				// A starting point can be at the end of a block, with no room for another block link.
+				BlockLink = this.currentReader.BytesLeft >= 4 ? this.currentReader.ReadBlockLink() : 0;
 
 				if (BlockLink == 0)
 				{
@@ -1276,17 +1277,10 @@ namespace Waher.Persistence.Files
 		/// <param name="LastKey">Key of Last item in a previous process.</param>
 		public async Task ContinueBeforeLocked(IPrimaryKey LastKey)
 		{
-			BlockInfo Info = await this.file.FindNodeLocked(LastKey, false);
-			if (!(Info is null))
-			{
-				this.SetStartingPoint(Info);
-				await this.MovePreviousAsyncLocked();
-			}
-			else
-			{
-				Info = await this.file.FindNodeLocked(LastKey, true);
-				this.SetStartingPoint(Info);
-			}
+			BlockInfo Info = await this.file.FindNodeLocked(LastKey, false) ??
+				await this.file.FindNodeLocked(LastKey, true);
+
+			this.SetStartingPoint(Info);    // Moving backwards from here returns the item before the last one.
 		}
 
 		/// <summary>

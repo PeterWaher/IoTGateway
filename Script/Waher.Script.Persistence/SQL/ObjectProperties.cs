@@ -14,6 +14,7 @@ namespace Waher.Script.Persistence.SQL
 	public class ObjectProperties : Variables
 	{
 		private IDictionary<string, object> dictionary;
+		private INamedValues row;
 		private Type type;
 		private object obj;
 		private Dictionary<string, PropertyRecord> properties = null;
@@ -91,6 +92,7 @@ namespace Waher.Script.Persistence.SQL
 				this.obj = Object;
 
 			this.dictionary = this.obj as IDictionary<string, object>;
+			this.row = this.obj as INamedValues;
 			this.type = this.obj.GetType();
 			this.readOnly = ReadOnly;
 			this.ContextVariables = ContextVariables;
@@ -111,6 +113,7 @@ namespace Waher.Script.Persistence.SQL
 					this.obj = value;
 
 				this.dictionary = this.obj as IDictionary<string, object>;
+				this.row = this.obj as INamedValues;
 
 				Type T = this.obj.GetType();
 
@@ -226,6 +229,14 @@ namespace Waher.Script.Persistence.SQL
 				return true;
 			}
 
+			// If a value is missing in a row, a variable or constant with the same name must not take its place.
+
+			if (!(this.row is null) && this.row.TryGetValue(Name, out Value))
+			{
+				Variable = this.CreateVariable(Name, Value);
+				return true;
+			}
+
 			lock (this.variables)
 			{
 				if (this.properties is null)
@@ -335,6 +346,9 @@ namespace Waher.Script.Persistence.SQL
 			}
 
 			if (!(this.dictionary is null) && this.dictionary.TryGetValue(Name, out Value))
+				return true;
+
+			if (!(this.row is null) && this.row.TryGetValue(Name, out Value))
 				return true;
 
 			lock (this.variables)

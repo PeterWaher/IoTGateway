@@ -225,17 +225,17 @@ namespace Waher.Script.Persistence.Functions
 
 				return new FilterAnd(Filters);
 			}
+			else if (Node is NotLike)   // Is a kind of Like, and has to be checked first.
+			{
+				KeyValuePair<string, object> P = await this.CheckBinaryOperator((BinaryOperator)Node, Variables);
+				string RegEx = Database.WildcardToRegex(P.Value is string s ? s : Expression.ToExpressionString(P.Value), "*");
+				return new FilterNot(new FilterFieldLikeRegEx(P.Key, RegEx));
+			}
 			else if (Node is Like)
 			{
 				KeyValuePair<string, object> P = await this.CheckBinaryOperator((BinaryOperator)Node, Variables);
 				string RegEx = Database.WildcardToRegex(P.Value is string s ? s : Expression.ToExpressionString(P.Value), "*");
 				return new FilterFieldLikeRegEx(P.Key, RegEx);
-			}
-			else if (Node is NotLike)
-			{
-				KeyValuePair<string, object> P = await this.CheckBinaryOperator((BinaryOperator)Node, Variables);
-				string RegEx = Database.WildcardToRegex(P.Value is string s ? s : Expression.ToExpressionString(P.Value), "*");
-				return new FilterNot(new FilterFieldLikeRegEx(P.Key, RegEx));
 			}
 			else
 				throw new ScriptRuntimeException("Invalid operation for filters: " + Node.GetType().FullName, this);

@@ -555,17 +555,15 @@ namespace Waher.Script.Persistence.SQL.Sources
 							return new FilterFieldLesserThan(FieldName, Value);
 						else if (Conditions is Operators.Comparisons.LesserThanOrEqualTo)
 							return new FilterFieldLesserOrEqualTo(FieldName, Value);
-						else if (Conditions is Operators.Comparisons.Like Like)
+						else if (Conditions is Operators.Comparisons.NotLike)   // Is a kind of Like, and has to be checked first.
 						{
 							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
-							Like.TransformExpression += (Expression) => Database.WildcardToRegex(Expression, "%");
-							return new FilterFieldLikeRegEx(FieldName, RegEx);
-						}
-						else if (Conditions is Operators.Comparisons.NotLike NotLike)
-						{
-							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
-							NotLike.TransformExpression += (Expression) => Database.WildcardToRegex(Expression, "%");
 							return new FilterNot(new FilterFieldLikeRegEx(FieldName, RegEx));
+						}
+						else if (Conditions is Operators.Comparisons.Like)
+						{
+							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
+							return new FilterFieldLikeRegEx(FieldName, RegEx);
 						}
 					}
 					else if (RO is VariableReference RVar)
@@ -593,17 +591,15 @@ namespace Waher.Script.Persistence.SQL.Sources
 							return new FilterFieldGreaterThan(FieldName, Value);
 						else if (Conditions is Operators.Comparisons.LesserThanOrEqualTo)
 							return new FilterFieldGreaterOrEqualTo(FieldName, Value);
-						else if (Conditions is Operators.Comparisons.Like Like)
+						else if (Conditions is Operators.Comparisons.NotLike)   // Is a kind of Like, and has to be checked first.
 						{
 							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
-							Like.TransformExpression += (Expression) => Database.WildcardToRegex(Expression, "%");
-							return new FilterFieldLikeRegEx(FieldName, RegEx);
-						}
-						else if (Conditions is Operators.Comparisons.NotLike NotLike)
-						{
-							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
-							NotLike.TransformExpression += (Expression) => Database.WildcardToRegex(Expression, "%");
 							return new FilterNot(new FilterFieldLikeRegEx(FieldName, RegEx));
+						}
+						else if (Conditions is Operators.Comparisons.Like)
+						{
+							string RegEx = Database.WildcardToRegex(Value is string s ? s : Expression.ToExpressionString(Value), "%");
+							return new FilterFieldLikeRegEx(FieldName, RegEx);
 						}
 					}
 				}
@@ -716,6 +712,11 @@ namespace Waher.Script.Persistence.SQL.Sources
 		{
 			get => string.IsNullOrEmpty(this.alias) ? this.type.Name : this.alias;
 		}
+
+		/// <summary>
+		/// If the source has been given a name of its own in the search.
+		/// </summary>
+		internal bool HasAlias => !string.IsNullOrEmpty(this.alias) && string.Compare(this.alias, this.type.Name, true) != 0;
 
 		/// <summary>
 		/// Checks if the name refers to the source.

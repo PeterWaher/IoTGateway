@@ -110,6 +110,10 @@ namespace Waher.Script.Persistence.SQL.Processors
 					{
 						Record[i] = this.columns[i].Evaluate(this.properties);
 					}
+					catch (Exception ex) when (RowExceptions.IsMissing(this.columns[i], this.properties, ex))
+					{
+						Record[i] = ObjectValue.Null;
+					}
 					catch (Exception ex)
 					{
 						ex = Log.UnnestException(ex);
@@ -162,6 +166,10 @@ namespace Waher.Script.Persistence.SQL.Processors
 							Record[i] = await this.columns[i].EvaluateAsync(this.properties);
 						else
 							Record[i] = this.columns[i].Evaluate(this.properties);
+					}
+					catch (Exception ex) when (RowExceptions.IsMissing(this.columns[i], this.properties, ex))
+					{
+						Record[i] = ObjectValue.Null;
 					}
 					catch (Exception ex)
 					{

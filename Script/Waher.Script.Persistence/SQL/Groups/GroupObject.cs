@@ -8,8 +8,9 @@ namespace Waher.Script.Persistence.SQL.Groups
 	/// <summary>
 	/// Represents a collection of objects grouped together useing a GROUP BY construct.
 	/// </summary>
-	public class GroupObject
+	public class GroupObject : INamedValues
 	{
+		private readonly object[] groupByValues;
 		private readonly IElement[] aggregates;
 		private readonly Variables variables;
 		private readonly Dictionary<string, object> groupedValues = new Dictionary<string, object>();
@@ -26,6 +27,7 @@ namespace Waher.Script.Persistence.SQL.Groups
 			ScriptNode[] GroupNames, Variables Variables)
 		{
 			this.variables = Variables;
+			this.groupByValues = GroupByValues;
 			this.aggregates = Aggregates;
 
 			int i;
@@ -66,12 +68,7 @@ namespace Waher.Script.Persistence.SQL.Groups
 		{
 			get
 			{
-				if (this.groupedValues.TryGetValue(Name, out object Value))
-					return Value;
-				else if (this.variables.TryGetVariable(Name, out Variable v))
-					return v.ValueObject;
-				else
-					return null;
+				return this.TryGetValue(Name, out object Value) ? Value : null;
 			}
 
 			set
@@ -80,9 +77,42 @@ namespace Waher.Script.Persistence.SQL.Groups
 			}
 		}
 
+		private bool TryGetValue(string Name, out object Value)
+		{
+			if (this.groupedValues.TryGetValue(Name, out Value))
+				return true;
+			else if (this.variables.TryGetVariable(Name, out Variable v))
+			{
+				Value = v.ValueObject;
+				return true;
+			}
+			else
+				return false;
+		}
+
+		/// <inheritdoc/>
+		bool INamedValues.TryGetValue(string Name, out object Value)
+		{
+			return this.TryGetValue(Name, out Value);
+		}
+
 		/// <summary>
 		/// Aggregates calculated for the group.
 		/// </summary>
 		public IElement[] Aggregates => this.aggregates;
+
+		/// <summary>
+		/// Row, if the object only adds calculated columns to it. Null if the object represents a group.
+		/// </summary>
+		internal object Row
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
+		/// Values that all objects in the group have in common.
+		/// </summary>
+		internal object[] GroupByValues => this.groupByValues;
 	}
 }

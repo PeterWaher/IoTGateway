@@ -193,22 +193,23 @@ namespace Waher.Script.Persistence.SQL
 
 			ChunkedList<KeyValuePair<VariableReference, bool>> OrderBy = new ChunkedList<KeyValuePair<VariableReference, bool>>();
 			bool CalculatedOrder = false;
+			bool CalculatedGroups = false;
 
 			if (!(this.groupBy is null))
 			{
+				// Rows of a group have to follow each other. Afterwards, the groups are sorted.
+
 				foreach (ScriptNode Node in this.groupBy)
 				{
 					if (Node is VariableReference Ref)
 						this.AddIfNotFound(Ref, true, OrderBy);
 					else
-					{
-						CalculatedOrder = true;
-						break;
-					}
+						CalculatedGroups = true;
 				}
-			}
 
-			if (!(this.orderBy is null) && !CalculatedOrder)
+				CalculatedOrder = (this.orderBy?.Length ?? 0) > 0;
+			}
+			else if (!(this.orderBy is null))
 			{
 				foreach (KeyValuePair<ScriptNode, bool> Node in this.orderBy)
 				{
@@ -237,6 +238,9 @@ namespace Waher.Script.Persistence.SQL
 				}
 			}
 
+			if (CalculatedGroups || (CalculatedOrder && this.groupBy is null))
+				OrderBy.Clear();    // Rows are sorted when they have been found.
+
 			GroupProcessor GroupProcessor;
 
 			if (this.groupBy is null)
@@ -248,7 +252,7 @@ namespace Waher.Script.Persistence.SQL
 				// these script nodes.
 
 				GroupProcessor = new GroupProcessor(Variables, this.groupBy, this.groupByNames,
-					this.columns, ref this.having);
+					this.columns, ref this.having, this.orderBy);
 			}
 
 			ChunkedList<KeyValuePair<string, int>> AdditionalFields = null;
@@ -297,7 +301,7 @@ namespace Waher.Script.Persistence.SQL
 
 			Processor = Records;
 
-			if (!(this.groupBy is null))
+			if (!(this.groupBy is null) || CalculatedOrder || !(this.having is null))
 			{
 				if (Top != int.MaxValue)
 				{
@@ -313,23 +317,7 @@ namespace Waher.Script.Persistence.SQL
 			}
 
 			if (CalculatedOrder)
-			{
-				ChunkedList<KeyValuePair<ScriptNode, bool>> Order = new ChunkedList<KeyValuePair<ScriptNode, bool>>();
-
-				if (!(this.orderBy is null))
-					Order.AddRange(this.orderBy);
-
-				if (!(this.groupByNames is null))
-				{
-					foreach (ScriptNode Group in this.groupByNames)
-					{
-						if (!(Group is null))
-							Order.Add(new KeyValuePair<ScriptNode, bool>(Group, true));
-					}
-				}
-
-				Processor = new CustomOrderProcessor(Processor, Variables, Order.ToArray());
-			}
+				Processor = new CustomOrderProcessor(Processor, Variables, this.orderBy);
 
 			if (!(this.having is null))
 				Processor = new ConditionalProcessor(Processor, Variables, this.having);
@@ -345,7 +333,19 @@ namespace Waher.Script.Persistence.SQL
 			else
 			{
 				GroupProcessor.SetInnerProcessor(Processor);
-				await Source.Process(GroupProcessor, 0, int.MaxValue, this.generic, this.where, Variables, OrderBy.ToArray(), this);
+				Processor = GroupProcessor;
+
+				if (CalculatedGroups)
+				{
+					KeyValuePair<ScriptNode, bool>[] Groups = new KeyValuePair<ScriptNode, bool>[this.groupBy.Length];
+
+					for (i = 0; i < Groups.Length; i++)
+						Groups[i] = new KeyValuePair<ScriptNode, bool>(this.groupBy[i], true);
+
+					Processor = new CustomOrderProcessor(Processor, Variables, Groups);
+				}
+
+				await Source.Process(Processor, 0, int.MaxValue, this.generic, this.where, Variables, OrderBy.ToArray(), this);
 			}
 
 			if (this.selectOneObject && Records.TryGetSingleElement(out E))

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Threading.Tasks;
 using Waher.Persistence;
 using Waher.Persistence.Serialization;
@@ -10,9 +9,9 @@ using Waher.Script.Model;
 using Waher.Script.Objects;
 using Waher.Script.Objects.Matrices;
 using Waher.Script.Objects.VectorSpaces;
-using Waher.Script.Order;
 using Waher.Script.Persistence.Functions;
 using Waher.Script.Persistence.SQL.Enumerators;
+using Waher.Script.Persistence.SQL.Joins;
 
 namespace Waher.Script.Persistence.SQL.Sources
 {
@@ -102,33 +101,37 @@ namespace Waher.Script.Persistence.SQL.Sources
 
 			if ((c = Order?.Length ?? 0) > 0)
 			{
-				List<IElement> Items = new List<IElement>();
+				ScriptNode[] Columns = new ScriptNode[c];
+				bool[] Ascending = new bool[c];
+
+				for (i = 0; i < c; i++)
+				{
+					Columns[i] = Order[i].Key;
+					Ascending[i] = Order[i].Value;
+				}
+
+				RowSorter Sorter = new RowSorter(Columns, Ascending);
 
 				while (await e.MoveNextAsync())
 				{
 					if (!(e.Current is IElement E))
 						E = Expression.Encapsulate(e.Current);
 
-					Items.Add(Generic ? await Generalize.EvaluateAsync(E) : E);
-				}
+					if (Generic)
+						E = await Generalize.EvaluateAsync(E);
 
-				IComparer<IElement> Order2;
-
-				if (c == 1)
-					Order2 = ToPropertyOrder(Node, Order[0]);
-				else
-				{
-					IComparer<IElement>[] Orders = new IComparer<IElement>[c];
+					IElement[] Keys = new IElement[c];
 
 					for (i = 0; i < c; i++)
-						Orders[i] = ToPropertyOrder(Node, Order[i]);
+					{
+						if (ObjectMembers.TryGetValue(E.AssociatedObjectValue, Order[i].Key.VariableName, out object Value))
+							Keys[i] = Expression.Encapsulate(Value);
+					}
 
-					Order2 = new CompoundOrder(Orders);
+					Sorter.Add(E, Keys);
 				}
 
-				Items.Sort(Order2);
-
-				e = new SynchEnumerator(Items.GetEnumerator());
+				e = new SynchEnumerator(Sorter.Sort().GetEnumerator());
 			}
 
 			if (Offset > 0)
@@ -138,11 +141,6 @@ namespace Waher.Script.Persistence.SQL.Sources
 				e = new MaxCountEnumerator(e, Top);
 
 			return e;
-		}
-
-		private static PropertyOrder ToPropertyOrder(ScriptNode Node, KeyValuePair<VariableReference, bool> Order)
-		{
-			return new PropertyOrder(Node, Order.Key.VariableName, Order.Value ? 1 : -1);
 		}
 
 		/// <summary>
@@ -185,8 +183,11 @@ namespace Waher.Script.Persistence.SQL.Sources
 						return false;
 				}
 			}
-			
-			return true;
+
+			if (IsAsynchronous)
+				return await Processor.FlushAsync();
+			else
+				return Processor.Flush();
 		}
 
 		/// <summary>
@@ -256,6 +257,11 @@ namespace Waher.Script.Persistence.SQL.Sources
 		}
 
 		/// <summary>
+		/// If the source has been given a name of its own in the search.
+		/// </summary>
+		internal bool HasAlias => !string.IsNullOrEmpty(this.alias) && string.Compare(this.alias, this.name, true) != 0;
+
+		/// <summary>
 		/// Checks if the name refers to the source.
 		/// </summary>
 		/// <param name="Name">Name to check.</param>
@@ -278,34 +284,38 @@ namespace Waher.Script.Persistence.SQL.Sources
 			{
 				if (!this.isLabel.TryGetValue(Label, out bool Result))
 				{
-					Result = false;
-
-					foreach (Type T in this.types.Keys)
-					{
-						PropertyInfo PI = T.GetRuntimeProperty(Label);
-
-						if (PI is null)
-						{
-							FieldInfo FI = T.GetRuntimeField(Label);
-
-							if (!(FI is null))
-							{
-								Result = FI.IsPublic;
-								break;
-							}
-						}
-						else
-						{
-							Result = PI.CanRead && PI.GetMethod.IsPublic;
-							break;
-						}
-					}
-
+					Result = this.HasLabel(Label);
 					this.isLabel[Label] = Result;
 				}
 
 				return Task.FromResult<bool>(Result);
 			}
+		}
+
+		private bool HasLabel(string Label)
+		{
+			bool CheckObjects = false;
+
+			foreach (Type T in this.types.Keys)
+			{
+				if (ObjectMembers.DefinesColumns(T))
+					CheckObjects = true;
+				else if (ObjectMembers.HasColumn(T, Label))
+					return true;
+			}
+
+			if (CheckObjects)
+			{
+				foreach (IElement E in this.vector.ChildElements)
+				{
+					object Object = E.AssociatedObjectValue;
+
+					if (ObjectMembers.DefinesColumns(Object) && ObjectMembers.TryGetColumn(Object, Label, out object _))
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		/// <summary>

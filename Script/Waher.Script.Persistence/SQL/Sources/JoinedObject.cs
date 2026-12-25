@@ -1,55 +1,66 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Reflection;
 using System.Text;
 using Waher.Persistence;
-using Waher.Persistence.Serialization;
-using Waher.Script.Model;
-using Waher.Script.Operators.Vectors;
+using Waher.Script.Persistence.SQL.Joins;
 
 namespace Waher.Script.Persistence.SQL.Sources
 {
 	/// <summary>
 	/// Represents a joined object.
 	/// </summary>
-	public class JoinedObject
+	public class JoinedObject : INamedValues
 	{
-		private readonly Dictionary<string, PropertyRecord> properties = new Dictionary<string, PropertyRecord>();
-		private readonly Type leftType;
-		private readonly Type rightType;
-		private readonly GenericObject leftGen;
-		private readonly GenericObject rightGen;
 		private readonly object left;
 		private readonly object right;
 		private readonly string leftName;
 		private readonly string rightName;
 		private readonly bool hasLeftName;
 		private readonly bool hasRightName;
-		private readonly bool isLeftGen;
-		private readonly bool isRightGen;
+		private readonly bool hasLeftAlias;
+		private readonly bool hasRightAlias;
+		private readonly JoinLeaf leftSource = null;
+		private readonly JoinLeaf rightSource = null;
+		private readonly bool leftMissing = false;
+		private readonly bool rightMissing = false;
 		private string objectId = null;
 
 		/// <summary>
 		/// Represents a joined object.
 		/// </summary>
 		/// <param name="Left">Left object</param>
-		/// <param name="LeftName">Name of left source.</param>
-		/// <param name="Right">Right object</param>
-		/// <param name="RightName">Name of right source.</param>
+		/// <param name="LeftName">Name of left object.</param>
+		/// <param name="Right">Right object.</param>
+		/// <param name="RightName">Name of right object.</param>
 		public JoinedObject(object Left, string LeftName, object Right, string RightName)
 		{
 			this.left = Left;
-			this.leftGen = Left as GenericObject;
-			this.leftType = this.left?.GetType();
 			this.leftName = LeftName;
-			this.hasLeftName = !string.IsNullOrEmpty(this.leftName);
-			this.isLeftGen = !(this.leftGen is null);
+			this.hasLeftName = !string.IsNullOrEmpty(LeftName);
+			this.hasLeftAlias = false;
 			this.right = Right;
-			this.rightGen = Right as GenericObject;
-			this.rightType = this.right?.GetType();
 			this.rightName = RightName;
-			this.hasRightName = !string.IsNullOrEmpty(this.rightName);
-			this.isRightGen = !(this.rightGen is null);
+			this.hasRightName = !string.IsNullOrEmpty(RightName);
+			this.hasRightAlias = false;
+		}
+
+		/// <summary>
+		/// Represents a joined object.
+		/// </summary>
+		/// <param name="Left">Left object</param>
+		/// <param name="LeftSource">Source of left object, or null if it is a joined object also.</param>
+		/// <param name="LeftMissing">If the left source has no matching object. The left object is empty.</param>
+		/// <param name="Right">Right object.</param>
+		/// <param name="RightSource">Source of right object, or null if it is a joined object also.</param>
+		/// <param name="RightMissing">If the right source has no matching object. The right object is empty.</param>
+		internal JoinedObject(object Left, JoinLeaf LeftSource, bool LeftMissing, object Right, JoinLeaf RightSource, bool RightMissing)
+			: this(Left, LeftSource?.Source.Name, Right, RightSource?.Source.Name)
+		{
+			this.leftSource = LeftSource;
+			this.leftMissing = LeftMissing;
+			this.hasLeftAlias = LeftSource?.HasAlias ?? false;
+			this.rightSource = RightSource;
+			this.rightMissing = RightMissing;
+			this.hasRightAlias = RightSource?.HasAlias ?? false;
 		}
 
 		/// <summary>
@@ -57,194 +68,147 @@ namespace Waher.Script.Persistence.SQL.Sources
 		/// </summary>
 		/// <param name="Index">Property or field name.</param>
 		/// <returns>Property or field value, if exists; null otherwise.</returns>
-		public object this[string Index]
+		public object this[string Index] => this.TryGetValue(Index, out object Value) ? Value : null;
+
+		/// <summary>
+		/// Tries to get a named value: The object from a source, or the value of a column. If several objects have the column,
+		/// the value is taken from the first one, in the order the sources are written.
+		/// </summary>
+		/// <param name="Name">Name of source or column.</param>
+		/// <param name="Value">Value, if found.</param>
+		/// <returns>If a value was found.</returns>
+		internal bool TryGetValue(string Name, out object Value)
+		{
+			if (this.TryGetSource(Name, true, out Value))
+				return true;
+
+			if (this.TryGetSource(Name, false, out object Source))
+			{
+				// The source has not been given a name in the search. Its own name can be the name of a column also.
+
+				if (!TryGetField(this, Name, out Value))
+					Value = Source;
+
+				return true;
+			}
+
+			return
+				this.TryGetColumn(Name, out Value) ||
+				(!this.leftMissing && ObjectMembers.TryGetValue(this.left, Name, out Value)) ||
+				(!this.rightMissing && ObjectMembers.TryGetValue(this.right, Name, out Value));
+		}
+
+		/// <inheritdoc/>
+		bool INamedValues.TryGetValue(string Name, out object Value)
+		{
+			return this.TryGetValue(Name, out Value);
+		}
+
+		/// <summary>
+		/// Tries to get the value of a column. If several objects have the column, the value is taken from the first one, in the
+		/// order the sources are written.
+		/// </summary>
+		/// <param name="Name">Name of column.</param>
+		/// <param name="Value">Value, if found.</param>
+		/// <returns>If a value was found.</returns>
+		internal bool TryGetColumn(string Name, out object Value)
+		{
+			return
+				this.TryGetExistingColumn(Name, out Value) ||
+				this.IsMissingColumn(Name);
+		}
+
+		private bool TryGetExistingColumn(string Name, out object Value)
+		{
+			Value = null;
+
+			return
+				(!this.leftMissing && TryGetExistingColumn(this.left, Name, out Value)) ||
+				(!this.rightMissing && TryGetExistingColumn(this.right, Name, out Value));
+		}
+
+		private static bool TryGetExistingColumn(object Object, string Name, out object Value)
+		{
+			if (Object is JoinedObject Joined)
+				return Joined.TryGetExistingColumn(Name, out Value);
+			else
+				return ObjectMembers.TryGetColumn(Object, Name, out Value);
+		}
+
+		/// <summary>
+		/// If at least one of the sources has a column with a given name, that is missing in this row: The source has no matching
+		/// object, or the object lacks a value that other objects in the source have.
+		/// </summary>
+		private bool IsMissingColumn(string Name)
+		{
+			return
+				(this.leftSource?.HasColumn(Name) ?? false) ||
+				(this.rightSource?.HasColumn(Name) ?? false) ||
+				(this.left is JoinedObject Left && Left.IsMissingColumn(Name)) ||
+				(this.right is JoinedObject Right && Right.IsMissingColumn(Name));
+		}
+
+		/// <summary>
+		/// If at least one of the sources has no matching object.
+		/// </summary>
+		internal bool IsMissingObjects
 		{
 			get
 			{
-				if (this.isLeftGen && this.leftGen.TryGetFieldValue(Index, out object Value))
-					return Value;
-				else if (this.isRightGen && this.rightGen.TryGetFieldValue(Index, out Value))
-					return Value;
-				else if (this.hasLeftName && string.Compare(Index, this.leftName, true) == 0)
-					return this.left;
-				else if (this.hasRightName && string.Compare(Index, this.rightName, true) == 0)
-					return this.right;
-
-				PropertyRecord Rec;
-
-				lock (this.properties)
-				{
-					if (!this.properties.TryGetValue(Index, out Rec))
-					{
-						Rec = this.GetRecLocked(Index);
-						this.properties[Index] = Rec;
-					}
-				}
-
-				if (!(Rec.Property is null))
-				{
-					if (Rec.NrIndexParameters == 1)
-						return ScriptNode.UnnestPossibleTaskSync(Rec.Property.GetValue(Rec.Left ? this.left : this.right, Rec.GetIndexArguments(Index)));   // TODO: Async
-					else
-						return ScriptNode.UnnestPossibleTaskSync(Rec.Property.GetValue(Rec.Left ? this.left : this.right));   // TODO: Async
-				}
-				else if (!(Rec.Field is null))
-					return ScriptNode.UnnestPossibleTaskSync(Rec.Field.GetValue(Rec.Left ? this.left : this.right));   // TODO: Async
-				else
-					return null;
+				return
+					this.leftMissing ||
+					this.rightMissing ||
+					(this.left is JoinedObject Left && Left.IsMissingObjects) ||
+					(this.right is JoinedObject Right && Right.IsMissingObjects);
 			}
 		}
 
-		private PropertyRecord GetRecLocked(string Index)
+		private static bool TryGetField(object Object, string Name, out object Value)
 		{
-			PropertyInfo PI;
-			FieldInfo FI;
-
-			if (!(this.leftType is null))
+			if (Object is JoinedObject Joined)
+				return TryGetField(Joined.left, Name, out Value) || TryGetField(Joined.right, Name, out Value);
+			else if (ObjectMembers.DefinesColumns(Object))
+				return ObjectMembers.TryGetColumn(Object, Name, out Value);
+			else
 			{
-				PI = this.leftType.GetRuntimeProperty(Index);
-				if (!(PI is null))
-				{
-					if (PI.CanRead && PI.GetMethod.IsPublic)
-						return new PropertyRecord(PI, true);
-					else
-						return new PropertyRecord();
-				}
-
-				FI = this.leftType.GetRuntimeField(Index);
-				if (!(FI is null))
-				{
-					if (FI.IsPublic)
-						return new PropertyRecord(FI, true);
-					else
-						return new PropertyRecord();
-				}
-
-				if (VectorIndex.TryGetIndexProperty(this.leftType, true, false, out PI,
-					out ParameterInfo[] IndexArguments))
-				{
-					return new PropertyRecord(PI, true, IndexArguments);
-				}
+				Value = null;
+				return false;
 			}
-
-			if (!(this.rightType is null))
-			{
-				PI = this.rightType.GetRuntimeProperty(Index);
-				if (!(PI is null))
-				{
-					if (PI.CanRead && PI.GetMethod.IsPublic)
-						return new PropertyRecord(PI, false);
-					else
-						return new PropertyRecord();
-				}
-
-				FI = this.rightType.GetRuntimeField(Index);
-				if (!(FI is null))
-				{
-					if (FI.IsPublic)
-						return new PropertyRecord(FI, false);
-					else
-						return new PropertyRecord();
-				}
-
-				if (VectorIndex.TryGetIndexProperty(this.rightType, true, false, out PI,
-					out ParameterInfo[] IndexArguments))
-				{
-					return new PropertyRecord(PI, false, IndexArguments);
-				}
-			}
-
-			return new PropertyRecord();
 		}
 
-		private class PropertyRecord
+		private bool TryGetSource(string Name, bool HasAlias, out object Value)
 		{
-			public PropertyInfo Property;
-			public ParameterInfo[] IndexArguments;
-			public FieldInfo Field;
-			public bool Left;
-			public int NrIndexParameters;
-			public bool IsStringIndex;
+			return
+				this.TryGetSource(Name, HasAlias, StringComparison.Ordinal, out Value) ||
+				this.TryGetSource(Name, HasAlias, StringComparison.OrdinalIgnoreCase, out Value);
+		}
 
-			public PropertyRecord()
+		private bool TryGetSource(string Name, bool HasAlias, StringComparison Comparison, out object Value)
+		{
+			if (this.left is JoinedObject Left)
 			{
-				this.Property = null;
-				this.Field = null;
-				this.Left = false;
-				this.IndexArguments = null;
-				this.IsStringIndex = false;
-				this.NrIndexParameters = 0;
+				if (Left.TryGetSource(Name, HasAlias, Comparison, out Value))
+					return true;
+			}
+			else if (this.hasLeftName && this.hasLeftAlias == HasAlias && string.Equals(Name, this.leftName, Comparison))
+			{
+				Value = this.left;
+				return true;
 			}
 
-			public PropertyRecord(PropertyInfo Property, bool Left)
+			if (this.right is JoinedObject Right)
 			{
-				this.Property = Property;
-				this.Field = null;
-				this.Left = Left;
-				this.IndexArguments = null;
-				this.IsStringIndex = false;
-				this.NrIndexParameters = 0;
+				if (Right.TryGetSource(Name, HasAlias, Comparison, out Value))
+					return true;
+			}
+			else if (this.hasRightName && this.hasRightAlias == HasAlias && string.Equals(Name, this.rightName, Comparison))
+			{
+				Value = this.right;
+				return true;
 			}
 
-			public PropertyRecord(FieldInfo Field, bool Left)
-			{
-				this.Property = null;
-				this.Field = Field;
-				this.Left = Left;
-				this.IndexArguments = null;
-				this.IsStringIndex = false;
-				this.NrIndexParameters = 0;
-			}
-
-			public PropertyRecord(PropertyInfo Property, bool Left, ParameterInfo[] IndexArguments)
-			{
-				this.Property = Property;
-				this.Field = null;
-				this.Left = Left;
-				this.IndexArguments = IndexArguments;
-
-				if (IndexArguments is null)
-				{
-					this.NrIndexParameters = 0;
-					this.IsStringIndex = false;
-				}
-				else
-				{
-					this.NrIndexParameters = this.IndexArguments.Length;
-					this.IsStringIndex = this.NrIndexParameters == 1 &&
-						this.IndexArguments[0].ParameterType == typeof(string);
-				}
-			}
-
-			public PropertyRecord(FieldInfo Field, bool Left, ParameterInfo[] IndexArguments)
-			{
-				this.Property = null;
-				this.Field = Field;
-				this.Left = Left;
-				this.IndexArguments = IndexArguments;
-
-				if (IndexArguments is null)
-				{
-					this.NrIndexParameters = 0;
-					this.IsStringIndex = false;
-				}
-				else
-				{
-					this.NrIndexParameters = this.IndexArguments.Length;
-					this.IsStringIndex = this.NrIndexParameters == 1 &&
-						this.IndexArguments[0].ParameterType == typeof(string);
-				}
-			}
-
-			public object[] GetIndexArguments(string Name)
-			{
-				if (this.IsStringIndex)
-					return new object[] { Name };
-
-				object Converted = Expression.ConvertTo(Name, this.IndexArguments[0].ParameterType, null);
-
-				return new object[] { Converted };
-			}
+			Value = null;
+			return false;
 		}
 
 		/// <summary>
@@ -285,15 +249,51 @@ namespace Waher.Script.Persistence.SQL.Sources
 		/// <inheritdoc/>
 		public override bool Equals(object obj)
 		{
-			return (obj is JoinedObject Obj &&
-				this.ObjectId == Obj.ObjectId);
+			return obj is JoinedObject Obj &&
+				AreEqual(this.left, Obj.left) &&
+				AreEqual(this.right, Obj.right);
+		}
+
+		private static bool AreEqual(object Object1, object Object2)
+		{
+			if (ReferenceEquals(Object1, Object2))
+				return true;
+			else if (Object1 is null || Object2 is null)
+				return false;
+			else if (Object1 is JoinedObject)
+				return Object1.Equals(Object2);
+
+			object Id1 = GetId(Object1);
+			object Id2 = GetId(Object2);
+
+			if (Id1 is null && Id2 is null)
+				return Object1.Equals(Object2);     // Objects that are not stored in the database.
+			else
+				return !(Id1 is null) && !(Id2 is null) && Id1.Equals(Id2);
+		}
+
+		private static object GetId(object Object)
+		{
+			if (Object is null)
+				return null;
+
+			object Id = Database.TryGetObjectId(Object).Result;
+
+			return Id is Guid Guid && Guid == Guid.Empty ? null : Id;
 		}
 
 		/// <inheritdoc/>
 		public override int GetHashCode()
 		{
-			return this.ObjectId.GetHashCode();
+			return GetHashCode(this.left) * 397 ^ GetHashCode(this.right);
+		}
 
+		private static int GetHashCode(object Object)
+		{
+			if (Object is JoinedObject)
+				return Object.GetHashCode();
+			else
+				return GetId(Object)?.GetHashCode() ?? 0;
 		}
 	}
 }

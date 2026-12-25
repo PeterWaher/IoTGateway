@@ -163,6 +163,11 @@ namespace Waher.Script.Persistence.SQL.Sources
 		}
 
 		/// <summary>
+		/// If the source has been given a name of its own in the search.
+		/// </summary>
+		internal bool HasAlias => !string.IsNullOrEmpty(this.alias) && string.Compare(this.alias, this.collectionName, true) != 0;
+
+		/// <summary>
 		/// Checks if the name refers to the source.
 		/// </summary>
 		/// <param name="Name">Name to check.</param>

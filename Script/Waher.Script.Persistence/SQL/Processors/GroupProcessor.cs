@@ -1,10 +1,14 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Waher.Persistence;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
+using Waher.Script.Functions.Vectors;
 using Waher.Script.Model;
 using Waher.Script.Objects;
 using Waher.Script.Persistence.SQL.Groups;
+using Waher.Script.Persistence.SQL.Joins;
 
 namespace Waher.Script.Persistence.SQL.Processors
 {
@@ -16,9 +20,13 @@ namespace Waher.Script.Persistence.SQL.Processors
 		private readonly ScriptNode[] groupBy;
 		private readonly ScriptNode[] groupNames;
 		private readonly bool[] groupByAsynchronous;
+		private readonly RowExceptions groupByExceptions;
+		private readonly bool[] groupByIgnoreCase;
 		private readonly IIterativeEvaluator[] iterators;
 		private readonly bool[] iteratorUsesElement;
 		private readonly bool[] iteratorAsynchronous;
+		private readonly bool[] iteratorSkipsMissing;
+		private readonly bool[] iteratorIsEmpty;
 		private readonly Variables variables;
 		private readonly int iteratorCount;
 		private readonly int count;
@@ -32,13 +40,29 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// Processor that groups items into groups, and processes aggregated elements.
 		/// </summary>
 		/// <param name="Variables">Current set of variables</param>
-		/// <param name="GroupBy">Group on these fields</param>
-		/// <param name="GroupNames">Names given to grouped fields</param>
+		/// <param name="GroupBy">Group by</param>
+		/// <param name="GroupNames">Names given to grouped values</param>
 		/// <param name="Columns">Columns to select</param>
 		/// <param name="Having">Optional having clause</param>
 		public GroupProcessor(Variables Variables,
 			ScriptNode[] GroupBy, ScriptNode[] GroupNames, ScriptNode[] Columns,
 			ref ScriptNode Having)
+			: this(Variables, GroupBy, GroupNames, Columns, ref Having, null)
+		{
+		}
+
+		/// <summary>
+		/// Processor that groups items into groups, and processes aggregated elements.
+		/// </summary>
+		/// <param name="Variables">Current set of variables</param>
+		/// <param name="GroupBy">Group by</param>
+		/// <param name="GroupNames">Names given to grouped values</param>
+		/// <param name="Columns">Columns to select</param>
+		/// <param name="Having">Optional having clause</param>
+		/// <param name="OrderBy">Optional order of groups</param>
+		public GroupProcessor(Variables Variables,
+			ScriptNode[] GroupBy, ScriptNode[] GroupNames, ScriptNode[] Columns,
+			ref ScriptNode Having, KeyValuePair<ScriptNode, bool>[] OrderBy)
 		{
 			this.variables = Variables;
 			this.groupBy = GroupBy;
@@ -49,6 +73,8 @@ namespace Waher.Script.Persistence.SQL.Processors
 			bool b;
 
 			this.groupByAsynchronous = new bool[c];
+			this.groupByExceptions = new RowExceptions(GroupBy);
+			this.groupByIgnoreCase = new bool[c];
 			this.count = c;
 
 			for (i = 0; i < c; i++)
@@ -61,7 +87,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 			{
 				for (i = 0, c = GroupNames.Length; i < c; i++)
 				{
-					if (GroupNames[i].IsAsynchronous)
+					if (GroupNames[i]?.IsAsynchronous ?? false)
 					{
 						this.isAsynchronous = true;
 						break;
@@ -94,18 +120,62 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 			FindIterators(ref Having, Iterators);
 
+			if (!(OrderBy is null))
+			{
+				for (i = 0, c = OrderBy.Length; i < c; i++)
+				{
+					ScriptNode Node = OrderBy[i].Key;
+					FindIterators(ref Node, Iterators);
+					this.FindGroupValues(ref Node);
+					OrderBy[i] = new KeyValuePair<ScriptNode, bool>(Node, OrderBy[i].Value);
+				}
+			}
+
+			// Elements that are aggregated belong to the rows, not to the group. They have been replaced above.
+
+			if (!(Columns is null))
+			{
+				for (i = 0, c = Columns.Length; i < c; i++)
+					this.FindGroupValues(ref Columns[i]);
+			}
+
+			this.FindGroupValues(ref Having);
+
 			this.iterators = Iterators.ToArray();
 			this.iteratorCount = this.iterators.Length;
 
 			this.iteratorUsesElement = new bool[this.iteratorCount];
 			this.iteratorAsynchronous = new bool[this.iteratorCount];
+			this.iteratorSkipsMissing = new bool[this.iteratorCount];
+			this.iteratorIsEmpty = new bool[this.iteratorCount];
 
 			for (i = 0; i < this.iteratorCount; i++)
 			{
 				this.iteratorUsesElement[i] = this.iterators[i].UsesElement;
 				this.iteratorAsynchronous[i] = b = this.iterators[i].IsAsynchronous;
 				this.isAsynchronous |= b;
+				this.iteratorSkipsMissing[i] = SkipsMissing(this.iterators[i]);
+				this.iteratorIsEmpty[i] = true;
 			}
+		}
+
+		/// <summary>
+		/// Missing values (null) can be counted and listed, but not used in calculations.
+		/// </summary>
+		private static bool SkipsMissing(IIterativeEvaluator Iterator)
+		{
+			return
+				Iterator is SumEvaluator ||
+				Iterator is AverageEvaluator ||
+				Iterator is MinEvaluator ||
+				Iterator is MaxEvaluator ||
+				Iterator is ProductEvaluator ||
+				Iterator is StandardDeviationEvaluator ||
+				Iterator is VarianceEvaluator ||
+				Iterator is MedianEvaluator ||
+				Iterator is AndEvaluator ||
+				Iterator is OrEvaluator ||
+				Iterator is XorEvaluator;
 		}
 
 		/// <summary>
@@ -122,7 +192,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 			if (Node is IIterativeEvaluation IterativeEvaluation2)
 			{
 				int IteratorIndex = Iterators.Count;
-				IIterativeEvaluator Evaluator = IterativeEvaluation2.CreateEvaluator();
+				IIterativeEvaluator Evaluator = CreateEvaluator(IterativeEvaluation2);
 				Iterators.Add(Evaluator);
 
 				ScriptNode Node0 = Node;
@@ -146,7 +216,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 			{
 				ChunkedList<IIterativeEvaluator> Iterators = (ChunkedList<IIterativeEvaluator>)State;
 				int IteratorIndex = Iterators.Count;
-				IIterativeEvaluator Evaluator = IterativeEvaluation.CreateEvaluator();
+				IIterativeEvaluator Evaluator = CreateEvaluator(IterativeEvaluation);
 				Iterators.Add(Evaluator);
 
 				NewNode = new GroupIteratorValue(Evaluator, IteratorIndex,
@@ -159,6 +229,122 @@ namespace Waher.Script.Persistence.SQL.Processors
 			}
 
 			return true;
+		}
+
+		private static IIterativeEvaluator CreateEvaluator(IIterativeEvaluation Evaluation)
+		{
+			if (Evaluation is Median Median)
+				return new MedianEvaluator(Median);
+			else
+				return Evaluation.CreateEvaluator();
+		}
+
+		/// <summary>
+		/// Finds script that calculates something the rows are grouped by. For a group, it returns the value the rows have in
+		/// common.
+		/// </summary>
+		private void FindGroupValues(ref ScriptNode Node)
+		{
+			if (Node is null)
+				return;
+
+			if (this.TryGetGroupValue(Node, out ScriptNode Value))
+			{
+				Value.SetParent(Node.Parent);
+				Node = Value;
+				return;
+			}
+
+			Dictionary<ScriptNode, bool> InSearch = null;
+
+			bool FindInSearch(ScriptNode Child, out ScriptNode NewNode, object State)
+			{
+				NewNode = null;
+
+				if (!(Child is null))
+					InSearch[Child] = true;
+
+				return true;
+			}
+
+			bool Find(ScriptNode Child, out ScriptNode NewNode, object State)
+			{
+				NewNode = null;
+
+				if (Child is null || (InSearch?.ContainsKey(Child) ?? false))
+					return true;    // Names in a search inside the script have a meaning of their own.
+
+				if (Child is IEvaluateAsync)
+				{
+					if (InSearch is null)
+						InSearch = new Dictionary<ScriptNode, bool>(NodeComparer.Instance);
+
+					Child.ForAllChildNodes(FindInSearch, null, SearchMethod.TreeOrder);
+				}
+				else if (this.TryGetGroupValue(Child, out ScriptNode Value2))
+					NewNode = Value2;
+
+				return true;
+			}
+
+			Node.ForAllChildNodes(Find, null, SearchMethod.TreeOrder);
+		}
+
+		private bool TryGetGroupValue(ScriptNode Node, out ScriptNode Value)
+		{
+			if (Node.Length > 0 && !(Node is GroupValue) && !(Node is GroupIteratorValue))
+			{
+				for (int i = 0; i < this.count; i++)
+				{
+					ScriptNode Group = this.groupBy[i];
+					bool Same;
+
+					if (Group.GetType() != Node.GetType())
+						continue;
+					else if (Group is VariableReference GroupReference)
+					{
+						// Is found by name, if the group has the same name.
+
+						Same = ((VariableReference)Node).VariableName == GroupReference.VariableName &&
+							this.groupNames[i] is VariableReference GroupName &&
+							GroupName.VariableName != GroupReference.VariableName;
+					}
+					else
+						Same = GetScript(Group) == GetScript(Node);
+
+					if (Same)
+					{
+						Value = new GroupValue(Node, i);
+						return true;
+					}
+				}
+			}
+
+			Value = null;
+			return false;
+		}
+
+		private static string GetScript(ScriptNode Node)
+		{
+			string s = Node.SubExpression.Trim();
+
+			while (s.Length > 2 && s[0] == '(' && s[s.Length - 1] == ')')
+			{
+				int Level = 0;
+				int i, c = s.Length - 1;
+
+				for (i = 0; i < c; i++)
+				{
+					if (s[i] == '(')
+						Level++;
+					else if (s[i] == ')' && --Level == 0)
+						return s;       // The parentheses do not belong together.
+				}
+
+				s = s.Substring(1, c - 1).Trim();
+			}
+
+			return s;
 		}
 
 		/// <summary>
@@ -188,10 +374,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 				this.last = new object[this.count];
 
 				for (i = 0; i < this.count; i++)
-				{
-					E = this.groupBy[i].Evaluate(this.objectVariables);
-					this.last[i] = E.AssociatedObjectValue;
-				}
+					this.last[i] = this.GetGroupByValue(i);
 
 				if (this.iteratorCount > 0)
 				{
@@ -208,16 +391,11 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 				for (i = 0; i < this.count; i++)
 				{
-					E = this.groupBy[i].Evaluate(this.objectVariables);
-
 					o1 = this.last[i];
-					o2 = this.current[i] = E.AssociatedObjectValue;
+					o2 = this.current[i] = this.GetGroupByValue(i);
 
-					if ((o1 is null ^ o2 is null) ||
-						(!(o1 is null) && !o1.Equals(o2)))
-					{
+					if (!this.IsSameGroup(i, o1, o2))
 						Same = false;
-					}
 				}
 
 				if (!Same)
@@ -244,8 +422,16 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 					if (this.iteratorUsesElement[j])
 					{
-						E = Iterator.Evaluate(this.objectVariables);
-						Iterator.AggregateElement(E);
+						try
+						{
+							E = Iterator.Evaluate(this.objectVariables);
+						}
+						catch (Exception ex) when (this.IsMissing(j, ex))
+						{
+							continue;
+						}
+
+						this.Aggregate(j, E);
 					}
 					else
 						Iterator.AggregateElement(ObjectValue.Null);
@@ -253,6 +439,72 @@ namespace Waher.Script.Persistence.SQL.Processors
 			}
 
 			return true;
+		}
+
+		private bool IsSameGroup(int Index, object Value1, object Value2)
+		{
+			if (Value1 is null || Value2 is null)
+				return Value1 is null && Value2 is null;
+			else if (this.groupByIgnoreCase[Index] && Value1 is string s1 && Value2 is string s2)
+				return string.Compare(s1, s2, true) == 0;
+			else
+				return Value1.Equals(Value2);
+		}
+
+		private object GetGroupByValue(int Index, IElement Value)
+		{
+			this.groupByExceptions.Evaluated(Index);
+
+			if (!this.groupByIgnoreCase[Index] &&
+				JoinValues.KeepCaseInsensitive(this.groupBy[Index], this.objectVariables.Object, Value) is StringValue Text)
+			{
+				this.groupByIgnoreCase[Index] = Text.CaseInsensitive;
+			}
+
+			return Value.AssociatedObjectValue;
+		}
+
+		private object GetGroupByValue(int Index)
+		{
+			try
+			{
+				return this.GetGroupByValue(Index, this.groupBy[Index].Evaluate(this.objectVariables));
+			}
+			catch (Exception ex)
+			{
+				this.groupByExceptions.NotEvaluated(Index, this.objectVariables, ex);
+				return null;
+			}
+		}
+
+		private async Task<object> GetGroupByValueAsync(int Index)
+		{
+			try
+			{
+				return this.GetGroupByValue(Index, await this.groupBy[Index].EvaluateAsync(this.objectVariables));
+			}
+			catch (Exception ex)
+			{
+				this.groupByExceptions.NotEvaluated(Index, this.objectVariables, ex);
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// If a value cannot be calculated, because the row lacks an object from one of the sources.
+		/// </summary>
+		private bool IsMissing(int Index, Exception Exception)
+		{
+			return this.iteratorSkipsMissing[Index] && RowExceptions.IsMissing(this.objectVariables.Object, Exception);
+		}
+
+		private void Aggregate(int Index, IElement Element)
+		{
+			if (!this.iteratorSkipsMissing[Index] || !(Element.AssociatedObjectValue is null))
+			{
+				this.iterators[Index].AggregateElement(Element);
+				this.iteratorIsEmpty[Index] = false;
+			}
 		}
 
 		private GroupObject GetGroupObject()
@@ -264,8 +516,14 @@ namespace Waher.Script.Persistence.SQL.Processors
 			for (i = 0; i < this.iteratorCount; i++)
 			{
 				Iterator = this.iterators[i];
-				Aggregates[i] = Iterator.GetAggregatedResult();
+
+				if (this.iteratorSkipsMissing[i] && this.iteratorIsEmpty[i])
+					Aggregates[i] = ObjectValue.Null;
+				else
+					Aggregates[i] = Iterator.GetAggregatedResult();
+
 				Iterator.RestartEvaluator();
+				this.iteratorIsEmpty[i] = true;
 			}
 
 			return new GroupObject(this.last, Aggregates, this.groupNames, this.variables);
@@ -293,14 +551,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 				this.last = new object[this.count];
 
 				for (i = 0; i < this.count; i++)
-				{
-					if (this.groupByAsynchronous[i])
-						E = await this.groupBy[i].EvaluateAsync(this.objectVariables);
-					else
-						E = this.groupBy[i].Evaluate(this.objectVariables);
-
-					this.last[i] = E.AssociatedObjectValue;
-				}
+					this.last[i] = this.groupByAsynchronous[i] ? await this.GetGroupByValueAsync(i) : this.GetGroupByValue(i);
 
 				if (this.iteratorCount > 0)
 				{
@@ -317,19 +568,11 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 				for (i = 0; i < this.count; i++)
 				{
-					if (this.groupByAsynchronous[i])
-						E = await this.groupBy[i].EvaluateAsync(this.objectVariables);
-					else
-						E = this.groupBy[i].Evaluate(this.objectVariables);
-
 					o1 = this.last[i];
-					o2 = this.current[i] = E.AssociatedObjectValue;
+					o2 = this.current[i] = this.groupByAsynchronous[i] ? await this.GetGroupByValueAsync(i) : this.GetGroupByValue(i);
 
-					if ((o1 is null ^ o2 is null) ||
-						(!(o1 is null) && !o1.Equals(o2)))
-					{
+					if (!this.IsSameGroup(i, o1, o2))
 						Same = false;
-					}
 				}
 
 				if (!Same)
@@ -356,12 +599,19 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 					if (this.iteratorUsesElement[j])
 					{
-						if (this.iteratorAsynchronous[j])
-							E = await Iterator.EvaluateAsync(this.objectVariables);
-						else
-							E = Iterator.Evaluate(this.objectVariables);
+						try
+						{
+							if (this.iteratorAsynchronous[j])
+								E = await Iterator.EvaluateAsync(this.objectVariables);
+							else
+								E = Iterator.Evaluate(this.objectVariables);
+						}
+						catch (Exception ex) when (this.IsMissing(j, ex))
+						{
+							continue;
+						}
 
-						Iterator.AggregateElement(E);
+						this.Aggregate(j, E);
 					}
 					else
 						Iterator.AggregateElement(ObjectValue.Null);
@@ -377,6 +627,8 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
 		public bool Flush()
 		{
+			this.groupByExceptions.Check();
+
 			if (!(this.last is null))
 			{
 				GroupObject Obj = this.GetGroupObject();
@@ -395,6 +647,8 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
 		public async Task<bool> FlushAsync()
 		{
+			this.groupByExceptions.Check();
+
 			if (!(this.last is null))
 			{
 				GroupObject Obj = this.GetGroupObject();

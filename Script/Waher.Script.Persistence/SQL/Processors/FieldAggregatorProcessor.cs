@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Waher.Events;
 using Waher.Persistence;
 using Waher.Persistence.Serialization;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Model;
+using Waher.Script.Objects;
 using Waher.Script.Persistence.SQL.Groups;
 
 namespace Waher.Script.Persistence.SQL.Processors
@@ -14,8 +16,10 @@ namespace Waher.Script.Persistence.SQL.Processors
 	/// </summary>
 	public class FieldAggregatorProcessor : IProcessor<object>
 	{
-		private readonly KeyValuePair<string, ScriptNode>[] additionalFields;
-		private readonly bool[] additionalFieldAsynchronous;
+		private readonly string[] names;
+		private readonly ScriptNode[] scripts;
+		private readonly bool[] scriptAsynchronous;
+		private readonly RowExceptions exceptions;
 		private readonly IProcessor<object> processor;
 		private readonly Variables variables;
 		private readonly int count;
@@ -37,8 +41,9 @@ namespace Waher.Script.Persistence.SQL.Processors
 
 			this.count = AdditionalFields.Length;
 
-			this.additionalFieldAsynchronous = new bool[this.count];
-			this.additionalFields = new KeyValuePair<string, ScriptNode>[this.count];
+			this.names = new string[this.count];
+			this.scripts = new ScriptNode[this.count];
+			this.scriptAsynchronous = new bool[this.count];
 			this.isAsynchronous = Processor.IsAsynchronous;
 
 			for (int i = 0; i < this.count; i++)
@@ -46,11 +51,14 @@ namespace Waher.Script.Persistence.SQL.Processors
 				KeyValuePair<string, int> P = AdditionalFields[i];
 				ScriptNode Node = Columns[P.Value];
 
-				this.additionalFields[i] = new KeyValuePair<string, ScriptNode>(P.Key, Node);
+				this.names[i] = P.Key;
+				this.scripts[i] = Node;
 
-				if (this.additionalFieldAsynchronous[i] = Node.IsAsynchronous)
+				if (this.scriptAsynchronous[i] = Node.IsAsynchronous)
 					this.isAsynchronous = true;
 			}
+
+			this.exceptions = new RowExceptions(this.scripts);
 		}
 
 		/// <summary>
@@ -65,45 +73,90 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
 		public bool Process(object Object)
 		{
-			KeyValuePair<string, ScriptNode> P;
-			int i;
-
 			if (this.objectVariables is null)
 				this.objectVariables = new ObjectProperties(Object, this.variables);
 			else
 				this.objectVariables.Object = Object;
 
+			int i;
+
 			if (Object is GenericObject GenObj)
 			{
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-					GenObj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					GenObj[this.names[i]] = this.Evaluate(i);
 			}
 			else if (Object is GroupObject GroupObj)
 			{
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-					GroupObj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					GroupObj[this.names[i]] = this.Evaluate(i);
 			}
 			else
 			{
-				GroupObject Obj = new GroupObject(Array.Empty<object>(), Array.Empty<IElement>(), 
-					Array.Empty<ScriptNode>(), this.objectVariables);
+				GroupObject Obj = this.CreateRow(Object);
 
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-					Obj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					Obj[this.names[i]] = this.Evaluate(i);
 
 				Object = Obj;
 			}
 
 			return this.processor.Process(Object);
+		}
+
+		private GroupObject CreateRow(object Object)
+		{
+			// The values of the object are needed later also, when other objects are being processed.
+
+			return new GroupObject(Array.Empty<object>(), Array.Empty<IElement>(), Array.Empty<ScriptNode>(),
+				new ObjectProperties(Object, this.variables))
+			{
+				Row = Object
+			};
+		}
+
+		private IElement Evaluate(int Index)
+		{
+			try
+			{
+				IElement Result = this.scripts[Index].Evaluate(this.objectVariables);
+				this.exceptions.Evaluated(Index);
+				return Result;
+			}
+			catch (Exception ex)
+			{
+				return this.NotEvaluated(Index, ex);
+			}
+		}
+
+		private async Task<IElement> EvaluateAsync(int Index)
+		{
+			if (!this.scriptAsynchronous[Index])
+				return this.Evaluate(Index);
+
+			try
+			{
+				IElement Result = await this.scripts[Index].EvaluateAsync(this.objectVariables);
+				this.exceptions.Evaluated(Index);
+				return Result;
+			}
+			catch (Exception ex)
+			{
+				return this.NotEvaluated(Index, ex);
+			}
+		}
+
+		/// <summary>
+		/// If a column cannot be calculated on a row, it gets the same value as if the column would not have been needed for
+		/// sorting.
+		/// </summary>
+		private IElement NotEvaluated(int Index, Exception Exception)
+		{
+			this.exceptions.NotEvaluated(Index, this.objectVariables, Exception);
+
+			if (RowExceptions.IsMissing(this.scripts[Index], this.objectVariables, Exception))
+				return ObjectValue.Null;
+			else
+				return Expression.Encapsulate(Log.UnnestException(Exception));
 		}
 
 		/// <summary>
@@ -113,52 +166,29 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
 		public async Task<bool> ProcessAsync(object Object)
 		{
-			KeyValuePair<string, ScriptNode> P;
-			int i;
-
 			if (this.objectVariables is null)
 				this.objectVariables = new ObjectProperties(Object, this.variables);
 			else
 				this.objectVariables.Object = Object;
 
+			int i;
+
 			if (Object is GenericObject GenObj)
 			{
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-
-					if (this.additionalFieldAsynchronous[i])
-						GenObj[P.Key] = await P.Value.EvaluateAsync(this.objectVariables);
-					else
-						GenObj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					GenObj[this.names[i]] = await this.EvaluateAsync(i);
 			}
 			else if (Object is GroupObject GroupObj)
 			{
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-
-					if (this.additionalFieldAsynchronous[i])
-						GroupObj[P.Key] = await P.Value.EvaluateAsync(this.objectVariables);
-					else
-						GroupObj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					GroupObj[this.names[i]] = await this.EvaluateAsync(i);
 			}
 			else
 			{
-				GroupObject Obj = new GroupObject(Array.Empty<object>(), Array.Empty<IElement>(), 
-					Array.Empty<ScriptNode>(), this.objectVariables);
+				GroupObject Obj = this.CreateRow(Object);
 
 				for (i = 0; i < this.count; i++)
-				{
-					P = this.additionalFields[i];
-
-					if (this.additionalFieldAsynchronous[i])
-						Obj[P.Key] = await P.Value.EvaluateAsync(this.objectVariables);
-					else
-						Obj[P.Key] = P.Value.Evaluate(this.objectVariables);
-				}
+					Obj[this.names[i]] = await this.EvaluateAsync(i);
 
 				Object = Obj;
 			}
@@ -170,12 +200,20 @@ namespace Waher.Script.Persistence.SQL.Processors
 		/// Called at the end of processing, to allow for flushing of buffers, etc.
 		/// </summary>
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
-		public bool Flush() => this.processor.Flush();
+		public bool Flush()
+		{
+			this.exceptions.Check();
+			return this.processor.Flush();
+		}
 
 		/// <summary>
 		/// Called at the end of processing, to allow for flushing of buffers, etc.
 		/// </summary>
 		/// <returns>If processing should continue (true), or be cancelled (false).</returns>
-		public Task<bool> FlushAsync() => this.processor.FlushAsync();
+		public Task<bool> FlushAsync()
+		{
+			this.exceptions.Check();
+			return this.processor.FlushAsync();
+		}
 	}
 }

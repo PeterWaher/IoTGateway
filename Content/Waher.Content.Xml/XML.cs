@@ -6,6 +6,7 @@ using System.IO;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Text;
@@ -969,6 +970,7 @@ namespace Waher.Content.Xml
 
 				if (i == 10)
 				{
+					TimeSpan Offset = TimeSpan.Zero;
 					char ch;
 
 					s = s.Substring(11);
@@ -978,8 +980,6 @@ namespace Waher.Content.Xml
 						Value = new DateTime(Year, Month, Day);
 					else
 					{
-						TimeSpan Offset;
-
 						ch = s[i];
 						if (ch == 'z' || ch == 'Z')
 							Offset = TimeSpan.Zero;
@@ -995,13 +995,9 @@ namespace Waher.Content.Xml
 						s = s.Substring(0, i);
 
 						Value = new DateTime(Year, Month, Day, 0, 0, 0, DateTimeKind.Utc);
-						Value -= Offset;
 					}
 
-					if (TimeSpan.TryParse(s, out TimeSpan TS))
-						Value += TS;
-
-					return true;
+					return TryParseTime(s, out TimeSpan TS) && TryAdd(ref Value, TS - Offset);
 				}
 				else
 				{
@@ -1073,9 +1069,10 @@ namespace Waher.Content.Xml
 						ch = s[i];
 						if (ch == 'z' || ch == 'Z')
 							Offset = TimeSpan.Zero;
-						else if (!TryParseOffset(s.Substring(i + 1), out Offset))
+						else if (!TryParseOffset(s.Substring(i + 1), out Offset) ||
+							Offset.Ticks % TimeSpan.TicksPerMinute != 0)	// DateTimeOffset only supports whole minutes.
 						{
-							Value = new DateTime(Year, Month, Day);
+							Value = DateTimeOffset.MinValue;
 							return false;
 						}
 
@@ -1087,8 +1084,13 @@ namespace Waher.Content.Xml
 						DT = new DateTime(Year, Month, Day, 0, 0, 0);
 					}
 
-					if (TimeSpan.TryParse(s, out TimeSpan TS))
-						DT += TS;
+					DateTime Utc = DT;
+
+					if (!TryParseTime(s, out TimeSpan TS) || !TryAdd(ref DT, TS) || !TryAdd(ref Utc, TS - Offset))
+					{
+						Value = DateTimeOffset.MinValue;
+						return false;
+					}
 
 					Value = new DateTimeOffset(DT, Offset);
 
@@ -1103,6 +1105,56 @@ namespace Waher.Content.Xml
 
 			Value = DateTimeOffset.MinValue;
 			return false;
+		}
+
+		/// <summary>
+		/// Tries to parse a time of day: hh:mm:ss, with or without decimals, hh:mm or hh. The end of the day can be written 24:00:00. If
+		/// there is no time, it is midnight.
+		/// </summary>
+		/// <param name="s">String</param>
+		/// <param name="Time">Parsed time.</param>
+		/// <returns>If successful or not.</returns>
+		private static bool TryParseTime(string s, out TimeSpan Time)
+		{
+			// TimeSpan.TryParse interprets a number without a colon, and hours greater than 23, as days. It does not accept all numbers of
+			// decimals.
+
+			if (s.IndexOf(':') >= 0 && TimeSpan.TryParse(s, out Time) && Time.Days == 0)
+				return true;
+
+			Match M = timeOfDay.Match(s);
+
+			if (!M.Success)
+			{
+				Time = TimeSpan.Zero;
+				return string.IsNullOrWhiteSpace(s);
+			}
+
+			int.TryParse(M.Groups["Hours"].Value, out int Hours);
+			int.TryParse(M.Groups["Minutes"].Value, out int Minutes);
+			int.TryParse(M.Groups["Seconds"].Value, out int Seconds);
+			decimal.TryParse("0." + M.Groups["Decimals"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal Fraction);
+
+			Time = new TimeSpan(Hours, Minutes, Seconds) +
+				new TimeSpan((long)Math.Round(Fraction * TimeSpan.TicksPerSecond, MidpointRounding.AwayFromZero));
+
+			return Minutes < 60 && Seconds < 60 && Time.Ticks <= TimeSpan.TicksPerDay;
+		}
+
+		/// <summary>
+		/// Adds a time to a date, if the result can be represented by a <see cref="DateTime"/>.
+		/// </summary>
+		/// <param name="Value">Date and time.</param>
+		/// <param name="Time">Time to add. Can be negative.</param>
+		/// <returns>If the time could be added.</returns>
+		private static bool TryAdd(ref DateTime Value, TimeSpan Time)
+		{
+			if (Time < DateTime.MinValue - Value || Time > DateTime.MaxValue - Value)
+				return false;
+
+			Value += Time;
+
+			return true;
 		}
 
 		/// <summary>
@@ -1134,6 +1186,7 @@ namespace Waher.Content.Xml
 			return Offset >= TimeSpan.Zero && Offset <= maxOffset;
 		}
 
+		private static readonly Regex timeOfDay = new Regex(@"^\s*(?'Hours'[0-9]{1,2})(:(?'Minutes'[0-9]{1,2})(:(?'Seconds'[0-9]{1,2})([.,](?'Decimals'[0-9]+))?)?)?\s*$", RegexOptions.ExplicitCapture);
 		private static readonly TimeSpan maxOffset = new TimeSpan(14, 0, 0);
 		private static readonly char[] plusMinusZ = new char[] { '+', '-', 'z', 'Z' };
 

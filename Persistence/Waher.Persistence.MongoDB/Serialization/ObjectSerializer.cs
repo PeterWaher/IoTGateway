@@ -878,7 +878,7 @@ namespace Waher.Persistence.MongoDB.Serialization
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 									CSharp.AppendLine();
 									CSharp.AppendLine("\t\t\t\t\t\t\tcase BsonType.String:");
-									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = DateTime.Parse(Reader.ReadString());");
+									CSharp.AppendLine("\t\t\t\t\t\t\t\tResult." + MemberName + " = DateTime.Parse(Reader.ReadString(), System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AdjustToUniversal);");
 									CSharp.AppendLine("\t\t\t\t\t\t\t\tbreak;");
 									if (Nullable)
 									{

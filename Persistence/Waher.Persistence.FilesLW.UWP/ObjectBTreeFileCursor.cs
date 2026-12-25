@@ -474,13 +474,9 @@ namespace Waher.Persistence.Files
 				this.currentRank--;
 
 			IPrimaryKey PrimaryKey = this.recordHandler.CreateKey();
-			IPrimaryKey LastPrimaryKey = null;
 			uint BlockLink;
-			uint ParentBlockLink;
-			int LastPos;
 			int Pos;
 			int Len;
-			bool IsEmpty;
 
 			this.currentReader.Position = ObjectBTreeFile.BlockHeaderSize;
 
@@ -518,6 +514,24 @@ namespace Waher.Persistence.Files
 				if (BlockLink != 0)
 					return await this.GoToLastLocked(BlockLink, PrimaryKey);
 			}
+
+			return await this.GoToLastBeforeBlockLocked(PrimaryKey);
+		}
+
+		/// <summary>
+		/// Goes to the last object before the current block. It is found in one of the blocks above it.
+		/// </summary>
+		/// <param name="PrimaryKey">Primary key object to use during navigation.</param>
+		/// <returns>If an object was found.</returns>
+		private async Task<bool> GoToLastBeforeBlockLocked(IPrimaryKey PrimaryKey)
+		{
+			IPrimaryKey LastPrimaryKey = null;
+			uint BlockLink;
+			uint ParentBlockLink;
+			int LastPos;
+			int Pos;
+			int Len;
+			bool IsEmpty;
 
 			while (this.currentBlockIndex != 0)
 			{
@@ -627,7 +641,6 @@ namespace Waher.Persistence.Files
 			int Len;
 			int Pos;
 			int LastPos;
-			bool IsEmpty;
 
 			BlockLink = StartBlock;
 
@@ -671,47 +684,9 @@ namespace Waher.Persistence.Files
 			this.currentReader.SkipBlockLink();
 			this.recordHandler.ReadPrimaryKey(this.currentReader, PrimaryKey);
 
-			if (IsEmpty = PrimaryKey.Empty)
-			{
-				while (IsEmpty && this.currentBlockIndex != 0)
-				{
-					this.currentBlockIndex = this.currentHeader.ParentBlockIndex;
-					this.currentBlock = await this.LoadBlockLocked(this.currentBlockIndex);
-					this.currentReader.Restart(this.currentBlock, 0);
-					this.currentHeader = new BlockHeader(this.currentReader);
-
-					LastPos = this.currentReader.Position;
-					do
-					{
-						Pos = this.currentReader.Position;
-
-						this.currentReader.SkipBlockLink();
-						this.recordHandler.ReadPrimaryKey(this.currentReader, PrimaryKey);
-						if (PrimaryKey.Empty)
-							break;
-
-						LastPos = Pos;
-
-						Len = this.isGetPayloadSizeAsync
-							? await this.recordHandler.GetPayloadSizeAsync(this.currentReader)
-							: this.recordHandler.GetPayloadSize(this.currentReader);
-
-						this.currentReader.Position += Len;
-					}
-					while (this.currentReader.BytesLeft >= 4);
-
-					this.currentReader.Position = LastPos;
-					this.currentReader.SkipBlockLink();
-					this.recordHandler.ReadPrimaryKey(this.currentReader, PrimaryKey);
-					IsEmpty = PrimaryKey.Empty;
-				}
-
-				if (IsEmpty)
-				{
-					this.Reset();
-					return false;
-				}
-			}
+			// Blocks can be empty. An empty block is not necessarily the last one of its parent block.
+			if (PrimaryKey.Empty)
+				return await this.GoToLastBeforeBlockLocked(PrimaryKey);
 
 			await this.LoadObjectLocked(PrimaryKey, LastPos + 4);
 			return true;

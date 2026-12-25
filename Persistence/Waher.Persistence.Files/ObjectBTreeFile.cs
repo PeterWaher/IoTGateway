@@ -6515,42 +6515,36 @@ namespace Waher.Persistence.Files
 			}
 			else if (FilterFieldValue is FilterFieldGreaterThan)
 			{
-				if (PrimaryKey.Increment())
+				if (PrimaryKey.Empty || PrimaryKey.Increment()) // All Object IDs come after the empty GUID.
 				{
-					BlockInfo Info = await this.FindNodeLocked(PrimaryKey, true);
-					ObjectBTreeFileCursor<T> e = await this.GetTypedEnumeratorAsyncLocked<T>();
-					e.SetStartingPoint(Info);
-
-					return new Searching.ObjectIdCursor<T>(e, FilterFieldValue.FieldName);
+					return new Searching.ObjectIdCursor<T>(this, await this.GetTypedEnumeratorAsyncLocked<T>(),
+						FilterFieldValue.FieldName, PrimaryKey, null);
 				}
 			}
 			else if (FilterFieldValue is FilterFieldGreaterOrEqualTo)
 			{
-				BlockInfo Info = await this.FindNodeLocked(PrimaryKey, true);
-				ObjectBTreeFileCursor<T> e = await this.GetTypedEnumeratorAsyncLocked<T>();
-				e.SetStartingPoint(Info);
-
-				return new Searching.ObjectIdCursor<T>(e, FilterFieldValue.FieldName);
+				return new Searching.ObjectIdCursor<T>(this, await this.GetTypedEnumeratorAsyncLocked<T>(),
+					FilterFieldValue.FieldName, PrimaryKey, null);
 			}
 			else if (FilterFieldValue is FilterFieldLesserThan)
 			{
-				BlockInfo Info = await this.FindNodeLocked(PrimaryKey, true);
-				ObjectBTreeFileCursor<T> e = await this.GetTypedEnumeratorAsyncLocked<T>();
-				e.SetStartingPoint(Info);
+				if (PrimaryKey.Empty)
+					return new Searching.EmptyCursor<T>();
 
 				return new Searching.ReversedCursor<T>(
-					new Searching.ObjectIdCursor<T>(e, FilterFieldValue.FieldName));
+					new Searching.ObjectIdCursor<T>(this, await this.GetTypedEnumeratorAsyncLocked<T>(),
+					FilterFieldValue.FieldName, null, PrimaryKey));
 			}
 			else if (FilterFieldValue is FilterFieldLesserOrEqualTo)
 			{
+				if (PrimaryKey.Empty)
+					return new Searching.EmptyCursor<T>();
+
 				if (PrimaryKey.Increment())
 				{
-					BlockInfo Info = await this.FindNodeLocked(PrimaryKey, true);
-					ObjectBTreeFileCursor<T> e = await this.GetTypedEnumeratorAsyncLocked<T>();
-					e.SetStartingPoint(Info);
-
 					return new Searching.ReversedCursor<T>(
-						new Searching.ObjectIdCursor<T>(e, FilterFieldValue.FieldName));
+						new Searching.ObjectIdCursor<T>(this, await this.GetTypedEnumeratorAsyncLocked<T>(),
+						FilterFieldValue.FieldName, null, PrimaryKey));
 				}
 			}
 

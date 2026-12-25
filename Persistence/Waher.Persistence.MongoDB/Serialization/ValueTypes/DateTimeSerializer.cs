@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using MongoDB.Bson;
@@ -46,7 +47,7 @@ namespace Waher.Persistence.MongoDB.Serialization.ValueTypes
 			switch (DataType.Value)
 			{
 				case BsonType.DateTime: return ObjectSerializer.UnixEpoch.AddMilliseconds(Reader.ReadDateTime());
-				case BsonType.String: return DateTime.Parse(Reader.ReadString());
+				case BsonType.String: return DateTime.Parse(Reader.ReadString(), CultureInfo.CurrentCulture, DateTimeStyles.AdjustToUniversal);
 				case BsonType.MinKey: Reader.ReadMinKey(); return DateTime.MinValue;
 				case BsonType.MaxKey: Reader.ReadMaxKey(); return DateTime.MaxValue;
 				case BsonType.Null: Reader.ReadNull(); return null;

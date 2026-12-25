@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Threading.Tasks;
 
 namespace Waher.Persistence.Serialization.NullableTypes
@@ -41,9 +42,9 @@ namespace Waher.Persistence.Serialization.NullableTypes
 			switch (DataType.Value)
 			{
 				case ObjectSerializer.TYPE_DATETIME: return Task.FromResult<object>((DateTime?)Reader.ReadDateTime());
-				case ObjectSerializer.TYPE_DATETIMEOFFSET: return Task.FromResult<object>((DateTime?)Reader.ReadDateTimeOffset().DateTime);
+				case ObjectSerializer.TYPE_DATETIMEOFFSET: return Task.FromResult<object>((DateTime?)Reader.ReadDateTimeOffset().UtcDateTime);
 				case ObjectSerializer.TYPE_STRING: 
-				case ObjectSerializer.TYPE_CI_STRING: return Task.FromResult<object>((DateTime?)DateTime.Parse(Reader.ReadString()));
+				case ObjectSerializer.TYPE_CI_STRING: return Task.FromResult<object>((DateTime?)DateTime.Parse(Reader.ReadString(), CultureInfo.CurrentCulture, DateTimeStyles.AdjustToUniversal));
 				case ObjectSerializer.TYPE_MIN: return Task.FromResult<object>(DateTime.MinValue);
 				case ObjectSerializer.TYPE_MAX: return Task.FromResult<object>(DateTime.MaxValue);
 				case ObjectSerializer.TYPE_NULL: return Task.FromResult<object>(null);

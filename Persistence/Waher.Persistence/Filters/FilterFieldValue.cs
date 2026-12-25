@@ -41,6 +41,9 @@ namespace Waher.Persistence.Filters
 		/// <returns>Result of comparison.</returns>
 		public override bool Compare(object Value)
 		{
+			if (TryGetUniversalTime(Value, out DateTime TP1) && TryGetUniversalTime(this.value, out DateTime TP2))
+				return this.Compare((object)TP1, TP2);
+
 			Type T1 = Value.GetType();
 			Type T2 = this.value.GetType();
 			TypeCode Code1 = Convert.GetTypeCode(Value);
@@ -83,6 +86,27 @@ namespace Waher.Persistence.Filters
 			}
 			else
 				return this.Compare(Value, this.value);
+		}
+
+		/// <summary>
+		/// Tries to convert a value to universal time. Dates without a time zone are in local time.
+		/// </summary>
+		/// <param name="Value">Value</param>
+		/// <param name="Result">Universal time, if the value is a date.</param>
+		/// <returns>If the value is a date.</returns>
+		private static bool TryGetUniversalTime(object Value, out DateTime Result)
+		{
+			if (Value is DateTime TP)
+				Result = TP.ToUniversalTime();
+			else if (Value is DateTimeOffset TPO)
+				Result = TPO.UtcDateTime;
+			else
+			{
+				Result = default;
+				return false;
+			}
+
+			return true;
 		}
 
 		/// <summary>

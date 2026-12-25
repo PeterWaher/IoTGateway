@@ -3931,6 +3931,56 @@ namespace Waher.Persistence.FilesLW.Test
 			AssertBinaryLength(Data2, Reader);
 		}
 
+		/// <summary>
+		/// Dates with a time zone are read as universal time, if they were stored in another form than the member has.
+		/// </summary>
+		[TestMethod]
+		public async Task DBFiles_ObjSerialization_41_DatesWithTimeZone()
+		{
+			DateTime Expected = new(2026, 12, 24, 10, 30, 0, DateTimeKind.Utc);
+			object[] Values =
+			[
+				new DateTimeOffset(2026, 12, 24, 12, 30, 0, TimeSpan.FromHours(2)),
+				"2026-12-24T12:30:00+02:00",
+				"2026-12-24T10:30:00Z",
+				new CaseInsensitiveString("2026-12-24T10:30:00Z")
+			];
+
+			foreach (object Value in Values)
+			{
+				Array Array = Array.CreateInstance(Value.GetType(), 1);
+				Array.SetValue(Value, 0);
+
+				DateTime?[] Results =
+				[
+					(await Convert<Simple>(Value)).DateTime,
+					(await Convert<Classes.Nullable>(Value)).DateTime,
+					(await Convert<SimpleArrays>(Array)).DateTime[0],
+					(await Convert<NullableArrays>(Array)).DateTime[0]
+				];
+
+				foreach (DateTime? Result in Results)
+				{
+					Assert.AreEqual(Expected, Result, Value.GetType().FullName);
+					Assert.AreEqual(DateTimeKind.Utc, Result.Value.Kind, Value.GetType().FullName);
+				}
+			}
+
+			static async Task<T> Convert<T>(object Value)
+			{
+				ObjectSerializer S = (ObjectSerializer)await provider.GetObjectSerializer(typeof(T));
+				string CollectionName = await S.CollectionName(null);
+				GenericObject Obj = new(CollectionName, typeof(T).FullName, Guid.NewGuid(), new KeyValuePair<string, object>("DateTime", Value));
+				BinarySerializer Writer = new(CollectionName, Encoding.UTF8);
+
+				await new GenericObjectSerializer(provider).Serialize(Writer, false, false, Obj, null);
+
+				BinaryDeserializer Reader = new(CollectionName, Encoding.UTF8, Writer.GetSerialization(), uint.MaxValue);
+
+				return (T)await S.Deserialize(Reader, ObjectSerializer.TYPE_OBJECT, false);
+			}
+		}
+
 		// TODO: Objects, by reference, nullable (incl. null strings, arrays)
 		// TODO: Multidimensional arrays
 	}

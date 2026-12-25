@@ -80,7 +80,7 @@ namespace Waher.Persistence.MongoDB
 					MongoDBProvider.Compare(Field, Value);
 
 				// Both historical DateTimeOffset formats represent an instant, but have different BSON orderings.
-				if (Field.Value is DateTimeOffset)
+				if (Field.Value is DateTimeOffset || (Field.Value is DateTime && HasOffset(Serializer, Field.FieldName)))
 					return new MongoDBFilter(builder.Empty, Matches, Matches);
 				else
 					return new MongoDBFilter(MongoDBProvider.Convert(Field, Serializer), Matches);
@@ -90,6 +90,12 @@ namespace Waher.Persistence.MongoDB
 				return new MongoDBFilter(builder.Empty, Custom.Passes, Custom.Passes);
 
 			throw new NotSupportedException("Filters of type " + Filter.GetType().FullName + " not supported.");
+		}
+
+		private static bool HasOffset(ObjectSerializer Serializer, string FieldName)
+		{
+			return Serializer.TryGetFieldType(FieldName, null, out Type Type) &&
+				(Type == typeof(DateTimeOffset) || Type == typeof(DateTimeOffset?));
 		}
 
 		// A sequence of ASCII literals or positive ASCII classes, with an optional greedy

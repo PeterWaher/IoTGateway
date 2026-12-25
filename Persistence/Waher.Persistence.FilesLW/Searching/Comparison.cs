@@ -24,12 +24,12 @@ namespace Waher.Persistence.Files.Searching
 			{
 				if (x is DateTime TPx &&
 					y is DateTime TPy &&
-					TPx.Kind != TPy.Kind &&
-					TPx.Kind != DateTimeKind.Unspecified &&
-					TPy.Kind != DateTimeKind.Unspecified)
+					(TPx.Kind != DateTimeKind.Utc || TPy.Kind != DateTimeKind.Utc))
 				{
-					x = TPx.ToLocalTime();
-					y = TPy.ToLocalTime();
+					// Same order as in indices. Dates without a time zone are in local time.
+
+					x = TPx.ToUniversalTime();
+					y = TPy.ToUniversalTime();
 				}
 
 				return true;
@@ -182,7 +182,8 @@ namespace Waher.Persistence.Files.Searching
 					break;
 
 				case ObjectSerializer.TYPE_DATETIMEOFFSET:
-					Value = ((DateTimeOffset)Value).ToUniversalTime().DateTime;
+					Value = ((DateTimeOffset)Value).UtcDateTime;
+					TypeCode = ObjectSerializer.TYPE_DATETIME;
 					break;
 
 				case ObjectSerializer.TYPE_TIMESPAN:

@@ -459,6 +459,67 @@ namespace Waher.Persistence.FilesLW.Test
 		}
 
 		/// <summary>
+		/// Dates are compared by the points in time they represent. Dates without a time zone are in local time.
+		/// </summary>
+		/// <param name="Index">Field names of index, separated by space.</param>
+		[TestMethod]
+		[DataRow("A")]
+		[DataRow("-A")]
+		[DataRow("A B")]
+		public async Task DBFiles_IndexSearch_15_Dates(string Index)
+		{
+			const int NrDates = 60;
+			object[] Dates = [.. Enumerable.Range(0, NrDates).Select(i => CreateDate(i, i % 4))];
+
+			await this.CreateObjects(Index, Dates.Select((Date, i) => new object[] { Date, i % 3 }));
+
+			for (int Kind = 0; Kind < 4; Kind++)
+			{
+				for (int i = 0; i < NrDates; i += 7)
+				{
+					Filter[] Filters = Comparisons("A", CreateDate(i, Kind));
+					Predicate<int>[] Matches = [Nr => Nr == i, Nr => Nr != i, Nr => Nr < i, Nr => Nr <= i, Nr => Nr > i, Nr => Nr >= i];
+
+					for (int j = 0; j < Filters.Length; j++)
+					{
+						int[] Expected = [.. Enumerable.Range(0, NrDates).Where(Nr => Matches[j](Nr)).Select(Nr => Nr + 1)];
+
+						foreach (string Collection in new string[] { NotIndexed, Indexed })
+						{
+							CollectionAssert.AreEqual(Expected, GetValues(await this.Find(Collection, Filters[j], "A"), "Nr"),
+								Collection + ", filter: " + Filters[j]);
+
+							CollectionAssert.AreEqual(Expected.Reverse().ToArray(), GetValues(await this.Find(Collection, Filters[j], "-A"), "Nr"),
+								Collection + ", filter: " + Filters[j] + ", descending");
+						}
+
+						for (int Nr = 0; Nr < NrDates; Nr++)
+							Assert.AreEqual(Matches[j](Nr), ((FilterFieldValue)Filters[j]).Compare(Dates[Nr]), Filters[j] + ", value: " + Dates[Nr]);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Creates a date.
+		/// </summary>
+		/// <param name="Nr">Number of half hours after midnight, universal time.</param>
+		/// <param name="Kind">0 = universal time, 1 = local time, 2 = local time without time zone, 3 = with offset.</param>
+		/// <returns>Date</returns>
+		private static object CreateDate(int Nr, int Kind)
+		{
+			DateTime TP = new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc).AddMinutes(30 * Nr);
+
+			return Kind switch
+			{
+				0 => (object)TP,
+				1 => TP.ToLocalTime(),
+				2 => DateTime.SpecifyKind(TP.ToLocalTime(), DateTimeKind.Unspecified),
+				_ => new DateTimeOffset(TP).ToOffset(TimeSpan.FromHours(5))
+			};
+		}
+
+		/// <summary>
 		/// Creates the two collections.
 		/// </summary>
 		/// <param name="Index">Field names of index, separated by space.</param>

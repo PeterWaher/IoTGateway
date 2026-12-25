@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
 using Waher.Persistence.Serialization.ReferenceTypes;
 using Waher.Runtime.Collections;
@@ -866,9 +867,9 @@ namespace Waher.Persistence.Serialization
 			switch (FieldDataType)
 			{
 				case ObjectSerializer.TYPE_DATETIME: return Reader.ReadDateTime();
-				case ObjectSerializer.TYPE_DATETIMEOFFSET: return Reader.ReadDateTimeOffset().DateTime;
+				case ObjectSerializer.TYPE_DATETIMEOFFSET: return Reader.ReadDateTimeOffset().UtcDateTime;
 				case ObjectSerializer.TYPE_STRING:
-				case ObjectSerializer.TYPE_CI_STRING: return DateTime.Parse(Reader.ReadString());
+				case ObjectSerializer.TYPE_CI_STRING: return DateTime.Parse(Reader.ReadString(), CultureInfo.CurrentCulture, DateTimeStyles.AdjustToUniversal);
 
 				default:
 					throw new ArgumentException("Expected a date & time value, but was a " +

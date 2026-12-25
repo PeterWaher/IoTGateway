@@ -14,6 +14,11 @@ namespace Waher.Persistence.Files.Searching
 	{
 		private readonly ICursor<T> cursor;
 		private readonly string objectIdFieldName;
+		private readonly ObjectBTreeFile file = null;
+		private readonly ObjectBTreeFileCursor<T> fileCursor = null;
+		private readonly IPrimaryKey from = null;
+		private readonly IPrimaryKey to = null;
+		private bool started = false;
 
 		/// <summary>
 		/// Provides a cursor based on Object IDs.
@@ -24,6 +29,24 @@ namespace Waher.Persistence.Files.Searching
 		{
 			this.cursor = Cursor;
 			this.objectIdFieldName = ObjectIdFieldName;
+		}
+
+		/// <summary>
+		/// Provides a cursor that enumerates a range of Object IDs. The range can be enumerated in both directions.
+		/// </summary>
+		/// <param name="File">File containing the objects.</param>
+		/// <param name="Cursor">Cursor enumerating all objects in the file.</param>
+		/// <param name="ObjectIdFieldName">Field Name of the ObjectID field.</param>
+		/// <param name="From">First Object ID in the range. Can be null, if there is no lower limit.</param>
+		/// <param name="To">First Object ID after the range. Can be null, if there is no upper limit.</param>
+		public ObjectIdCursor(ObjectBTreeFile File, ObjectBTreeFileCursor<T> Cursor, string ObjectIdFieldName, IPrimaryKey From,
+			IPrimaryKey To)
+			: this(Cursor, ObjectIdFieldName)
+		{
+			this.file = File;
+			this.fileCursor = Cursor;
+			this.from = From;
+			this.to = To;
 		}
 
 		/// <summary>
@@ -86,7 +109,11 @@ namespace Waher.Persistence.Files.Searching
 		/// <summary>
 		/// Resets the enumerator.
 		/// </summary>
-		public void Reset() => this.cursor.Reset();
+		public void Reset()
+		{
+			this.cursor.Reset();
+			this.started = false;
+		}
 
 		/// <summary>
 		/// Advances the enumerator to the next element of the collection.
@@ -96,7 +123,7 @@ namespace Waher.Persistence.Files.Searching
 		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
 		public Task<bool> MoveNextAsyncLocked()
 		{
-			return this.cursor.MoveNextAsyncLocked();
+			return this.file is null ? this.cursor.MoveNextAsyncLocked() : this.MoveAsyncLocked(true);
 		}
 
 		/// <summary>
@@ -107,7 +134,45 @@ namespace Waher.Persistence.Files.Searching
 		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
 		public Task<bool> MovePreviousAsyncLocked()
 		{
-			return this.cursor.MovePreviousAsyncLocked();
+			return this.file is null ? this.cursor.MovePreviousAsyncLocked() : this.MoveAsyncLocked(false);
+		}
+
+		/// <summary>
+		/// Moves the enumerator to the next element inside the range, in the given direction.
+		/// </summary>
+		/// <param name="Forward">If the enumerator moves forward (true) or backward (false).</param>
+		/// <returns>If an element was found.</returns>
+		private async Task<bool> MoveAsyncLocked(bool Forward)
+		{
+			if (!this.started)
+			{
+				// Both ends of the range are positions right before the corresponding Object ID.
+				IPrimaryKey Start = Forward ? this.from : this.to;
+
+				this.fileCursor.SetStartingPoint(Start is null ? null : await this.file.FindNodeLocked(Start, true));
+				this.started = true;
+			}
+
+			if (Forward)
+			{
+				if (await this.cursor.MoveNextAsyncLocked() &&
+					(this.to is null || this.CurrentPrimaryKey.CompareTo(this.to) < 0))
+				{
+					return true;
+				}
+			}
+			else
+			{
+				if (await this.cursor.MovePreviousAsyncLocked() &&
+					(this.from is null || this.CurrentPrimaryKey.CompareTo(this.from) >= 0))
+				{
+					return true;
+				}
+			}
+
+			this.Reset();
+
+			return false;
 		}
 
 		/// <summary>
@@ -140,6 +205,7 @@ namespace Waher.Persistence.Files.Searching
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public Task ContinueAfterLocked(T LastItem)
 		{
+			this.started = true;
 			return this.cursor.ContinueAfterLocked(LastItem);
 		}
 
@@ -149,6 +215,7 @@ namespace Waher.Persistence.Files.Searching
 		/// <param name="LastItem">Last item in a previous process.</param>
 		public Task ContinueBeforeLocked(T LastItem)
 		{
+			this.started = true;
 			return this.cursor.ContinueBeforeLocked(LastItem);
 		}
 

@@ -631,7 +631,9 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 			this.currentRegularPattern = new SparqlRegularPattern();
 			this.currentPattern = this.currentRegularPattern;
 
+			Parser.EnterNestedLevel();
 			this.ParseTriples(Parser);
+			Parser.LeaveNestedLevel();
 
 			if (Parser.NextNonWhitespaceChar() != '}')
 			{
@@ -1391,6 +1393,15 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 
 		private ScriptNode ParseUnary(ScriptParser Parser, bool Optional)
 		{
+			Parser.EnterNestedLevel();
+			ScriptNode Node = this.ParseUnaryNode(Parser, Optional);
+			Parser.LeaveNestedLevel();
+
+			return Node;
+		}
+
+		private ScriptNode ParseUnaryNode(ScriptParser Parser, bool Optional)
+		{
 			Parser.SkipWhiteSpace();
 
 			int Start = Parser.Position;
@@ -1499,47 +1510,86 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 			}
 		}
 
+		private void ParseBind(ScriptParser Parser)
+		{
+			if (Parser.NextNonWhitespaceChar() != '(')
+			{
+				Parser.UndoChar();
+				throw Parser.SyntaxError("Expected (");
+			}
+
+			ScriptNode Node = this.ParseNamedExpression(Parser);
+			if (!(Node is NamedNode NamedNode))
+				throw Parser.SyntaxError("Expected name.");
+
+			if (this.currentRegularPattern is null)
+			{
+				this.currentRegularPattern = new SparqlRegularPattern();
+				this.currentPattern = new IntersectionPattern(this.currentPattern, this.currentRegularPattern);
+			}
+
+			this.currentRegularPattern.AddVariableBinding(NamedNode.LeftOperand, NamedNode.RightOperand);
+
+			if (Parser.NextNonWhitespaceChar() != ')')
+			{
+				Parser.UndoChar();
+				throw Parser.SyntaxError("Expected )");
+			}
+		}
+
+		private void ParseFilter(ScriptParser Parser)
+		{
+			ScriptNode Node = this.ParseUnary(Parser, false);
+
+			if (this.currentRegularPattern is null)
+			{
+				this.currentRegularPattern = new SparqlRegularPattern();
+				this.currentPattern = new IntersectionPattern(this.currentPattern, this.currentRegularPattern);
+			}
+
+			this.currentRegularPattern.AddFilter(Node);
+		}
+
+		/// <summary>
+		/// Checks if a BIND or FILTER clause follows. If so, the keyword is skipped.
+		/// </summary>
+		/// <param name="Parser">Script parser.</param>
+		/// <param name="KeyWord">Keyword found.</param>
+		/// <returns>If a BIND or FILTER clause follows.</returns>
+		private static bool IsNextBindOrFilter(ScriptParser Parser, out string KeyWord)
+		{
+			KeyWord = Parser.PeekNextToken();
+
+			if (string.Compare(KeyWord, "BIND", true) != 0 && string.Compare(KeyWord, "FILTER", true) != 0)
+				return false;
+
+			Parser.SkipWhiteSpace();
+
+			if (Parser.PeekNextChars(KeyWord.Length + 1).EndsWith(":"))
+				return false;   // Prefix with the same name.
+
+			Parser.NextToken();
+			return true;
+		}
+
 		private ScriptNode ParseFunction(ScriptParser Parser, string s, int Start, bool Optional)
 		{
+			ScriptNode Node;
+
 			switch (s.ToUpper())
 			{
 				case "BIND":
-					if (Parser.NextNonWhitespaceChar() != '(')
-					{
-						Parser.UndoChar();
-						throw Parser.SyntaxError("Expected (");
-					}
-
-					ScriptNode Node = this.ParseNamedExpression(Parser);
-					if (!(Node is NamedNode NamedNode))
-						throw Parser.SyntaxError("Expected name.");
-
-					if (this.currentRegularPattern is null)
-					{
-						this.currentRegularPattern = new SparqlRegularPattern();
-						this.currentPattern = new IntersectionPattern(this.currentPattern, this.currentRegularPattern);
-					}
-
-					this.currentRegularPattern.AddVariableBinding(NamedNode.LeftOperand, NamedNode.RightOperand);
-
-					if (Parser.NextNonWhitespaceChar() != ')')
-					{
-						Parser.UndoChar();
-						throw Parser.SyntaxError("Expected )");
-					}
-
-					return this.ParseUnary(Parser, Optional);
-
 				case "FILTER":
-					Node = this.ParseUnary(Parser, false);
+					// Clauses that follow each other are not nested, and are therefore parsed in a loop.
 
-					if (this.currentRegularPattern is null)
+					do
 					{
-						this.currentRegularPattern = new SparqlRegularPattern();
-						this.currentPattern = new IntersectionPattern(this.currentPattern, this.currentRegularPattern);
+						if (string.Compare(s, "BIND", true) == 0)
+							this.ParseBind(Parser);
+						else
+							this.ParseFilter(Parser);
 					}
-
-					this.currentRegularPattern.AddFilter(Node);
+					while (IsNextBindOrFilter(Parser, out s));
 
 					return this.ParseUnary(Parser, Optional);
 
@@ -2105,7 +2155,11 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 						{
 							case 0:
 								BlankNode Node = this.CreateBlankNode();
+
+								Parser.EnterNestedLevel();
 								this.ParseTriples(Parser, Node);
+								Parser.LeaveNestedLevel();
+
 								return Node;
 
 							case 1:
@@ -2120,7 +2174,9 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 								this.currentRegularPattern = new SparqlRegularPattern();
 								this.currentPattern = this.currentRegularPattern;
 
+								Parser.EnterNestedLevel();
 								this.ParseTriples(Parser, Node);
+								Parser.LeaveNestedLevel();
 
 								AdditionalTriples = this.currentRegularPattern.Triples;
 
@@ -2324,8 +2380,10 @@ namespace Waher.Script.Persistence.SPARQL.Parsers
 					return Result;
 				}
 
+				Parser.EnterNestedLevel();
 				ISemanticElement Element = this.ParseElement(Parser, 2,
 					out ChunkedList<SemanticQueryTriple> AdditionalTriples2);
+				Parser.LeaveNestedLevel();
 
 				if (!(AdditionalTriples2 is null))
 				{

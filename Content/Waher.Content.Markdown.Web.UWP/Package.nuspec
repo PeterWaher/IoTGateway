@@ -17,7 +17,7 @@
 		<tags>networking communication http uwp</tags>
 		<dependencies>
 			<group targetFramework="UAP10.0">
-				<dependency id="Waher.Content" version="3.6.5"/>
+				<dependency id="Waher.Content" version="3.6.6"/>
 				<dependency id="Waher.Content.Emoji" version="2.0.4"/>
 				<dependency id="Waher.Content.Html" version="3.2.4"/>
 				<dependency id="Waher.Content.Markdown" version="6.4.3"/>

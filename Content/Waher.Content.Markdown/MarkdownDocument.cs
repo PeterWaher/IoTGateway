@@ -55,6 +55,13 @@ namespace Waher.Content.Markdown
 		/// </summary>
 		public const string MarkdownSettingsVariableName = " MarkdownSettings ";
 
+		/// <summary>
+		/// Maximum number of nested levels of blocks and inline constructs. Each level requires more stack than a level in
+		/// other parsers, and counts as two of the levels defined by <see cref="Expression.MaxNestingDepth"/>. Constructs
+		/// nested deeper than this are not parsed, but shown as plain text.
+		/// </summary>
+		private const int maxNestingDepth = Expression.MaxNestingDepth / 2;
+
 		internal static readonly Regex endOfHeader = new Regex(@"\n\s*\n", RegexOptions.Multiline | RegexOptions.Compiled);
 		internal static readonly Regex scriptHeader = new Regex(@"^(?'Tag'(([Ss][Cc][Rr][Ii][Pp][Tt])|([Ii][Nn][Ii][Tt]))):\s*(?'ScriptFile'[^\r\n]*)", RegexOptions.Multiline | RegexOptions.Compiled);
 
@@ -77,6 +84,7 @@ namespace Waher.Content.Markdown
 		private MarkdownDocument detail = null;
 		private readonly MarkdownSettings settings;
 		private int lastFootnote = 0;
+		private int nestingDepth = 0;
 		private bool syntaxHighlighting = false;
 		private bool includesTableOfContents = false;
 		private bool isDynamic = false;
@@ -594,6 +602,16 @@ namespace Waher.Content.Markdown
 			int InitialNrColumns = 1;
 			bool LastHtmlIndent = false;
 			bool HasSections = false;
+
+			if (this.nestingDepth >= maxNestingDepth)
+			{
+				for (BlockIndex = StartBlock; BlockIndex <= EndBlock; BlockIndex++)
+					Elements.Add(new Paragraph(this, await this.ParseBlock(Blocks[BlockIndex])));   // Plain text.
+
+				return Elements;
+			}
+
+			this.nestingDepth++;
 
 			for (BlockIndex = StartBlock; BlockIndex <= EndBlock; BlockIndex++)
 			{
@@ -1594,6 +1612,8 @@ namespace Waher.Content.Markdown
 				}
 			}
 
+			this.nestingDepth--;
+
 			if (HasSections)
 			{
 				ChunkedList<MarkdownElement> Sections = new ChunkedList<MarkdownElement>();
@@ -1787,14 +1807,30 @@ namespace Waher.Content.Markdown
 			bool PreserveCrLf = Rows[StartRow].StartsWith("<") && Rows[EndRow].EndsWith(">");
 			BlockParseState State = new BlockParseState(Rows, Positions, StartRow, EndRow, PreserveCrLf, Blocks, BlockIndex, EndBlock);
 
-			await this.ParseBlock(State, (char)0, 1, Elements, true);
+			if (!await this.ParseBlock(State, (char)0, 1, Elements, true))
+				Elements.Add(new InlineText(this, string.Join("\n", Rows, StartRow, EndRow - StartRow + 1)));
 
 			return new KeyValuePair<ChunkedList<MarkdownElement>, int>(Elements, State.BlockIndex);
 		}
 
+		/// <summary>
+		/// Parses inline constructs.
+		/// </summary>
+		/// <param name="State">Parser state.</param>
+		/// <param name="TerminationCharacter">Character terminating the construct.</param>
+		/// <param name="TerminationCharacterCount">Number of termination characters.</param>
+		/// <param name="Elements">Parsed elements will be added to this list.</param>
+		/// <param name="AcceptIncomplete">If the construct is accepted, if the termination characters are missing.</param>
+		/// <returns>If the construct was accepted. If constructs are nested too deeply, nothing is parsed, and the construct is
+		/// not accepted.</returns>
 		private async Task<bool> ParseBlock(BlockParseState State, char TerminationCharacter, int TerminationCharacterCount,
 			ChunkedList<MarkdownElement> Elements, bool AcceptIncomplete)
 		{
+			if (this.nestingDepth >= maxNestingDepth)
+				return false;
+
+			this.nestingDepth++;
+
 			ChunkedList<MarkdownElement> ChildElements;
 			StringBuilder Text = new StringBuilder();
 			string Url, Title;
@@ -1897,8 +1933,10 @@ namespace Waher.Content.Markdown
 						{
 							State.NextCharSameRow();
 
-							await this.ParseBlock(State, '*', 2, ChildElements, true);
-							Elements.Add(new Strong(this, ChildElements));
+							if (await this.ParseBlock(State, '*', 2, ChildElements, true))
+								Elements.Add(new Strong(this, ChildElements));
+							else
+								this.FixSyntaxError(Elements, "**", ChildElements);
 						}
 						else
 						{
@@ -1982,8 +2020,10 @@ namespace Waher.Content.Markdown
 						{
 							State.NextCharSameRow();
 
-							await this.ParseBlock(State, '_', 2, ChildElements, true);
-							Elements.Add(new Insert(this, ChildElements));
+							if (await this.ParseBlock(State, '_', 2, ChildElements, true))
+								Elements.Add(new Insert(this, ChildElements));
+							else
+								this.FixSyntaxError(Elements, "__", ChildElements);
 						}
 						else
 						{
@@ -2008,8 +2048,10 @@ namespace Waher.Content.Markdown
 						{
 							State.NextCharSameRow();
 
-							await this.ParseBlock(State, '~', 2, ChildElements, true);
-							Elements.Add(new Delete(this, ChildElements));
+							if (await this.ParseBlock(State, '~', 2, ChildElements, true))
+								Elements.Add(new Delete(this, ChildElements));
+							else
+								this.FixSyntaxError(Elements, "~~", ChildElements);
 						}
 						else
 						{
@@ -4056,8 +4098,10 @@ namespace Waher.Content.Markdown
 
 								ChildElements = new ChunkedList<MarkdownElement>();
 
-								await this.ParseBlock(State, ')', 1, ChildElements, true);
-								Elements.Add(new SuperScript(this, ChildElements));
+								if (await this.ParseBlock(State, ')', 1, ChildElements, true))
+									Elements.Add(new SuperScript(this, ChildElements));
+								else
+									this.FixSyntaxError(Elements, "^(", ChildElements);
 								break;
 
 							case '[':
@@ -4066,8 +4110,10 @@ namespace Waher.Content.Markdown
 
 								ChildElements = new ChunkedList<MarkdownElement>();
 
-								await this.ParseBlock(State, ']', 1, ChildElements, true);
-								Elements.Add(new SuperScript(this, ChildElements));
+								if (await this.ParseBlock(State, ']', 1, ChildElements, true))
+									Elements.Add(new SuperScript(this, ChildElements));
+								else
+									this.FixSyntaxError(Elements, "^[", ChildElements);
 								break;
 
 							default:
@@ -4903,6 +4949,7 @@ namespace Waher.Content.Markdown
 			}
 
 			this.AppendAnyText(Elements, Text);
+			this.nestingDepth--;
 
 			return (ch == TerminationCharacter) || AcceptIncomplete;
 		}

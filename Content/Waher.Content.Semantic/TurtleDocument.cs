@@ -10,6 +10,7 @@ using Waher.Content.Semantic.Model.Literals;
 using Waher.Content.Semantic.Ontologies;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Script;
 
 namespace Waher.Content.Semantic
 {
@@ -49,6 +50,7 @@ namespace Waher.Content.Semantic
 		private DateTimeOffset? date = null;
 		private Uri baseUri = null;
 		private int blankNodeIndex = 0;
+		private int nestingDepth = 0;
 		private int pos = 0;
 
 		/// <summary>
@@ -111,6 +113,23 @@ namespace Waher.Content.Semantic
 		/// Server timestamp of document.
 		/// </summary>
 		public DateTimeOffset? Date => this.date;
+
+		/// <summary>
+		/// Called before a nested construct is parsed recursively. If parsing fails, an exception aborts the parsing. The
+		/// counter only needs to be restored if the recursive call returns.
+		/// </summary>
+		private void EnterNestedLevel()
+		{
+			if (this.nestingDepth >= Expression.MaxNestingDepth)
+				throw this.ParsingException("Turtle nested too deeply.");
+
+			this.nestingDepth++;
+		}
+
+		private void LeaveNestedLevel()
+		{
+			this.nestingDepth--;
+		}
 
 		private void ParseTriples()
 		{
@@ -229,7 +248,9 @@ namespace Waher.Content.Semantic
 				if (!(Triple is SemanticTriple T))
 					T = new SemanticTriple(Triple.Subject, Triple.Predicate, Triple.Object);
 
+				this.EnterNestedLevel();
 				this.ParseTriples(T);
+				this.LeaveNestedLevel();
 
 				this.SkipWhiteSpace();
 				if (this.NextChar() != '}')
@@ -296,16 +317,16 @@ namespace Waher.Content.Semantic
 						{
 							case 0:
 								BlankNode Node = this.CreateBlankNode();
+
+								this.EnterNestedLevel();
 								this.ParseTriples(Node);
+								this.LeaveNestedLevel();
 
 								this.SkipWhiteSpace();
 								if (this.PeekNextChar() == '.')
 								{
 									this.pos++;
-									ISemanticElement Result = this.ParseElement(0, out AdditionalTriples);
-									if (!(AdditionalTriples is null))
-										this.triples.AddRange(AdditionalTriples);
-									return Result;
+									continue;   // Statement complete. Next statement follows.
 								}
 
 								return Node;
@@ -318,7 +339,10 @@ namespace Waher.Content.Semantic
 								this.triples = AdditionalTriples = new ChunkedList<ISemanticTriple>();
 
 								Node = this.CreateBlankNode();
+
+								this.EnterNestedLevel();
 								this.ParseTriples(Node);
+								this.LeaveNestedLevel();
 
 								this.triples = Bak;
 
@@ -329,7 +353,11 @@ namespace Waher.Content.Semantic
 						}
 
 					case '(':
-						return this.ParseCollection(out AdditionalTriples);
+						this.EnterNestedLevel();
+						ISemanticElement Collection = this.ParseCollection(out AdditionalTriples);
+						this.LeaveNestedLevel();
+
+						return Collection;
 
 					case ']':
 						return null;
@@ -339,9 +367,11 @@ namespace Waher.Content.Semantic
 						{
 							this.pos++;
 
+							this.EnterNestedLevel();
 							ISemanticElement Subject = this.ParseElement(0, out ChunkedList<ISemanticTriple> AdditionalTriples1);
 							ISemanticElement Predicate = this.ParseElement(1, out ChunkedList<ISemanticTriple> AdditionalTriples2);
 							ISemanticElement Object = this.ParseElement(2, out ChunkedList<ISemanticTriple> AdditionalTriples3);
+							this.LeaveNestedLevel();
 
 							if (this.NextNonWhitespaceChar() != '>')
 								throw this.ParsingException("Expected >");

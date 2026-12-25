@@ -237,7 +237,11 @@ namespace Waher.Script.Xml
 								continue;
 
 							default:
-								Element.Add(NewChild = this.ParseElement(Parser));
+								Parser.EnterNestedLevel();
+								NewChild = this.ParseElement(Parser);
+								Parser.LeaveNestedLevel();
+
+								Element.Add(NewChild);
 								break;
 						}
 

@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
+using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.Sniffers;
 
@@ -542,6 +543,7 @@ namespace Waher.Networking.UPnP
 						PreserveWhitespace = true
 					};
 					Xml.Load(Stream);
+					XML.AssertNestingDepth(Xml);
 
 					return new DeviceDescriptionDocument(Xml, this, Location);
 				}
@@ -610,6 +612,7 @@ namespace Waher.Networking.UPnP
 						PreserveWhitespace = true
 					};
 					Xml.Load(Stream);
+					XML.AssertNestingDepth(Xml);
 
 					return new ServiceDescriptionDocument(Xml, this, Service);
 				}

@@ -22,6 +22,11 @@ namespace Waher.Content.Xml
 		}
 
 		/// <summary>
+		/// Number of nested elements currently being normalized.
+		/// </summary>
+		internal int NestingDepth { get; set; }
+
+		/// <summary>
 		/// Appends a string to the output.
 		/// </summary>
 		/// <param name="s">String to append.</param>

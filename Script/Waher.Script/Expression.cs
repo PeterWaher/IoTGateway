@@ -39,6 +39,18 @@ namespace Waher.Script
 	/// </summary>
 	public class Expression
 	{
+		/// <summary>
+		/// Maximum number of nested levels (100) permitted when parsing script. Other parsers and encoders of nested content,
+		/// such as JSON, XML or Markdown, use the same limit.
+		///
+		/// Parsers of nested content call themselves recursively. Without a limit, a small text with many nested levels is
+		/// sufficient to exhaust the stack, which terminates the process. Such an error cannot be caught.
+		///
+		/// Each recursive step counts as a level. A nested construct that requires more than one step, and therefore uses more
+		/// stack, such as a subexpression within parentheses in script, counts as more than one level.
+		/// </summary>
+		public const int MaxNestingDepth = 100;
+
 		private readonly static object searchSynch = new object();
 		private static Dictionary<Type, Dictionary<Type, ITypeConverter>> converters = null;
 		private static Dictionary<string, FunctionRef> functions = null;
@@ -52,6 +64,7 @@ namespace Waher.Script
 		private readonly string source;
 		private object tag;
 		private int pos;
+		private int nestingDepth = 0;
 		private readonly int len;
 		private bool containsImplicitPrint = false;
 		private bool canSkipWhitespace = true;
@@ -374,6 +387,29 @@ namespace Waher.Script
 			}
 		}
 
+		/// <summary>
+		/// Called before a method in the parser is called recursively. Every recursion in the parser is counted at least once,
+		/// in <see cref="ParseObject"/>, in <see cref="ParseUnaryPrefixOperator"/>, in <see cref="ParseStatement(bool)"/> if
+		/// it does not parse lists, or where <see cref="ParseList"/> or <see cref="ParseUnit(bool)"/> is called recursively.
+		/// If parsing fails, an exception aborts the parsing, so the counter only needs to be restored when a method returns.
+		/// </summary>
+		/// <exception cref="SyntaxException">If the script is nested too deeply.</exception>
+		internal void EnterNestedLevel()
+		{
+			if (this.nestingDepth >= MaxNestingDepth)
+				throw new SyntaxException("Script nested too deeply.", this.pos, this.script);
+
+			this.nestingDepth++;
+		}
+
+		/// <summary>
+		/// Called after a method called recursively has returned. See <see cref="EnterNestedLevel"/>.
+		/// </summary>
+		internal void LeaveNestedLevel()
+		{
+			this.nestingDepth--;
+		}
+
 		internal ScriptNode AssertOperandNotNull(ScriptNode Node)
 		{
 			if (Node is null)
@@ -442,6 +478,18 @@ namespace Waher.Script
 		}
 
 		internal ScriptNode ParseStatement(bool ParseLists)
+		{
+			if (ParseLists)
+				return this.ParseStatementNode(true);   // Nesting counted by ParseObject.
+
+			this.EnterNestedLevel();
+			ScriptNode Node = this.ParseStatementNode(false);
+			this.LeaveNestedLevel();
+
+			return Node;
+		}
+
+		private ScriptNode ParseStatementNode(bool ParseLists)
 		{
 			this.SkipWhiteSpace();
 
@@ -2466,6 +2514,15 @@ namespace Waher.Script
 
 		internal ScriptNode ParseUnaryPrefixOperator()
 		{
+			this.EnterNestedLevel();
+			ScriptNode Node = this.ParseUnaryPrefixOperatorNode();
+			this.LeaveNestedLevel();
+
+			return Node;
+		}
+
+		private ScriptNode ParseUnaryPrefixOperatorNode()
+		{
 			this.SkipWhiteSpace();
 
 			int Start = this.pos;
@@ -2639,7 +2696,10 @@ namespace Waher.Script
 						bool WsBak = this.canSkipWhitespace;
 						this.canSkipWhitespace = true;
 						this.pos++;
+
+						this.EnterNestedLevel();
 						Right = this.ParseList();
+						this.LeaveNestedLevel();
 
 						this.SkipWhiteSpace();
 						if (this.PeekNextChar() != ')')
@@ -2679,7 +2739,10 @@ namespace Waher.Script
 						WsBak = this.canSkipWhitespace;
 						this.canSkipWhitespace = true;
 						this.pos++;
+
+						this.EnterNestedLevel();
 						Right = this.ParseList();
+						this.LeaveNestedLevel();
 
 						this.SkipWhiteSpace();
 						if (this.PeekNextChar() != ']')
@@ -3107,7 +3170,9 @@ namespace Waher.Script
 			{
 				if (ch == '(')
 				{
+					this.EnterNestedLevel();
 					Unit Unit = this.ParseUnit(false);
+					this.LeaveNestedLevel();
 
 					if (Unit is null)
 					{
@@ -3763,6 +3828,15 @@ namespace Waher.Script
 
 		internal ScriptNode ParseObject()
 		{
+			this.EnterNestedLevel();
+			ScriptNode Node = this.ParseObjectNode();
+			this.LeaveNestedLevel();
+
+			return Node;
+		}
+
+		private ScriptNode ParseObjectNode()
+		{
 			this.SkipWhiteSpace();
 
 			ScriptNode Node;
@@ -4385,9 +4459,11 @@ namespace Waher.Script
 					this.pos += KeyWord.Length;
 
 				bool CanParseWhitespace = this.canSkipWhitespace;
+				int NestingDepthBak = this.nestingDepth;
 				bool Result = KeyWordParser.TryParse(Parser, out ScriptNode Node);
 
 				this.canSkipWhitespace = CanParseWhitespace;
+				this.nestingDepth = NestingDepthBak;
 
 				if (Result)
 					return Node;

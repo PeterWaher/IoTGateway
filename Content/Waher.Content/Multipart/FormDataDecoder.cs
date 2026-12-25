@@ -2,11 +2,13 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content.Text;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
+using Waher.Script;
 
 namespace Waher.Content.Multipart
 {
@@ -37,6 +39,7 @@ namespace Waher.Content.Multipart
 		public string[] ContentTypes => contentTypes;
 
 		private static readonly string[] contentTypes = new string[] { ContentType };
+		private static readonly AsyncLocal<int> nestingDepth = new AsyncLocal<int>();
 
 		/// <summary>
 		/// Supported file extensions.
@@ -99,6 +102,15 @@ namespace Waher.Content.Multipart
 		public static async Task<Exception> Decode(byte[] Data, KeyValuePair<string, string>[] Fields, Dictionary<string, object> Form,
 			ChunkedList<EmbeddedContent> List, Uri BaseUri, ICodecProgress Progress)
 		{
+			// Parts can contain multipart content, in which case the corresponding decoder calls this method again. The
+			// caller does not see the new value, as changes made in an asynchronous method are undone when it returns.
+
+			int Depth = nestingDepth.Value;
+			if (Depth >= Expression.MaxNestingDepth)
+				return new Exception("Multipart content nested too deeply.");
+
+			nestingDepth.Value = Depth + 1;
+
 			string Boundary = null;
 
 			if (!(Fields is null))

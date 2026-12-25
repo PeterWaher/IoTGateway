@@ -646,6 +646,7 @@ namespace Waher.Mcp.Contract
 				PreserveWhitespace = true
 			};
 			Doc.LoadXml(Xml);
+			XML.AssertNestingDepth(Doc);
 
 			ContractsClient? Client = await this.identityMcpServer.GetClient(Call,
 				Call.User, Session, true);
@@ -867,6 +868,7 @@ namespace Waher.Mcp.Contract
 			try
 			{
 				Doc.LoadXml(Xml);
+				XML.AssertNestingDepth(Doc);
 			}
 			catch (Exception ex)
 			{
@@ -1298,6 +1300,7 @@ namespace Waher.Mcp.Contract
 			try
 			{
 				Doc.LoadXml(Text);
+				XML.AssertNestingDepth(Doc);
 			}
 			catch (Exception ex)
 			{
@@ -1504,6 +1507,7 @@ namespace Waher.Mcp.Contract
 			try
 			{
 				Doc.LoadXml(Text);
+				XML.AssertNestingDepth(Doc);
 			}
 			catch (Exception ex)
 			{
@@ -1949,6 +1953,7 @@ namespace Waher.Mcp.Contract
 			try
 			{
 				Doc.LoadXml(Description);
+				XML.AssertNestingDepth(Doc);
 			}
 			catch (Exception ex)
 			{
@@ -3910,6 +3915,7 @@ namespace Waher.Mcp.Contract
 			try
 			{
 				Doc.LoadXml(Label);
+				XML.AssertNestingDepth(Doc);
 			}
 			catch (Exception ex)
 			{

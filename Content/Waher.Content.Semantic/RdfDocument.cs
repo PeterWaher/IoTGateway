@@ -11,6 +11,7 @@ using Waher.Content.Semantic.Ontologies;
 using Waher.Content.Xml;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Script;
 
 namespace Waher.Content.Semantic
 {
@@ -78,6 +79,7 @@ namespace Waher.Content.Semantic
 		private readonly string text;
 		private Dictionary<Uri, XmlElement> aboutEach = null;
 		private Dictionary<Uri, XmlElement> aboutEachPrefix = null;
+		private int nestingDepth = 0;
 		private DateTimeOffset? date = null;
 		private int blankNodeIndex = 0;
 
@@ -551,6 +553,14 @@ namespace Waher.Content.Semantic
 			string Language, Uri BaseUri, ISemanticElement Bag, XmlElement ForEach,
 			ref int ItemCounter)
 		{
+			// Every recursion passes this method. The nesting of the XML document does not limit the recursion, as a
+			// description can refer to itself, using the aboutEach and aboutEachPrefix attributes.
+
+			if (this.nestingDepth >= Expression.MaxNestingDepth)
+				throw this.ParsingException("RDF nested too deeply.");
+
+			this.nestingDepth++;
+
 			foreach (XmlNode N in E.ChildNodes)
 			{
 				if (!(N is XmlElement E2))
@@ -864,6 +874,8 @@ namespace Waher.Content.Semantic
 					this.Add(new SemanticTriple(ReificationNode, RdfObject, Object));
 				}
 			}
+
+			this.nestingDepth--;
 
 			return Subject;
 		}

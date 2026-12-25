@@ -126,6 +126,8 @@ namespace Waher.Content.Xml.Text
 						Doc.Load(xr);
 					}
 				}
+
+				XML.AssertNestingDepth(Doc);
 			}
 			else
 			{
@@ -135,7 +137,7 @@ namespace Waher.Content.Xml.Text
 				{
 					Doc = XML.ParseXml(s, true);
 				}
-				catch (XmlException ex)
+				catch (XmlException ex) when (!(ex is XmlNestingDepthException))
 				{
 					Doc = XML.ParseXml(XML.RepairXml(s), true);
 					
@@ -196,13 +198,12 @@ namespace Waher.Content.Xml.Text
 					if (ContentType.StartsWith("application/") && ContentType.EndsWith("+xml"))
 					{
 						FileExtension = ContentType.Substring(12, ContentType.Length - 4 - 12);
-						return true;
+						if (Files.IsSafeName(FileExtension))
+							return true;
 					}
-					else
-					{
-						FileExtension = string.Empty;
-						return false;
-					}
+
+					FileExtension = string.Empty;
+					return false;
 			}
 		}
 

@@ -99,5 +99,22 @@ namespace Waher.Content.Rss.Test
 			Assert.IsNotNull(Data);
 			Assert.AreEqual("application/rss+xml; charset=utf-8", ContentType);
 		}
+
+		[TestMethod]
+		public async Task Test_05_Nested()
+		{
+			// Reading the text of an element is recursive in .NET. Without a limit, it exhausts the stack, which terminates
+			// the process.
+
+			StringBuilder sb = new();
+
+			sb.Append("<rss version=\"2.0\"><channel><title>");
+			sb.Insert(sb.Length, "<a>", 50000);
+			sb.Insert(sb.Length, "</a>", 50000);
+			sb.Append("</title><link>http://example.org/</link><description>a</description></channel></rss>");
+
+			await Assert.ThrowsExactlyAsync<XmlNestingDepthException>(() =>
+				InternetContent.DecodeAsync("application/rss+xml", Encoding.UTF8.GetBytes(sb.ToString()), null));
+		}
 	}
 }

@@ -9,6 +9,7 @@ using System.Text;
 using System.Xml;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Text;
+using Waher.Script;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Objects.Matrices;
 using Waher.Script.Operators.Matrices;
@@ -722,6 +723,8 @@ namespace Waher.Content.Xml
 		/// <param name="Xml">XML string</param>
 		/// <param name="PreserveWhitespace">If whitespace should be preserved.</param>
 		/// <returns>Parsed XML Document.</returns>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than
+		/// <see cref="Expression.MaxNestingDepth"/> levels.</exception>
 		public static XmlDocument ParseXml(string Xml, bool PreserveWhitespace)
 		{
 			XmlDocument Doc = new XmlDocument()
@@ -776,7 +779,46 @@ namespace Waher.Content.Xml
 				}
 			}
 
+			AssertNestingDepth(Doc);
+
 			return Doc;
+		}
+
+		/// <summary>
+		/// Checks that elements in an XML document are not nested too deeply. Methods processing XML are often recursive,
+		/// including methods in .NET, such as <see cref="XmlNode.InnerText"/>. If elements are nested too deeply, they exhaust
+		/// the stack, which terminates the process. <see cref="ParseXml(string, bool)"/> performs this check. Call this method
+		/// if XML from an external source is loaded in another way.
+		/// </summary>
+		/// <param name="Xml">XML Document.</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than
+		/// <see cref="Expression.MaxNestingDepth"/> levels.</exception>
+		public static void AssertNestingDepth(XmlDocument Xml)
+		{
+			XmlNode Root = Xml.DocumentElement;
+			XmlNode Node = Root;
+			int Depth = 1;
+
+			while (!(Node is null))
+			{
+				if (Depth > Expression.MaxNestingDepth && Node is XmlElement)
+					throw new XmlNestingDepthException();
+
+				XmlNode Next = Node.FirstChild;
+
+				if (!(Next is null))
+					Depth++;
+				else
+				{
+					while (Node != Root && (Next = Node.NextSibling) is null)
+					{
+						Node = Node.ParentNode;
+						Depth--;
+					}
+				}
+
+				Node = Next;
+			}
 		}
 
 		/// <summary>
@@ -926,7 +968,7 @@ namespace Waher.Content.Xml
 						ch = s[i];
 						if (ch == 'z' || ch == 'Z')
 							Offset = TimeSpan.Zero;
-						else if (!TimeSpan.TryParse(s.Substring(i + 1), out Offset))
+						else if (!TryParseOffset(s.Substring(i + 1), out Offset))
 						{
 							Value = new DateTime(Year, Month, Day);
 							return false;
@@ -1016,7 +1058,7 @@ namespace Waher.Content.Xml
 						ch = s[i];
 						if (ch == 'z' || ch == 'Z')
 							Offset = TimeSpan.Zero;
-						else if (!TimeSpan.TryParse(s.Substring(i + 1), out Offset))
+						else if (!TryParseOffset(s.Substring(i + 1), out Offset))
 						{
 							Value = new DateTime(Year, Month, Day);
 							return false;
@@ -1048,6 +1090,36 @@ namespace Waher.Content.Xml
 			return false;
 		}
 
+		/// <summary>
+		/// Tries to parse the offset of a time zone from universal time: hh:mm, hhmm or hh.
+		/// </summary>
+		/// <param name="s">String, without sign.</param>
+		/// <param name="Offset">Parsed offset.</param>
+		/// <returns>If successful or not.</returns>
+		private static bool TryParseOffset(string s, out TimeSpan Offset)
+		{
+			s = s.Trim();
+
+			if (s.Length <= 4 && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int i))
+			{
+				if (s.Length <= 2)
+					i *= 100;
+
+				if (i % 100 >= 60)
+				{
+					Offset = default;
+					return false;
+				}
+
+				Offset = new TimeSpan(i / 100, i % 100, 0);
+			}
+			else if (!TimeSpan.TryParse(s, out Offset))
+				return false;
+
+			return Offset >= TimeSpan.Zero && Offset <= maxOffset;
+		}
+
+		private static readonly TimeSpan maxOffset = new TimeSpan(14, 0, 0);
 		private static readonly char[] plusMinusZ = new char[] { '+', '-', 'z', 'Z' };
 
 		#endregion
@@ -1526,6 +1598,8 @@ namespace Waher.Content.Xml
 						if (Doc.DocumentElement is null)
 							return Empty;
 
+						AssertNestingDepth(Doc);
+
 						if (!Comments || !ProcessingInstructions)
 						{
 							ChunkedList<XmlNode> Nodes = new ChunkedList<XmlNode>
@@ -1669,8 +1743,14 @@ namespace Waher.Content.Xml
 		/// <param name="Xml">XML element to normalize</param>
 		/// <param name="CurrentNamespace">Namespace at the encapsulating entity.</param>
 		/// <param name="State">Normalization State</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels.</exception>
 		public static void NormalizeXml(XmlElement Xml, string CurrentNamespace, XmlNormalizationState State)
 		{
+			if (State.NestingDepth >= Expression.MaxNestingDepth)
+				throw new XmlNestingDepthException();
+
+			State.NestingDepth++;
 			State.Append('<');
 
 			SortedDictionary<string, string> Attributes = null;
@@ -1741,6 +1821,8 @@ namespace Waher.Content.Xml
 
 			if (DoPopPrefixes)
 				State.PopPrefixes();
+
+			State.NestingDepth--;
 		}
 
 		#endregion

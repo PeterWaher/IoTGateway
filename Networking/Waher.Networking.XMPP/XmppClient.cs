@@ -2593,6 +2593,12 @@ namespace Waher.Networking.XMPP
 					}
 				}
 			}
+			catch (XmlNestingDepthException ex)
+			{
+				// The stream is intact. If the connection was closed, any sender could disconnect the client.
+
+				Log.Warning("Stanza ignored. " + ex.Message, this.bareJid);
+			}
 			catch (Exception ex)
 			{
 				await this.ConnectionError(Connection, ex);

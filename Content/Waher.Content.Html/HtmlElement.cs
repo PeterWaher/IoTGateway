@@ -2,7 +2,9 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Xml;
+using Waher.Content.Xml;
 using Waher.Runtime.Collections;
+using Waher.Script;
 
 namespace Waher.Content.Html
 {
@@ -19,6 +21,7 @@ namespace Waher.Content.Html
 		private readonly string localName;
 		private readonly string prefix;
 		private readonly bool hasPrefix;
+		private readonly int nestingDepth;
 		private string @namespace;
 
 		/// <summary>
@@ -34,6 +37,7 @@ namespace Waher.Content.Html
 			SplitName(Name, out this.prefix, out this.localName, out this.hasPrefix);
 			this.fullName = Name;
 			this.@namespace = null;
+			this.nestingDepth = (Parent?.nestingDepth ?? 0) + 1;
 		}
 
 		/// <summary>
@@ -171,21 +175,30 @@ namespace Waher.Content.Html
 		{
 			get
 			{
-				StringBuilder sb = new StringBuilder();
+				// Pages can be nested in any number of levels. The method is therefore not recursive.
 
-				if (!(this.children is null))
+				StringBuilder sb = new StringBuilder();
+				Stack<IEnumerator<HtmlNode>> Parents = new Stack<IEnumerator<HtmlNode>>();
+				IEnumerator<HtmlNode> Nodes = this.children?.GetEnumerator();
+
+				while (!(Nodes is null))
 				{
-					foreach (HtmlNode N in this.children)
+					if (!Nodes.MoveNext())
+						Nodes = Parents.Count > 0 ? Parents.Pop() : null;
+					else if (Nodes.Current is HtmlText Text)
+						sb.Append(Text.InlineText);
+					else if (Nodes.Current is HtmlElement Element)
 					{
-						if (N is HtmlText Text)
-							sb.Append(Text.InlineText);
-						else if (N is HtmlElement Element)
-							sb.Append(Element.InnerText);
-						else if (N is HtmlEntity Entity)
-							sb.Append(Entity.ToString());
-						else if (N is CDATA CDATA)
-							sb.Append(CDATA.Content);
+						if (!(Element.children is null))
+						{
+							Parents.Push(Nodes);
+							Nodes = Element.children.GetEnumerator();
+						}
 					}
+					else if (Nodes.Current is HtmlEntity Entity)
+						sb.Append(Entity.ToString());
+					else if (Nodes.Current is CDATA CDATA)
+						sb.Append(CDATA.Content);
 				}
 
 				return sb.ToString();
@@ -237,8 +250,12 @@ namespace Waher.Content.Html
 		/// </summary>
 		/// <param name="Output">XML Output</param>
 		/// <param name="Namespaces">Namespaces defined, by prefix.</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels.</exception>
 		public override void Export(XmlWriter Output, Dictionary<string, string> Namespaces)
 		{
+			this.AssertNestingDepth();
+
 			ChunkedList<KeyValuePair<string, string>> NamespaceBak = null;
 
 			if (!(this.namespacesByPrefix is null))
@@ -308,8 +325,12 @@ namespace Waher.Content.Html
 		/// Exports the HTML document to XML.
 		/// </summary>
 		/// <param name="Output">XML Output</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels.</exception>
 		public override void Export(StringBuilder Output)
 		{
+			this.AssertNestingDepth();
+
 			Output.Append('<');
 			Output.Append(this.fullName);
 
@@ -345,6 +366,12 @@ namespace Waher.Content.Html
 				Output.Append(this.fullName);
 				Output.Append('>');
 			}
+		}
+
+		private void AssertNestingDepth()
+		{
+			if (this.nestingDepth > Expression.MaxNestingDepth)
+				throw new XmlNestingDepthException();
 		}
 
 		/// <summary>

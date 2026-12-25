@@ -5,6 +5,7 @@ using System.Xml;
 using Waher.Content.Json;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Script;
 
 namespace Waher.Content.Xml.Text
 {
@@ -13,6 +14,9 @@ namespace Waher.Content.Xml.Text
 	/// </summary>
 	public class XmlElementJsonEncoder : IJsonEncoder
 	{
+		[ThreadStatic]
+		private static int nestingDepth;
+
 		/// <summary>
 		/// Encodes an XML Element as a JSON object.
 		/// </summary>
@@ -38,7 +42,27 @@ namespace Waher.Content.Xml.Text
 		/// <param name="Xml">XML to encode.</param>
 		/// <param name="Indent">Any indentation to apply.</param>
 		/// <param name="Json">JSON output.</param>
+		/// <exception cref="XmlNestingDepthException">If elements are nested in more than <see cref="Expression.MaxNestingDepth"/>
+		/// levels.</exception>
 		public static void Encode(XmlElement Xml, int? Indent, StringBuilder Json)
+		{
+			// Child elements are encoded by calling JSON.Encode, which finds this encoder again.
+
+			if (nestingDepth >= Expression.MaxNestingDepth)
+				throw new XmlNestingDepthException();
+
+			nestingDepth++;
+			try
+			{
+				EncodeElement(Xml, Indent, Json);
+			}
+			finally
+			{
+				nestingDepth--;
+			}
+		}
+
+		private static void EncodeElement(XmlElement Xml, int? Indent, StringBuilder Json)
 		{
 			bool First = true;
 

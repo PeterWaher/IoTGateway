@@ -5,6 +5,7 @@ using System.Text;
 using Waher.Content.Json;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Script;
 using Waher.Script.Abstraction.Elements;
 
 namespace Waher.Content
@@ -42,11 +43,13 @@ namespace Waher.Content
 		/// </summary>
 		/// <param name="Json">JSON</param>
 		/// <returns>Parsed content.</returns>
+		/// <exception cref="Exception">If the JSON is not valid, or if arrays and objects are nested in more than
+		/// <see cref="Expression.MaxNestingDepth"/> levels.</exception>
 		public static object Parse(string Json)
 		{
 			int Pos = 0;
 			int Len = Json.Length;
-			object Result = Parse(Json, ref Pos, Len, false);
+			object Result = Parse(Json, ref Pos, Len, false, 0);
 			char ch;
 
 			while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
@@ -58,7 +61,7 @@ namespace Waher.Content
 			return Result;
 		}
 
-		private static object Parse(string Json, ref int Pos, int Len, bool AllowLabel)
+		private static object Parse(string Json, ref int Pos, int Len, bool AllowLabel, int Depth)
 		{
 			StringBuilder sb = null;
 			int State = 0;
@@ -98,6 +101,9 @@ namespace Waher.Content
 							State += 18;
 						else if (ch == '[')
 						{
+							if (Depth >= Expression.MaxNestingDepth)
+								throw new Exception("JSON nested too deeply.");
+
 							while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
 								Pos++;
 
@@ -114,7 +120,7 @@ namespace Waher.Content
 
 							while (true)
 							{
-								Array.Add(JSON.Parse(Json, ref Pos, Len, false));
+								Array.Add(JSON.Parse(Json, ref Pos, Len, false, Depth + 1));
 
 								while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
 									Pos++;
@@ -135,6 +141,9 @@ namespace Waher.Content
 						}
 						else if (ch == '{')
 						{
+							if (Depth >= Expression.MaxNestingDepth)
+								throw new Exception("JSON nested too deeply.");
+
 							Dictionary<string, object> Object = new Dictionary<string, object>();
 
 							while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
@@ -154,7 +163,7 @@ namespace Waher.Content
 								while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
 									Pos++;
 
-								if (!(Parse(Json, ref Pos, Len, true) is string Key))
+								if (!(Parse(Json, ref Pos, Len, true, Depth + 1) is string Key))
 									throw new Exception("Expected member name.");
 
 								while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
@@ -168,7 +177,7 @@ namespace Waher.Content
 
 								Pos++;
 
-								Object[Key] = JSON.Parse(Json, ref Pos, Len, false);
+								Object[Key] = JSON.Parse(Json, ref Pos, Len, false, Depth + 1);
 
 								while (Pos < Len && ((ch = Json[Pos]) <= ' ' || ch == 160))
 									Pos++;

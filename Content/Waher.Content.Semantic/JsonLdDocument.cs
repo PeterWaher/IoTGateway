@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Waher.Content.Getters;
 using Waher.Content.Semantic.Model;
 using Waher.Runtime.Cache;
+using Waher.Script;
 
 namespace Waher.Content.Semantic
 {
@@ -24,6 +25,7 @@ namespace Waher.Content.Semantic
 		private readonly string blankNodeIdPrefix;
 		private DateTimeOffset? date = null;
 		private int blankNodeIndex = 0;
+		private int nestingDepth = 0;
 
 		/// <summary>
 		/// Contains semantic information stored in a turtle document.
@@ -176,9 +178,29 @@ namespace Waher.Content.Semantic
 			return new Exception(Message);
 		}
 
+		/// <summary>
+		/// Called when a recursive method is entered. The nesting of the JSON document does not limit the recursion, as names
+		/// in a context can refer to themselves. If parsing fails, an exception aborts the parsing. The counter only needs to
+		/// be restored if the method returns.
+		/// </summary>
+		private void EnterNestedLevel()
+		{
+			if (this.nestingDepth >= Expression.MaxNestingDepth)
+				throw this.ParsingException("JSON-LD nested too deeply.");
+
+			this.nestingDepth++;
+		}
+
+		private void LeaveNestedLevel()
+		{
+			this.nestingDepth--;
+		}
+
 		private async Task<ISemanticElement> Parse(object Doc, JsonLdContext Context, Uri BaseUri, ISemanticElement Subject)
 		{
 			ISemanticElement ReturnValue = null;
+
+			this.EnterNestedLevel();
 
 			if (Doc is Dictionary<string, object> DocObj)
 			{
@@ -361,6 +383,8 @@ namespace Waher.Content.Semantic
 					await this.Parse(DocItem, Context, BaseUri, this.CreateBlankNode());
 			}
 
+			this.LeaveNestedLevel();
+
 			return ReturnValue;
 		}
 
@@ -374,7 +398,10 @@ namespace Waher.Content.Semantic
 
 				foreach (object ContextItem in ContextArray)
 				{
+					this.EnterNestedLevel();
 					JsonLdContext Result2 = await this.GetContext(ContextItem, BaseUri, Context);
+					this.LeaveNestedLevel();
+
 					Result.Append(Result2, BaseUri);
 					Context = Result;
 				}
@@ -443,6 +470,8 @@ namespace Waher.Content.Semantic
 
 		private async Task<JsonLdContext> AddType(ISemanticElement Subject, object Value, Uri BaseUri, JsonLdContext Context)
 		{
+			this.EnterNestedLevel();
+
 			if (Value is string s)
 			{
 				if (TryGetContextName(s, Context, out object ContextValue))
@@ -479,6 +508,8 @@ namespace Waher.Content.Semantic
 			}
 			else
 				throw this.ParsingException("Unsupported @type: " + Value?.ToString());
+
+			this.LeaveNestedLevel();
 
 			return Context;
 		}

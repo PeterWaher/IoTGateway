@@ -752,6 +752,10 @@ namespace Waher.Mcp.Identity
 
 				FileName = PhotoType.ToString() + "." + FileExtension;
 
+				Error = await CheckPhoto(Content.Encoded, Content.ContentType);
+				if (!string.IsNullOrEmpty(Error))
+					continue;
+
 				try
 				{
 					Identity = await Client.UploadLegalIdAttachmentAsync(LegalId,
@@ -843,14 +847,15 @@ namespace Waher.Mcp.Identity
 			try
 			{
 				Bin = Convert.FromBase64String(Base64Photo);
-				ContentResponse Decoded = await InternetContent.DecodeAsync(ContentTypePhoto, Bin, null);
-				if (Decoded.HasError)
-					return new IdentityResponse("Invalid photo: " + Decoded.Error);
 			}
 			catch (Exception ex)
 			{
 				return new IdentityResponse("Invalid photo: " + Log.UnnestException(ex).Message);
 			}
+
+			string? Error = await CheckPhoto(Bin, ContentTypePhoto);
+			if (!string.IsNullOrEmpty(Error))
+				return new IdentityResponse(Error);
 
 			try
 			{
@@ -937,6 +942,10 @@ namespace Waher.Mcp.Identity
 
 			string FileName = PhotoType.ToString() + "." + FileExtension;
 
+			string? Error = await CheckPhoto(Content.Encoded, Content.ContentType);
+			if (!string.IsNullOrEmpty(Error))
+				return new IdentityResponse(Error);
+
 			try
 			{
 				LegalIdentity Identity = await Client.UploadLegalIdAttachmentAsync(LegalId,
@@ -948,6 +957,41 @@ namespace Waher.Mcp.Identity
 			{
 				return new IdentityResponse("Unable to add attachment: " +
 					Log.UnnestException(ex).Message);
+			}
+		}
+
+		/// <summary>
+		/// Checks a photo, before it is passed on to the broker. The Content-Type must be
+		/// recognized, and the photo must be possible to decode.
+		/// </summary>
+		/// <param name="Photo">Binary representation of photo.</param>
+		/// <param name="ContentType">Content-Type of photo.</param>
+		/// <returns>Error message, if the photo cannot be passed on, null otherwise.</returns>
+		private static async Task<string?> CheckPhoto(byte[] Photo, string ContentType)
+		{
+			try
+			{
+				InternetContent.ParseContentType(ref ContentType, out _, out _);
+				ContentType = ContentType.ToLowerInvariant();
+
+				if (!InternetContent.Decodes(ContentType, out _, out _))
+					return "Unrecognized content type: " + ContentType;
+
+				ContentResponse Decoded = await InternetContent.DecodeAsync(ContentType, Photo, null);
+
+				if (Decoded.HasError)
+					return "Invalid photo: " + Decoded.Error.Message;
+
+				if (Decoded.Decoded is null)
+					return "Invalid photo: Unable to decode image.";
+
+				await Decoded.DisposeAsync();
+
+				return null;
+			}
+			catch (Exception ex)
+			{
+				return "Invalid photo: " + Log.UnnestException(ex).Message;
 			}
 		}
 

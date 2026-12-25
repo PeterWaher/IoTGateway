@@ -44,7 +44,7 @@ namespace Waher.Script.Persistence.SQL.LedgerExports
 			ChunkedList<KeyValuePair<string, ScriptNode>> AdditionalFields)
 			: base(Output)
 		{
-			this.condition = Condition;
+			this.condition = SearchDates.Prepare(Condition);
 			this.contextVariables = Variables;
 			this.additionalFields = AdditionalFields;
 

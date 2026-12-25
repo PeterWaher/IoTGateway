@@ -27,7 +27,7 @@ namespace Waher.Script.Persistence.SQL.Enumerators
         {
 			this.e = ItemEnumerator;
 			this.variables = Variables;
-			this.conditions = Conditions;
+			this.conditions = SearchDates.Prepare(Conditions);
         }
 
         /// <summary>

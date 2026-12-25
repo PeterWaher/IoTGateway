@@ -27,7 +27,7 @@ namespace Waher.Script.Persistence.SQL.Processors
 		{
 			this.processor = Processor;
 			this.variables = Variables;
-			this.conditions = Conditions;
+			this.conditions = SearchDates.Prepare(Conditions);
 			this.isAsynchronous = Processor.IsAsynchronous || Conditions.IsAsynchronous;
 		}
 

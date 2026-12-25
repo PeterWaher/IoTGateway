@@ -637,7 +637,7 @@ namespace Waher.Script.Persistence.SQL.Sources
 
 			public ScriptNodeFilter(ScriptNode Node, Variables Variables)
 			{
-				this.node = Node;
+				this.node = SearchDates.Prepare(Node);
 				this.variables = Variables;
 				this.properties = null;
 			}

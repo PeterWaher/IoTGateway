@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -433,7 +434,7 @@ namespace Waher.Networking.XMPP.Software
 		}
 
 		/// <summary>
-		/// Downloads a software package.
+		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <returns>Filename of downloaded file.</returns>
@@ -444,7 +445,7 @@ namespace Waher.Networking.XMPP.Software
 		}
 
 		/// <summary>
-		/// Downloads a software package.
+		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
@@ -473,7 +474,7 @@ namespace Waher.Networking.XMPP.Software
 		}
 
 		/// <summary>
-		/// Downloads a software package.
+		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
@@ -489,8 +490,7 @@ namespace Waher.Networking.XMPP.Software
 
 			while (true)
 			{
-				string ErrorMessage;
-				int StatusCode;
+				Exception Error;
 
 				try
 				{
@@ -498,14 +498,7 @@ namespace Waher.Networking.XMPP.Software
 						new Uri(PackageInfo.Url), null, RemoteCertificateValidator, 120000, Destination);
 
 					if (Content.HasError)
-					{
-						if (Content.Error is WebException ex)
-							StatusCode = (int)ex.StatusCode;
-						else
-							StatusCode = (int)System.Net.HttpStatusCode.InternalServerError;
-
-						ErrorMessage = Content.Error.Message;
-					}
+						Error = Content.Error;
 					else
 					{
 						using Stream Output = File.Create(FileName);
@@ -516,24 +509,15 @@ namespace Waher.Networking.XMPP.Software
 						return FileName;
 					}
 				}
-				catch (WebException ex)
-				{
-					StatusCode = (int)ex.StatusCode;
-					ErrorMessage = ex.Message;
-				}
 				catch (Exception ex)
 				{
-					StatusCode = (int)System.Net.HttpStatusCode.InternalServerError;
-					ErrorMessage = ex.Message;
+					Error = ex;
 				}
 
-				if (StatusCode < 500)
-				{
-					throw new GenericException("Unable to download new package from server.", 
-						null, PackageInfo.FileName, null, null, null, null, null,
-						new KeyValuePair<string, object>("Status Code", StatusCode),
-						new KeyValuePair<string, object>("Message", ErrorMessage));
-				}
+				GenericException DownloadError = GetDownloadError(PackageInfo, Error);
+
+				if (Error is WebException WebError && (int)WebError.StatusCode < 500)
+					throw DownloadError;
 
 				if (!(Destination is null))
 				{
@@ -541,19 +525,39 @@ namespace Waher.Networking.XMPP.Software
 					Destination.SetLength(0);
 				}
 
-				int MsDelay;
+				TimeSpan Delay;
 
 				lock (this.rnd)
 				{
-					MsDelay = this.rnd.Next(1000, MaxRetryDelayMinutes * 60000);
+					Delay = TimeSpan.FromSeconds(this.rnd.Next(1, MaxRetryDelayMinutes * 60));
 
 					MaxRetryDelayMinutes <<= 1;
 					if (MaxRetryDelayMinutes > 1440)
 						MaxRetryDelayMinutes = 1440;    // Try at least once a day.
 				}
 
-				await Task.Delay(MsDelay);
+				Log.Warning("Unable to download new package from server. A new attempt will be made.", PackageInfo.FileName,
+					DownloadError.Tags.Join(new KeyValuePair<string, object>("Delay", Delay)));
+
+				await this.OnSoftwareDownloadRetry.Raise(this, new PackageRetryEventArgs(PackageInfo, DownloadError, Delay));
+				await Task.Delay(Delay);
 			}
+		}
+
+		private static GenericException GetDownloadError(Package PackageInfo, Exception Error)
+		{
+			List<KeyValuePair<string, object>> Tags = new List<KeyValuePair<string, object>>();
+			string Message = Error.Message;
+
+			if (Error is WebException WebError)
+				Tags.Add(new KeyValuePair<string, object>("Status Code", (int)WebError.StatusCode));
+			else if (Error is HttpRequestException && !(Error.InnerException is null) && !Message.Contains(Error.InnerException.Message))
+				Message += " " + Error.InnerException.Message;	// Contains the reason, such as an expired certificate.
+
+			Tags.Add(new KeyValuePair<string, object>("Message", Message));
+
+			return new GenericException("Unable to download new package from server.", Error, null, PackageInfo.FileName,
+				null, null, null, null, null, Tags.ToArray());
 		}
 
 		/// <summary>
@@ -578,6 +582,12 @@ namespace Waher.Networking.XMPP.Software
 		/// Event raised when new software has been downloaded.
 		/// </summary>
 		public event EventHandlerAsync<PackageFileEventArgs> OnSoftwareDownloaded = null;
+
+		/// <summary>
+		/// Event raised when a software package could not be downloaded, and a new attempt will be made later. This is done for errors that
+		/// can be temporary: if the server cannot be reached, stops responding or reports an internal error, or if the file cannot be saved.
+		/// </summary>
+		public event EventHandlerAsync<PackageRetryEventArgs> OnSoftwareDownloadRetry = null;
 
 		private async Task PackageDeletedNotificationHandler(object Sender, MessageEventArgs e)
 		{

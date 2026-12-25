@@ -187,6 +187,33 @@ namespace Waher.Persistence.FullTextSearch.Test
 			Assert.IsTrue(Iteration.Objects.Length >= 10);
 		}
 
+		[TestMethod]
+		public async Task Test_06_RemoveText()
+		{
+			await this.Clear();
+
+			InstanceType Obj = await CreateInstance();
+			AccessType Access = Types.Instantiate<AccessType>(false);
+
+			Access.Set(Obj, null!, null!, null!, null!);
+			await this.UpdateAndSearch(Obj, "Kilroy", 0);
+
+			Access.Set(Obj, "Hello World.", "Kilroy was here.", "This is a test.", "Testing indexation.");
+			await this.UpdateAndSearch(Obj, "Kilroy", 1);
+		}
+
+		private async Task UpdateAndSearch(InstanceType Obj, string Query, int NrExpected)
+		{
+			await Database.Update(Obj);
+			await FullTextSearchModule.ProcessObjectUpdate(Obj);
+
+			InstanceType[] SearchResult = await Search.FullTextSearch<InstanceType>(this.indexCollection, 0, 10,
+				FullTextSearchOrder.Relevance, Search.ParseKeywords(Query));
+
+			Assert.IsNotNull(SearchResult);
+			Assert.AreEqual(NrExpected, SearchResult.Length);
+		}
+
 		private async Task Clear()
 		{
 			await Database.Clear(this.collectioName);

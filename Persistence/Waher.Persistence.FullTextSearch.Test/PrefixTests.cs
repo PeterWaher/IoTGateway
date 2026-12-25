@@ -107,7 +107,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 
 			Task ObjectIndexed(object Sender, ObjectReferenceEventArgs e)
 			{
-				if (--NrLeft == 0)
+				if (Interlocked.Decrement(ref NrLeft) == 0)
 					Result.TrySetResult(true);
 
 				return Task.CompletedTask;

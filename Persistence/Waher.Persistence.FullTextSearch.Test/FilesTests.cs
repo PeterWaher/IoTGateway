@@ -171,6 +171,17 @@ namespace Waher.Persistence.FullTextSearch.Test
 			Assert.AreEqual(5, SearchResult.Length);
 		}
 
+		[TestMethod]
+		public async Task Test_14_Reindex()
+		{
+			Assert.AreEqual(25L, await Search.ReindexCollection("Files"));
+
+			FileReference[] SearchResult = await this.DoSearch("Kilroy");
+
+			Assert.IsNotNull(SearchResult);
+			Assert.AreEqual(10, SearchResult.Length);
+		}
+
 		private async Task<FileReference[]> DoSearch(string Query)
 		{ 
 			Keyword[] Keywords = Search.ParseKeywords(Query, false);

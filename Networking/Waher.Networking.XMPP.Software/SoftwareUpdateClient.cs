@@ -447,7 +447,8 @@ namespace Waher.Networking.XMPP.Software
 		/// Downloads a software package.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
-		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.</param>
+		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
+		/// The stream is emptied before a failed download is retried.</param>
 		/// <returns>Filename of downloaded file.</returns>
 		/// <exception cref="GenericException">If package no longer exists, or is not acceissible, and therefore could not be downloaded.</exception>
 		public Task<string> DownloadPackageAsync(Package PackageInfo, TemporaryStream Destination)
@@ -475,7 +476,8 @@ namespace Waher.Networking.XMPP.Software
 		/// Downloads a software package.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
-		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.</param>
+		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
+		/// The stream is emptied before a failed download is retried.</param>
 		/// <param name="RemoteCertificateValidator">Optional validator of remote certificates.</param>
 		/// <returns>Filename of downloaded file.</returns>
 		/// <exception cref="GenericException">If package no longer exists, or is not acceissible, and therefore could not be downloaded.</exception>
@@ -531,6 +533,12 @@ namespace Waher.Networking.XMPP.Software
 						null, PackageInfo.FileName, null, null, null, null, null,
 						new KeyValuePair<string, object>("Status Code", StatusCode),
 						new KeyValuePair<string, object>("Message", ErrorMessage));
+				}
+
+				if (!(Destination is null))
+				{
+					Destination.Position = 0;	// The next attempt downloads the entire file again.
+					Destination.SetLength(0);
 				}
 
 				int MsDelay;

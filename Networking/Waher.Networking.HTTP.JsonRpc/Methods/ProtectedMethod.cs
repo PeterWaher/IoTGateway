@@ -68,6 +68,28 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 					else
 						throw new ArgumentException("Only one argument of type IJsonRpcCall is allowed.", nameof(Method));
 				}
+				else if (P.ParameterType == typeof(HttpRequest))
+				{
+					if (this.RequestArgument is null)
+					{
+						this.RequestArgument = P.Position;
+						this.NrSpecialArguments++;
+						IsSpecialArgument = true;
+					}
+					else
+						throw new ArgumentException("Only one argument of type HttpRequest is allowed.", nameof(Method));
+				}
+				else if (P.ParameterType == typeof(HttpResponse))
+				{
+					if (this.ResponseArgument is null)
+					{
+						this.ResponseArgument = P.Position;
+						this.NrSpecialArguments++;
+						IsSpecialArgument = true;
+					}
+					else
+						throw new ArgumentException("Only one argument of type HttpResponse is allowed.", nameof(Method));
+				}
 				else if (P.IsMetaDataArgument)
 				{
 					if (this.MetaDataArgument is null)
@@ -170,6 +192,16 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 		/// Call argument index
 		/// </summary>
 		public int? CallArgument { get; }
+
+		/// <summary>
+		/// HTTP request argument index
+		/// </summary>
+		public int? RequestArgument { get; }
+
+		/// <summary>
+		/// HTTP response argument index
+		/// </summary>
+		public int? ResponseArgument { get; }
 
 		/// <summary>
 		/// Meta-data argument index
@@ -277,6 +309,27 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 					User?.UserName ?? string.Empty,
 					MissingPrivilege ?? string.Empty);
 			}
+		}
+
+		/// <summary>
+		/// Sets special arguments whose values are provided by the server, and not by the client.
+		/// </summary>
+		/// <param name="Id">ID of request.</param>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="Arguments">Arguments to be used in a call to the method.</param>
+		public void SetSpecialArguments(object? Id, IJsonRpcCall Call, object?[] Arguments)
+		{
+			if (this.CallArgument.HasValue)
+				Arguments[this.CallArgument.Value] = Call;
+
+			if (this.IdArgument.HasValue)
+				Arguments[this.IdArgument.Value] = Id;
+
+			if (this.RequestArgument.HasValue)
+				Arguments[this.RequestArgument.Value] = (Call as HttpJsonRpcCall)?.Request;
+
+			if (this.ResponseArgument.HasValue)
+				Arguments[this.ResponseArgument.Value] = (Call as HttpJsonRpcCall)?.Response;
 		}
 
 		/// <summary>

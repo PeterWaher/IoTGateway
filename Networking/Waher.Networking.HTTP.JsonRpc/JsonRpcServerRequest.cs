@@ -280,13 +280,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 							Parameters ??= new object?[c];
 
 							if (this.MethodInfo.NrSpecialArguments > 0)
-							{
-								if (this.MethodInfo.CallArgument.HasValue)
-									Parameters[this.MethodInfo.CallArgument.Value] = Call;
-
-								if (this.MethodInfo.IdArgument.HasValue)
-									Parameters[this.MethodInfo.IdArgument.Value] = this.Id;
-							}
+								this.MethodInfo.SetSpecialArguments(this.Id, Call, Parameters);
 
 							if (HasSniffer)
 							{

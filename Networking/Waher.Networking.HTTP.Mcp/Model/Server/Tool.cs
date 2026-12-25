@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
 using Waher.Content.Binary;
@@ -23,6 +24,11 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 	{
 		private const string McpToolResultTitle = "Result";
 		private const string McpToolResultDescription = "Result returned after executing the tool.";
+
+		/// <summary>
+		/// Maximum number of objects that are described in full in a schema.
+		/// </summary>
+		private const int MaxDescribedObjects = 1000;
 
 		private Icons? icons = null;
 
@@ -238,6 +244,47 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		}
 
 		/// <summary>
+		/// Checks if the value of a parameter is provided by the server, and not by the client. Such parameters are not described to
+		/// the client. Meta-data arguments that have been described using a <see cref="McpParameterAttribute"/> can be provided by
+		/// both.
+		/// </summary>
+		/// <param name="Parameter">Parameter information.</param>
+		/// <returns>If the value of the parameter is provided by the server.</returns>
+		internal static bool IsProvidedByServer(IProtectedParameterInfo Parameter)
+		{
+			Type T = Parameter.ParameterType;
+
+			return T == typeof(IJsonRpcCall) ||
+				T == typeof(HttpRequest) ||
+				T == typeof(HttpResponse) ||
+				Parameter.IsIdArgument ||
+				(Parameter.IsMetaDataArgument &&
+				Parameter.GetCustomAttribute<McpParameterAttribute>() is null);
+		}
+
+		/// <summary>
+		/// Sets arguments that are provided by the server, and not by the client.
+		/// </summary>
+		/// <param name="Method">Method being called.</param>
+		/// <param name="Id">ID of request.</param>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="MetaData">Additional Meta-Data available for the request.</param>
+		/// <param name="Arguments">Arguments to be used in a call to the method.</param>
+		internal static void SetServerArguments(ProtectedMethod Method, object? Id,
+			IJsonRpcCall Call, Dictionary<string, object?>? MetaData, object?[] Arguments)
+		{
+			Method.SetSpecialArguments(Id, Call, Arguments);
+
+			if (Method.MetaDataArgument.HasValue)
+			{
+				int i = Method.MetaDataArgument.Value;
+
+				if (Arguments[i] is null && IsProvidedByServer(Method.Arguments[i].Parameter))
+					Arguments[i] = MetaData;
+			}
+		}
+
+		/// <summary>
 		/// Generates an Input Schema for a method, based on its parameters.
 		/// </summary>
 		/// <param name="Method">Method information.</param>
@@ -261,7 +308,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 				foreach (IProtectedParameterInfo Parameter in Parameters)
 				{
 					Type ParameterType = Parameter.ParameterType;
-					if (ParameterType == typeof(IJsonRpcCall))
+					if (IsProvidedByServer(Parameter))
 						continue;
 
 					if (!Parameter.IsOptional && !Parameter.HasDefaultValue)
@@ -272,8 +319,8 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 						Parameter.GetCustomAttributes<McpEnumValueAttribute>();
 
 					Properties[Parameter.Name] = await GenerateSchema(ParameterType,
-						Parameter.HasDefaultValue, Parameter.DefaultValue, ParameterInfo,
-						EnumValues);
+						Parameter.HasDefaultValue, Parameter.HasDefaultValue ? Parameter.DefaultValue : null,
+						ParameterInfo, EnumValues);
 				}
 
 				Result["properties"] = Properties;
@@ -312,8 +359,49 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// <param name="ParameterInfo">Parameter information.</param>
 		/// <param name="EnumValues">Enumeration values.</param>
 		/// <returns>Schema element.</returns>
-		internal static async Task<object> GenerateSchema(Type T, bool HasDefault, object? Default,
+		internal static Task<object> GenerateSchema(Type T, bool HasDefault, object? Default,
 			McpParameterAttribute? ParameterInfo, IEnumerable<McpEnumValueAttribute> EnumValues)
+		{
+			return GenerateSchema(T, HasDefault, Default, ParameterInfo, EnumValues, new DescribedObjects());
+		}
+
+		/// <summary>
+		/// Keeps track of the objects described in a schema. Objects can refer to objects of the same type, directly or
+		/// indirectly, and describing them would never end.
+		/// </summary>
+		private class DescribedObjects
+		{
+			private readonly HashSet<Type> path = new HashSet<Type>();
+			private int count = 0;
+
+			/// <summary>
+			/// Checks if the properties of an object should be described. If the method returns true, <see cref="End(Type)"/>
+			/// must be called when the properties have been described.
+			/// </summary>
+			/// <param name="T">Type of object.</param>
+			/// <returns>If properties should be described.</returns>
+			public bool Begin(Type T)
+			{
+				if (this.count >= MaxDescribedObjects || !this.path.Add(T))
+					return false;
+
+				this.count++;
+				return true;
+			}
+
+			/// <summary>
+			/// Called when the properties of an object have been described.
+			/// </summary>
+			/// <param name="T">Type of object.</param>
+			public void End(Type T)
+			{
+				this.path.Remove(T);
+			}
+		}
+
+		private static async Task<object> GenerateSchema(Type T, bool HasDefault, object? Default,
+			McpParameterAttribute? ParameterInfo, IEnumerable<McpEnumValueAttribute> EnumValues,
+			DescribedObjects Described)
 		{
 			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 			bool EmitDefault = HasDefault;
@@ -377,6 +465,15 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 					case TypeCode.Object:
 						if (T == typeof(CaseInsensitiveString))
 							Result["type"] = "string";
+						else if (T == typeof(BigInteger))
+						{
+							Result["type"] = "integer";
+
+							if (Default is BigInteger Integer && Integer >= long.MinValue && Integer <= long.MaxValue)
+								Default = (long)Integer;	// To be encoded as a number.
+						}
+						else if (T == typeof(Array))
+							Result["type"] = "array";
 						else if (T == typeof(Uri))
 						{
 							Result["type"] = "string";
@@ -386,7 +483,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 						{
 							Result["type"] = "array";
 							Result["items"] = await GenerateSchema(T.GetElementType()!, false, null, null,
-								Array.Empty<McpEnumValueAttribute>());
+								Array.Empty<McpEnumValueAttribute>(), Described);
 						}
 						else if (T == typeof(Dictionary<string, object?>))
 						{
@@ -412,14 +509,17 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 									GenericType == typeof(Task<>))
 								{
 									return await GenerateSchema(T.GenericTypeArguments[0], true, Default,
-										ParameterInfo, EnumValues);
+										ParameterInfo, EnumValues, Described);
 								}
 							}
 
-							Dictionary<string, object?> Properties = new Dictionary<string, object?>();
-
 							EmitDefault = false;
 							Result["type"] = "object";
+
+							if (!Described.Begin(T))
+								break;
+
+							Dictionary<string, object?> Properties = new Dictionary<string, object?>();
 							Result["properties"] = Properties;
 
 							foreach (FieldInfo FI in T.GetFields(BindingFlags.Public | BindingFlags.Instance))
@@ -431,7 +531,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 								object? FieldDefault = Default is null ? null : FI.GetValue(Default);
 								Properties[FI.Name] = await GenerateSchema(FieldType, !(Default is null),
-									FieldDefault, FieldInfo, EnumValues2);
+									FieldDefault, FieldInfo, EnumValues2, Described);
 							}
 
 							foreach (PropertyInfo PI in T.GetProperties(BindingFlags.Public | BindingFlags.Instance))
@@ -443,8 +543,10 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 								object? PropertyDefault = Default is null ? null : PI.GetValue(Default);
 								Properties[PI.Name] = await GenerateSchema(PropertyType, !(Default is null),
-									PropertyDefault, PropertyInfo, EnumValues2);
+									PropertyDefault, PropertyInfo, EnumValues2, Described);
 							}
+
+							Described.End(T);
 						}
 						break;
 
@@ -559,11 +661,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			if (!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
 				return false;
 
-			if (this.CallArgument.HasValue)
-				Arguments[this.CallArgument.Value] = Call;
-
-			if (this.IdArgument.HasValue)
-				Arguments[this.IdArgument.Value] = Id;
+			SetServerArguments(this, Id, Call, MetaData, Arguments);
 
 			return true;
 		}

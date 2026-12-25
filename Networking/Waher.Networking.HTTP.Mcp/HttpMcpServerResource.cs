@@ -561,7 +561,7 @@ namespace Waher.Networking.HTTP.Mcp
 					InputAttributes["type"] = "number";
 					InputAttributes["step"] = "any";
 				}
-				else if (Value is bool)
+				else if (Value is bool || ValueType == typeof(bool?))	// Null if the question has no default answer.
 				{
 					InputAttributes.Remove("value");
 					InputAttributes["type"] = "checkbox";

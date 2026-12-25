@@ -31,6 +31,16 @@ namespace Waher.Networking.HTTP.JsonRpc.Transports
 		}
 
 		/// <summary>
+		/// HTTP request object.
+		/// </summary>
+		public HttpRequest Request => this.request;
+
+		/// <summary>
+		/// HTTP response object.
+		/// </summary>
+		public HttpResponse Response => this.response;
+
+		/// <summary>
 		/// Server managing calls.
 		/// </summary>
 		public ICommunicationLayer Server => this.request.Server;

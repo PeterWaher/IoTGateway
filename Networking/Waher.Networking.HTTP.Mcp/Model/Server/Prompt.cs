@@ -112,6 +112,9 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 
 			foreach (IProtectedParameterInfo Parameter in Parameters)
 			{
+				if (Tool.IsProvidedByServer(Parameter))
+					continue;
+
 				Dictionary<string, object?> PromptArgument = new Dictionary<string, object?>()
 				{
 					{ "name", Parameter.Name },
@@ -149,11 +152,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			if (!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
 				return false;
 
-			if (this.CallArgument.HasValue)
-				Arguments[this.CallArgument.Value] = Call;
-
-			if (this.IdArgument.HasValue)
-				Arguments[this.IdArgument.Value] = Id;
+			Tool.SetServerArguments(this, Id, Call, MetaData, Arguments);
 
 			return true;
 		}

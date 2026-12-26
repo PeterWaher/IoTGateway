@@ -102,7 +102,7 @@ namespace Waher.Networking.XMPP.Contracts
 			{
 				try
 				{
-					object Result = await this.Parsed.EvaluateAsync(Variables);
+					object Result = await ExternalScript.EvaluateAsync(this.Parsed, Variables);
 					Variables[this.Name] = Result;
 
 					if (Result is double d)

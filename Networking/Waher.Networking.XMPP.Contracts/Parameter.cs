@@ -181,7 +181,7 @@ namespace Waher.Networking.XMPP.Contracts
 			{
 				try
 				{
-					object Result = await this.Parsed.EvaluateAsync(Variables);
+					object Result = await ExternalScript.EvaluateAsync(this.Parsed, Variables);
 
 					if (Result is bool b && !b)
 					{

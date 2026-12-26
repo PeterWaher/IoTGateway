@@ -51,6 +51,8 @@ namespace Waher.Networking.XMPP.Test
 				typeof(RuntimeSettings).Assembly,
 				typeof(RuntimeCounters).Assembly,
 				typeof(CaseInsensitiveString).Assembly,
+				typeof(Script.Expression).Assembly,
+				typeof(Script.Content.Functions.Duration).Assembly,
 				typeof(Security.E2EE.E2eEndpoint).Assembly,						// RSA endpoint, AES-256
 				typeof(Security.EllipticCurves.E2EE.NistP256Endpoint).Assembly,	// ECC endpoints
 				typeof(Security.ChaChaPoly.E2EE.ChaCha20).Assembly,				// ChaCha20, AEAD-ChaCha20-Poly1305

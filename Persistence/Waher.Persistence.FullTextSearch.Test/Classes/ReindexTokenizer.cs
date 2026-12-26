@@ -18,7 +18,7 @@ namespace Waher.Persistence.FullTextSearch.Test.Classes
 		/// <summary>
 		/// Optional method that is called before an object is tokenized.
 		/// </summary>
-		public static Func<Task>? BeforeTokenize { get; set; }
+		public static Func<ReindexTestClass, Task>? BeforeTokenize { get; set; }
 
 		/// <summary>
 		/// If the interface understands objects such as <paramref name="Object"/>.
@@ -27,7 +27,7 @@ namespace Waher.Persistence.FullTextSearch.Test.Classes
 		/// <returns>How well objects of this type are supported.</returns>
 		public Grade Supports(Type Object)
 		{
-			if (Object == typeof(ReindexTestClass))
+			if (typeof(ReindexTestClass).IsAssignableFrom(Object))
 				return Grade.Ok;
 			else
 				return Grade.NotAtAll;
@@ -43,9 +43,10 @@ namespace Waher.Persistence.FullTextSearch.Test.Classes
 			if (Value is ReindexTestClass Obj)
 			{
 				if (BeforeTokenize is not null)
-					await BeforeTokenize();
+					await BeforeTokenize(Obj);
 
-				StringTokenizer.Tokenize(Obj.Text, Process);
+				for (int i = 0; i < Obj.Repetitions; i++)
+					StringTokenizer.Tokenize(Obj.Text, Process);
 			}
 		}
 	}

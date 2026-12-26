@@ -7,7 +7,7 @@ using Waher.Runtime.Settings;
 namespace Waher.Persistence.FullTextSearch.Test
 {
 	/// <summary>
-	/// Tests reindexing of all collections, both when requested, and when the module is started with a new version of the library.
+	/// Tests reindexing of all collections, both when requested, and when the module is started with a new major or minor version of the library.
 	/// </summary>
 	[TestClass]
 	[DoNotParallelize]
@@ -20,7 +20,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 		private const int NrFilesWithKilroy = 10;
 
 		private static readonly string key = typeof(FullTextSearchModule).FullName!;
-		private static readonly string version = typeof(FullTextSearchModule).Assembly.GetName().Version!.ToString();
+		private static readonly Version version = typeof(FullTextSearchModule).Assembly.GetName().Version!;
 		private static int nrSearches = 0;
 
 		[ClassInitialize]
@@ -71,12 +71,32 @@ namespace Waher.Persistence.FullTextSearch.Test
 		}
 
 		/// <summary>
-		/// All collections are reindexed the first time a version of the library is started.
+		/// Previous versions causing collections to be reindexed. Null means there is no previous version.
+		/// </summary>
+		private static IEnumerable<string?[]> OtherVersions =>
+		[
+			[null],
+			["Unknown"],
+			[new Version(version.Major + 1, version.Minor, version.Build, version.Revision).ToString()],
+			[new Version(version.Major, version.Minor + 1, version.Build, version.Revision).ToString()]
+		];
+
+		/// <summary>
+		/// Previous versions not causing collections to be reindexed.
+		/// </summary>
+		private static IEnumerable<string[]> SameVersions =>
+		[
+			[version.ToString()],
+			[new Version(version.Major, version.Minor, version.Build + 1, version.Revision).ToString()],
+			[new Version(version.Major, version.Minor, version.Build, version.Revision + 1).ToString()]
+		];
+
+		/// <summary>
+		/// All collections are reindexed the first time a new major or minor version of the library is started.
 		/// </summary>
 		/// <param name="PreviousVersion">Previous version, or null if none.</param>
 		[TestMethod]
-		[DataRow(null)]
-		[DataRow("1.0.0.0")]
+		[DynamicData(nameof(OtherVersions))]
 		public async Task Test_02_Start_NewVersion(string? PreviousVersion)
 		{
 			await SetVersion(PreviousVersion);
@@ -99,27 +119,30 @@ namespace Waher.Persistence.FullTextSearch.Test
 			}
 
 			await AssertFound(NrObjects, NrFilesWithKilroy);
-			Assert.AreEqual(version, await RuntimeSettings.GetAsync(key, string.Empty));
+			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
 
-			Assert.AreEqual(version, Tags["Version"]);
+			Assert.AreEqual(version.ToString(), Tags["Version"]);
 			Assert.AreEqual(PreviousVersion ?? string.Empty, Tags["PreviousVersion"]);
 			Assert.IsTrue((long)Tags["NrObjects"] >= NrObjects + NrFiles);
 		}
 
 		/// <summary>
-		/// Collections are not reindexed when the same version of the library is started again.
+		/// Collections are not reindexed when the same version of the library is started again, or if only the release number has changed.
+		/// The setting still contains the version that reindexed the collections.
 		/// </summary>
+		/// <param name="PreviousVersion">Previous version.</param>
 		[TestMethod]
-		public async Task Test_03_Start_SameVersion()
+		[DynamicData(nameof(SameVersions))]
+		public async Task Test_03_Start_SameVersion(string PreviousVersion)
 		{
-			await SetVersion(version);
+			await SetVersion(PreviousVersion);
 			await ClearIndices();
 
 			await GetModule().Stop();
 			await GetModule().Start();
 
 			await AssertFound(0, 0);
-			Assert.AreEqual(version, await RuntimeSettings.GetAsync(key, string.Empty));
+			Assert.AreEqual(PreviousVersion, await RuntimeSettings.GetAsync(key, string.Empty));
 		}
 
 		/// <summary>
@@ -141,7 +164,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 			await SetVersion("1.0.0.0");
 			await Module.Stop();
 
-			ReindexTokenizer.BeforeTokenize = () =>
+			ReindexTokenizer.BeforeTokenize = (_) =>
 			{
 				Reindexing.TrySetResult();
 				return Stopped.Task;
@@ -166,7 +189,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 			}
 
 			await AssertFound(NrObjects, LastIndex ? 0 : NrFilesWithKilroy);
-			Assert.AreEqual(version, await RuntimeSettings.GetAsync(key, string.Empty));
+			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
 		}
 
 		private static FullTextSearchModule GetModule()

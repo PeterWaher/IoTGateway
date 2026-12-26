@@ -143,49 +143,52 @@ namespace Waher.Runtime.Geo
 
 				if (Cell is null)
 				{
-					this.Grid[x, y] = new Cell()
-					{
-						List = new ChunkedList<NormalizedBox>(1) { Box }
-					};
-
-					Box.Node.References.Add(new BoxListReference()
-					{
-						Grid = this,
-						Box = Box,
-						X = x,
-						Y = y
-					});
+					Cell = new Cell();
+					this.Grid[x, y] = Cell;
 				}
-				else if (!(Cell.Grid is null))
-					Cell.Grid.Add(Box);
-				else if (Cell.List.Count >= this.MaxCellCount && this.Box.CanIncreaseScale(this.Height))
+				else
 				{
 					double DeltaLat = this.Box.DeltaLatitude / this.Height;
 					double DeltaLong = this.Box.DeltaLongitude / this.Width;
 
-					Cell.Grid = new BoxGrid(this, new NormalizedBox(default)
-					{
-						MinLatitude = this.Box.MinLatitude + y * DeltaLat,
-						MaxLatitude = this.Box.MinLatitude + (y + 1) * DeltaLat,
-						MinLongitude = this.Box.MinLongitude + x * DeltaLong,
-						MaxLongitude = this.Box.MinLongitude + (x + 1) * DeltaLong,
-						Scale = this.Box.Scale * this.Height,
-					}, this.Height, this.Height, this.MaxCellCount, x, y);    // Only first level grids have different widths and heights, deeper levels are square.
+					// Boxes larger than the cell always remain in the list of the cell. If they were added to the grid inside the cell,
+					// their edges would divide all cells along the edges on each level, and the number of references to the box would
+					// grow exponentially with the number of levels.
 
-					Cell.Grid.Add(Box);
+					if (Box.DeltaLatitude <= DeltaLat && Box.DeltaLongitude <= DeltaLong)
+					{
+						if (Cell.Grid is null && Cell.List.Count >= this.MaxCellCount && this.Box.CanIncreaseScale(this.Height))
+						{
+							Cell.Grid = new BoxGrid(this, new NormalizedBox(default)
+							{
+								MinLatitude = this.Box.MinLatitude + y * DeltaLat,
+								MaxLatitude = this.Box.MinLatitude + (y + 1) * DeltaLat,
+								MinLongitude = this.Box.MinLongitude + x * DeltaLong,
+								MaxLongitude = this.Box.MinLongitude + (x + 1) * DeltaLong,
+								Scale = this.Box.Scale * this.Height,
+							}, this.Height, this.Height, this.MaxCellCount, x, y);    // Only first level grids have different widths and heights, deeper levels are square.
+						}
+
+						if (!(Cell.Grid is null))
+						{
+							Cell.Grid.Add(Box);
+							return;
+						}
+					}
 				}
-				else
+
+				if (Cell.List is null)
+					Cell.List = new ChunkedList<NormalizedBox>(1);
+
+				Cell.List.Add(Box);
+
+				Box.Node.References.Add(new BoxListReference()
 				{
-					Cell.List.Add(Box);
-
-					Box.Node.References.Add(new BoxListReference()
-					{
-						Grid = this,
-						Box = Box,
-						X = x,
-						Y = y
-					});
-				}
+					Grid = this,
+					Box = Box,
+					X = x,
+					Y = y
+				});
 			}
 
 			public bool Remove(BoxGrid Grid)
@@ -203,9 +206,29 @@ namespace Waher.Runtime.Geo
 				Cell.Grid = null;
 
 				if (Cell.List is null)
+				{
 					this.Grid[Grid.X, Grid.Y] = null;
+					this.RemoveIfEmpty();
+				}
 
 				return true;
+			}
+
+			private void RemoveIfEmpty()
+			{
+				if (this.Parent is null || !(this.EntireArea is null))
+					return;
+
+				for (int y = 0; y < this.Height; y++)
+				{
+					for (int x = 0; x < this.Width; x++)
+					{
+						if (!(this.Grid[x, y] is null))
+							return;
+					}
+				}
+
+				this.Parent.Remove(this);
 			}
 
 			public bool Remove(BoxListReference Reference)
@@ -218,17 +241,7 @@ namespace Waher.Runtime.Geo
 					if (this.EntireArea.Count == 0)
 					{
 						this.EntireArea = null;
-
-						for (int y = 0; y < this.Height; y++)
-						{
-							for (int x = 0; x < this.Width; x++)
-							{
-								if (!(this.Grid[x, y] is null))
-									return true;
-							}
-						}
-
-						this.Parent?.Remove(this);
+						this.RemoveIfEmpty();
 					}
 				}
 				else
@@ -247,20 +260,7 @@ namespace Waher.Runtime.Geo
 						if (Cell.Grid is null)
 						{
 							this.Grid[Reference.X, Reference.Y] = null;
-
-							if (this.EntireArea is null)
-							{
-								for (int y = 0; y < this.Height; y++)
-								{
-									for (int x = 0; x < this.Width; x++)
-									{
-										if (!(this.Grid[x, y] is null))
-											return true;
-									}
-								}
-
-								this.Parent?.Remove(this);
-							}
+							this.RemoveIfEmpty();
 						}
 					}
 				}
@@ -298,6 +298,12 @@ namespace Waher.Runtime.Geo
 
 				int x = (int)((Position.NormalizedLongitude - this.Box.MinLongitude) * ScaleX);
 				int y = (int)((Position.NormalizedLatitude - this.Box.MinLatitude) * ScaleY);
+
+				if (x == this.Width)	// Positions on the upper edges belong to the last cells, as when adding boxes.
+					x--;
+
+				if (y == this.Height)
+					y--;
 
 				if (x >= 0 && x < this.Width && y >= 0 && y < this.Height)
 				{
@@ -400,8 +406,9 @@ namespace Waher.Runtime.Geo
 			public bool CanIncreaseScale(int Factor)
 			{
 				long x = this.Scale;
-				x *= Factor;
-				x <<= 1;
+				x *= Factor;    // Scale of the grid inside the cell.
+				x *= Factor;    // Number of cells in that grid, for the entire range of latitudes.
+				x <<= 1;        // Number of cells in that grid, for the entire range of longitudes.
 
 				return ((int)x) == x;
 			}

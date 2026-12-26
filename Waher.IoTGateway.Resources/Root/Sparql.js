@@ -157,7 +157,7 @@ function ExecuteQuery()
 
 							Reader.onload = function (e)
 							{
-								s += "<pre><code class='nohighlight'>" + ExtractMessage(Reader.result) + "</code></pre>";
+								s += "<pre><code class='nohighlight'>" + ExtractMessage(Reader.result, xhttp.getResponseHeader("Content-Type")) + "</code></pre>";
 								Result.innerHTML = s;
 							};
 
@@ -165,7 +165,7 @@ function ExecuteQuery()
 						}
 						else
 						{
-							s += "<pre><code class='nohighlight'>" + ExtractMessage(xhttp.responseText) + "</code></pre>";
+							s += "<pre><code class='nohighlight'>" + ExtractMessage(xhttp.responseText, xhttp.getResponseHeader("Content-Type")) + "</code></pre>";
 							Result.innerHTML = s;
 						}
 						break;
@@ -256,9 +256,22 @@ function ExecuteQuery()
 	xhttp.send(Form);
 }
 
-function ExtractMessage(Html)
+function ExtractMessage(Response, ContentType)
 {
-	return GetCode(GetPre(GetBody(Html)));
+	if (ContentType && ContentType.toLowerCase().startsWith("text/html"))
+		return GetCode(GetPre(GetBody(Response)));	// Encoded by the server
+	else
+		return EncodeHtml(Response);
+}
+
+function EncodeHtml(s)
+{
+	return String(s).
+		replace(/&/g, "&amp;").
+		replace(/</g, "&lt;").
+		replace(/>/g, "&gt;").
+		replace(/"/g, "&quot;").
+		replace(/'/g, "&#39;");
 }
 
 function GetBody(Html)

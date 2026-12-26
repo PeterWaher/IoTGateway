@@ -8,7 +8,7 @@ OpenFileFolderImg:=MarkdownToHtml(":open_file_folder:");
 	{
 		"id":Privilege.FullId, 
 		"expand": "ExpandPrivilege.ws", 
-		"html": "<code>"+Privilege.LocalId+"</code>",
+		"html": "<code>"+HtmlValueEncode(Privilege.LocalId)+"</code>",
 		"collapsedImg": FileFolderImg,
 		"expandedImg": OpenFileFolderImg
 	}

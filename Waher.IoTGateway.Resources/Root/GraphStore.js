@@ -32,8 +32,8 @@
 					var Td = document.createElement("TD");
 					Tr.appendChild(Td);
 					Td.setAttribute("style", "text-align:left");
-					Td.innerHTML = "<a href=\"/rdf-graph-store?graph=" + UrlEncode(Ref.graphUri) +
-						"\" target=\"_blank\"><code>" + Ref.graphUri + "</code></a>";
+					Td.innerHTML = "<a href=\"/rdf-graph-store?graph=" + encodeURIComponent(Ref.graphUri) +
+						"\" target=\"_blank\"><code>" + EncodeHtml(Ref.graphUri) + "</code></a>";
 
 					Td = document.createElement("TD");
 					Td.setAttribute("style", "text-align:left");
@@ -73,7 +73,7 @@
 						var Button = document.createElement("BUTTON");
 						Button.setAttribute("type", "button");
 						Button.setAttribute("class", "negButtonSm");
-						Button.setAttribute("onclick", "DeleteGraph(this,'" + Ref.graphUri + "')");
+						Button.setAttribute("onclick", "DeleteGraph(this," + JSON.stringify(Ref.graphUri) + ")");
 						Button.innerText = "Delete";
 						Td.appendChild(Button);
 					}
@@ -97,6 +97,16 @@
 			"maxCount": MaxCount
 		}
 	));
+}
+
+function EncodeHtml(s)
+{
+	return String(s).
+		replace(/&/g, "&amp;").
+		replace(/</g, "&lt;").
+		replace(/>/g, "&gt;").
+		replace(/"/g, "&quot;").
+		replace(/'/g, "&#39;");
 }
 
 function UploadFile() {

@@ -75,7 +75,7 @@ namespace Waher.IoTGateway.Cssx
 		/// <returns>CSS</returns>
 		public static Task<string> Convert(string Cssx, ConversionState State, string FileName)
 		{
-			return Convert(Cssx, State, State.Session, FileName, true);
+			return Convert(Cssx, State, State.Session, FileName, true, null);
 		}
 
 		/// <summary>
@@ -87,7 +87,7 @@ namespace Waher.IoTGateway.Cssx
 		/// <returns>CSS</returns>
 		public static Task<string> Convert(string Cssx, Variables Session, string FileName)
 		{
-			return Convert(Cssx, null, Session, FileName, true);
+			return Convert(Cssx, null, Session, FileName, true, null);
 		}
 
 		/// <summary>
@@ -99,10 +99,13 @@ namespace Waher.IoTGateway.Cssx
 		/// <param name="FileName">Source file name.</param>
 		/// <param name="LockSession">If the session should be locked (true),
 		/// or if the caller has already locked the session (false).</param>
+		/// <param name="CheckScript">Optional method that is called before embedded script is evaluated. It throws an exception if
+		/// the script is not permitted.</param>
 		/// <returns>CSS</returns>
-		internal static Task<string> Convert(string Cssx, ConversionState State, Variables Session, string FileName, bool LockSession)
+		internal static Task<string> Convert(string Cssx, ConversionState State, Variables Session, string FileName, bool LockSession,
+			Func<Expression, Task> CheckScript)
 		{
-			return Convert(Cssx, "¤", "¤", State, Session, FileName, LockSession);
+			return Convert(Cssx, "¤", "¤", State, Session, FileName, LockSession, CheckScript);
 		}
 
 		/// <summary>
@@ -115,9 +118,11 @@ namespace Waher.IoTGateway.Cssx
 		/// <param name="Session">Current session</param>
 		/// <param name="FileName">Source file name.</param>
 		/// <param name="PreserveVariables">If variables should be preserved.</param>
+		/// <param name="CheckScript">Optional method that is called before embedded script is evaluated. It throws an exception if
+		/// the script is not permitted.</param>
 		/// <returns>CSS</returns>
 		internal static async Task<string> Convert(string WebContent, string StartDelimiter, string StopDelimiter, ConversionState State, 
-			Variables Session, string FileName, bool PreserveVariables)
+			Variables Session, string FileName, bool PreserveVariables, Func<Expression, Task> CheckScript)
 		{
 			if (Session is null)
 			{
@@ -172,6 +177,10 @@ namespace Waher.IoTGateway.Cssx
 
 					Script = WebContent[j..k];
 					Exp = new Expression(Script, FileName);
+
+					if (!(CheckScript is null))
+						await CheckScript(Exp);
+
 					Value = await Exp.EvaluateAsync(Session);
 
 					if (Value is SKColor Color)

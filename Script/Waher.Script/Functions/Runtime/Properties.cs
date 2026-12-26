@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using Waher.Runtime.Inventory;
 using Waher.Script.Abstraction.Elements;
@@ -59,12 +60,29 @@ namespace Waher.Script.Functions.Runtime
 			if (Obj is null)
 				return ObjectValue.Null;
 
-			IPropertyEnumerator Enumerator = GetEnumerator(Obj.GetType());
+			Type T = Obj.GetType();
+
+			this.Expression?.CheckObject(Obj);
+
+			if (!(this.Expression?.NestedScriptCheck is null))
+			{
+				foreach (PropertyInfo PI in T.GetRuntimeProperties())
+				{
+					if (PI.GetMethod?.IsPublic ?? false)
+						this.Expression.CheckTypeMember(Obj, T, PI);
+				}
+			}
+
+			IPropertyEnumerator Enumerator = GetEnumerator(T);
 
 			if (Enumerator is null)
 				return ObjectValue.Null;
-			else
-				return await Enumerator.EnumerateProperties(Obj);
+
+			IElement Result = await Enumerator.EnumerateProperties(Obj);
+
+			this.Expression?.CheckMemberValue(Obj, Result);
+
+			return Result;
 		}
 
 		private static readonly Dictionary<Type, IPropertyEnumerator> enumerators = new Dictionary<Type, IPropertyEnumerator>();

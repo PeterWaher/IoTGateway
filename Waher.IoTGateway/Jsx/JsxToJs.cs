@@ -97,7 +97,7 @@ namespace Waher.IoTGateway.Jsx
 		/// <returns>HTML</returns>
 		internal static Task<string> Convert(string Jsx, ConversionState State, Variables Session, string FileName, bool LockSession)
 		{
-			return CssxToCss.Convert(Jsx, "{{", "}}", State, Session, FileName, LockSession);
+			return CssxToCss.Convert(Jsx, "{{", "}}", State, Session, FileName, LockSession, null);
 		}
 
 	}

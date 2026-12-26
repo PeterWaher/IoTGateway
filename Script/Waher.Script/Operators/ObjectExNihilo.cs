@@ -284,7 +284,10 @@ namespace Waher.Script.Operators
 				foreach (KeyValuePair<string, ScriptNode> P in this.members)
 				{
 					if (Object.TryGetValue(P.Key, out IElement E))
+					{
+						this.Expression?.CheckMemberValue(Object, E);
 						Result = P.Value.PatternMatch(E, AlreadyFound);
+					}
 					else
 						Result = P.Value.PatternMatch(ObjectValue.Null, AlreadyFound);
 
@@ -309,6 +312,8 @@ namespace Waher.Script.Operators
 				{
 					if (Object2.TryGetValue(P.Key, out object E))
 					{
+						this.Expression?.CheckMemberValue(Object2, E);
+
 						if (E is Array A)
 							Result = P.Value.PatternMatch(VectorDefinition.Encapsulate(A, false, this), AlreadyFound);
 						else

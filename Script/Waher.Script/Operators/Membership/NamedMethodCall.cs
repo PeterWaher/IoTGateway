@@ -98,6 +98,8 @@ namespace Waher.Script.Operators.Membership
 			else
 				Instance = null;
 
+			this.Expression?.CheckObject(Instance);
+
 			Arguments = new IElement[this.nrParameters];
 			for (i = 0; i < this.nrParameters; i++)
 				Arguments[i] = await this.parameters[i].EvaluateAsync(Variables);
@@ -247,6 +249,7 @@ namespace Waher.Script.Operators.Membership
 				default:
 					Value = Method.Method.Invoke(Instance, ArgumentValues);
 					Value = await WaitPossibleTask(Value);
+					this.Expression?.CheckMemberValue(Instance, Value);
 
 					if (Method.HasByReference)
 					{
@@ -254,6 +257,8 @@ namespace Waher.Script.Operators.Membership
 						{
 							if (!Method.Parameters[i].ParameterType.IsByRef)
 								continue;
+
+							this.Expression?.CheckMemberValue(Instance, ArgumentValues[i]);
 
 							if (this.parameters[i] is VariableReference Ref)
 								Variables[Ref.VariableName] = ArgumentValues[i];
@@ -267,6 +272,7 @@ namespace Waher.Script.Operators.Membership
 				case MethodType.LambdaProperty:
 					Value = Method.Method.Invoke(Instance, Types.NoParameters);
 					Value = await WaitPossibleTask(Value);
+					this.Expression?.CheckMemberValue(Instance, Value);
 
 					if (!(Value is ILambdaExpression LambdaExpression))
 						throw new ScriptRuntimeException("Lambda expression property expected.", this);
@@ -285,6 +291,7 @@ namespace Waher.Script.Operators.Membership
 					Value = Method.Method.Invoke(Instance, Index);
 
 					Value = await WaitPossibleTask(Value);
+					this.Expression?.CheckMemberValue(Instance, Value);
 
 					LambdaExpression = Value as ILambdaExpression;
 					if (LambdaExpression is null)

@@ -70,6 +70,8 @@ namespace Waher.Script.Operators.Assignments
 			object LeftValue = Left.AssociatedObjectValue;
 			Type Type = LeftValue.GetType();
 
+			this.Expression?.CheckObject(LeftValue);
+
 			lock (this.synchObject)
 			{
 				if (Type != this.type)
@@ -115,6 +117,8 @@ namespace Waher.Script.Operators.Assignments
 						}
 					}
 				}
+
+				this.Expression?.CheckTypeMember(LeftValue, Type, (MemberInfo)this.property ?? this.field);
 
 				if (!(this.property is null))
 				{

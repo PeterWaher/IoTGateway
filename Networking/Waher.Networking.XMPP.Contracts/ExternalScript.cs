@@ -7,14 +7,15 @@ using Waher.Script.Abstraction.Sets;
 using Waher.Script.Exceptions;
 using Waher.Script.Functions.Strings;
 using Waher.Script.Model;
+using Waher.Script.Objects;
 using Waher.Script.Operators.Membership;
 
 namespace Waher.Networking.XMPP.Contracts
 {
 	/// <summary>
-	/// Evaluates script received from others, such as script in smart contracts. As anyone can create such script, only script that
-	/// calculates values is permitted. Script that can reach files, databases, the network, .NET types or other functions of the
-	/// application is not evaluated.
+	/// Evaluates script received from others, such as script in smart contracts, and in layouts embedded in tokens. As anyone can
+	/// create such script, only script that calculates values is permitted. Script that can reach files, databases, the network,
+	/// .NET types or other functions of the application is not evaluated.
 	/// </summary>
 	public static class ExternalScript
 	{
@@ -112,6 +113,59 @@ namespace Waher.Networking.XMPP.Contracts
 		};
 
 		/// <summary>
+		/// Functions that are also permitted in layouts.
+		/// </summary>
+		private static readonly HashSet<string> permittedLayoutFunctions = new HashSet<string>()
+		{
+			"Alpha",
+			"Blend",
+			"Color",
+			"GrayScale",
+			"HSL",
+			"HSLA",
+			"HSV",
+			"HSVA",
+			"QrEncode",
+			"RGB",
+			"RGBA"
+		};
+
+		/// <summary>
+		/// Methods that are permitted in layouts, where they are used to present strings, dates and times. No other methods are
+		/// permitted, and no methods at all in contracts.
+		/// </summary>
+		private static readonly HashSet<string> permittedLayoutMethods = new HashSet<string>()
+		{
+			"AddDays",
+			"AddHours",
+			"AddMinutes",
+			"AddMonths",
+			"AddSeconds",
+			"AddYears",
+			"Contains",
+			"EndsWith",
+			"IndexOf",
+			"PadLeft",
+			"PadRight",
+			"Replace",
+			"Split",
+			"StartsWith",
+			"Substring",
+			"ToLocalTime",
+			"ToLongDateString",
+			"ToLongTimeString",
+			"ToLower",
+			"ToShortDateString",
+			"ToShortTimeString",
+			"ToString",
+			"ToUniversalTime",
+			"ToUpper",
+			"Trim",
+			"TrimEnd",
+			"TrimStart"
+		};
+
+		/// <summary>
 		/// Checks if script received from others is permitted.
 		/// </summary>
 		/// <param name="Script">Parsed script.</param>
@@ -119,38 +173,53 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <returns>If the script is permitted.</returns>
 		public static bool IsPermitted(Expression Script, out ScriptNode Prohibited)
 		{
-			return IsPermitted(Script, null, out Prohibited);
+			return IsPermitted(Script, false, null, out Prohibited);
 		}
 
-		private static bool IsPermitted(Expression Script, Dictionary<string, ScriptNode> References, out ScriptNode Prohibited)
+		private static bool IsPermitted(Expression Script, bool InLayout, HashSet<string> Names,
+			out ScriptNode Prohibited)
 		{
+			if (Script.Depth > Expression.MaxNestingDepth)
+			{
+				Prohibited = Script.Root;    // Traversing or evaluating the script could end the process.
+				return false;
+			}
+
 			ScriptNode FirstProhibited = null;
 
-			bool Result = Script.ForAll((ScriptNode Node, out ScriptNode NewNode, object State) =>
+			bool Check(ScriptNode Node, out ScriptNode NewNode, object State)
 			{
 				NewNode = null;
 
-				if (!IsPermitted(Node))
+				if (!IsPermitted(Node, InLayout))
 				{
 					FirstProhibited = Node;
 					return false;
 				}
 
-				if (!(References is null) && Node is VariableReference Reference)
-					References[Reference.VariableName] = Node;
+				if (Node is VariableReference Reference)
+					Names?.Add(Reference.VariableName);
 
-				return true;
+				// Note: The object whose method is called is not included when the nodes of an expression are traversed.
 
-			}, null, SearchMethod.TreeOrder);
+				return !(Node is NamedMethodCall Call) ||
+					(Check(Call.Operand, out ScriptNode _, State) &&
+					Call.Operand.ForAllChildNodes(Check, State, SearchMethod.TreeOrder));
+			}
+
+			bool Result = Script.ForAll(Check, null, SearchMethod.TreeOrder);
 
 			Prohibited = FirstProhibited;
 			return Result;
 		}
 
-		private static bool IsPermitted(ScriptNode Node)
+		private static bool IsPermitted(ScriptNode Node, bool InLayout)
 		{
 			if (Node is Evaluate || Node is Parse)
 				return false;    // Text is parsed as script when evaluated, and cannot be checked here.
+
+			if (Node is NamedMethodCall Call)
+				return InLayout && permittedLayoutMethods.Contains(Call.Name);
 
 			// Note: Exceptions give access to .NET types, via their properties. Only their messages are available to the script.
 
@@ -162,7 +231,24 @@ namespace Waher.Networking.XMPP.Contracts
 			if (T.Assembly == typeof(Expression).Assembly)
 				return permittedNamespaces.Contains(T.Namespace) || permittedNodes.Contains(T.FullName);
 			else
-				return Node is Function Function && permittedFunctions.Contains(Function.FunctionName);
+			{
+				return Node is Function Function &&
+					(permittedFunctions.Contains(Function.FunctionName) ||
+					(InLayout && permittedLayoutFunctions.Contains(Function.FunctionName)));
+			}
+		}
+
+		// Note: Values can contain script, for instance an attachment of a contract. By having a check, script received from others
+		//       cannot access script in objects, or change the check.
+
+		private static ScriptNode CheckNested(Expression Script)
+		{
+			return IsPermitted(Script, false, null, out ScriptNode Prohibited) ? null : Prohibited;
+		}
+
+		private static ScriptNode CheckNestedInLayout(Expression Script)
+		{
+			return IsPermitted(Script, true, null, out ScriptNode Prohibited) ? null : Prohibited;
 		}
 
 		/// <summary>
@@ -174,27 +260,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
 		public static async Task<object> EvaluateAsync(Expression Script, Variables Variables)
 		{
-			Dictionary<string, ScriptNode> References = new Dictionary<string, ScriptNode>();
-			List<string> Hidden = new List<string>();
-
-			if (!IsPermitted(Script, References, out ScriptNode Prohibited))
-				throw new UnauthorizedAccessException("Script not permitted: " + Prohibited?.SubExpression);
+			List<string> Hidden = Prepare(Script, false, Variables);
 
 			try
 			{
-				// Note: Names that are not variables can refer to functions, namespaces, types and objects of the application. Such
-				//       names are defined as variables with a value without meaning, before the script is evaluated.
-
-				foreach (KeyValuePair<string, ScriptNode> P in References)
-				{
-					if (!Variables.ContainsVariable(P.Key) &&
-						!IsValue(VariableReference.TryGetConstant(P.Key, Variables, P.Value)))
-					{
-						Variables[P.Key] = new HiddenName(P.Key);
-						Hidden.Add(P.Key);
-					}
-				}
-
 				return await Script.EvaluateAsync(Variables);
 			}
 			finally
@@ -209,6 +278,50 @@ namespace Waher.Networking.XMPP.Contracts
 				}
 			}
 		}
+
+		/// <summary>
+		/// Checks script in a layout received from others, before it is evaluated.
+		/// </summary>
+		/// <param name="Script">Parsed script.</param>
+		/// <param name="Variables">Variables the script will be evaluated with. Names in the script that refer to functions, types or
+		/// objects of the application are defined in this collection, with values without meaning.</param>
+		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		public static Task CheckLayoutScript(Expression Script, Variables Variables)
+		{
+			Prepare(Script, true, Variables);
+			return Task.CompletedTask;
+		}
+
+		private static List<string> Prepare(Expression Script, bool InLayout, Variables Variables)
+		{
+			HashSet<string> Names = new HashSet<string>();
+			List<string> Hidden = new List<string>();
+
+			if (!IsPermitted(Script, InLayout, Names, out ScriptNode Prohibited))
+				throw new UnauthorizedAccessException("Script not permitted: " + Prohibited?.SubExpression);
+
+			if (InLayout)
+				Script.NestedScriptCheck = CheckNestedInLayout;
+			else
+				Script.NestedScriptCheck = CheckNested;
+
+			// Note: Names that are not variables can refer to functions, namespaces, types and objects of the application. Such
+			//       names are defined as variables with a value without meaning, before the script is evaluated.
+
+			foreach (string Name in Names)
+			{
+				if (!Variables.ContainsVariable(Name) &&
+					!IsValue(VariableReference.TryGetConstant(Name, Variables, nameLookup)))
+				{
+					Variables[Name] = new HiddenName(Name);
+					Hidden.Add(Name);
+				}
+			}
+
+			return Hidden;
+		}
+
+		private static readonly ScriptNode nameLookup = new ConstantElement(ObjectValue.Null, 0, 0, null);
 
 		private static bool IsValue(IElement Constant)
 		{

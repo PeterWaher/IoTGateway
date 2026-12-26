@@ -182,7 +182,11 @@ namespace Waher.Script.Operators.Vectors
 		{
 			if (Index.TryConvertTo(Parameters[0].ParameterType, out object IndexValue))
 			{
+				Node?.Expression?.CheckObject(Object);
+
 				object Result = await WaitPossibleTask(ItemProperty.GetValue(Object, new object[] { IndexValue }));
+				Node?.Expression?.CheckMemberValue(Object, Result);
+
 				return Expression.Encapsulate(Result);
 			}
 

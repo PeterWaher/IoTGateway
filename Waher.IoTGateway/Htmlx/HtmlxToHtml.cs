@@ -137,7 +137,7 @@ namespace Waher.IoTGateway.Htmlx
 		/// <returns>HTML</returns>
 		public static Task<string> Convert(string Htmlx, ConversionState State, string FileName)
 		{
-			return Convert(Htmlx, State, State.Session, FileName, true);
+			return Convert(Htmlx, State, State.Session, FileName, true, null);
 		}
 
 		/// <summary>
@@ -149,7 +149,7 @@ namespace Waher.IoTGateway.Htmlx
 		/// <returns>HTML</returns>
 		public static Task<string> Convert(string Htmlx, Variables Session, string FileName)
 		{
-			return Convert(Htmlx, null, Session, FileName, true);
+			return Convert(Htmlx, null, Session, FileName, true, null);
 		}
 
 		/// <summary>
@@ -161,10 +161,13 @@ namespace Waher.IoTGateway.Htmlx
 		/// <param name="FileName">Source file name.</param>
 		/// <param name="LockSession">If the session should be locked (true),
 		/// or if the caller has already locked the session (false).</param>
+		/// <param name="CheckScript">Optional method that is called before embedded script is evaluated. It throws an exception if
+		/// the script is not permitted.</param>
 		/// <returns>HTML</returns>
-		internal static Task<string> Convert(string Htmlx, ConversionState State, Variables Session, string FileName, bool LockSession)
+		internal static Task<string> Convert(string Htmlx, ConversionState State, Variables Session, string FileName, bool LockSession,
+			Func<Expression, Task> CheckScript)
 		{
-			return CssxToCss.Convert(Htmlx, "{{", "}}", State, Session, FileName, LockSession);
+			return CssxToCss.Convert(Htmlx, "{{", "}}", State, Session, FileName, LockSession, CheckScript);
 		}
 
 	}

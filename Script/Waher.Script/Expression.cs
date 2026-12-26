@@ -5561,13 +5561,20 @@ namespace Waher.Script
 		/// Optional method that checks script that is parsed when this expression is evaluated, for instance by the Evaluate function,
 		/// as well as functions and methods the expression refers to by name, without calling them directly.
 		/// It returns the first script node that is not permitted, or null if the script is permitted. Such script can also contain
-		/// script, that is checked in the same way. If a method is defined, types only provide constant values, such as the values of
-		/// enumerations. If no method is defined, all script is permitted.
+		/// script, that is checked in the same way. If a method is defined, static members only provide constant values, such as the
+		/// values of enumerations, and script in objects, such as decoded content or the nodes of exceptions, is not accessible. If no
+		/// method is defined, all script is permitted. Once a method has been defined, it can be replaced, but not removed.
 		/// </summary>
 		public Func<Expression, ScriptNode> NestedScriptCheck
 		{
 			get => this.nestedScriptCheck;
-			set => this.nestedScriptCheck = value;
+			set
+			{
+				if (value is null && !(this.nestedScriptCheck is null))
+					throw new InvalidOperationException("The check of the script cannot be removed.");
+
+				this.nestedScriptCheck = value;
+			}
 		}
 
 		/// <summary>
@@ -5655,16 +5662,18 @@ namespace Waher.Script
 
 		/// <summary>
 		/// Checks a member of a type, that is referred to by its name when this expression is evaluated. All types are available in
-		/// script, and their members can provide the objects the application consists of. If the script is checked, using
-		/// <see cref="NestedScriptCheck"/>, only constant values are therefore permitted: constants, values of enumerations, and values
-		/// a value type defines of itself, such as System.DateTime.MinValue and System.Guid.Empty.
+		/// script, and their members can provide the objects the application consists of. Static members are also available through
+		/// objects of the type. If the script is checked, using <see cref="NestedScriptCheck"/>, only constant values are therefore
+		/// permitted: constants, values of enumerations, and values a value type defines of itself, such as System.DateTime.MinValue
+		/// and System.Guid.Empty.
 		/// </summary>
+		/// <param name="Instance">Object whose member is accessed. Null, if the member is accessed through its type.</param>
 		/// <param name="Type">Type having the member.</param>
 		/// <param name="Member">Property, field or event. Can be null, if the type has no such member.</param>
 		/// <exception cref="UnauthorizedAccessException">If access to the member is not permitted.</exception>
-		internal void CheckTypeMember(Type Type, MemberInfo Member)
+		internal void CheckTypeMember(object Instance, Type Type, MemberInfo Member)
 		{
-			if (this.nestedScriptCheck is null || Member is null)
+			if (this.nestedScriptCheck is null || Member is null || !(Instance is null || IsStatic(Member)))
 				return;
 
 			if (Member is FieldInfo Field)
@@ -5674,11 +5683,114 @@ namespace Waher.Script
 			}
 			else if (Member is PropertyInfo Property)
 			{
-				if (Type.IsValueType && Property.PropertyType == Type && Property.GetMethod.IsStatic)
+				if (Type.IsValueType && Property.PropertyType == Type && !Property.CanWrite && Property.GetMethod.IsStatic)
 					return;
 			}
 
 			throw new UnauthorizedAccessException("Expression not permitted: " + Type.FullName + "." + Member.Name);
+		}
+
+		private static bool IsStatic(MemberInfo Member)
+		{
+			if (Member is FieldInfo Field)
+				return Field.IsStatic;
+			else if (Member is PropertyInfo Property)
+				return (Property.GetMethod ?? Property.SetMethod).IsStatic;
+			else
+				return Member is EventInfo Event && Event.AddMethod.IsStatic;
+		}
+
+		/// <summary>
+		/// Checks an object whose members are about to be read, assigned or called, when this expression is evaluated. Script is itself
+		/// available as objects, such as parsed script, decoded content, functions, and the nodes of exceptions. Their members lead to
+		/// functions that have not been checked, and to the expression being evaluated. If the script is checked, using
+		/// <see cref="NestedScriptCheck"/>, members of such objects are therefore not accessible.
+		/// </summary>
+		/// <param name="Object">Object whose members are about to be accessed. Can be null, if members are static.</param>
+		/// <exception cref="UnauthorizedAccessException">If access to the members of the object is not permitted.</exception>
+		internal void CheckObject(object Object)
+		{
+			if (!(this.nestedScriptCheck is null) && IsScript(Object))
+				throw new UnauthorizedAccessException("Expression not permitted: Members of " + Object.GetType().FullName);
+		}
+
+		/// <summary>
+		/// Checks a value that is read from an object, when this expression is evaluated. If the script is checked, using
+		/// <see cref="NestedScriptCheck"/>, objects do not provide script, except script that has been checked in the same way. Values
+		/// of variables are not checked, as they are defined by the application, or by script that has been checked.
+		/// </summary>
+		/// <param name="Object">Object from which the value is read. Can be null, if the member is static.</param>
+		/// <param name="Value">Value read from the object.</param>
+		/// <exception cref="UnauthorizedAccessException">If the value contains script that is not permitted.</exception>
+		internal void CheckMemberValue(object Object, object Value)
+		{
+			if (!(this.nestedScriptCheck is null) && !(Object is Variables) && this.ContainsScript(Value))
+				throw new UnauthorizedAccessException("Expression not permitted: Script in " + (Object?.GetType().FullName ?? "type"));
+		}
+
+		private static bool IsScript(object Value)
+		{
+			return Value is Expression || Value is ScriptNode || Value is ILambdaExpression;
+		}
+
+		/// <summary>
+		/// If a value is, or contains, script that has not been checked in the same way as this expression. A collection can contain
+		/// itself, and be part of many other collections. Each collection is therefore only examined once.
+		/// </summary>
+		private bool ContainsScript(object Value)
+		{
+			if (this.IsUncheckedScript(Value, out IEnumerable Items))
+				return true;
+
+			if (Items is null)
+				return false;
+
+			HashSet<IEnumerable> Found = new HashSet<IEnumerable>() { Items };
+			ChunkedList<IEnumerable> ToExamine = new ChunkedList<IEnumerable>() { Items };
+
+			while (ToExamine.HasFirstItem)
+			{
+				foreach (object Item in ToExamine.RemoveFirst())
+				{
+					if (this.IsUncheckedScript(Item, out Items))
+						return true;
+
+					if (!(Items is null) && Found.Add(Items))
+						ToExamine.Add(Items);
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// If a value is script that has not been checked in the same way as this expression. If the value is a collection that can
+		/// contain script, its items are returned, without being examined.
+		/// </summary>
+		private bool IsUncheckedScript(object Value, out IEnumerable Items)
+		{
+			Items = null;
+
+			if (IsScript(Value))
+			{
+				Expression Script = Value as Expression ?? (Value as ScriptNode)?.Expression;
+				return Script is null || Script.nestedScriptCheck != this.nestedScriptCheck;
+			}
+			else if (Value is IEnumerable<Expression> || Value is IEnumerable<ScriptNode> || Value is IEnumerable<ILambdaExpression>)
+				return true;
+			else if (Value is ObjectVector Vector)
+				Items = Vector.Elements ?? Vector.Values;	// Elements is null, if elements of the vector have been assigned.
+			else if (Value is ObjectMatrix Matrix)
+				Items = Matrix.Elements;
+			else if (Value is ICollection<object> || Value is ICollection<IElement> || Value is object[,])
+				Items = (IEnumerable)Value;
+			else if (Value is IElement Element)
+			{
+				object ElementValue = Element.AssociatedObjectValue;
+				return !ReferenceEquals(ElementValue, Element) && this.IsUncheckedScript(ElementValue, out Items);
+			}
+
+			return false;
 		}
 
 		/// <summary>

@@ -89,6 +89,8 @@ namespace Waher.Script.Operators.Assignments
 			object LeftValue = Left.AssociatedObjectValue;
 			Type Type = LeftValue.GetType();
 
+			this.Expression?.CheckObject(LeftValue);
+
 			PropertyInfo Property = Type.GetRuntimeProperty(Name);
 			if (!(Property is null))
 			{
@@ -98,6 +100,8 @@ namespace Waher.Script.Operators.Assignments
 					throw new ScriptRuntimeException("Property not accessible: " + Name, this);
 				else
 				{
+					this.Expression?.CheckTypeMember(LeftValue, Type, Property);
+
 					Type = Property.PropertyType;
 					if (!Type.IsAssignableFrom(Right.GetType().GetTypeInfo()))
 						Property.SetValue(LeftValue, Expression.ConvertTo(Right, Type, this), null);
@@ -114,6 +118,8 @@ namespace Waher.Script.Operators.Assignments
 						throw new ScriptRuntimeException("Field not accessible: " + Name, this);
 					else
 					{
+						this.Expression?.CheckTypeMember(LeftValue, Type, Field);
+
 						Type = Field.FieldType;
 						if (!Type.IsAssignableFrom(Right.GetType().GetTypeInfo()))
 							Field.SetValue(Left, Expression.ConvertTo(Right, Type, this));

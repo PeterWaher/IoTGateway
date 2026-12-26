@@ -75,13 +75,19 @@ namespace Waher.Script.Functions.Runtime
 			else
 			{
 				T = Obj.GetType();
+				this.Expression?.CheckObject(Obj);
 
 				foreach (FieldInfo FI in T.GetRuntimeFields())
 				{
 					if (FI.IsPublic)
 					{
+						this.Expression?.CheckTypeMember(Obj, T, FI);
+
+						object Value = await WaitPossibleTask(FI.GetValue(Obj));
+						this.Expression?.CheckMemberValue(Obj, Value);
+
 						Elements.Add(new StringValue(FI.Name));
-						Elements.Add(Expression.Encapsulate(await WaitPossibleTask(FI.GetValue(Obj))));
+						Elements.Add(Expression.Encapsulate(Value));
 					}
 				}
 

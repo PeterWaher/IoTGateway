@@ -167,6 +167,126 @@ namespace Waher.Networking.XMPP.Test
 			Assert.IsTrue(Parsed.ParametersValid);
 		}
 
+		[TestMethod]
+		public async Task Test_06_LongScript()
+		{
+			string Script = LongScript(Expression.MaxNestingDepth);
+
+			Assert.AreEqual((double)Expression.MaxNestingDepth, await ExternalScript.EvaluateAsync(new Expression(Script), GetVariables()));
+
+			foreach (int NrTerms in new int[] { Expression.MaxNestingDepth + 1, 20000 })     // Traversing 20000 terms exhausts the stack.
+			{
+				Script = LongScript(NrTerms);
+				Expression Exp = new(Script);
+
+				Assert.IsFalse(ExternalScript.IsPermitted(Exp, out ScriptNode Prohibited));
+				Assert.IsNotNull(Prohibited);
+
+				await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => ExternalScript.EvaluateAsync(Exp, GetVariables()));
+
+				Assert.IsNotNull(await Contract.Parse(LoadContract("stringParameter", Script), null, true));
+				Assert.IsNotNull(await Contract.Parse(LoadContract("calcParameter", Script), null, true));
+			}
+		}
+
+		[TestMethod]
+		[DataRow("Sort([3,1,2],Attachment.Root)")]
+		[DataRow("[Attachment,Attachment].Root")]
+		[DataRow("Attachment.Script")]
+		[DataRow("Attachment.Tag")]
+		[DataRow("Object.Script")]
+		[DataRow("Sort([3,1,2],Object.Function)")]
+		[DataRow("Object.Names['A']")]
+		public async Task Test_07_ScriptInValues(string Script)
+		{
+			Variables Variables = GetVariables();
+			Expression Exp = new(Script);
+			Expression Attachment = new("(a,b)->" + TargetName + ".Compare(a,b)");
+
+			Variables["Attachment"] = Attachment;
+			Variables["Object"] = new ObjectWithScript(Attachment);
+
+			ExternalScriptTarget.Calls = 0;
+
+			Assert.IsTrue(ExternalScript.IsPermitted(Exp, out _));
+
+			Exception ex = await Assert.ThrowsAsync<Exception>(() => ExternalScript.EvaluateAsync(Exp, Variables));
+
+			Assert.IsInstanceOfType<UnauthorizedAccessException>(ex.GetBaseException());
+			Assert.AreEqual(0, ExternalScriptTarget.Calls);
+		}
+
+		[TestMethod]
+		[DataRow("Text", "Hello")]
+		[DataRow("Now.ToString(\"yyyy-MM-dd\")", "2026-12-25")]
+		[DataRow("Now.AddDays(7).ToString(\"yyyy-MM-dd\")", "2027-01-01")]
+		[DataRow("Text.Substring(0,1).ToLower()+Text.Substring(1)", "hello")]
+		[DataRow("Amount>50 ? \"High\" : \"Low\"", "High")]
+		public async Task Test_08_Layout_Permitted(string Script, object Expected)
+		{
+			Variables Variables = GetVariables();
+			Expression Exp = new(Script);
+
+			await ExternalScript.CheckLayoutScript(Exp, Variables);
+
+			Assert.AreEqual(Expected, await Exp.EvaluateAsync(Variables));
+		}
+
+		[TestMethod]
+		[DataRow("Text.GetType()")]
+		[DataRow("Text.GetType().ToString()")]
+		[DataRow("Text.ToString().GetType()")]
+		[DataRow("LoadFile(\"File.txt\").ToString()")]
+		[DataRow("Eval(\"1+1\").ToString()")]
+		[DataRow("[LoadFile(\"File.txt\")].ToString()")]
+		[DataRow(TargetName + ".Call()")]
+		[DataRow(TargetName + ".Call().ToString()")]
+		public async Task Test_09_Layout_NotPermitted(string Script)
+		{
+			Variables Variables = GetVariables();
+			int NrBefore = Count(Variables);
+
+			ExternalScriptTarget.Calls = 0;
+
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => ExternalScript.CheckLayoutScript(new Expression(Script), Variables));
+
+			Assert.AreEqual(0, ExternalScriptTarget.Calls);
+			Assert.AreEqual(NrBefore, Count(Variables));
+		}
+
+		[TestMethod]
+		public async Task Test_10_Layout_NamesInApplication()
+		{
+			Variables Variables = GetVariables();
+			Expression Exp = new(TargetName + ".Calls");
+
+			await ExternalScript.CheckLayoutScript(Exp, Variables);
+			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(Variables));
+
+			await ExternalScript.CheckLayoutScript(Exp, Variables);     // Checked every time the layout is drawn.
+			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(Variables));
+		}
+
+		/// <summary>
+		/// Object giving access to script.
+		/// </summary>
+		public class ObjectWithScript(Expression Definition)
+		{
+			public Expression Script => Definition;
+			public ScriptNode Function => Definition.Root;
+			public Dictionary<string, object> Names => new() { ["A"] = Definition.Root };
+		}
+
+		private static string LongScript(int NrTerms)
+		{
+			StringBuilder Script = new("1");
+
+			while (--NrTerms > 0)
+				Script.Append("+1");
+
+			return Script.ToString();
+		}
+
 		private static int Count(Variables Variables)
 		{
 			int Result = 0;

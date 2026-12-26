@@ -83,6 +83,8 @@ namespace Waher.Script.Operators.Membership
 			else
 				Instance = null;
 
+			this.Expression?.CheckObject(Instance);
+
 			await this.synchObject.WaitAsync();
 			try
 			{
@@ -153,8 +155,7 @@ namespace Waher.Script.Operators.Membership
 					this.type = T;
 				}
 
-				if (Value is Type)
-					this.Expression?.CheckTypeMember(T, (MemberInfo)this.property ?? (MemberInfo)this.field ?? this._event);
+				this.Expression?.CheckTypeMember(Instance, T, (MemberInfo)this.property ?? (MemberInfo)this.field ?? this._event);
 
 				object Result = null;
 
@@ -169,6 +170,7 @@ namespace Waher.Script.Operators.Membership
 						Result = this.property;
 					}
 
+					this.Expression?.CheckMemberValue(Instance, Result);
 					return Expression.Encapsulate(Result);
 				}
 				else if (!(this.field is null))
@@ -182,6 +184,7 @@ namespace Waher.Script.Operators.Membership
 						Result = this.field;
 					}
 
+					this.Expression?.CheckMemberValue(Instance, Result);
 					return Expression.Encapsulate(Result);
 				}
 				else if (!(this._event is null))
@@ -253,7 +256,9 @@ namespace Waher.Script.Operators.Membership
 			else
 				Instance = null;
 
-			Expression TypeCheck = Value is Type ? Node?.Expression : null;
+			object Result;
+
+			Node?.Expression?.CheckObject(Instance);
 
 			PropertyInfo Property = T.GetRuntimeProperty(Name);
 			if (!(Property is null))
@@ -263,8 +268,10 @@ namespace Waher.Script.Operators.Membership
 				else if (!Property.GetMethod.IsPublic)
 					throw new ScriptRuntimeException("Property not accessible: " + Name, Node);
 
-				TypeCheck?.CheckTypeMember(T, Property);
-				return Expression.Encapsulate(await WaitPossibleTask(Property.GetValue(Instance, null)));
+				Node?.Expression?.CheckTypeMember(Instance, T, Property);
+				Result = await WaitPossibleTask(Property.GetValue(Instance, null));
+				Node?.Expression?.CheckMemberValue(Instance, Result);
+				return Expression.Encapsulate(Result);
 			}
 
 			FieldInfo Field = T.GetRuntimeField(Name);
@@ -273,14 +280,16 @@ namespace Waher.Script.Operators.Membership
 				if (!Field.IsPublic)
 					throw new ScriptRuntimeException("Field not accessible: " + Name, Node);
 
-				TypeCheck?.CheckTypeMember(T, Field);
-				return Expression.Encapsulate(await WaitPossibleTask(Field.GetValue(Instance)));
+				Node?.Expression?.CheckTypeMember(Instance, T, Field);
+				Result = await WaitPossibleTask(Field.GetValue(Instance));
+				Node?.Expression?.CheckMemberValue(Instance, Result);
+				return Expression.Encapsulate(Result);
 			}
 
 			EventInfo Event = T.GetRuntimeEvent(Name);
 			if (!(Event is null))
 			{
-				TypeCheck?.CheckTypeMember(T, Event);
+				Node?.Expression?.CheckTypeMember(Instance, T, Event);
 				return Expression.Encapsulate(Event);
 			}
 
@@ -318,8 +327,10 @@ namespace Waher.Script.Operators.Membership
 				else
 					Index = new object[] { Expression.ConvertTo(Name, IndexArguments[0].ParameterType, Node) };
 
-				TypeCheck?.CheckTypeMember(T, Property);
-				return Expression.Encapsulate(await WaitPossibleTask(Property.GetValue(Instance, Index)));
+				Node?.Expression?.CheckTypeMember(Instance, T, Property);
+				Result = await WaitPossibleTask(Property.GetValue(Instance, Index));
+				Node?.Expression?.CheckMemberValue(Instance, Result);
+				return Expression.Encapsulate(Result);
 			}
 
 			if (Operand.IsScalar)

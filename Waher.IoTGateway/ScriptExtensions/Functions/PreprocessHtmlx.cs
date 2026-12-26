@@ -54,7 +54,7 @@ namespace Waher.IoTGateway.ScriptExtensions.Functions
 		/// <returns>Function result.</returns>
 		public override async Task<IElement> EvaluateScalarAsync(string Argument, Variables Variables)
 		{
-			Argument = await HtmlxToHtml.Convert(Argument, null, Variables, string.Empty, false);
+			Argument = await HtmlxToHtml.Convert(Argument, null, Variables, string.Empty, false, this.Expression.CheckNestedAsync);
 			return new StringValue(Argument);
         }
 

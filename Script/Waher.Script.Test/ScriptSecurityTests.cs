@@ -10,6 +10,8 @@ using Waher.Script.Exceptions;
 using Waher.Script.Functions.Analytic;
 using Waher.Script.Graphs;
 using Waher.Script.Model;
+using Waher.Script.Objects.Matrices;
+using Waher.Script.Objects.VectorSpaces;
 using Waher.Script.Operators.Assignments;
 using Waher.Script.Operators.Membership;
 
@@ -399,6 +401,293 @@ namespace Waher.Script.Test
 		{
 			Assert.AreEqual(Environment.MachineName, await Expression.EvalAsync("System.Environment.MachineName"));
 			Assert.AreEqual(string.Empty, await Expression.EvalAsync("System.String.Empty"));
+		}
+
+		[TestMethod]
+		[DataRow("F:=O.Script.Root;F(1)", "2")]
+		[DataRow("F:=O.Root;F(1)", "2")]
+		[DataRow("F:=O.('Root');F(1)", "2")]
+		[DataRow("F:=O.Field;F(1)", "2")]
+		[DataRow("F:=O.('Field');F(1)", "2")]
+		[DataRow("F:=O.Async;F(1)", "2")]
+		[DataRow("F:=O[0];F(1)", "2")]
+		[DataRow("F:=O.Array[0];F(1)", "2")]
+		[DataRow("F:=O.Vector[0];F(1)", "2")]
+		[DataRow("F:=O.Matrix[0,0];F(1)", "2")]
+		[DataRow("F:=O.Names.A;F(1)", "2")]
+		[DataRow("F:=O.Names.('A');F(1)", "2")]
+		[DataRow("F:=O.Names['A'];F(1)", "2")]
+		[DataRow("F:=[O,O].Root;G:=F[1];G(1)", "2")]
+		[DataRow("M:=Properties(P);F:=M[1,0];F(1)", "2")]
+		[DataRow("M:=Fields(P);F:=M[1,0];F(1)", "2")]
+		[DataRow("O.Root(1)", "2")]
+		[DataRow("O.Names.A(1)", "2")]
+		[DataRow("F:=null;O.Names.TryGetValue('A',F);F(1)", "2")]
+		[DataRow("{'A':F,'B':S}:=O.Names;F(1)", "2")]
+		[DataRow("{'A':F}:=O.Elements;F(1)", "2")]
+		[DataRow("foreach F in O.List do F(1)", "2")]
+		[DataRow("foreach F in O.Objects do F(1)", "2")]
+		[DataRow("foreach F in O.Set do F(1)", "2")]
+		[DataRow("foreach F in O.Elements.Values do F(1)", "2")]
+		[DataRow("foreach F in O.Named.Values do F(1)", "2")]
+		[DataRow("F:=O.Nested[0][0][0];F(1)", "2")]
+		[DataRow("F:=O.GetRoot();F(1)", "2")]
+		[DataRow("Sort([3,1,2],O.Sorter)[0]", "1")]
+		[DataRow("O.Script.Script", "a->a+1")]
+		[DataRow("F:=x->x;F.NrArguments", "1")]
+		[DataRow("F:=x->x;F.('NrArguments')", "1")]
+		[DataRow("F:=x->x;F.Expression.Script.Length>0", "True")]
+		[DataRow("F:=x->x;Properties(F).Rows>0", "True")]
+		[DataRow("F:=x->x;Fields(F);1", "1")]
+		[DataRow("E:=Parse('a->a+1');E.Script", "a->a+1")]
+		[DataRow("E:=Parse('a->a+1');E.Tag:='B'", "B")]
+		[DataRow("E:=Parse('a->a+1');E.('Tag'):='B'", "B")]
+		[DataRow("try (1).Foo catch Exception.Node.Length>0", "True")]
+		[DataRow("try (1).Foo catch (M:=Properties(Exception);R:=0;for i:=0 to M.Rows-1 do (if M[0,i]='Node' then R:=Properties(M[1,i]).Rows);R>0)", "True")]
+		public async Task Test_22_ScriptInObjects_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(ScriptInObjects()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null;	// Permits everything it is asked about.
+
+			await AssertNotPermitted(Exp, ScriptInObjects());
+		}
+
+		private static async Task AssertNotPermitted(Expression Exp, Variables Variables)
+		{
+			Exception ex = await Assert.ThrowsAsync<Exception>(() => Exp.EvaluateAsync(Variables));
+			Assert.IsInstanceOfType<UnauthorizedAccessException>(ex.GetBaseException());
+		}
+
+		[TestMethod]
+		[DataRow("O.Text", "Hello")]
+		[DataRow("O.Texts[1]", "B")]
+		[DataRow("O.Names['B']", "C")]
+		[DataRow("O.Text.Length", "5")]
+		[DataRow("A:={\"F\":a->a+1};G:=A.F;G(1)", "2")]
+		[DataRow("A:=[a->a+1,a->a+2];G:=A[1];G(1)", "3")]
+		[DataRow("{'F':G}:={'F':a->a+1};G(1)", "2")]
+		[DataRow("F:=null;O.Names.TryGetValue('B',F);F", "C")]
+		[DataRow("Sort([3,1,2],(a,b)->a-b)[0]", "1")]
+		[DataRow("try (1).Foo catch Exception.Message.Length>0", "True")]
+		[DataRow("try (1).Foo catch Properties(Exception).Rows>0", "True")]
+		public async Task Test_23_ScriptInObjects_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync(ScriptInObjects()))?.ToString());
+		}
+
+		[TestMethod]
+		[DataRow("Evaluate('x:=1')")]
+		[DataRow("F:=a->a;F.Expression.NestedScriptCheck:=null;Evaluate('x:=1')")]
+		[DataRow("F:=a->a;F.Expression.('NestedScriptCheck'):=null;Evaluate('x:=1')")]
+		[DataRow("F:=a->a;(F.Expression.NestedScriptCheck:=null) ??? 1;Evaluate('x:=1')")]
+		[DataRow("E:=Parse('a->Evaluate(a)');F:=E.Root;E.NestedScriptCheck:=null;F('x:=1')")]
+		[DataRow("try (1).Foo catch (Exception.Node.Expression.NestedScriptCheck:=null;Evaluate('x:=1'))")]
+		[DataRow("try (1).Foo catch (M:=Properties(Exception);M.Rows);Evaluate('x:=1')")]
+		public async Task Test_24_RemovingTheCheck(string Script)
+		{
+			Variables Variables = [];
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => FindAssignment(Nested, "x")
+			};
+
+			await AssertNotPermitted(Exp, Variables);
+
+			Assert.IsFalse(Variables.ContainsVariable("x"));
+			Assert.IsNotNull(Exp.NestedScriptCheck);
+			Assert.ThrowsExactly<InvalidOperationException>(() => Exp.NestedScriptCheck = null);
+
+			Exp.NestedScriptCheck = (Nested) => null;	// The application can replace the check.
+		}
+
+		[TestMethod]
+		[DataRow("F:=V.F;F(1)")]
+		[DataRow("F:=V['F'];F(1)")]
+		[DataRow("F(1)")]
+		public async Task Test_25_FunctionsOfTheApplication(string Script)
+		{
+			ILambdaExpression Function = (ILambdaExpression)new Expression("a->a+1").Root;
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Variables Variables = new()
+			{
+				["V"] = new Variables()
+				{
+					["F"] = Function
+				}
+			};
+
+			if (Script == "F(1)")
+				Variables["F"] = Function;
+
+			Assert.AreEqual("2", (await Exp.EvaluateAsync(Variables))?.ToString());
+		}
+
+		[TestMethod]
+		[Timeout(60000)]
+		[DataRow("A:=[[1,'b'],['c','d']];A[0,0]:=A;X:={'M':A};X.M;1", "1")]
+		[DataRow("A:=['a','b'];A[0]:=A;X:={'M':A};X.M;1", "1")]
+		[DataRow("A:=['a','b'];B:=['a','b'];A[0]:=B;B[0]:=A;X:={'M':A};X.M;1", "1")]
+		[DataRow("X:={'M':1};A:=[X,X];X.M:=A;{'M':B}:=X;X.M;1", "1")]
+		[DataRow("A:=['a'];foreach i in 1..60 do A:=[A,A,'b'];X:={'M':A};X.M;1", "1")]
+		[DataRow("A:=['a'];foreach i in 1..20000 do A:=[A,'b'];X:={'M':A};X.M;1", "1")]
+		[DataRow("A:=['a','b'];A[0]:='c';X:={'M':A};X.M[0]", "c")]
+		public async Task Test_26_CollectionsInCollections(string Script, string Expected)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null;
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
+		}
+
+		[TestMethod]
+		[DataRow("O.Password", "Secret")]
+		[DataRow("O.('Password')", "Secret")]
+		[DataRow("O.PasswordField", "Secret")]
+		[DataRow("O.('PasswordField')", "Secret")]
+		[DataRow("[O,O].Password[0]", "Secret")]
+		[DataRow("O.Password:='Secret'", "Secret")]
+		[DataRow("O.('Password'):='Secret'", "Secret")]
+		[DataRow("O.PasswordField:='Secret'", "Secret")]
+		[DataRow("O.('PasswordField'):='Secret'", "Secret")]
+		[DataRow("(O.PasswordChanged;1)", "1")]
+		[DataRow("(O.('PasswordChanged');1)", "1")]
+		[DataRow("Properties(O);1", "1")]
+		[DataRow("Fields(O);1", "1")]
+		[DataRow("S.Default.Value", "7")]
+		[DataRow("S.Default:=S;1", "1")]
+		public async Task Test_27_StaticMembersOfObjects_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null;	// Permits everything it is asked about.
+
+			await AssertNotPermitted(Exp, StaticMembers());
+		}
+
+		[TestMethod]
+		[DataRow("O.Name", "Name")]
+		[DataRow("O.('Name')", "Name")]
+		[DataRow("O.Name:='Other';O.Name", "Other")]
+		[DataRow("O.Constant", "5")]
+		[DataRow("O.('Constant')", "5")]
+		[DataRow("S.Value", "7")]
+		[DataRow("S.Zero.Value", "0")]
+		[DataRow("D.MinValue.Year", "1")]
+		[DataRow("Properties(D).Rows>0", "True")]
+		[DataRow("Fields(D).Rows>0", "True")]
+		[DataRow("Count(Properties(System.DateTime))>0", "True")]
+		[DataRow("Count(Fields(System.DateTime))>0", "True")]
+		public async Task Test_28_MembersOfObjects_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
+		}
+
+		private static Variables StaticMembers()
+		{
+			return new Variables()
+			{
+				["O"] = new ObjectWithStaticMembers(),
+				["S"] = new ValueWithStaticMembers(7),
+				["D"] = DateTime.Today
+			};
+		}
+
+		/// <summary>
+		/// Object of a type with static members.
+		/// </summary>
+		public class ObjectWithStaticMembers
+		{
+			public const int Constant = 5;
+			public static string PasswordField = "Secret";
+
+			public static string Password { get; set; } = "Secret";
+			public static event EventHandler PasswordChanged;
+
+			public string Name { get; set; } = "Name";
+
+			public static void RaisePasswordChanged() => PasswordChanged?.Invoke(null, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Value of a type with static members.
+		/// </summary>
+		public readonly struct ValueWithStaticMembers(int Value)
+		{
+			public static readonly ValueWithStaticMembers Zero = new(0);
+
+			public static ValueWithStaticMembers Default { get; set; } = new(7);
+
+			public int Value { get; } = Value;
+		}
+
+		private static Variables ScriptInObjects()
+		{
+			Expression Function = new("a->a+1");
+
+			return new Variables()
+			{
+				["O"] = new ObjectWithScript(Function, new Expression("(a,b)->a-b")),
+				["P"] = new ObjectWithScriptFirst(Function)
+			};
+		}
+
+		/// <summary>
+		/// Object providing script in different ways.
+		/// </summary>
+		public class ObjectWithScript(Expression Function, Expression SortFunction)
+		{
+			public ILambdaExpression Field = (ILambdaExpression)Function.Root;
+
+			public Expression Script => Function;
+			public ScriptNode Root => Function.Root;
+			public ScriptNode Sorter => SortFunction.Root;
+			public Task<ILambdaExpression> Async => Task.FromResult((ILambdaExpression)Function.Root);
+			public ScriptNode[] Array => [Function.Root];
+			public IElement Vector => new ObjectVector((IElement)Function.Root);
+			public IElement Matrix => new ObjectMatrix(1, 1, [(IElement)Function.Root]);
+			public Dictionary<string, object> Names => new() { ["A"] = Function.Root, ["B"] = "C" };
+			public Dictionary<string, IElement> Elements => new() { ["A"] = (IElement)Function.Root };
+			public Dictionary<string, object> Named => new() { ["A"] = Function.Root };
+			public List<ILambdaExpression> List => [(ILambdaExpression)Function.Root];
+			public List<object> Objects => [Function.Root];
+			public HashSet<object> Set => [Function.Root];
+			public object[] Nested => [new object[] { new List<object>() { Function.Root } }];
+			public string Text => "Hello";
+			public string[] Texts => ["A", "B"];
+			public ScriptNode this[int Index] => Index == 0 ? Function.Root : null;
+			public ScriptNode GetRoot() => Function.Root;
+		}
+
+		/// <summary>
+		/// Object providing script as its first property, and its first field.
+		/// </summary>
+		public class ObjectWithScriptFirst(Expression Function)
+		{
+			public ILambdaExpression Field = (ILambdaExpression)Function.Root;
+
+			public ScriptNode Root => Function.Root;
 		}
 
 		private static ScriptNode FindCall(Expression Expression)

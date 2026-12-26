@@ -221,30 +221,22 @@ namespace Waher.Networking.HTTP.JsonRpc
 							}
 							else
 							{
+								int Index = 0;
+
 								Parameters = new object?[c];
 
 								for (i = 0; i < c; i++)
 								{
-									object? Value = this.ParametersArray.GetValue(i);
 									ProtectedMethodArgumentInfo ArgumentInfo = this.MethodInfo.Arguments[i];
-									Type ExpectedType = ArgumentInfo.Parameter.ParameterType;
-									Type ParameterType = Value?.GetType() ?? typeof(object);
+									if (ArgumentInfo.IsSpecialArgument)
+										continue;
 
-									if (ParameterType == ExpectedType)
-										Parameters[i] = Value;
-									else if (Expression.TryConvert(Value, ExpectedType, true, out object Converted))
-										Parameters[i] = Converted;
-									else if (ArgumentInfo.HasDefaultValue &&
-										Value is Dictionary<string, object?> Dictionary &&
-										Dictionary.Count == 0)
+									object? Value = this.ParametersArray.GetValue(Index++);
+
+									if (!ArgumentInfo.TryConvert(Value, Index.ToString(),
+										out Parameters[i], out string? Reason))
 									{
-										Parameters[i] = ArgumentInfo.DefaultValue;
-									}
-									else
-									{
-										this.SetError(-32602, "Parameter " + (i + 1).ToString() +
-											" has incorrect type: " + ParameterType.FullName +
-											", Expected: " + ExpectedType.FullName,
+										this.SetError(-32602, Reason,
 											BadRequestException.Code, BadRequestException.StatusMessage);
 										break;
 									}

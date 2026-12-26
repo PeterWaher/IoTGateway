@@ -83,6 +83,7 @@ namespace Waher.Networking.HTTP.Mcp
 		private readonly string markdownDescription;
 		private readonly bool hasScopes;
 		private readonly bool hasSnifferSet;
+		private Icons icons;
 		private bool hasPrompts;
 		private bool hasTools;
 		private bool requiresAuthentication;
@@ -250,18 +251,11 @@ namespace Waher.Networking.HTTP.Mcp
 			this.description = Description;
 			this.markdownDescription = MarkdownDescription;
 			this.Version = Version;
-			this.Icons = new Icons(Icons);
+			this.icons = new Icons(Icons);
 			this.WebSiteUri = WebSiteUri;
 			this.Instructions = Instructions;
 			this.snifferSet = SnifferSet;
 			this.hasSnifferSet = !(SnifferSet is null);
-
-			if (this.Icons.Empty)
-			{
-				Icon[] DefaultIcons = GetDefaultIcons();
-				if (DefaultIcons.Length > 0)
-					this.Icons = new Icons(DefaultIcons);
-			}
 
 			if (ScopeRoots is null)
 			{
@@ -282,7 +276,7 @@ namespace Waher.Networking.HTTP.Mcp
 			this.promptScopes = new string[c];
 			this.resourceScopes = new string[c];
 			this.scopesSupported = new string[c * 3];
-			this.requiresAuthentication = this.ResourcesRequireAuthentication;
+			this.requiresAuthentication = this.ResourcesRequireAuthentication || this.hasScopes;
 
 			for (i = j = 0; i < c; i++)
 			{
@@ -349,7 +343,22 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <summary>
 		/// Icons of server.
 		/// </summary>
-		public Icons Icons { get; }
+		public Icons Icons
+		{
+			get
+			{
+				if (this.icons.Empty)
+				{
+					// Default icons can become available after the server has been created.
+
+					Icon[] DefaultIcons = GetDefaultIcons();
+					if (DefaultIcons.Length > 0)
+						this.icons = new Icons(DefaultIcons);
+				}
+
+				return this.icons;
+			}
+		}
 
 		/// <summary>
 		/// Website URI of server.
@@ -359,7 +368,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <summary>
 		/// Instructions for server.
 		/// </summary>
-		public string Instructions { get; }
+		public virtual string Instructions { get; }
 
 		/// <summary>
 		/// If the DELETE method is allowed.
@@ -938,12 +947,14 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
-		/// Registers a MCP Server tool.
+		/// Registers a MCP Server tool, without notifying clients.
 		/// </summary>
 		/// <param name="Method">Method to call when tool is invoked.</param>
 		/// <param name="Attributes">Attributes associated with tool</param>
-		private void RegisterToolNoNotification(IProtectedMethodInfo Method, McpServerToolAttribute Attributes)
+		internal void RegisterToolNoNotification(IProtectedMethodInfo Method, McpServerToolAttribute Attributes)
 		{
+			Tool Tool = new Tool(Method, Attributes, Attributes.MetaData);
+
 			lock (this.tools)
 			{
 				Tool? First = null;
@@ -958,19 +969,33 @@ namespace Waher.Networking.HTTP.Mcp
 					Suffix = "_" + i.ToString();
 				}
 
-				Tool Tool = new Tool(Method, Attributes);
 				this.tools[Name + Suffix] = Tool;
 
 				if (!string.IsNullOrEmpty(Suffix))
 				{
+					Tool.Rename(Name + Suffix);
+
 					Log.Warning("Duplicate tool name: " + Name + ". Renamed to: " + Name + Suffix,
 						new KeyValuePair<string, object>("First", First?.FullName ?? string.Empty),
 						new KeyValuePair<string, object>("Duplicate", Tool.FullName));
 				}
 
-				this.requiresAuthentication |= Tool.RequiresAuthentication;
+				this.requiresAuthentication |= Tool.RequiresAuthentication || HasScopes(Method);
 				this.hasTools = true;
 			}
+
+			if (!(this.FirstServer is null))
+				this.AddAuthenticationMechanisms(Tool);
+		}
+
+		/// <summary>
+		/// If a method belongs to an MCP server that requires scopes.
+		/// </summary>
+		/// <param name="Method">Method of a tool or prompt.</param>
+		/// <returns>If the MCP server hosting the method requires scopes.</returns>
+		private static bool HasScopes(IProtectedMethodInfo Method)
+		{
+			return Method.WebService is HttpMcpServerResource Host && Host.hasScopes;
 		}
 
 		/// <summary>
@@ -981,12 +1006,32 @@ namespace Waher.Networking.HTTP.Mcp
 		public Task RegisterTool(IProtectedMethodInfo Method, McpServerToolAttribute Attributes)
 		{
 			this.RegisterToolNoNotification(Method, Attributes);
+			return this.ToolsUpdated();
+		}
 
-			Dictionary<string, object?> Notification = new Dictionary<string, object?>()
+		/// <summary>
+		/// Notifies clients with open event subscriptions, that the list of tools has changed.
+		/// </summary>
+		public Task ToolsUpdated()
+		{
+			return this.SendListChanged("notifications/tools/list_changed");
+		}
+
+		/// <summary>
+		/// Notifies clients with open event subscriptions, that the list of prompts has changed.
+		/// </summary>
+		public Task PromptsUpdated()
+		{
+			return this.SendListChanged("notifications/prompts/list_changed");
+		}
+
+		private Task SendListChanged(string Method)
+		{
+			string Notification = JSON.Encode(new Dictionary<string, object?>()
 			{
 				{ "jsonrpc", "2.0" },
-				{ "method", "notifications/tools/list_changed" }
-			};
+				{ "method", Method }
+			}, false);
 
 			return this.SendNotification(
 				Session =>
@@ -995,11 +1040,46 @@ namespace Waher.Networking.HTTP.Mcp
 						return false;
 
 					if (this.hasSnifferSet)
-						McpSession.TransmitText(JSON.Encode(Notification, false));
+						McpSession.TransmitText(Notification);
 
 					return true;
 				},
 				Notification);
+		}
+
+		/// <summary>
+		/// Removes tools and prompts that belong to another MCP server, without notifying 
+		/// clients.
+		/// </summary>
+		/// <param name="Host">MCP server hosting the tools and prompts.</param>
+		internal void RemoveToolsAndPromptsNoNotification(HttpMcpServerResource Host)
+		{
+			lock (this.tools)
+			{
+				Remove(this.tools, Host);
+				this.hasTools = this.tools.Count > 0;
+			}
+
+			lock (this.prompts)
+			{
+				Remove(this.prompts, Host);
+				this.hasPrompts = this.prompts.Count > 0;
+			}
+		}
+
+		private static void Remove<T>(SortedDictionary<string, T> Methods, HttpMcpServerResource Host)
+			where T : ProtectedMethod
+		{
+			ChunkedList<string> Names = new ChunkedList<string>();
+
+			foreach (KeyValuePair<string, T> P in Methods)
+			{
+				if (P.Value.Method.WebService == Host)
+					Names.Add(P.Key);
+			}
+
+			foreach (string Name in Names)
+				Methods.Remove(Name);
 		}
 
 		/// <summary>
@@ -1017,12 +1097,14 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
-		/// Registers a MCP Server prompt.
+		/// Registers a MCP Server prompt, without notifying clients.
 		/// </summary>
 		/// <param name="Method">Method to call when prompt is invoked.</param>
 		/// <param name="Attributes">Attributes associated with prompt</param>
-		private void RegisterPromptNoNotification(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes)
+		internal void RegisterPromptNoNotification(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes)
 		{
+			Prompt Prompt = new Prompt(Method, Attributes, Attributes.MetaData);
+
 			lock (this.prompts)
 			{
 				Prompt? First = null;
@@ -1037,19 +1119,23 @@ namespace Waher.Networking.HTTP.Mcp
 					Suffix = "_" + i.ToString();
 				}
 
-				Prompt Prompt = new Prompt(Method, Attributes);
 				this.prompts[Name + Suffix] = Prompt;
 
 				if (!string.IsNullOrEmpty(Suffix))
 				{
+					Prompt.Rename(Name + Suffix);
+
 					Log.Warning("Duplicate prompt name: " + Name + ". Renamed to: " + Name + Suffix,
 						new KeyValuePair<string, object>("First", First?.FullName ?? string.Empty),
 						new KeyValuePair<string, object>("Duplicate", Prompt.FullName));
 				}
 
-				this.requiresAuthentication |= Prompt.RequiresAuthentication;
+				this.requiresAuthentication |= Prompt.RequiresAuthentication || HasScopes(Method);
 				this.hasPrompts = true;
 			}
+
+			if (!(this.FirstServer is null))
+				this.AddAuthenticationMechanisms(Prompt);
 		}
 
 		/// <summary>
@@ -1060,25 +1146,7 @@ namespace Waher.Networking.HTTP.Mcp
 		public Task RegisterPrompt(IProtectedMethodInfo Method, McpServerPromptAttribute Attributes)
 		{
 			this.RegisterPromptNoNotification(Method, Attributes);
-
-			Dictionary<string, object?> Notification = new Dictionary<string, object?>()
-			{
-				{ "jsonrpc", "2.0" },
-				{ "method", "notifications/prompts/list_changed" }
-			};
-
-			return this.SendNotification(
-				Session =>
-				{
-					if (!(Session is Session McpSession))
-						return false;
-
-					if (this.hasSnifferSet)
-						McpSession.TransmitText(JSON.Encode(Notification, false));
-
-					return true;
-				},
-				Notification);
+			return this.PromptsUpdated();
 		}
 
 		/// <summary>
@@ -1113,7 +1181,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <summary>
 		/// Description
 		/// </summary>
-		public string Description => this.description;
+		public virtual string Description => this.description;
 
 		/// <summary>
 		/// Markdown description of web service.
@@ -1272,7 +1340,7 @@ namespace Waher.Networking.HTTP.Mcp
 				};
 			}
 
-			string? WebSite = this.WebSiteUri?.ToString();
+			string? WebSite = this.WebSiteUri?.OriginalString;
 			if (string.IsNullOrEmpty(WebSite))
 				WebSite = Call.GetBaseUrl();
 
@@ -1285,7 +1353,7 @@ namespace Waher.Networking.HTTP.Mcp
 						{ "name", this.Name },
 						{ "title", this.title },
 						{ "version", this.Version },
-						{ "description", this.description },
+						{ "description", this.Description },
 						{ "icons", this.Icons.ToJson() },
 						{ "websiteUrl", WebSite }
 					}
@@ -1320,6 +1388,67 @@ namespace Waher.Networking.HTTP.Mcp
 				this.ResourceName, Call.RemoteEndPoint, "McpInitialized");
 
 			await Call.SendResponse(202, "Accepted");
+		}
+
+		/// <summary>
+		/// Notification that the client is no longer interested in the response to a request.
+		/// </summary>
+		/// <param name="Call">JSON-RPC request object.</param>
+		/// <param name="RequestId">ID of the request.</param>
+		/// <param name="Reason">Reason for cancelling the request.</param>
+		[JsonRpcMethod]
+		[JsonRpcDocumentation("Notification that the client is no longer interested in the " +
+			"response to a request. A request that is being processed is not interrupted.")]
+		[JsonRpcDocName("notifications/cancelled")]
+		protected Task Notifications_Cancelled(IJsonRpcCall Call,
+
+			[JsonRpcDocumentation("ID of the request.")]
+			object? RequestId = null,
+
+			[JsonRpcDocumentation("Reason for cancelling the request.")]
+			string? Reason = null)
+		{
+			return this.AcceptNotification(Call, "Cancelled(" + 
+				(RequestId?.ToString() ?? string.Empty) + "," + Reason + ")");
+		}
+
+		/// <summary>
+		/// Notification that the list of roots of the client has changed.
+		/// </summary>
+		/// <param name="Call">JSON-RPC request object.</param>
+		[JsonRpcMethod]
+		[JsonRpcDocumentation("Notification that the list of roots of the client has " +
+			"changed. The server does not use the roots of clients.")]
+		[JsonRpcDocName("notifications/roots/list_changed")]
+		protected Task Notifications_Roots_List_Changed(IJsonRpcCall Call)
+		{
+			return this.AcceptNotification(Call, "RootsListChanged()");
+		}
+
+		private async Task AcceptNotification(IJsonRpcCall Call, string Description)
+		{
+			Session? Session = await this.TryGetMcpSession(Call);
+			if (Session is null)
+				return;
+
+			if (this.hasSnifferSet)
+				Session.ReceiveText(this.Name + "." + Description);
+
+			await Call.SendResponse(202, "Accepted");
+		}
+
+		/// <summary>
+		/// MCP ping method. Can be called by the client at any time, to check that the server 
+		/// responds.
+		/// </summary>
+		/// <returns>Empty object.</returns>
+		[JsonRpcMethod]
+		[JsonRpcDocumentation("Checks that the server responds. Can be called at any time.")]
+		[JsonRpcDocName("ping")]
+		[return: JsonRpcDocumentation("Empty object.")]
+		protected Dictionary<string, object?> Ping()
+		{
+			return new Dictionary<string, object?>();
 		}
 
 		/// <summary>
@@ -1441,7 +1570,7 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				if (!int.TryParse(Cursor, out Offset) || Offset < 0)
 				{
-					if (!this.hasSnifferSet)
+					if (this.hasSnifferSet)
 						Session.Error("Invalid cursor: " + Cursor);
 
 					await Call.SendResponse(new BadRequestException("Invalid cursor."));
@@ -1458,10 +1587,7 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				foreach (Tool Tool in this.tools.Values)
 				{
-					if (!Tool.IsAuthorized(User))
-						continue;
-
-					if (!this.CheckScopes(User, this.toolScopes, out _))
+					if (!this.IsAuthorized(Tool, User, out _))
 						continue;
 
 					if (MaxCount <= 0)
@@ -1515,6 +1641,78 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
+		/// Checks if a user is permitted to use a tool.
+		/// </summary>
+		/// <param name="Tool">Tool</param>
+		/// <param name="User">User, if authenticated.</param>
+		/// <param name="MissingPrivilege">Missing privilege, if any.</param>
+		/// <returns>If the user is permitted to use the tool.</returns>
+		private bool IsAuthorized(Tool Tool, IUser? User, out string? MissingPrivilege)
+		{
+			if (!Tool.IsAuthorized(User, out MissingPrivilege) ||
+				!this.CheckScopes(User, this.toolScopes, out MissingPrivilege))
+			{
+				return false;
+			}
+
+			// Tools of joined servers need the same privileges as on their own server.
+
+			return !(Tool.Method.WebService is HttpMcpServerResource Host) || Host == this ||
+				Host.CheckScopes(User, Host.toolScopes, out MissingPrivilege);
+		}
+
+		/// <summary>
+		/// Checks if a user is permitted to use a prompt.
+		/// </summary>
+		/// <param name="Prompt">Prompt</param>
+		/// <param name="User">User, if authenticated.</param>
+		/// <param name="MissingPrivilege">Missing privilege, if any.</param>
+		/// <returns>If the user is permitted to use the prompt.</returns>
+		private bool IsAuthorized(Prompt Prompt, IUser? User, out string? MissingPrivilege)
+		{
+			if (!Prompt.IsAuthorized(User, out MissingPrivilege) ||
+				!this.CheckScopes(User, this.promptScopes, out MissingPrivilege))
+			{
+				return false;
+			}
+
+			// Prompts of joined servers need the same privileges as on their own server.
+
+			return !(Prompt.Method.WebService is HttpMcpServerResource Host) || Host == this ||
+				Host.CheckScopes(User, Host.promptScopes, out MissingPrivilege);
+		}
+
+		/// <summary>
+		/// Checks if a user has the scope privileges required to use the resources of the
+		/// server.
+		/// </summary>
+		/// <param name="User">User, if authenticated.</param>
+		/// <returns>If the user is permitted to use resources.</returns>
+		internal bool HasResourceScopes(IUser? User)
+		{
+			return this.CheckScopes(User, this.resourceScopes, out _);
+		}
+
+		/// <summary>
+		/// Gets the message that describes an exception to the client.
+		/// </summary>
+		/// <param name="ex">Exception that has been thrown.</param>
+		/// <returns>Message</returns>
+		private static async Task<string> GetErrorMessage(Exception ex)
+		{
+			ex = Log.UnnestException(ex);
+
+			if (ex is HttpException HttpException &&
+				await HttpException.GetContentObjectAsync() is string Details &&
+				!string.IsNullOrEmpty(Details))
+			{
+				return ex.Message + ": " + Details;
+			}
+
+			return ex.Message;
+		}
+
+		/// <summary>
 		/// Gets the authenticated user in the MCP session.
 		/// </summary>
 		/// <param name="Call">JSON-RPC call object.</param>
@@ -1562,7 +1760,7 @@ namespace Waher.Networking.HTTP.Mcp
 			string Name,
 
 			[JsonRpcDocumentation("Arguments for the tool.")]
-			Dictionary<string, object?> Arguments,
+			Dictionary<string, object?>? Arguments = null,
 
 			[JsonRpcDocumentation("If specified, the caller is requesting task-augmented " +
 				"execution for this request. The request will return a `CreateTaskResult` " +
@@ -1582,6 +1780,8 @@ namespace Waher.Networking.HTTP.Mcp
 			IUser? User = await this.GetAuthenticatedUser(Call, Session);
 			if (Call.ResponseSent)
 				return null;
+
+			Arguments ??= new Dictionary<string, object?>();
 
 			if (this.hasSnifferSet)
 			{
@@ -1615,7 +1815,15 @@ namespace Waher.Networking.HTTP.Mcp
 
 			try
 			{
-				if (!this.tools.TryGetValue(Name, out Tool? Tool))
+				Tool? Tool;
+				bool Found;
+
+				lock (this.tools)
+				{
+					Found = this.tools.TryGetValue(Name, out Tool);
+				}
+
+				if (!Found)
 				{
 					if (this.hasSnifferSet)
 						Session.Error("Tool not found: " + Name);
@@ -1624,8 +1832,7 @@ namespace Waher.Networking.HTTP.Mcp
 					return null;
 				}
 
-				if (!Tool.IsAuthorized(User, out string? MissingPrivilege) ||
-					!this.CheckScopes(User, this.toolScopes, out MissingPrivilege))
+				if (!this.IsAuthorized(Tool!, User, out string? MissingPrivilege))
 				{
 					if (this.hasSnifferSet)
 						Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
@@ -1640,10 +1847,11 @@ namespace Waher.Networking.HTTP.Mcp
 
 				Dictionary<string, object?>? MetaData = _Meta as Dictionary<string, object?>;
 
-				if (Tool.TryBuildRequest(Id, Arguments, Call, MetaData,
+				if (Tool!.TryBuildRequest(Id, Arguments, Call, MetaData,
 					out string? Reason, out object?[]? Arguments2))
 				{
-					ToolResult = await Tool.Method.Execute(this, Arguments2);
+					// Tools of joined servers are executed by the server hosting them.
+					ToolResult = await Tool.Method.Execute(Tool.Method.WebService ?? this, Arguments2);
 				}
 				else
 				{
@@ -1659,7 +1867,7 @@ namespace Waher.Networking.HTTP.Mcp
 				if (this.hasSnifferSet)
 					Session.Exception(ex);
 
-				ToolResult = Log.UnnestException(ex).Message;
+				ToolResult = await GetErrorMessage(ex);
 				Result["isError"] = true;
 			}
 
@@ -1793,7 +2001,7 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				if (!int.TryParse(Cursor, out Offset) || Offset < 0)
 				{
-					if (!this.hasSnifferSet)
+					if (this.hasSnifferSet)
 						Session.Error("Invalid cursor: " + Cursor);
 
 					await Call.SendResponse(new BadRequestException("Invalid cursor."));
@@ -1810,10 +2018,7 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				foreach (Prompt Prompt in this.prompts.Values)
 				{
-					if (!Prompt.IsAuthorized(User))
-						continue;
-
-					if (!this.CheckScopes(User, this.promptScopes, out _))
+					if (!this.IsAuthorized(Prompt, User, out _))
 						continue;
 
 					if (MaxCount <= 0)
@@ -1869,7 +2074,7 @@ namespace Waher.Networking.HTTP.Mcp
 			string Name,
 
 			[JsonRpcDocumentation("Arguments for the prompt.")]
-			Dictionary<string, object?> Arguments,
+			Dictionary<string, object?>? Arguments = null,
 
 			[JsonRpcMetaDataArgument]
 			[JsonRpcDocumentation("Associated meta-data, if available.")]
@@ -1882,6 +2087,8 @@ namespace Waher.Networking.HTTP.Mcp
 			IUser? User = await this.GetAuthenticatedUser(Call, Session);
 			if (Call.ResponseSent)
 				return null;
+
+			Arguments ??= new Dictionary<string, object?>();
 
 			if (this.hasSnifferSet)
 			{
@@ -1909,7 +2116,15 @@ namespace Waher.Networking.HTTP.Mcp
 
 			try
 			{
-				if (!this.prompts.TryGetValue(Name, out Prompt? Prompt))
+				Prompt? Prompt;
+				bool Found;
+
+				lock (this.prompts)
+				{
+					Found = this.prompts.TryGetValue(Name, out Prompt);
+				}
+
+				if (!Found)
 				{
 					if (this.hasSnifferSet)
 						Session.Error("Prompt not found: " + Name);
@@ -1918,8 +2133,7 @@ namespace Waher.Networking.HTTP.Mcp
 					return null;
 				}
 
-				if (!Prompt.IsAuthorized(User, out string? MissingPrivilege) ||
-					!this.CheckScopes(User, this.promptScopes, out MissingPrivilege))
+				if (!this.IsAuthorized(Prompt!, User, out string? MissingPrivilege))
 				{
 					if (this.hasSnifferSet)
 						Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
@@ -1934,10 +2148,11 @@ namespace Waher.Networking.HTTP.Mcp
 
 				Dictionary<string, object?>? MetaData = _Meta as Dictionary<string, object?>;
 
-				if (Prompt.TryBuildRequest(Id, Arguments, Call, MetaData,
+				if (Prompt!.TryBuildRequest(Id, Arguments, Call, MetaData,
 					out string? Reason, out object?[]? Arguments2))
 				{
-					PromptResult = await Prompt.Method.Execute(this, Arguments2);
+					// Prompts of joined servers are executed by the server hosting them.
+					PromptResult = await Prompt.Method.Execute(Prompt.Method.WebService ?? this, Arguments2);
 				}
 				else
 				{
@@ -1955,7 +2170,7 @@ namespace Waher.Networking.HTTP.Mcp
 				if (this.hasSnifferSet)
 					Session.Exception(ex);
 
-				PromptResult = Log.UnnestException(ex).Message;
+				PromptResult = await GetErrorMessage(ex);
 				Result["isError"] = true;
 			}
 
@@ -2082,7 +2297,7 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				if (!int.TryParse(Cursor, out Offset) || Offset < 0)
 				{
-					if (!this.hasSnifferSet)
+					if (this.hasSnifferSet)
 						Session.Error("Invalid cursor: " + Cursor);
 
 					await Call.SendResponse(new BadRequestException("Invalid cursor."));
@@ -2592,7 +2807,7 @@ namespace Waher.Networking.HTTP.Mcp
 					Values.Append("* `\"");
 					Values.Append(TypedAttribute.Value.ToString());
 					Values.Append("\"` - ");
-					Values.AppendLine(TypedAttribute.Title);
+					Values.AppendLine(MarkdownDocument.Encode(TypedAttribute.Title ?? string.Empty));
 				}
 			}
 
@@ -2639,7 +2854,7 @@ namespace Waher.Networking.HTTP.Mcp
 				Values.Append("* `\"");
 				Values.Append(Attribute.Value.ToString());
 				Values.Append("\"` - ");
-				Values.AppendLine(Attribute.Title);
+				Values.AppendLine(MarkdownDocument.Encode(Attribute.Title ?? string.Empty));
 			}
 
 			if (!(Values is null))
@@ -2714,6 +2929,33 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
+		/// If a user must be authenticated to call a method.
+		/// </summary>
+		/// <param name="Method">Protected method.</param>
+		/// <returns>If authentication is required.</returns>
+		protected override bool MethodRequiresAuthentication(ProtectedMethod Method)
+		{
+			if (Method is Tool || Method is Prompt)
+				return this.requiresAuthentication;
+
+			switch (Method.Name)
+			{
+				case "tools/list":
+				case "tools/call":
+				case "prompts/list":
+				case "prompts/get":
+				case "resources/list":
+				case "resources/read":
+				case "resources/subscribe":
+				case "resources/unsubscribe":
+					return this.requiresAuthentication;
+
+				default:
+					return base.MethodRequiresAuthentication(Method);
+			}
+		}
+
+		/// <summary>
 		/// Generates documentation for MCP Server tools.
 		/// </summary>
 		/// <param name="Notes">List of notes for the Markdown table.</param>
@@ -2746,7 +2988,7 @@ namespace Waher.Networking.HTTP.Mcp
 				Markdown.AppendLine("<section>");
 				Markdown.AppendLine();
 				Markdown.Append("### ");
-				Markdown.AppendLine(Tool.Title);
+				Markdown.AppendLine(MarkdownDocument.Encode(Tool.Title));
 				Markdown.AppendLine();
 
 				Markdown.AppendLine(MarkdownDocument.Encode(Tool.Description));
@@ -2807,7 +3049,7 @@ namespace Waher.Networking.HTTP.Mcp
 				Markdown.AppendLine("<section>");
 				Markdown.AppendLine();
 				Markdown.Append("### ");
-				Markdown.AppendLine(Prompt.Title);
+				Markdown.AppendLine(MarkdownDocument.Encode(Prompt.Title));
 				Markdown.AppendLine();
 
 				Markdown.AppendLine(MarkdownDocument.Encode(Prompt.Description));
@@ -2946,6 +3188,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			if (UrlMode)
 			{
+				HttpMcpServerResource Receiver = this.GetReceivingService(Call) as HttpMcpServerResource ?? this;
 				string Url = Call.GetBaseUrl() + "/" + Request.Id;
 
 				ElicitationRequest["elicitationId"] = Request.Id;
@@ -2964,7 +3207,7 @@ namespace Waher.Networking.HTTP.Mcp
 						}
 					};
 
-					await this.SendNotification(
+					await Receiver.SendNotification(
 						Session2 =>
 						{
 							if (Session.SessionId != Session2?.SessionId)
@@ -3033,6 +3276,8 @@ namespace Waher.Networking.HTTP.Mcp
 				},
 				Call);
 
+			HttpMcpServerResource Receiver = this.GetReceivingService(Call) as HttpMcpServerResource ?? this;
+
 			async Task Completed(object _, EventArgs e)
 			{
 				Dictionary<string, object?> Notification = new Dictionary<string, object?>()
@@ -3046,7 +3291,7 @@ namespace Waher.Networking.HTTP.Mcp
 					}
 				};
 
-				await this.SendNotification(
+				await Receiver.SendNotification(
 					Session2 =>
 					{
 						if (Session.SessionId != Session2?.SessionId)
@@ -3206,7 +3451,7 @@ namespace Waher.Networking.HTTP.Mcp
 				Decoders = InternetContent.Decoders;
 
 			if ((Decoders?.Length ?? 0) == 0)
-				return false;
+				return null;
 
 			foreach (IContentDecoder Decoder in Decoders!)
 			{

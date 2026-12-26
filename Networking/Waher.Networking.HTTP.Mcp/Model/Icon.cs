@@ -124,7 +124,7 @@ namespace Waher.Networking.HTTP.Mcp.Model
 			Dictionary<string, object?> Result = new Dictionary<string, object?>();
 
 			if (!(this.Source is null))
-				Result["src"] = this.Source.ToString();
+				Result["src"] = this.Source.OriginalString;
 
 			if (!string.IsNullOrEmpty(this.MimeType))
 				Result["mimeType"] = this.MimeType;

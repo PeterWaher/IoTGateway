@@ -31,6 +31,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		private const int MaxDescribedObjects = 1000;
 
 		private Icons? icons = null;
+		private string? newName = null;
 
 		/// <summary>
 		/// Contains information about an MCP Server Tool
@@ -81,6 +82,12 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// Attributes associated with tool.
 		/// </summary>
 		public McpServerToolAttribute Attributes { get; }
+
+		/// <summary>
+		/// Name clients use when calling the tool. It differs from the name of the method, 
+		/// if the MCP server has other tools with the same name.
+		/// </summary>
+		public string McpName => this.newName ?? this.Method.Name;
 
 		/// <summary>
 		/// A human-readable title for the tool.
@@ -143,24 +150,34 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		public bool HasStructuredReturnValue { get; }
 
 		/// <summary>
+		/// Gives the tool a new name.
+		/// </summary>
+		/// <param name="Name">New name.</param>
+		internal void Rename(string Name)
+		{
+			this.newName = Name;
+			this.Name = Name;
+		}
+
+		/// <summary>
 		/// Converts object to a generic representation.
 		/// </summary>
 		/// <param name="Resource">MCP Server reference.</param>
 		/// <returns>Generic representation.</returns>
 		public async Task<Dictionary<string, object?>> ToJson(HttpMcpServerResource Resource)
 		{
-			this.icons ??= await GetIcons(Resource, this.IconsMethod);
+			this.icons ??= await GetIcons(this.Method.WebService as HttpMcpServerResource ?? Resource, this.IconsMethod);
 
 			Dictionary<string, object?> Annotations = new Dictionary<string, object?>()
 			{
-				{ "readOnlyHint", this.CanModifyEnvironment },
+				{ "readOnlyHint", !this.CanModifyEnvironment },
 				{ "destructiveHint", this.CanDestroyEnvironment },
 				{ "idempotentHint", this.Idempotent },
 				{ "openWorldHint", this.OpenWorldAccess }
 			};
 			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
-				{ "name", this.Method.Name },
+				{ "name", this.McpName },
 				{ "execution", new Dictionary<string,object>()
 					{
 						{ "taskSupport", "optional" }
@@ -263,6 +280,31 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		}
 
 		/// <summary>
+		/// Checks that the client does not provide the value of an argument that is provided by the server.
+		/// </summary>
+		/// <param name="Method">Method being called.</param>
+		/// <param name="Parameters">Named parameters, provided by the client.</param>
+		/// <param name="Reason">Reason for not accepting the parameters.</param>
+		/// <returns>If the parameters can be accepted.</returns>
+		internal static bool CheckClientParameters(ProtectedMethod Method, Dictionary<string, object?> Parameters,
+			[NotNullWhen(false)] out string? Reason)
+		{
+			if (Method.MetaDataArgument.HasValue)
+			{
+				IProtectedParameterInfo Parameter = Method.Arguments[Method.MetaDataArgument.Value].Parameter;
+
+				if (IsProvidedByServer(Parameter) && Parameters.ContainsKey(Parameter.Name))
+				{
+					Reason = "Invalid parameter name: " + Parameter.Name;
+					return false;
+				}
+			}
+
+			Reason = null;
+			return true;
+		}
+
+		/// <summary>
 		/// Sets arguments that are provided by the server, and not by the client.
 		/// </summary>
 		/// <param name="Method">Method being called.</param>
@@ -334,13 +376,29 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			Type ReturnType, McpParameterAttribute? ParameterInfo,
 			IEnumerable<McpEnumValueAttribute> EnumValues)
 		{
+			object ResultSchema = await GenerateSchema(ReturnType, false, null, ParameterInfo, EnumValues);
 			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
 				{ "type", "object" },
-				{ "result", await GenerateSchema(ReturnType, false, null, ParameterInfo, EnumValues) },
 				{ "title", McpToolResultTitle },
 				{ "description", McpToolResultDescription },
 			};
+
+			// Clients validate results using the properties of the schema. The contents of 
+			// a dictionary is returned as it is. Results of other types are encoded, and can 
+			// contain null values, for instance. The schemas of such types are therefore not 
+			// used for validation, only as information.
+
+			if (ReturnType == typeof(Dictionary<string, object?>) ||
+				ReturnType == typeof(Task<Dictionary<string, object?>>))
+			{
+				Result["properties"] = new Dictionary<string, object?>()
+				{
+					{ "result", ResultSchema }
+				};
+			}
+			else
+				Result["result"] = ResultSchema;
 
 			if (Expression.IsVoid(ReturnType))
 				Result["required"] = Array.Empty<string>();
@@ -658,8 +716,13 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			[NotNullWhen(false)] out string? Reason,
 			[NotNullWhen(true)] out object?[]? Arguments)
 		{
-			if (!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
+			Arguments = null;
+
+			if (!CheckClientParameters(this, Parameters, out Reason) ||
+				!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
+			{
 				return false;
+			}
 
 			SetServerArguments(this, Id, Call, MetaData, Arguments);
 

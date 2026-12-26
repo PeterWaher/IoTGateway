@@ -14,6 +14,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 	public class Prompt : ProtectedMethod
 	{
 		private Icons? icons = null;
+		private string? newName = null;
 
 		/// <summary>
 		/// Contains information about an MCP Server Prompt
@@ -34,6 +35,12 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// Attributes associated with prompt.
 		/// </summary>
 		public McpServerPromptAttribute Attributes { get; }
+
+		/// <summary>
+		/// Name clients use when requesting the prompt. It differs from the name of the method, 
+		/// if the MCP server has other prompts with the same name.
+		/// </summary>
+		public string McpName => this.newName ?? this.Method.Name;
 
 		/// <summary>
 		/// A human-readable title for the prompt.
@@ -66,17 +73,27 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		public McpParameterAttribute? ReturnAttributes { get; }
 
 		/// <summary>
+		/// Gives the prompt a new name.
+		/// </summary>
+		/// <param name="Name">New name.</param>
+		internal void Rename(string Name)
+		{
+			this.newName = Name;
+			this.Name = Name;
+		}
+
+		/// <summary>
 		/// Converts object to a generic representation.
 		/// </summary>
 		/// <param name="Resource">MCP Server reference.</param>
 		/// <returns>Generic representation.</returns>
 		public async Task<Dictionary<string, object?>> ToJson(HttpMcpServerResource Resource)
 		{
-			this.icons ??= await Tool.GetIcons(Resource, this.IconsMethod);
+			this.icons ??= await Tool.GetIcons(this.Method.WebService as HttpMcpServerResource ?? Resource, this.IconsMethod);
 
 			Dictionary<string, object?> Result = new Dictionary<string, object?>()
 			{
-				{ "name", this.Method.Name }
+				{ "name", this.McpName }
 			};
 
 			PopulateArguments(this.Method, Result);
@@ -118,7 +135,7 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 				Dictionary<string, object?> PromptArgument = new Dictionary<string, object?>()
 				{
 					{ "name", Parameter.Name },
-					{ "required", !Parameter.HasDefaultValue }
+					{ "required", !Parameter.HasDefaultValue && !Parameter.IsOptional }
 				};
 
 				McpParameterAttribute? Attribute = Parameter.GetCustomAttribute<McpParameterAttribute>();
@@ -149,8 +166,13 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 			[NotNullWhen(false)] out string? Reason,
 			[NotNullWhen(true)] out object?[]? Arguments)
 		{
-			if (!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
+			Arguments = null;
+
+			if (!Tool.CheckClientParameters(this, Parameters, out Reason) ||
+				!this.TryBuildRequest(Id, Parameters, MetaData, out Reason, out Arguments))
+			{
 				return false;
+			}
 
 			Tool.SetServerArguments(this, Id, Call, MetaData, Arguments);
 

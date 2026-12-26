@@ -18,6 +18,7 @@ using Waher.Events.Console;
 using Waher.Mcp.Events;
 using Waher.Mcp.Files;
 using Waher.Mcp.Publish;
+using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.HTTP.OAuth;
@@ -41,6 +42,7 @@ namespace Waher.Networking.HTTP.Test
 		private const string EventLogResource = "/MCP/Events";
 		private const string FilesResource = "/MCP/Files";
 		private const string PublishResource = "/MCP/Publish";
+		private const string JoinedResource = "/MCP";
 		private const string ProtocolVersion = "2025-11-25";
 		private const string TestUserName = "User";
 		private const string TestPassword = "Password";
@@ -1291,6 +1293,137 @@ namespace Waher.Networking.HTTP.Test
 				});
 
 			AssertMcpOperationSucceeded(await ToolTask);
+		}
+
+		[TestMethod]
+		public async Task Test_043_Joined_Server_Tools_And_Prompts()
+		{
+			await using McpConnection Connection = await this.ConnectJoined(this.accessToken);
+
+			AssertMcpOperationSucceeded(await CallTool(Connection, "LogInformational", new Dictionary<string, object>()
+			{
+				{ "Message", "MCP unit test event through joined server." }
+			}));
+
+			Dictionary<string, object> Result = await CallTool(Connection, "CreateTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", "created.txt" },
+				{ "Content", "Created by MCP." },
+				{ "AppendCrLf", false }
+			});
+
+			AssertMcpOperationSucceeded(Result);
+			Assert.AreEqual(BaseUrl + JoinedResource + "/created.txt", GetSingleTextContent(Result));
+			Assert.AreEqual("Created by MCP.", File.ReadAllText(Path.Combine(this.fileStorageRoot, TestUserName, "created.txt")));
+
+			Result = await Connection.CallAsync("prompts/get", new Dictionary<string, object>()
+			{
+				{ "name", "FindSensitiveInformation" },
+				{ "arguments", new Dictionary<string, object>() { { "NrDays", 3 } } }
+			});
+
+			AssertMcpOperationSucceeded(Result);
+			Assert.HasCount(2, RequiredArray(Result, "messages"));
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		public async Task Test_044_Joined_Server_Form_Elicitation()
+		{
+			await using McpConnection Connection = await this.ConnectJoined(this.accessToken);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, false);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			Assert.AreEqual("form", Required<string>(RequiredDictionary(Elicitation, "params"), "mode"));
+
+			await Connection.PostClientResultAsync(Required<object>(Elicitation, "id"),
+				new Dictionary<string, object>()
+				{
+					{ "action", "accept" },
+					{ "content", new Dictionary<string, object>() { { "FileContents", "Edited through joined server." } } }
+				});
+
+			AssertMcpOperationSucceeded(await ToolTask);
+			Assert.AreEqual("Edited through joined server.", this.ReadEditableFile());
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		public async Task Test_045_Joined_Server_Url_Elicitation()
+		{
+			await using McpConnection Connection = await this.ConnectJoined(this.accessToken);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, true);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			Dictionary<string, object> Parameters = RequiredDictionary(Elicitation, "params");
+			string ElicitationId = Required<string>(Parameters, "elicitationId");
+			string Url = Required<string>(Parameters, "url");
+
+			Assert.AreEqual("url", Required<string>(Parameters, "mode"));
+			Assert.AreEqual(BaseUrl + JoinedResource + "/" + ElicitationId, Url);
+
+			HtmlFormResponse Form = await Connection.GetInputFormAsync(Url);
+			Assert.AreEqual(HttpStatusCode.OK, Form.StatusCode, Form.Body);
+
+			await Connection.PostInputFormAsync(Url, ExtractHiddenInput(Form.Body, "_p_"), true,
+				new Dictionary<string, string>() { { "FileContents", "Edited through joined server." } });
+
+			AssertMcpOperationSucceeded(await ToolTask);
+			Assert.AreEqual("Edited through joined server.", this.ReadEditableFile());
+
+			Dictionary<string, object> Complete = await Sse.WaitForMethodAsync("notifications/elicitation/complete");
+			Assert.AreEqual(ElicitationId,
+				Required<object>(RequiredDictionary(Complete, "params"), "elicitationId").ToString());
+		}
+
+		[TestMethod]
+		public async Task Test_046_Joined_Server_Resources()
+		{
+			await using McpConnection Connection = await this.ConnectJoined(this.accessToken);
+			Dictionary<string, object> Result = await Connection.CallAsync("resources/list", []);
+			string Uri = BaseUrl + JoinedResource + "/Resource05.txt";
+
+			Assert.HasCount(20, RequiredArray(Result, "resources"));
+			Assert.Contains(Uri, JSON.Encode(Result, false));
+
+			Result = await Connection.CallAsync("resources/read", new Dictionary<string, object>() { { "uri", Uri } });
+			Assert.AreEqual("Resource content 05.", Required<string>(
+				AsDictionary(RequiredArray(Result, "contents")[0], "contents[0]"), "text"));
+
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("resources/read",
+				new Dictionary<string, object>() { { "uri", BaseUrl + JoinedResource + "/missing.txt" } });
+			Assert.AreEqual(HttpStatusCode.NotFound, Response.StatusCode, Response.Body);
+		}
+
+		[TestMethod]
+		public async Task Test_047_Joined_Server_Resources_Require_Scopes()
+		{
+			// The scope privileges required by a joined server are required also when its resources are accessed via the joined server.
+
+			await using McpConnection Connection = await this.ConnectJoined(await Login(EventToolsScope));
+
+			User User = this.users[TestUserName];
+			List<string> Privileges = [.. User.Privileges];
+			Assert.IsTrue(Privileges.Remove(OAuthResource.OAuthScopePrivilegePrefix + FilesResourcesScope.Replace(':', '.')));
+			this.users[TestUserName] = new User(TestUserName, TestPassword, [.. Privileges]);
+
+			await using McpConnection Connection2 = await Connect(JoinedResource, await Login(EventToolsScope), []);
+			Dictionary<string, object> Result = await Connection2.CallAsync("resources/list", []);
+			Assert.IsEmpty(RequiredArray(Result, "resources"));
+
+			JsonRpcHttpResponse Response = await Connection2.CallRawAsync("resources/read",
+				new Dictionary<string, object>() { { "uri", BaseUrl + JoinedResource + "/Resource05.txt" } });
+			Assert.AreEqual(HttpStatusCode.NotFound, Response.StatusCode, Response.Body);
+		}
+
+		private Task<McpConnection> ConnectJoined(string AccessToken)
+		{
+			this.server.Register(new StdioMcpServer([this.eventLogServer, this.fileStorageServer], JoinedResource,
+				"Joined", "Joined MCP Server", [], null, this.xmlSnifferSet));
+
+			return Connect(JoinedResource, AccessToken, CreateElicitationCapabilities(true, true));
 		}
 
 		private string GetPublishedFileName(string LocalFileName)

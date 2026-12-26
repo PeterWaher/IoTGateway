@@ -250,7 +250,7 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 		/// <summary>
 		/// Name to use in documentation.
 		/// </summary>
-		public string Name { get; }
+		public string Name { get; protected set; }
 
 		/// <summary>
 		/// Full name of method.
@@ -348,7 +348,7 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 			[NotNullWhen(true)] out object?[]? Arguments)
 		{
 			int c = this.NrArguments;
-			int NrParametersSet = 0;
+			bool[] ParametersSet = new bool[c];
 
 			Arguments = new object?[c];
 
@@ -374,8 +374,6 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 
 				object? Value = P.Value;
 				ProtectedMethodArgumentInfo ArgumentInfo = this.Arguments[i];
-				Type ExpectedType = ArgumentInfo.Parameter.ParameterType;
-				Type ParameterType = Value?.GetType() ?? typeof(object);
 
 				if (ArgumentInfo.IsMetaDataArgument && !(MetaData is null))
 				{
@@ -400,47 +398,54 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 				else if (ArgumentInfo.IsIdArgument)
 					Value = Id;
 
-				if (ParameterType == ExpectedType)
-					Arguments[i] = Value;
-				else if (Expression.TryConvert(Value, ExpectedType, true, out object Converted))
-					Arguments[i] = Converted;
-				else if (ArgumentInfo.HasDefaultValue &&
-					Value is Dictionary<string, object?> Dictionary &&
-					Dictionary.Count == 0)
+				if (ParametersSet[i])
 				{
-					Arguments[i] = ArgumentInfo.DefaultValue;
-				}
-				else
-				{
+					Reason = "Parameter specified more than once: " + P.Key;
 					Arguments = null;
-					Reason = "Parameter " + P.Key +
-						" has incorrect type: " + ParameterType.FullName +
-						", Expected: " + ExpectedType.FullName;
 					return false;
 				}
 
-				NrParametersSet++;
+				if (!ArgumentInfo.TryConvert(Value, P.Key, out Arguments[i], out Reason))
+				{
+					Arguments = null;
+					return false;
+				}
+
+				ParametersSet[i] = true;
 			}
 
-			if (NrParametersSet != c - this.NrSpecialArguments)
+			ChunkedList<string>? Missing = null;
+
+			foreach (ProtectedMethodArgumentInfo Argument in this.Arguments)
 			{
-				foreach (ProtectedMethodArgumentInfo Argument in this.Arguments)
+				int i = Argument.Parameter.Position;
+
+				if (Argument.IsSpecialArgument || ParametersSet[i])
+					continue;
+
+				if (Argument.HasDefaultValue)
+					Arguments[i] = Argument.DefaultValue;
+				else
 				{
-					if (!Argument.IsSpecialArgument &&
-						Argument.HasDefaultValue &&
-						!Parameters.ContainsKey(Argument.Parameter.Name))
-					{
-						Arguments[Argument.Parameter.Position] = Argument.DefaultValue;
-						NrParametersSet++;
-					}
+					Missing ??= new ChunkedList<string>();
+					Missing.Add(Argument.Parameter.Name);
 				}
 			}
 
-			if (NrParametersSet < c - this.NrSpecialArguments)
+			if (!(Missing is null))
 			{
-				Reason = "Missing required parameters.";
+				Reason = "Missing required parameters. Not specified: " +
+					string.Join(", ", Missing.ToArray()) + ".";
 				Arguments = null;
 				return false;
+			}
+
+			if (this.MetaDataArgument.HasValue && !ParametersSet[this.MetaDataArgument.Value])
+			{
+				ProtectedMethodArgumentInfo Argument = this.Arguments[this.MetaDataArgument.Value];
+
+				Arguments[this.MetaDataArgument.Value] = Argument.HasDefaultValue ?
+					Argument.DefaultValue : MetaData;
 			}
 
 			Reason = null;

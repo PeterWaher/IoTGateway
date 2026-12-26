@@ -18,9 +18,7 @@ namespace Waher.Networking.HTTP.Mcp
 	/// </summary>
 	public class StdioMcpServer : HttpMcpServerResource
 	{
-		private readonly HttpMcpServerResource[] resources;
-		private readonly bool resourcesRequireAuthentication;
-		private readonly bool hasResources = false;
+		private HttpMcpServerResource[] resources = Array.Empty<HttpMcpServerResource>();
 
 		/// <summary>
 		/// Manages a set of MCP servers that are joined together and can be accessed as
@@ -48,17 +46,68 @@ namespace Waher.Networking.HTTP.Mcp
 			this.resources = Resources;
 
 			foreach (HttpMcpServerResource Resource in Resources)
-			{
-				foreach (Tool Tool in Resource.GetTools())
-					this.RegisterTool(Tool.Method, Tool.Attributes);
-
-				foreach (Prompt Prompt in Resource.GetPrompts())
-					this.RegisterPrompt(Prompt.Method, Prompt.Attributes);
-
-				this.hasResources |= Resource.HasResources;
-				this.resourcesRequireAuthentication |= Resource.ResourcesRequireAuthentication;
-			}
+				this.Join(Resource);
 		}
+
+		private void Join(HttpMcpServerResource Resource)
+		{
+			foreach (Tool Tool in Resource.GetTools())
+				this.RegisterToolNoNotification(Tool.Method, Tool.Attributes);
+
+			foreach (Prompt Prompt in Resource.GetPrompts())
+				this.RegisterPromptNoNotification(Prompt.Method, Prompt.Attributes);
+		}
+
+		/// <summary>
+		/// Replaces one of the joined MCP servers, and notifies connected clients.
+		/// </summary>
+		/// <param name="Previous">MCP server to remove, or null if a server is only added.</param>
+		/// <param name="New">MCP server to add, or null if a server is only removed.</param>
+		public async Task Replace(HttpMcpServerResource? Previous, HttpMcpServerResource? New)
+		{
+			ChunkedList<HttpMcpServerResource> Resources = new ChunkedList<HttpMcpServerResource>();
+			bool Added = New is null;
+
+			foreach (HttpMcpServerResource Resource in this.resources)
+			{
+				if (Resource != Previous)
+					Resources.Add(Resource);
+				else if (!Added)
+				{
+					Resources.Add(New!);
+					Added = true;
+				}
+			}
+
+			if (!Added)
+				Resources.Add(New!);
+
+			this.resources = Resources.ToArray();
+
+			if (!(Previous is null))
+				this.RemoveToolsAndPromptsNoNotification(Previous);
+
+			if (!(New is null))
+				this.Join(New);
+
+			await this.ToolsUpdated();
+			await this.PromptsUpdated();
+		}
+
+		/// <summary>
+		/// Description
+		/// </summary>
+		public override string Description => GetDescription(this.resources);
+
+		/// <summary>
+		/// Markdown description of web service.
+		/// </summary>
+		public override string MarkdownDescription => GetMarkdownDescription(this.resources);
+
+		/// <summary>
+		/// Instructions for server.
+		/// </summary>
+		public override string Instructions => GetInstructions(this.resources);
 
 		private static string GetDescription(HttpMcpServerResource[] Resources)
 		{
@@ -89,7 +138,7 @@ namespace Waher.Networking.HTTP.Mcp
 			foreach (HttpMcpServerResource Resource in Resources)
 			{
 				sb.AppendLine();
-				sb.AppendLine(Resource.Title);
+				sb.AppendLine(MarkdownDocument.Encode(Resource.Title));
 				sb.AppendLine(new string('-', Resource.Title.Length + 3));
 				sb.AppendLine();
 
@@ -122,13 +171,37 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <summary>
 		/// If the MCP server has resource capabilities.
 		/// </summary>
-		public override bool HasResources => this.hasResources;
+		public override bool HasResources
+		{
+			get
+			{
+				foreach (HttpMcpServerResource Resource in this.resources)
+				{
+					if (Resource.HasResources)
+						return true;
+				}
+
+				return false;
+			}
+		}
 
 		/// <summary>
 		/// If resources published by the MCP Server require authentication. If true, 
 		/// the client must authenticate before resources can be listed or read.
 		/// </summary>
-		public override bool ResourcesRequireAuthentication => this.resourcesRequireAuthentication;
+		public override bool ResourcesRequireAuthentication
+		{
+			get
+			{
+				foreach (HttpMcpServerResource Resource in this.resources)
+				{
+					if (Resource.ResourcesRequireAuthentication)
+						return true;
+				}
+
+				return false;
+			}
+		}
 
 		/// <summary>
 		/// Gets available resources.
@@ -143,9 +216,37 @@ namespace Waher.Networking.HTTP.Mcp
 			ChunkedList<Resource> Result = new ChunkedList<Resource>();
 
 			foreach (HttpMcpServerResource Resource in this.resources)
-				Result.AddRange(await Resource.GetResources(Call, User, Session));
+			{
+				if (Resource.HasResourceScopes(User))
+					Result.AddRange(await Resource.GetResources(Call, User, Session));
+			}
 
 			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Tries to get a resource, given its URI.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <param name="User">MCP Client user requesting resources.</param>
+		/// <param name="Uri">URI of resource.</param>
+		/// <param name="Session">MCP Session, if available.</param>
+		/// <returns>Resource, if found (and user has access rights to it), null otherwise.</returns>
+		public override async Task<Resource?> TryGetResource(IJsonRpcCall Call, IUser? User,
+			Uri Uri, Session? Session)
+		{
+			foreach (HttpMcpServerResource Resource in this.resources)
+			{
+				if (!Resource.HasResourceScopes(User))
+					continue;
+
+				Resource? Result = await Resource.TryGetResource(Call, User, Uri, Session);
+
+				if (!(Result is null) || Call.ResponseSent)
+					return Result;
+			}
+
+			return null;
 		}
 
 		/// <summary>
@@ -168,7 +269,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 				foreach (HttpMcpServerResource Resource in this.resources)
 				{
-					Result.Add(new KeyValuePair<bool, string>(true, "# " + Resource.Title));
+					Result.Add(new KeyValuePair<bool, string>(true, "# " + MarkdownDocument.Encode(Resource.Title)));
 					Result.AddRange(Resource.ResourceDocumentation);
 				}
 

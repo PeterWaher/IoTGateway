@@ -9,6 +9,7 @@ using Waher.Content;
 using Waher.Content.Binary;
 using Waher.Content.Html;
 using Waher.Content.Markdown;
+using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
@@ -496,7 +497,6 @@ namespace Waher.Networking.HTTP.JsonRpc
 			if (!string.IsNullOrEmpty(Comment))
 			{
 				Empty = false;
-				sb.Append(Comment);
 				if (Comment.IndexOfAny(CommonTypes.CRLF) >= 0)
 				{
 					foreach (string Line in Comment.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
@@ -601,24 +601,37 @@ namespace Waher.Networking.HTTP.JsonRpc
 			object? Parameters, IJsonRpcSession Session, Func<object?, Task<T>> ParseResult,
 			IJsonRpcCall Call)
 		{
+			JsonRpcWebService Receiver = this.GetReceivingService(Call);
 			JsonRpcClientRequest<T> Result;
 			string Id;
 
-			lock (this.requests)
+			lock (Receiver.requests)
 			{
 				do
 				{
 					Id = OAuth2Environment.GenerateRandomCode(32);
 				}
-				while (this.requests.ContainsKey(Id));
+				while (Receiver.requests.ContainsKey(Id));
 
 				Result = new JsonRpcClientRequest<T>(Message, Id, Method, Parameters,
-					Session, ParseResult, this, Call);
+					Session, ParseResult, Receiver, Call);
 
-				this.requests[Id] = Result;
+				Receiver.requests[Id] = Result;
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Gets the web service that received a call. A method can be called through another
+		/// web service than the one hosting it. The client listens to events from the web
+		/// service that received the call, and returns its responses to it.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Call object.</param>
+		/// <returns>Web service that received the call.</returns>
+		protected JsonRpcWebService GetReceivingService(IJsonRpcCall Call)
+		{
+			return (Call as HttpJsonRpcCall)?.Request.Resource as JsonRpcWebService ?? this;
 		}
 
 		/// <summary>
@@ -804,6 +817,30 @@ namespace Waher.Networking.HTTP.JsonRpc
 		}
 
 		/// <summary>
+		/// Moves open event subscriptions to a service that replaces this service.
+		/// </summary>
+		/// <param name="NewService">Service that will send events to the subscribed 
+		/// clients from now on.</param>
+		public void MoveEventSubscriptions(JsonRpcWebService NewService)
+		{
+			Subscription[] Subscriptions;
+
+			lock (this.eventSubscriptions)
+			{
+				Subscriptions = this.eventSubscriptions.ToArray();
+
+				this.eventSubscriptions.Clear();
+				this.eventSubscriptionsStatic = Array.Empty<Subscription>();
+			}
+
+			foreach (Subscription Subscription in Subscriptions)
+			{
+				if (!(Subscription.Session is null))
+					NewService.RegisterSession(Subscription.Call, Subscription.Session);
+			}
+		}
+
+		/// <summary>
 		/// Generates a documentation page for the resource, if supported.
 		/// </summary>
 		/// <param name="Request">HTTP Request object</param>
@@ -874,7 +911,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 		{
 			Markdown.AppendLine(new string('=', 80));
 			Markdown.AppendLine();
-			Markdown.AppendLine(this.Title);
+			Markdown.AppendLine(MarkdownDocument.Encode(this.Title));
 			Markdown.AppendLine("========");
 			Markdown.AppendLine();
 			Markdown.AppendLine(this.MarkdownDescription);
@@ -1017,6 +1054,16 @@ namespace Waher.Networking.HTTP.JsonRpc
 		}
 
 		/// <summary>
+		/// If a user must be authenticated to call a method.
+		/// </summary>
+		/// <param name="Method">Protected method.</param>
+		/// <returns>If authentication is required.</returns>
+		protected virtual bool MethodRequiresAuthentication(ProtectedMethod Method)
+		{
+			return Method.RequiresAuthentication;
+		}
+
+		/// <summary>
 		/// Appends Documentation to a Markdown document.
 		/// </summary>
 		/// <param name="Notes">List of notes for the Markdown table.</param>
@@ -1055,7 +1102,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 			Markdown.AppendLine("| >>Authentication<< ||");
 			Markdown.AppendLine("|:-------|:-------|");
 			Markdown.Append("| Required:  | ");
-			Markdown.Append(YesNo(Method.RequiresAuthentication));
+			Markdown.Append(YesNo(this.MethodRequiresAuthentication(Method)));
 			Markdown.AppendLine(" |");
 
 			if (Method.RequiresAuthentication && Method.RequiredPrivileges.Length > 0)
@@ -1260,22 +1307,35 @@ namespace Waher.Networking.HTTP.JsonRpc
 		/// <param name="Markdown">Markdown builder.</param>
 		protected static void AppendValue(object? Value, StringBuilder Markdown)
 		{
-			Markdown.Append('`');
+			string s;
 
 			if (Value is null)
-				Markdown.Append("null");
+				s = "null";
 			else if (Value.GetType().IsEnum)
-			{
-				Markdown.Append('"');
-				Markdown.Append(Value.ToString());
-				Markdown.Append('"');
-			}
+				s = "\"" + Value.ToString() + "\"";
 			else if (Value is bool b)
-				Markdown.Append(CommonTypes.Encode(b));
+				s = CommonTypes.Encode(b);
+			else if (Value is DateTime TP)
+			{
+				s = "\"" + XML.Encode(TP, TP.Kind == DateTimeKind.Unspecified && 
+					TP.TimeOfDay == TimeSpan.Zero) + "\"";
+			}
+			else if (Value is Uri Uri)
+				s = "\"" + Uri.OriginalString + "\"";
 			else
-				Markdown.Append(Expression.ToExpressionString(Value));
+				s = Expression.ToExpressionString(Value);
 
-			Markdown.Append('`');
+			// These characters cannot be shown in inline code, or have a special meaning in 
+			// tables or in Markdown that is preprocessed.
+
+			if (s.IndexOfAny(new char[] { '`', '|', '<', '{', '\r', '\n' }) >= 0)
+				Markdown.Append(MarkdownDocument.Encode(s));
+			else
+			{
+				Markdown.Append('`');
+				Markdown.Append(s);
+				Markdown.Append('`');
+			}
 		}
 
 		/// <summary>
@@ -1317,7 +1377,7 @@ namespace Waher.Networking.HTTP.JsonRpc
 
 			if (Type == typeof(byte[]))
 				Markdown.Append("BASE64-encoded binary");
-			if (Type == typeof(Dictionary<string, object>))
+			else if (Type == typeof(Dictionary<string, object>))
 				Markdown.Append("Dictionary");
 			else if (Type == typeof(string))
 				Markdown.Append("String");
@@ -1374,11 +1434,33 @@ namespace Waher.Networking.HTTP.JsonRpc
 				Markdown.Append("[`");
 				Markdown.Append(Type.Name);
 				Markdown.Append("`](#");
-				Markdown.Append(Type.Name[..1].ToLowerInvariant());
-				Markdown.Append(Type.Name[1..]);
+				AppendTypeId(Type, Markdown);
 				Markdown.Append(')');
 
 				TypesToDocument.Add(Type);
+			}
+		}
+
+		/// <summary>
+		/// Outputs the ID the header of a type gets, in the section documenting types.
+		/// </summary>
+		/// <param name="Type">Type being documented.</param>
+		/// <param name="Markdown">Markdown builder.</param>
+		private static void AppendTypeId(Type Type, StringBuilder Markdown)
+		{
+			bool FirstCharInWord = true;
+
+			foreach (char ch in Type.Name)
+			{
+				if (!char.IsLetter(ch) && !char.IsDigit(ch))
+					FirstCharInWord = true;
+				else if (FirstCharInWord)
+				{
+					Markdown.Append(char.ToUpper(ch));
+					FirstCharInWord = false;
+				}
+				else
+					Markdown.Append(char.ToLower(ch));
 			}
 		}
 

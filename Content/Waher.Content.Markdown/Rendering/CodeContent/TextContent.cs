@@ -164,10 +164,14 @@ namespace Waher.Content.Markdown.Rendering.CodeContent
 			string Text = DecodeBase64EncodedText(Rows, ref Language);
 			Text = MakePretty(Text, Language, out string ClassName);
 
-			Output.Append("```");
+			// The decoded text can contain delimiters of code blocks.
+
+			string Delimiter = MarkdownRenderer.GetCodeBlockDelimiter(Text);
+
+			Output.Append(Delimiter);
 			Output.AppendLine(ClassName ?? string.Empty);
 			Output.AppendLine(Text);
-			Output.AppendLine("```");
+			Output.AppendLine(Delimiter);
 			Output.AppendLine();
 
 			return Task.FromResult(true);

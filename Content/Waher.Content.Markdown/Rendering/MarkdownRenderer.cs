@@ -1148,9 +1148,28 @@ namespace Waher.Content.Markdown.Rendering
 				}
 			}
 
-			int Max = 2;
+			string s = GetCodeBlockDelimiter(Element.Rows);
+
+			this.Output.Append(s);
+			this.Output.AppendLine(Element.Language);
 
 			foreach (string Row in Element.Rows)
+				this.Output.AppendLine(Row);
+
+			this.Output.AppendLine(s);
+			this.Output.AppendLine();
+		}
+
+		/// <summary>
+		/// Gets a delimiter for a code block, that is longer than any sequence of accents in the code.
+		/// </summary>
+		/// <param name="Rows">Code rows.</param>
+		/// <returns>Delimiter, at least three accents long.</returns>
+		internal static string GetCodeBlockDelimiter(params string[] Rows)
+		{
+			int Max = 2;
+
+			foreach (string Row in Rows)
 			{
 				int i = 0;
 
@@ -1171,16 +1190,7 @@ namespace Waher.Content.Markdown.Rendering
 					Max = i;
 			}
 
-			string s = new string('`', Max + 1);
-
-			this.Output.Append(s);
-			this.Output.AppendLine(Element.Language);
-
-			foreach (string Row in Element.Rows)
-				this.Output.AppendLine(Row);
-
-			this.Output.AppendLine(s);
-			this.Output.AppendLine();
+			return new string('`', Max + 1);
 		}
 
 		/// <summary>

@@ -88,7 +88,7 @@ namespace Waher.Script.Operators.Membership
 			{
 				if (T != this.type)
 				{
-					this.type = T;
+					this.type = null;
 					this.field = null;
 					this._event = null;
 					this.methods = null;
@@ -103,16 +103,16 @@ namespace Waher.Script.Operators.Membership
 							this._event = T.GetRuntimeEvent(this.name);
 							if (this._event is null)
 							{
-								ChunkedList<MethodLambda> Methods = null;
+								ChunkedList<MethodInfo> Methods = null;
 
 								foreach (MethodInfo MI in T.GetRuntimeMethods())
 								{
 									if (!MI.IsAbstract && MI.IsPublic && MI.Name == this.name)
 									{
 										if (Methods is null)
-											Methods = new ChunkedList<MethodLambda>();
+											Methods = new ChunkedList<MethodInfo>();
 
-										Methods.Add(new MethodLambda(Instance, MI));
+										Methods.Add(MI);
 									}
 								}
 
@@ -149,6 +149,8 @@ namespace Waher.Script.Operators.Membership
 						else if (!this.property.GetMethod.IsPublic)
 							throw new ScriptRuntimeException("Property not accessible: " + this.name, this);
 					}
+
+					this.type = T;
 				}
 
 				if (Value is Type)
@@ -188,10 +190,16 @@ namespace Waher.Script.Operators.Membership
 				{
 					this.Expression?.CheckMethodReference(this.name);
 
-					if (this.methods.Length == 1)
-						return Expression.Encapsulate(this.methods[0]);
+					int i, c = this.methods.Length;
+					MethodLambda[] Lambdas = new MethodLambda[c];
+
+					for (i = 0; i < c; i++)
+						Lambdas[i] = new MethodLambda(Instance, this.methods[i]);
+
+					if (c == 1)
+						return Expression.Encapsulate(Lambdas[0]);
 					else
-						return Expression.Encapsulate(this.methods);
+						return Expression.Encapsulate(Lambdas);
 				}
 				else if (Operand.IsScalar)
 					throw new ScriptRuntimeException("Member '" + this.name + "' not found on type '" + T.FullName + "'.", this);
@@ -213,7 +221,7 @@ namespace Waher.Script.Operators.Membership
 		private PropertyInfo property = null;
 		private FieldInfo field = null;
 		private EventInfo _event = null;
-		private MethodLambda[] methods = null;
+		private MethodInfo[] methods = null;
 		private object[] nameIndex = null;
 		private readonly SemaphoreSlim synchObject = new SemaphoreSlim(1);
 

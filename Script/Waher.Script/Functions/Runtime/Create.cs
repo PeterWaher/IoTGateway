@@ -1,7 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Exceptions;
@@ -291,159 +289,13 @@ namespace Waher.Script.Functions.Runtime
 			if (!(E is TypeValue TV))
 				throw new ScriptRuntimeException("First argument must evaluate to the type to be created.", this);
 
-			IElement[] Arguments;
-			ParameterInfo[] Parameters;
-			object[] ParameterValues;
-			object Value;
-			int i, c;
+			IElement[] Arguments = new IElement[this.nrParameters];
 
-			this.synchObject.Wait();
-			try
-			{
-				if (this.lastType == TV.Value && !(this.lastGenericType is null))
-				{
-					c = this.genericArguments.Length;
-					if (this.nrParameters < c)
-						throw new ScriptRuntimeException("Expected " + c.ToString() + " generic type arguments.", this);
+			for (int i = 0; i < this.nrParameters; i++)
+				Arguments[i] = this.parameters[i].Evaluate(Variables);
 
-					for (i = 0; i < c; i++)
-					{
-						E = this.parameters[i].Evaluate(Variables);
-						TV = E as TypeValue;
-						if (TV is null)
-							throw new ScriptRuntimeException("Generic type arguments must evaluate to types to be used.", this);
-
-						if (this.genericArguments[i] != TV.Value)
-						{
-							this.lastType = null;
-							this.lastGenericType = null;
-							this.genericArguments = null;
-							this.constructor = null;
-							break;
-						}
-					}
-				}
-
-				if (this.lastType != TV.Value)
-				{
-					Type T = TV.Value;
-
-					this.constructor = null;
-
-					if (T.ContainsGenericParameters)
-					{
-						this.genericArguments = T.GetTypeInfo().GenericTypeParameters;
-
-						c = this.genericArguments.Length;
-						if (this.nrParameters < c)
-							throw new ScriptRuntimeException("Expected " + c.ToString() + " generic type arguments.", this);
-
-						for (i = 0; i < c; i++)
-						{
-							E = this.parameters[i].Evaluate(Variables);
-							TV = E as TypeValue;
-							if (TV is null)
-								throw new ScriptRuntimeException("Generic type arguments must evaluate to types to be used.", this);
-
-							this.genericArguments[i] = TV.Value;
-						}
-
-						this.lastGenericType = T.MakeGenericType(this.genericArguments);
-					}
-					else
-					{
-						this.genericArguments = null;
-						this.lastGenericType = null;
-						c = 0;
-					}
-
-					this.lastType = TV.Value;
-					this.constructor = null;
-				}
-				else if (!(this.genericArguments is null))
-					c = this.genericArguments.Length;
-				else
-					c = 0;
-
-				Arguments = new IElement[this.nrParameters - c];
-				for (i = c; i < this.nrParameters; i++)
-					Arguments[i - c] = this.parameters[i].Evaluate(Variables);
-
-				if (!(this.constructor is null))
-				{
-					if (this.constructorParametersTypes.Length != this.nrParameters - c)
-						this.constructor = null;
-					else
-					{
-						for (i = c; i < this.constructorParametersTypes.Length; i++)
-						{
-							if (!Arguments[i].TryConvertTo(this.constructorParametersTypes[i].ParameterType, out Value))
-								break;
-
-							this.constructorArguments[i] = Value;
-						}
-
-						if (i < this.constructorParametersTypes.Length)
-							this.constructor = null;
-					}
-				}
-
-				if (this.constructor is null)
-				{
-					IEnumerable<ConstructorInfo> Constructors;
-
-					if (!(this.lastGenericType is null))
-						Constructors = this.lastGenericType.GetTypeInfo().DeclaredConstructors;
-					else
-						Constructors = this.lastType.GetTypeInfo().DeclaredConstructors;
-
-					ParameterValues = null;
-
-					foreach (ConstructorInfo CI in Constructors)
-					{
-						Parameters = CI.GetParameters();
-						if (Parameters.Length != this.nrParameters - c)
-							continue;
-
-						for (i = 0; i < Parameters.Length; i++)
-						{
-							if (!Arguments[i].TryConvertTo(Parameters[i].ParameterType, out Value))
-								break;
-
-							if (ParameterValues is null)
-								ParameterValues = new object[Parameters.Length];
-
-							ParameterValues[i] = Value;
-						}
-
-						if (i < Parameters.Length)
-							continue;
-
-						this.constructor = CI;
-						this.constructorParametersTypes = Parameters;
-						this.constructorArguments = ParameterValues;
-						break;
-					}
-
-					if (this.constructor is null)
-						throw new ScriptRuntimeException("Invalid number or type of parameters.", this);
-				}
-			}
-			finally
-			{
-				this.synchObject.Release();
-			}
-
-			return Expression.Encapsulate(this.constructor.Invoke(this.constructorArguments));
+			return this.CreateInstance(TV.Value, Arguments);
 		}
-
-		private Type lastType = null;
-		private Type lastGenericType = null;
-		private Type[] genericArguments = null;
-		private ConstructorInfo constructor = null;
-		private ParameterInfo[] constructorParametersTypes = null;
-		private object[] constructorArguments = null;
-		private readonly SemaphoreSlim synchObject = new SemaphoreSlim(1);
 
 		/// <summary>
 		/// Evaluates the node, using the variables provided in the <paramref name="Variables"/> collection.
@@ -459,151 +311,107 @@ namespace Waher.Script.Functions.Runtime
 			if (!(E is TypeValue TV))
 				throw new ScriptRuntimeException("First argument must evaluate to the type to be created.", this);
 
-			IElement[] Arguments;
-			ParameterInfo[] Parameters;
-			object[] ParameterValues;
-			object Value;
-			int i, c;
+			IElement[] Arguments = new IElement[this.nrParameters];
 
-			await this.synchObject.WaitAsync();
-			try
+			for (int i = 0; i < this.nrParameters; i++)
+				Arguments[i] = await this.parameters[i].EvaluateAsync(Variables);
+
+			return this.CreateInstance(TV.Value, Arguments);
+		}
+
+		private IElement CreateInstance(Type T, IElement[] Arguments)
+		{
+			// The node can be evaluated by several threads at the same time, each one with its own set
+			// of variables. The node only remembers the last constructor, never values of a call.
+
+			ConstructorInfo Constructor = null;
+			ParameterInfo[] Parameters = null;
+			int c = 0;
+
+			if (T.ContainsGenericParameters)
 			{
-				if (this.lastType == TV.Value && !(this.lastGenericType is null))
+				c = T.GetTypeInfo().GenericTypeParameters.Length;
+				if (this.nrParameters < c)
+					throw new ScriptRuntimeException("Expected " + c.ToString() + " generic type arguments.", this);
+
+				Type[] GenericArguments = new Type[c];
+
+				for (int i = 0; i < c; i++)
 				{
-					c = this.genericArguments.Length;
-					if (this.nrParameters < c)
-						throw new ScriptRuntimeException("Expected " + c.ToString() + " generic type arguments.", this);
+					if (!(Arguments[i] is TypeValue TV))
+						throw new ScriptRuntimeException("Generic type arguments must evaluate to types to be used.", this);
 
-					for (i = 0; i < c; i++)
-					{
-						E = await this.parameters[i].EvaluateAsync(Variables);
-						TV = E as TypeValue;
-						if (TV is null)
-							throw new ScriptRuntimeException("Generic type arguments must evaluate to types to be used.", this);
-
-						if (this.genericArguments[i] != TV.Value)
-						{
-							this.lastType = null;
-							this.lastGenericType = null;
-							this.genericArguments = null;
-							this.constructor = null;
-							break;
-						}
-					}
+					GenericArguments[i] = TV.Value;
 				}
 
-				if (this.lastType != TV.Value)
+				T = T.MakeGenericType(GenericArguments);
+			}
+
+			object[] ArgumentValues = new object[this.nrParameters - c];
+
+			lock (this.synchObject)
+			{
+				if (this.lastType == T)
 				{
-					Type T = TV.Value;
-
-					this.constructor = null;
-
-					if (T.ContainsGenericParameters)
-					{
-						this.genericArguments = T.GetTypeInfo().GenericTypeParameters;
-
-						c = this.genericArguments.Length;
-						if (this.nrParameters < c)
-							throw new ScriptRuntimeException("Expected " + c.ToString() + " generic type arguments.", this);
-
-						for (i = 0; i < c; i++)
-						{
-							E = await this.parameters[i].EvaluateAsync(Variables);
-							TV = E as TypeValue;
-							if (TV is null)
-								throw new ScriptRuntimeException("Generic type arguments must evaluate to types to be used.", this);
-
-							this.genericArguments[i] = TV.Value;
-						}
-
-						this.lastGenericType = T.MakeGenericType(this.genericArguments);
-					}
-					else
-					{
-						this.genericArguments = null;
-						this.lastGenericType = null;
-						c = 0;
-					}
-
-					this.lastType = TV.Value;
-					this.constructor = null;
+					Constructor = this.constructor;
+					Parameters = this.constructorParametersTypes;
 				}
-				else if (!(this.genericArguments is null))
-					c = this.genericArguments.Length;
-				else
-					c = 0;
+			}
 
-				Arguments = new IElement[this.nrParameters - c];
-				for (i = c; i < this.nrParameters; i++)
-					Arguments[i - c] = await this.parameters[i].EvaluateAsync(Variables);
+			if (Constructor is null || !TryConvert(Arguments, c, Parameters, ArgumentValues))
+			{
+				Constructor = null;
 
-				if (!(this.constructor is null))
+				foreach (ConstructorInfo CI in T.GetTypeInfo().DeclaredConstructors)
 				{
-					if (this.constructorParametersTypes.Length != this.nrParameters - c)
-						this.constructor = null;
-					else
+					if (CI.IsStatic)
+						continue;
+
+					Parameters = CI.GetParameters();
+
+					if (TryConvert(Arguments, c, Parameters, ArgumentValues))
 					{
-						for (i = c; i < this.constructorParametersTypes.Length; i++)
-						{
-							if (!Arguments[i].TryConvertTo(this.constructorParametersTypes[i].ParameterType, out Value))
-								break;
-
-							this.constructorArguments[i] = Value;
-						}
-
-						if (i < this.constructorParametersTypes.Length)
-							this.constructor = null;
-					}
-				}
-
-				if (this.constructor is null)
-				{
-					IEnumerable<ConstructorInfo> Constructors;
-
-					if (!(this.lastGenericType is null))
-						Constructors = this.lastGenericType.GetTypeInfo().DeclaredConstructors;
-					else
-						Constructors = this.lastType.GetTypeInfo().DeclaredConstructors;
-
-					ParameterValues = null;
-
-					foreach (ConstructorInfo CI in Constructors)
-					{
-						Parameters = CI.GetParameters();
-						if (Parameters.Length != this.nrParameters - c)
-							continue;
-
-						for (i = 0; i < Parameters.Length; i++)
-						{
-							if (!Arguments[i].TryConvertTo(Parameters[i].ParameterType, out Value))
-								break;
-
-							if (ParameterValues is null)
-								ParameterValues = new object[Parameters.Length];
-
-							ParameterValues[i] = Value;
-						}
-
-						if (i < Parameters.Length)
-							continue;
-
-						this.constructor = CI;
-						this.constructorParametersTypes = Parameters;
-						this.constructorArguments = ParameterValues;
+						Constructor = CI;
 						break;
 					}
+				}
 
-					if (this.constructor is null)
-						throw new ScriptRuntimeException("Invalid number or type of parameters.", this);
+				if (Constructor is null)
+					throw new ScriptRuntimeException("Invalid number or type of parameters.", this);
+
+				lock (this.synchObject)
+				{
+					this.lastType = T;
+					this.constructor = Constructor;
+					this.constructorParametersTypes = Parameters;
 				}
 			}
-			finally
+
+			return Expression.Encapsulate(Constructor.Invoke(ArgumentValues));
+		}
+
+		private static bool TryConvert(IElement[] Arguments, int Offset, ParameterInfo[] Parameters, object[] ArgumentValues)
+		{
+			int i, c = Parameters.Length;
+
+			if (c != ArgumentValues.Length)
+				return false;
+
+			for (i = 0; i < c; i++)
 			{
-				this.synchObject.Release();
+				if (!Arguments[i + Offset].TryConvertTo(Parameters[i].ParameterType, out object Value))
+					return false;
+
+				ArgumentValues[i] = Value;
 			}
 
-			return Expression.Encapsulate(this.constructor.Invoke(this.constructorArguments));
+			return true;
 		}
+
+		private Type lastType = null;
+		private ConstructorInfo constructor = null;
+		private ParameterInfo[] constructorParametersTypes = null;
+		private readonly object synchObject = new object();
 
 		/// <summary>
 		/// Calls the callback method for all child nodes.

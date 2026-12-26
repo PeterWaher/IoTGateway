@@ -18,7 +18,6 @@ namespace Waher.Script.Persistence.SQL
 		private readonly Assignment[] setOperations;
 		private SourceDefinition source;
 		private ScriptNode where;
-		private ObjectProperties properties = null;
 		private readonly bool lazy;
 
 		/// <summary>
@@ -74,20 +73,18 @@ namespace Waher.Script.Persistence.SQL
 			IResultSetEnumerator e = await Source.Find(0, int.MaxValue, false, this.where, Variables, 
 				Array.Empty<KeyValuePair<VariableReference, bool>>(), this);
 			ChunkedList<object> ToUpdate = new ChunkedList<object>();
+			ObjectProperties Properties = null;
 			int Count = 0;
-
-			if (!(this.properties is null))
-				this.properties.ContextVariables = Variables;
 
 			while (await e.MoveNextAsync())
 			{
-				if (this.properties is null)
-					this.properties = new ObjectProperties(e.Current, Variables, false);
+				if (Properties is null)
+					Properties = new ObjectProperties(e.Current, Variables, false);
 				else
-					this.properties.Object = e.Current;
+					Properties.Object = e.Current;
 
 				foreach (Assignment SetOperation in this.setOperations)
-					await SetOperation.EvaluateAsync(this.properties);
+					await SetOperation.EvaluateAsync(Properties);
 
 				ToUpdate.Add(e.Current);
 				Count++;

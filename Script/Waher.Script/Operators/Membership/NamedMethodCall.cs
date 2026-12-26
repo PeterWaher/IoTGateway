@@ -130,221 +130,142 @@ namespace Waher.Script.Operators.Membership
 		/// <returns>Result, or null if no suitable method found.</returns>
 		public async Task<IElement> EvaluateAsync(Type T, object Instance, IElement[] Arguments, Variables Variables)
 		{
-			Type PT;
-			object[] ParameterValues;
-			bool[] Extend;
-			object Value;
-			bool DoExtend = false;
-			int i;
+			// The node can be evaluated by several threads at the same time, each one with its own set
+			// of variables. The node only remembers information about methods, never values of a call.
+
+			object[] ArgumentValues = new object[this.nrParameters];
+			bool[] Extend = null;
+			MethodRec[] Methods;
+			MethodRec Method;
 
 			lock (this.synchObject)
 			{
 				if (this.lastType != T)
 				{
+					this.lastType = null;
 					this.method = null;
-					this.methodType = MethodType.Method;
-					this.methods = null;
-					this.byReference = null;
+					this.methods = this.GetMethods(T);
 					this.lastType = T;
 				}
 
-				if (!(this.method is null) && this.methodType == MethodType.Method)
+				Methods = this.methods;
+				Method = this.method;
+			}
+
+			if (Method is null || !this.CanCall(Method, Instance, Arguments, Variables, ArgumentValues, out Extend))
+			{
+				MethodRec Found = null;
+
+				foreach (MethodRec Rec in Methods)
 				{
-					if (this.methodParametersTypes.Length != this.nrParameters)
+					if (Rec != Method && this.CanCall(Rec, Instance, Arguments, Variables, ArgumentValues, out Extend))
 					{
-						this.method = null;
-						this.methodType = MethodType.Method;
-						this.methods = null;
-						this.byReference = null;
-					}
-					else
-					{
-						for (i = 0; i < this.methodParametersTypes.Length; i++)
-						{
-							PT = this.methodParametersTypes[i].ParameterType;
-
-							if (PT.IsByRef && Arguments[i].TryConvertTo(PT.GetElementType(), out Value))
-							{
-								this.methodArgumentExtensions[i] = false;
-								this.methodArguments[i] = Value;
-							}
-							else if (Arguments[i].TryConvertTo(PT, out Value))
-							{
-								this.methodArgumentExtensions[i] = false;
-								this.methodArguments[i] = Value;
-							}
-							else
-							{
-								if (Arguments[i].IsScalar || Variables is null)
-									break;
-
-								this.methodArgumentExtensions[i] = true;
-								this.methodArguments[i] = null;
-								DoExtend = true;
-							}
-						}
-
-						if (i < this.methodParametersTypes.Length)
-						{
-							this.method = null;
-							this.methodType = MethodType.Method;
-							this.methods = null;
-							this.byReference = null;
-						}
-					}
-				}
-
-				if (this.method is null)
-				{
-					if (this.methods is null)
-						this.methods = this.GetMethods(T);
-
-					ChunkedList<KeyValuePair<string, int>> ByRef = null;
-					ParameterValues = null;
-					Extend = null;
-
-					foreach (MethodRec Rec in this.methods)
-					{
-						DoExtend = false;
-
-						if (Instance is null)
-						{
-							if (!Rec.Method.IsStatic)
-								continue;
-						}
-						else
-						{
-							if (Rec.Method.IsStatic)
-								continue;
-						}
-
-						if (Rec.MethodType == MethodType.Method)
-						{
-							for (i = 0; i < this.nrParameters; i++)
-							{
-								PT = Rec.Parameters[i].ParameterType;
-								IElement Argument = Arguments[i];
-
-								if (PT.IsByRef && ((Value = Argument.AssociatedObjectValue) is null ||
-									Argument.TryConvertTo(PT.GetElementType(), out Value)))
-								{
-									if (ParameterValues is null)
-									{
-										Extend = new bool[this.nrParameters];
-										ParameterValues = new object[this.nrParameters];
-									}
-
-									Extend[i] = false;
-									ParameterValues[i] = Value;
-
-									if (ByRef is null)
-										ByRef = new ChunkedList<KeyValuePair<string, int>>();
-
-									if (this.parameters[i] is VariableReference Ref)
-										ByRef.Add(new KeyValuePair<string, int>(Ref.VariableName, i));
-									else
-										ByRef.Add(new KeyValuePair<string, int>(null, i));
-								}
-								else if (Argument.TryConvertTo(PT, out Value))
-								{
-									if (ParameterValues is null)
-									{
-										Extend = new bool[this.nrParameters];
-										ParameterValues = new object[this.nrParameters];
-									}
-
-									Extend[i] = false;
-									ParameterValues[i] = Value;
-								}
-								else
-								{
-									if (Argument.IsScalar || Variables is null)
-										break;
-
-									if (Extend is null)
-									{
-										Extend = new bool[this.nrParameters];
-										ParameterValues = new object[this.nrParameters];
-									}
-
-									Extend[i] = true;
-									ParameterValues[i] = null;
-									DoExtend = true;
-								}
-							}
-
-							if (i < this.nrParameters)
-							{
-								ByRef?.Clear();
-								continue;
-							}
-						}
-
-						this.method = Rec.Method;
-						this.methodType = Rec.MethodType;
-						this.methodParametersTypes = Rec.Parameters;
-						this.methodArguments = ParameterValues;
-						this.methodArgumentExtensions = Extend;
-
-						if (!(ByRef is null) && ByRef.Count > 0)
-							this.byReference = ByRef.ToArray();
-						else
-							this.byReference = null;
-
+						Found = Rec;
 						break;
 					}
+				}
 
-					if (this.method is null)
-						return null;
+				if (Found is null)
+					return null;
+
+				Method = Found;
+
+				lock (this.synchObject)
+				{
+					if (this.lastType == T)
+						this.method = Method;
 				}
 			}
 
-			if (DoExtend)
-			{
-				if (!(this.byReference is null))
-					throw new ScriptException("Canonical extensions of method calls having reference type arguments not supported.");   // TODO
+			if (Extend is null)
+				return await this.EvaluateAsync(Instance, Method, Arguments, ArgumentValues, Variables);
 
-				return await this.EvaluateCanonicalAsync(Instance, this.method, this.methodType, this.methodParametersTypes, 
-					Arguments, this.methodArguments, this.methodArgumentExtensions, Variables);
-			}
-			else
-			{
-				Value = await this.EvaluateAsync(Instance, this.method, this.methodType, Arguments, this.methodArguments, Variables);
-				return Expression.Encapsulate(Value);
-			}
+			if (Method.HasByReference)
+				throw new ScriptException("Canonical extensions of method calls having reference type arguments not supported.");   // TODO
+
+			return await this.EvaluateCanonicalAsync(Instance, Method, Arguments, ArgumentValues, Extend, Variables);
 		}
 
-		private async Task<IElement> EvaluateAsync(object Instance, MethodInfo Method, MethodType MethodType,
-			IElement[] Arguments, object[] ArgumentValues, Variables Variables)
+		/// <summary>
+		/// Checks if a method can be called using a set of arguments.
+		/// </summary>
+		/// <param name="Method">Method</param>
+		/// <param name="Instance">Object instance, or null if static method.</param>
+		/// <param name="Arguments">Method arguments.</param>
+		/// <param name="Variables">Variables. If null, argument extensions will not be evaluated.</param>
+		/// <param name="ArgumentValues">Receives the argument values to use when calling the method.</param>
+		/// <param name="Extend">Arguments that need to be extended canonically, or null if there are no such arguments.</param>
+		/// <returns>If the method can be called.</returns>
+		private bool CanCall(MethodRec Method, object Instance, IElement[] Arguments, Variables Variables,
+			object[] ArgumentValues, out bool[] Extend)
+		{
+			Extend = null;
+
+			if (Method.Method.IsStatic != (Instance is null))
+				return false;
+
+			if (Method.MethodType != MethodType.Method)
+				return true;
+
+			for (int i = 0; i < this.nrParameters; i++)
+			{
+				Type PT = Method.Parameters[i].ParameterType;
+				IElement Argument = Arguments[i];
+				object Value;
+
+				if (PT.IsByRef && ((Value = Argument.AssociatedObjectValue) is null ||
+					Argument.TryConvertTo(PT.GetElementType(), out Value)))
+				{
+					ArgumentValues[i] = Value;
+				}
+				else if (Argument.TryConvertTo(PT, out Value))
+					ArgumentValues[i] = Value;
+				else
+				{
+					if (Argument.IsScalar || Variables is null)
+						return false;
+
+					if (Extend is null)
+						Extend = new bool[this.nrParameters];
+
+					Extend[i] = true;
+					ArgumentValues[i] = null;
+				}
+			}
+
+			return true;
+		}
+
+		private async Task<IElement> EvaluateAsync(object Instance, MethodRec Method, IElement[] Arguments,
+			object[] ArgumentValues, Variables Variables)
 		{
 			object Value;
 
-			switch (MethodType)
+			switch (Method.MethodType)
 			{
 				case MethodType.Method:
 				default:
-					Value = Method.Invoke(Instance, ArgumentValues);
+					Value = Method.Method.Invoke(Instance, ArgumentValues);
 					Value = await WaitPossibleTask(Value);
 
-					if (!(this.byReference is null))
+					if (Method.HasByReference)
 					{
-						int i, j, c = this.byReference.Length;
-						string s;
-
-						for (i = 0; i < c; i++)
+						for (int i = 0; i < this.nrParameters; i++)
 						{
-							j = this.byReference[i].Value;
-							if (string.IsNullOrEmpty(s = this.byReference[i].Key))
-								Operators.PatternMatch.Match(this.parameters[j], Expression.Encapsulate(this.methodArguments[j]), Variables, this);
+							if (!Method.Parameters[i].ParameterType.IsByRef)
+								continue;
+
+							if (this.parameters[i] is VariableReference Ref)
+								Variables[Ref.VariableName] = ArgumentValues[i];
 							else
-								Variables[s] = this.methodArguments[j];
+								Operators.PatternMatch.Match(this.parameters[i], Expression.Encapsulate(ArgumentValues[i]), Variables, this);
 						}
 					}
 
 					break;
 
 				case MethodType.LambdaProperty:
-					Value = Method.Invoke(Instance, Types.NoParameters);
+					Value = Method.Method.Invoke(Instance, Types.NoParameters);
 					Value = await WaitPossibleTask(Value);
 
 					if (!(Value is ILambdaExpression LambdaExpression))
@@ -356,12 +277,12 @@ namespace Waher.Script.Operators.Membership
 				case MethodType.LambdaIndexProperty:
 					object[] Index;
 
-					if (this.methodParametersTypes[0].ParameterType == typeof(string))
+					if (Method.Parameters[0].ParameterType == typeof(string))
 						Index = new object[] { this.name };
 					else
-						Index = new object[] { Expression.ConvertTo(this.name, this.methodParametersTypes[0].ParameterType, this) };
+						Index = new object[] { Expression.ConvertTo(this.name, Method.Parameters[0].ParameterType, this) };
 
-					Value = Method.Invoke(Instance, Index);
+					Value = Method.Method.Invoke(Instance, Index);
 
 					Value = await WaitPossibleTask(Value);
 
@@ -376,8 +297,8 @@ namespace Waher.Script.Operators.Membership
 			return Expression.Encapsulate(Value);
 		}
 
-		private async Task<IElement> EvaluateCanonicalAsync(object Object, MethodInfo Method, MethodType MethodType,
-			ParameterInfo[] ParametersTypes, IElement[] Arguments, object[] ArgumentValues, bool[] Extend, Variables Variables)
+		private async Task<IElement> EvaluateCanonicalAsync(object Instance, MethodRec Method, IElement[] Arguments,
+			object[] ArgumentValues, bool[] Extend, Variables Variables)
 		{
 			IEnumerator<IElement>[] Enumerators = null;
 			ICollection<IElement> Children;
@@ -391,7 +312,7 @@ namespace Waher.Script.Operators.Membership
 				{
 					if (Arguments[i].IsScalar)
 					{
-						if (!Arguments[i].TryConvertTo(ParametersTypes[i].ParameterType, out ArgumentValues[i]))
+						if (!Arguments[i].TryConvertTo(Method.Parameters[i].ParameterType, out ArgumentValues[i]))
 							throw new ScriptRuntimeException("Inconsistent argument types.", this);
 					}
 					else
@@ -412,10 +333,7 @@ namespace Waher.Script.Operators.Membership
 			}
 
 			if (First is null)
-			{
-				object Value = await this.EvaluateAsync(Object, Method, MethodType, Arguments, ArgumentValues, Variables);
-				return Expression.Encapsulate(Value);
-			}
+				return await this.EvaluateAsync(Instance, Method, Arguments, ArgumentValues, Variables);
 
 			ChunkedList<IElement> Elements = new ChunkedList<IElement>();
 			Arguments = (IElement[])Arguments.Clone();
@@ -436,8 +354,7 @@ namespace Waher.Script.Operators.Membership
 				if (i < this.nrParameters)
 					break;
 
-				Elements.Add(await this.EvaluateCanonicalAsync(Object, Method, MethodType, ParametersTypes, Arguments, 
-					ArgumentValues, Extend, Variables));
+				Elements.Add(await this.EvaluateCanonicalAsync(Instance, Method, Arguments, ArgumentValues, Extend, Variables));
 			}
 
 			for (i = 0; i < this.nrParameters; i++)
@@ -468,7 +385,8 @@ namespace Waher.Script.Operators.Membership
 				{
 					Method = MI,
 					Parameters = ParameterInfo,
-					MethodType = MethodType.Method
+					MethodType = MethodType.Method,
+					HasByReference = Array.Exists(ParameterInfo, (P) => P.ParameterType.IsByRef)
 				});
 			}
 
@@ -517,16 +435,12 @@ namespace Waher.Script.Operators.Membership
 			public MethodInfo Method;
 			public ParameterInfo[] Parameters;
 			public MethodType MethodType;
+			public bool HasByReference;
 		}
 
 		private Type lastType = null;
-		private MethodInfo method = null;
-		private MethodType methodType = MethodType.Method;
-		private ParameterInfo[] methodParametersTypes = null;
+		private MethodRec method = null;
 		private MethodRec[] methods = null;
-		private KeyValuePair<string, int>[] byReference = null;
-		private object[] methodArguments = null;
-		private bool[] methodArgumentExtensions = null;
 		private readonly object synchObject = new object();
 
 		/// <summary>

@@ -1606,6 +1606,10 @@ namespace Waher.Script.Graphs
 		public static async Task<IElement> ParseAsync(string s, Variables Variables)
 		{
 			Expression Exp = new Expression(s);
+
+			if (Exp.Depth > Expression.MaxNestingDepth)
+				throw new UnauthorizedAccessException("Expression not permitted: Script nested too deeply.");
+
 			ScriptNode Root = Exp.Root;
 			ScriptNode Prohibited = null;
 
@@ -1620,7 +1624,7 @@ namespace Waher.Script.Graphs
 					// of the variable is used (X1). None of these forms are permitted as parts of other expressions. A few
 					// characters of script could otherwise generate values of any size.
 
-					if (Node is Assignment)
+					if (Node.GetType() == typeof(Assignment))	// Not X1+=[1,2,3], which can make the value grow.
 						return true;
 
 					if (Node is VariableReference Reference && (Variables?.ContainsVariable(Reference.VariableName) ?? false))

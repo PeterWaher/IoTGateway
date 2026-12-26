@@ -344,6 +344,63 @@ namespace Waher.Script.Test
 			Assert.AreEqual(125250.0, await Expression.EvalAsync("f(x):=if x<=0 then 0 else x+f(x-1);f(500)"));
 		}
 
+		[TestMethod]
+		[DataRow("System.Environment.MachineName", "System.Environment.MachineName")]
+		[DataRow("T:=System.Environment;T.MachineName", "System.Environment.MachineName")]
+		[DataRow("[System.Environment,System.Math].MachineName", "System.Environment.MachineName")]
+		[DataRow("System.Environment.('MachineName')", "System.Environment.MachineName")]
+		[DataRow("Evaluate('System.Environment.MachineName')", "System.Environment.MachineName")]
+		[DataRow("]]a((System.Environment.MachineName))b[[", "System.Environment.MachineName")]
+		[DataRow("System.Globalization.CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator:=' '", "System.Globalization.CultureInfo.InvariantCulture")]
+		[DataRow("System.String.Empty", "System.String.Empty")]
+		[DataRow("System.String.Length", "System.String.Length")]
+		[DataRow("System.DateTime.Date", "System.DateTime.Date")]
+		[DataRow("System.Threading.Tasks.TaskScheduler.UnobservedTaskException", "System.Threading.Tasks.TaskScheduler.UnobservedTaskException")]
+		[DataRow("T:=System.Threading.Tasks.TaskScheduler;[T,T].UnobservedTaskException", "System.Threading.Tasks.TaskScheduler.UnobservedTaskException")]
+		public async Task Test_19_TypeMembers_Prohibited(string Script, string ExpectedMember)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+			Variables Variables = [];
+			using StringWriter Output = new();
+			Variables.ConsoleOut = Output;
+
+			UnauthorizedAccessException ex = await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync(Variables));
+			Assert.AreEqual("Expression not permitted: " + ExpectedMember, ex.Message);
+		}
+
+		[TestMethod]
+		[DataRow("System.DayOfWeek.Monday", "Monday")]
+		[DataRow("T:=System.DayOfWeek;T.Friday", "Friday")]
+		[DataRow("[System.DayOfWeek,System.DayOfWeek].Monday[1]", "Monday")]
+		[DataRow("System.DayOfWeek.('Sunday')", "Sunday")]
+		[DataRow("Evaluate('System.DayOfWeek.Monday')", "Monday")]
+		[DataRow("System.Math.PI>3", "True")]
+		[DataRow("System.Int32.MaxValue", "2147483647")]
+		[DataRow("System.Guid.Empty", "00000000-0000-0000-0000-000000000000")]
+		[DataRow("System.TimeSpan.Zero", "00:00:00")]
+		[DataRow("System.DateTime.MinValue.Year", "1")]
+		[DataRow("System.DateTime.Today.Hour", "0")]
+		[DataRow("1.5 is System.Double", "True")]
+		public async Task Test_20_TypeMembers_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
+		}
+
+		[TestMethod]
+		public async Task Test_21_TypeMembers_NoCheck()
+		{
+			Assert.AreEqual(Environment.MachineName, await Expression.EvalAsync("System.Environment.MachineName"));
+			Assert.AreEqual(string.Empty, await Expression.EvalAsync("System.String.Empty"));
+		}
+
 		private static ScriptNode FindCall(Expression Expression)
 		{
 			ScriptNode Result = null;

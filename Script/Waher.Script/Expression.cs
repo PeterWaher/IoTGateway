@@ -5561,7 +5561,8 @@ namespace Waher.Script
 		/// Optional method that checks script that is parsed when this expression is evaluated, for instance by the Evaluate function,
 		/// as well as functions and methods the expression refers to by name, without calling them directly.
 		/// It returns the first script node that is not permitted, or null if the script is permitted. Such script can also contain
-		/// script, that is checked in the same way. If no method is defined, all script is permitted.
+		/// script, that is checked in the same way. If a method is defined, types only provide constant values, such as the values of
+		/// enumerations. If no method is defined, all script is permitted.
 		/// </summary>
 		public Func<Expression, ScriptNode> NestedScriptCheck
 		{
@@ -5650,6 +5651,34 @@ namespace Waher.Script
 		{
 			if (!(this.nestedScriptCheck is null))
 				this.CheckNested(new Expression("x." + MethodName + "()"));
+		}
+
+		/// <summary>
+		/// Checks a member of a type, that is referred to by its name when this expression is evaluated. All types are available in
+		/// script, and their members can provide the objects the application consists of. If the script is checked, using
+		/// <see cref="NestedScriptCheck"/>, only constant values are therefore permitted: constants, values of enumerations, and values
+		/// a value type defines of itself, such as System.DateTime.MinValue and System.Guid.Empty.
+		/// </summary>
+		/// <param name="Type">Type having the member.</param>
+		/// <param name="Member">Property, field or event. Can be null, if the type has no such member.</param>
+		/// <exception cref="UnauthorizedAccessException">If access to the member is not permitted.</exception>
+		internal void CheckTypeMember(Type Type, MemberInfo Member)
+		{
+			if (this.nestedScriptCheck is null || Member is null)
+				return;
+
+			if (Member is FieldInfo Field)
+			{
+				if (Field.IsLiteral || (Field.IsStatic && Field.IsInitOnly && Type.IsValueType && Field.FieldType == Type))
+					return;
+			}
+			else if (Member is PropertyInfo Property)
+			{
+				if (Type.IsValueType && Property.PropertyType == Type && Property.GetMethod.IsStatic)
+					return;
+			}
+
+			throw new UnauthorizedAccessException("Expression not permitted: " + Type.FullName + "." + Member.Name);
 		}
 
 		/// <summary>

@@ -151,6 +151,9 @@ namespace Waher.Script.Operators.Membership
 					}
 				}
 
+				if (Value is Type)
+					this.Expression?.CheckTypeMember(T, (MemberInfo)this.property ?? (MemberInfo)this.field ?? this._event);
+
 				object Result = null;
 
 				if (!(this.property is null))
@@ -242,6 +245,8 @@ namespace Waher.Script.Operators.Membership
 			else
 				Instance = null;
 
+			Expression TypeCheck = Value is Type ? Node?.Expression : null;
+
 			PropertyInfo Property = T.GetRuntimeProperty(Name);
 			if (!(Property is null))
 			{
@@ -249,8 +254,9 @@ namespace Waher.Script.Operators.Membership
 					throw new ScriptRuntimeException("Property cannot be read: " + Name, Node);
 				else if (!Property.GetMethod.IsPublic)
 					throw new ScriptRuntimeException("Property not accessible: " + Name, Node);
-				else
-					return Expression.Encapsulate(await WaitPossibleTask(Property.GetValue(Instance, null)));
+
+				TypeCheck?.CheckTypeMember(T, Property);
+				return Expression.Encapsulate(await WaitPossibleTask(Property.GetValue(Instance, null)));
 			}
 
 			FieldInfo Field = T.GetRuntimeField(Name);
@@ -258,13 +264,17 @@ namespace Waher.Script.Operators.Membership
 			{
 				if (!Field.IsPublic)
 					throw new ScriptRuntimeException("Field not accessible: " + Name, Node);
-				else
-					return Expression.Encapsulate(await WaitPossibleTask(Field.GetValue(Instance)));
+
+				TypeCheck?.CheckTypeMember(T, Field);
+				return Expression.Encapsulate(await WaitPossibleTask(Field.GetValue(Instance)));
 			}
 
 			EventInfo Event = T.GetRuntimeEvent(Name);
 			if (!(Event is null))
+			{
+				TypeCheck?.CheckTypeMember(T, Event);
 				return Expression.Encapsulate(Event);
+			}
 
 			ChunkedList<MethodLambda> Methods = null;
 
@@ -300,6 +310,7 @@ namespace Waher.Script.Operators.Membership
 				else
 					Index = new object[] { Expression.ConvertTo(Name, IndexArguments[0].ParameterType, Node) };
 
+				TypeCheck?.CheckTypeMember(T, Property);
 				return Expression.Encapsulate(await WaitPossibleTask(Property.GetValue(Instance, Index)));
 			}
 

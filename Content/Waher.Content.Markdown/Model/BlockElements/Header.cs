@@ -74,27 +74,27 @@ namespace Waher.Content.Markdown.Model.BlockElements
 
 		private async void CalcId()
 		{
+			string s;
+
 			try
 			{
-				StringBuilder sb = new StringBuilder();
-				string s;
-
-				using (TextRenderer Renderer = new TextRenderer(sb))
+				using (TextRenderer Renderer = new TextRenderer())
 				{
 					await this.Render(Renderer);
 					s = Renderer.ToString();
 				}
-
-				sb.Clear();
-
-				this.id = this.GetId(s, sb);
-				this.idCalculated = true;
-				this.idCompletionSource.TrySetResult(true);
 			}
 			catch (Exception ex)
 			{
 				Log.Exception(ex);
+				s = this.row ?? string.Empty;
 			}
+
+			// Renderers wait for the ID. It must therefore be set also if the text of the header could not be rendered.
+
+			this.id = this.GetId(s, new StringBuilder());
+			this.idCalculated = true;
+			this.idCompletionSource.TrySetResult(true);
 		}
 
 		private string GetId(string s, StringBuilder sb)

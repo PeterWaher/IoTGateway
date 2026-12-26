@@ -108,7 +108,7 @@ namespace Waher.Content.Markdown.Rendering
 		/// <param name="Element">Element to render</param>
 		public override Task Render(DetailsReference Element)
 		{
-			if (!(this.Document.Detail is null))
+			if (!(this.Document?.Detail is null))
 				return this.RenderDocument(this.Document.Detail, true);
 			else
 				return this.Render((MetaReference)Element);

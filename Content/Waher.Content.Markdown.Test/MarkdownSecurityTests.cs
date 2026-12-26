@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Xml;
 using Waher.Content.Markdown.Contracts;
 using Waher.Content.Markdown.JavaScript;
 using Waher.Content.Markdown.Latex;
@@ -549,6 +550,81 @@ namespace Waher.Content.Markdown.Test
 			MarkdownDocument Doc2 = await MarkdownDocument.CreateAsync(Cleaned, Protected());
 
 			Assert.AreEqual(WebUtility.HtmlDecode(await Doc.GenerateHTML()), WebUtility.HtmlDecode(await Doc2.GenerateHTML()), Cleaned);
+		}
+
+		/// <summary>
+		/// The ID of a header is calculated from its text. Generating documents must not wait forever, if it cannot be calculated.
+		/// </summary>
+		[TestMethod]
+		[DataRow("# [%Details]\n\ntext")]
+		[DataRow("# a [%Details] b [%Details]\n\ntext")]
+		[DataRow("a *b* [%Details]\n==========\n\ntext")]
+		[DataRow("> # [%Details]\n\ntext")]
+		[DataRow("![x](ToC)\n\n# a [%Details] b\n\ntext")]
+		[DataRow("x[^a]\n\n[^a]: # [%Details]")]
+		public async Task Test_20_DetailsWithoutMaster(string Markdown)
+		{
+			await GenerateAllFormats(Markdown).WaitAsync(TimeSpan.FromSeconds(30));
+		}
+
+		[TestMethod]
+		[DataRow("![a [%Details] b](c.png)")]
+		[DataRow("# ![a [%Details] b](c.png)")]
+		public async Task Test_21_DetailsInPictures(string Markdown)
+		{
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown, Protected());
+			string Html = await Doc.GenerateHTML().WaitAsync(TimeSpan.FromSeconds(30));
+
+			Assert.Contains("alt=\"a  b\"", Html);
+		}
+
+		/// <summary>
+		/// Names of languages in code blocks can be any texts. They must not fill the memory.
+		/// </summary>
+		[TestMethod]
+		[DataRow(100000, 300)]
+		[DataRow(100, 50000)]
+		public async Task Test_22_LanguagesOfCodeBlocks(int NameLength, int NrNames)
+		{
+			await Generate(0);
+
+			long Before = GC.GetTotalMemory(true);
+
+			for (int i = 1; i <= NrNames; i++)
+				await Generate(i);
+
+			Assert.IsLessThan(5000000, GC.GetTotalMemory(true) - Before);
+
+			async Task Generate(int Index)
+			{
+				MarkdownDocument Doc = await MarkdownDocument.CreateAsync("```a" + Index.ToString() + new string('b', NameLength) + "\nx\n```", Protected());
+				await Doc.GenerateHTML();
+			}
+		}
+
+		/// <summary>
+		/// Names of elements in XML can also be any texts.
+		/// </summary>
+		[TestMethod]
+		[DataRow(100000, 300)]
+		[DataRow(100, 50000)]
+		public void Test_23_NamesOfXmlElements(int NameLength, int NrNames)
+		{
+			Find(0);
+
+			long Before = GC.GetTotalMemory(true);
+
+			for (int i = 1; i <= NrNames; i++)
+				Find(i);
+
+			Assert.IsLessThan(5000000, GC.GetTotalMemory(true) - Before);
+
+			void Find(int Index)
+			{
+				XmlDocument Doc = new();
+				Doc.LoadXml("<a" + Index.ToString() + new string('b', NameLength) + "/>");
+				CodeBlock.GetXmlVisualizerHandler(Doc);
+			}
 		}
 
 		/// <summary>

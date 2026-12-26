@@ -80,6 +80,9 @@ namespace Waher.Content.Markdown.Model.BlockElements
 			return (T)this.handler;
 		}
 
+		private const int maxRememberedNames = 1000;
+		private const int maxRememberedNameLength = 250;
+
 		private static IXmlVisualizer[] xmlVisualizers = null;
 		private readonly static Dictionary<Type, Dictionary<string, ICodeContentRenderer[]>> codeContentHandlers = new Dictionary<Type, Dictionary<string, ICodeContentRenderer[]>>();
 		private readonly static Dictionary<string, IXmlVisualizer[]> xmlVisualizerHandlers = new Dictionary<string, IXmlVisualizer[]>(StringComparer.CurrentCultureIgnoreCase);
@@ -184,7 +187,7 @@ namespace Waher.Content.Markdown.Model.BlockElements
 					else
 						Handlers = null;
 
-					PerLanguage[Language] = Handlers;
+					Remember(PerLanguage, Language, Handlers);
 				}
 			}
 
@@ -206,6 +209,24 @@ namespace Waher.Content.Markdown.Model.BlockElements
 			}
 
 			return Best;
+		}
+
+		/// <summary>
+		/// Remembers the handlers found for a name. Names come from documents, that can be written by anyone. The amount of memory
+		/// used is therefore limited.
+		/// </summary>
+		/// <param name="HandlersPerName">Handlers, by name.</param>
+		/// <param name="Name">Name</param>
+		/// <param name="Handlers">Handlers found, or null if none.</param>
+		private static void Remember<T>(Dictionary<string, T[]> HandlersPerName, string Name, T[] Handlers)
+		{
+			if (Name.Length > maxRememberedNameLength)
+				return;
+
+			if (HandlersPerName.Count >= maxRememberedNames)
+				HandlersPerName.Clear();
+
+			HandlersPerName[Name] = Handlers;
 		}
 
 		/// <summary>
@@ -238,7 +259,7 @@ namespace Waher.Content.Markdown.Model.BlockElements
 					else
 						Handlers = null;
 
-					xmlVisualizerHandlers[Key] = Handlers;
+					Remember(xmlVisualizerHandlers, Key, Handlers);
 				}
 			}
 

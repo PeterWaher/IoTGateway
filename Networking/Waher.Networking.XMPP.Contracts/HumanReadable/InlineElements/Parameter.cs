@@ -87,7 +87,7 @@ namespace Waher.Networking.XMPP.Contracts.HumanReadable.InlineElements
 								if (HasReference)
 								{
 									Markdown.Append("](iotsc:");
-									Markdown.Append(ContractReferenceParameter.Value.Value);
+									Markdown.AppendUrl(ContractReferenceParameter.Value.Value);
 									Markdown.Append(')');
 								}
 
@@ -136,9 +136,7 @@ namespace Waher.Networking.XMPP.Contracts.HumanReadable.InlineElements
 						if (string.IsNullOrEmpty(Guide))
 							Guide = this.name;
 
-						Markdown.Append('`');
-						Markdown.Append(Guide);
-						Markdown.Append('`');
+						Markdown.AppendCode(Guide);
 					}
 					else
 					{

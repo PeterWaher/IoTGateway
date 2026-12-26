@@ -133,7 +133,7 @@ namespace Waher.Networking.XMPP.Contracts.HumanReadable.BlockElements
 			Markdown.Append("![");
 			await base.GenerateMarkdown(Markdown, SectionLevel, Indentation, Settings);
 			Markdown.Append("](data:");
-			Markdown.Append(this.contentType);
+			Markdown.AppendUrl(this.contentType);
 			Markdown.Append(";base64,");
 
 			if (!(this.data is null))

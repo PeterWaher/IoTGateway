@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System;
+using System.Text;
 
 namespace Waher.Networking.XMPP.Contracts.HumanReadable
 {
@@ -39,6 +40,78 @@ namespace Waher.Networking.XMPP.Contracts.HumanReadable
 		{
 			this.output.Append(ch);
 			this.emptyRow = false;
+		}
+
+		/// <summary>
+		/// Appends text, shown as code, to the Markdown output. The text can come from the author of the contract. Characters that would
+		/// end the code are therefore replaced, so that the text cannot be interpreted as Markdown.
+		/// </summary>
+		/// <param name="s">Text to append.</param>
+		public void AppendCode(string s)
+		{
+			if (string.IsNullOrEmpty(s))
+				return;
+
+			char Last = '\0';
+
+			this.Append('`');
+
+			foreach (char ch in s)
+			{
+				switch (ch)
+				{
+					case '`':
+						this.Append('\'');
+						break;
+
+					case '{':
+						if (Last == ch)	// Would begin script, if the Markdown is preprocessed.
+							this.Append(' ');
+
+						this.Append(ch);
+						break;
+
+					case '|':	// Would end the cell, in a table.
+						this.Append('\u00a6');
+						break;
+
+					case '\r':
+						break;
+
+					case '\n':
+						this.Append(' ');
+						break;
+
+					default:
+						this.Append(ch);
+						break;
+				}
+
+				Last = ch;
+			}
+
+			this.Append('`');
+		}
+
+		/// <summary>
+		/// Appends a URL, or a part of a URL, to the Markdown output. The URL can come from the author of the contract. Characters that
+		/// would end the URL are therefore encoded, so that nothing in it can be interpreted as Markdown.
+		/// </summary>
+		/// <param name="Url">URL to append.</param>
+		public void AppendUrl(string Url)
+		{
+			if (string.IsNullOrEmpty(Url))
+				return;
+
+			foreach (char ch in Url)
+			{
+				if (ch <= ' ' || ch == '<' || ch == '>' || ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '|')
+					this.Append(Uri.HexEscape(ch));
+				else if (ch == 160)	// Is interpreted as a space.
+					this.Append("%C2%A0");
+				else
+					this.Append(ch);
+			}
 		}
 
 		/// <summary>

@@ -365,7 +365,7 @@ namespace Waher.Content.Markdown.Contracts
 				return;
 
 			if (Result is XmlDocument Xml)
-				Result = await MarkdownDocument.TransformXml(Xml, Variables);
+				Result = await MarkdownDocument.TransformXml(Xml, Variables, this.ScriptSettings);
 			else if (Result is IToMatrix ToMatrix)
 				Result = ToMatrix.ToMatrix();
 

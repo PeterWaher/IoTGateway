@@ -28,6 +28,10 @@ namespace Waher.Content.Markdown.Rendering
 		/// </summary>
 		public readonly HtmlSettings htmlSettings;
 
+		private int syntaxHighlightingPosition = -1;
+		private bool hasHighlightStyle = false;
+		private bool scriptNeedsSyntaxHighlighting = false;
+
 		/// <summary>
 		/// Renders HTML from a Markdown document.
 		/// </summary>
@@ -430,19 +434,42 @@ namespace Waher.Content.Markdown.Rendering
 				}
 			}
 
+			this.scriptNeedsSyntaxHighlighting = false;
+
 			if (this.Document.SyntaxHighlighting)
 			{
-				if (!HighlightStyle)
-					this.Output.AppendLine("<link rel=\"stylesheet\" href=\"/highlight/styles/default.css\">");
-
-				this.Output.AppendLine("<script src=\"/highlight/highlight.pack.js\"></script>");
-				this.Output.AppendLine("<script>hljs.initHighlightingOnLoad();</script>");
+				this.Output.Append(SyntaxHighlightingElements(HighlightStyle));
+				this.syntaxHighlightingPosition = -1;
+			}
+			else
+			{
+				// Documents returned by script are not known yet. They may need syntax highlighting. See RenderDocumentFooter.
+				this.syntaxHighlightingPosition = this.Output.Length;
+				this.hasHighlightStyle = HighlightStyle;
 			}
 
 			this.Output.AppendLine("</head>");
 			this.Output.AppendLine("<body>");
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Gets the elements needed in the document header, for syntax highlighting to work.
+		/// </summary>
+		/// <param name="HasStyle">If the document already refers to a style sheet for syntax highlighting.</param>
+		/// <returns>HTML</returns>
+		private static string SyntaxHighlightingElements(bool HasStyle)
+		{
+			StringBuilder sb = new StringBuilder();
+
+			if (!HasStyle)
+				sb.AppendLine("<link rel=\"stylesheet\" href=\"/highlight/styles/default.css\">");
+
+			sb.AppendLine("<script src=\"/highlight/highlight.pack.js\"></script>");
+			sb.AppendLine("<script>hljs.initHighlightingOnLoad();</script>");
+
+			return sb.ToString();
 		}
 
 		/// <summary>
@@ -493,6 +520,12 @@ namespace Waher.Content.Markdown.Rendering
 		{
 			this.Output.AppendLine("</body>");
 			this.Output.Append("</html>");
+
+			if (this.scriptNeedsSyntaxHighlighting && this.syntaxHighlightingPosition >= 0)
+			{
+				this.Output.Insert(this.syntaxHighlightingPosition, SyntaxHighlightingElements(this.hasHighlightStyle));
+				this.syntaxHighlightingPosition = -1;
+			}
 
 			return Task.CompletedTask;
 		}
@@ -799,7 +832,7 @@ namespace Waher.Content.Markdown.Rendering
 				return;
 
 			if (Result is XmlDocument Xml)
-				Result = await MarkdownDocument.TransformXml(Xml, Variables);
+				Result = await MarkdownDocument.TransformXml(Xml, Variables, this.ScriptSettings);
 			else if (Result is IToMatrix ToMatrix)
 				Result = ToMatrix.ToMatrix();
 
@@ -870,12 +903,14 @@ namespace Waher.Content.Markdown.Rendering
 			}
 			else if (Result is MarkdownDocument Doc)
 			{
+				this.scriptNeedsSyntaxHighlighting |= Doc.SyntaxHighlighting;
 				await this.RenderDocument(Doc, true);   // Does not call ProcessAsyncTasks()
 				Doc.ProcessAsyncTasks();
 			}
 			else if (Result is MarkdownContent Markdown)
 			{
 				Doc = await MarkdownDocument.CreateAsync(Markdown.Markdown, Markdown.Settings ?? new MarkdownSettings());
+				this.scriptNeedsSyntaxHighlighting |= Doc.SyntaxHighlighting;
 				await this.RenderDocument(Doc, true);   // Does not call ProcessAsyncTasks()
 				Doc.ProcessAsyncTasks();
 			}

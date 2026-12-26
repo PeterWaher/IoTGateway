@@ -2,7 +2,9 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
@@ -441,7 +443,7 @@ namespace Waher.Content.Markdown.GraphViz
 			GraphInfo Info = await GetFileName(Language, Rows, ResultType.Svg, asyncHtmlOutput is null, Document.Settings?.Variables);
 			if (!(Info is null))
 			{
-				await this.GenerateHTML(Renderer.Output, Info);
+				await this.GenerateHTML(Renderer.Output, Info, Document);
 				return true;
 			}
 
@@ -484,7 +486,7 @@ namespace Waher.Content.Markdown.GraphViz
 					AsyncState.Document.Settings?.Variables);
 
 				if (!(Info is null))
-					await this.GenerateHTML(Output, Info);
+					await this.GenerateHTML(Output, Info, AsyncState.Document);
 			}
 			catch (Exception ex)
 			{
@@ -500,7 +502,7 @@ namespace Waher.Content.Markdown.GraphViz
 			await asyncHtmlOutput.ReportResult(MarkdownOutputType.Html, AsyncState.Id, Output.ToString());
 		}
 
-		private async Task GenerateHTML(StringBuilder Output, GraphInfo Info)
+		private async Task GenerateHTML(StringBuilder Output, GraphInfo Info, MarkdownDocument Document)
 		{
 			Info.FileName = Info.FileName.Substring(contentRootFolder.Length).Replace(Path.DirectorySeparatorChar, '/');
 			if (!Info.FileName.StartsWith("/"))
@@ -551,10 +553,26 @@ namespace Waher.Content.Markdown.GraphViz
 				int i, c;
 
 				for (i = 1, c = MapRows.Length - 1; i < c; i++)
-					Output.AppendLine(MapRows[i]);
+				{
+					if (AreLinksAllowed(MapRows[i], Document))
+						Output.AppendLine(MapRows[i]);
+				}
 
 				Output.AppendLine("</map>");
 			}
+		}
+
+		private static readonly Regex linkAttribute = new Regex(@"href\s*=\s*""(?'Url'[^""]*)""", RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+		private static bool AreLinksAllowed(string MapRow, MarkdownDocument Document)
+		{
+			foreach (Match M in linkAttribute.Matches(MapRow))
+			{
+				if (!Document.IsLinkAllowed(WebUtility.HtmlDecode(M.Groups["Url"].Value)))
+					return false;
+			}
+
+			return true;
 		}
 
 		internal static Task<GraphInfo> GetFileName(string Language, string[] Rows, ResultType Type, bool GenerateIfNotExists, Variables Variables)

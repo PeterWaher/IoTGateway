@@ -30,92 +30,105 @@ namespace Waher.Content.Markdown.Rendering.Multimedia
 		public async Task RenderHtml(HtmlRenderer Renderer, MultimediaItem[] Items, ChunkedList<MarkdownElement> ChildNodes,
 			bool AloneInParagraph, MarkdownDocument Document)
 		{
-			StringBuilder Output = Renderer.Output;
-			int LastLevel = 0;
-			bool ListItemAdded = true;
-
-			Output.AppendLine("<div class=\"toc\">");
-			Output.Append("<div class=\"tocTitle\">");
-
-			await Renderer.Render(ChildNodes);
-
-			Output.AppendLine("</div><div class=\"tocBody\">");
-
-			int NrLevel1 = 0;
-			bool SkipLevel1;
-
-			foreach (Header Header in Document.Headers)
+			if (!Document.BeginTableOfContents())
 			{
-				if (Header.Level == 1)
-					NrLevel1++;
+				await Renderer.Render(ChildNodes);
+				return;
 			}
 
-			SkipLevel1 = (NrLevel1 == 1);
-			if (SkipLevel1)
-				LastLevel++;
-
-			foreach (Header Header in Document.Headers)
+			try
 			{
-				if (SkipLevel1 && Header.Level == 1)
-					continue;
+				StringBuilder Output = Renderer.Output;
+				int LastLevel = 0;
+				bool ListItemAdded = true;
 
-				if (Header.Level > LastLevel)
+				Output.AppendLine("<div class=\"toc\">");
+				Output.Append("<div class=\"tocTitle\">");
+
+				await Renderer.Render(ChildNodes);
+
+				Output.AppendLine("</div><div class=\"tocBody\">");
+
+				int NrLevel1 = 0;
+				bool SkipLevel1;
+
+				foreach (Header Header in Document.Headers)
 				{
-					while (Header.Level > LastLevel)
+					if (Header.Level == 1)
+						NrLevel1++;
+				}
+
+				SkipLevel1 = (NrLevel1 == 1);
+				if (SkipLevel1)
+					LastLevel++;
+
+				foreach (Header Header in Document.Headers)
+				{
+					if (SkipLevel1 && Header.Level == 1)
+						continue;
+
+					if (Header.Level > LastLevel)
 					{
-						if (!ListItemAdded)
+						while (Header.Level > LastLevel)
 						{
-							Output.AppendLine();
-							Output.Append("<li>");
+							if (!ListItemAdded)
+							{
+								Output.AppendLine();
+								Output.Append("<li>");
+							}
+
+							Output.Append("<ol>");
+							LastLevel++;
+							ListItemAdded = false;
 						}
-
-						Output.Append("<ol>");
-						LastLevel++;
-						ListItemAdded = false;
 					}
-				}
-				else if (Header.Level < LastLevel)
-				{
-					while (Header.Level < LastLevel)
+					else if (Header.Level < LastLevel)
 					{
-						if (ListItemAdded)
-							Output.Append("</li>");
+						while (Header.Level < LastLevel)
+						{
+							if (ListItemAdded)
+								Output.Append("</li>");
 
-						Output.Append("</ol>");
-						ListItemAdded = true;
-						LastLevel--;
+							Output.Append("</ol>");
+							ListItemAdded = true;
+							LastLevel--;
+						}
 					}
+
+					if (ListItemAdded)
+						Output.Append("</li>");
+
+					Output.AppendLine();
+					Output.Append("<li><a href=\"#");
+					Output.Append(XML.HtmlAttributeEncode(await Header.Id));
+					Output.Append("\">");
+
+					await Renderer.RenderChildren(Header);
+
+					Output.Append("</a>");
+					ListItemAdded = true;
 				}
 
-				if (ListItemAdded)
-					Output.Append("</li>");
+				while (LastLevel > (SkipLevel1 ? 1 : 0))
+				{
+					if (ListItemAdded)
+						Output.Append("</li>");
 
-				Output.AppendLine();
-				Output.Append("<li><a href=\"#");
-				Output.Append(XML.HtmlAttributeEncode(await Header.Id));
-				Output.Append("\">");
+					Output.Append("</ol>");
+					ListItemAdded = true;
+					LastLevel--;
+				}
 
-				await Renderer.RenderChildren(Header);
+				if (AloneInParagraph)
+					Output.AppendLine();
 
-				Output.Append("</a>");
-				ListItemAdded = true;
+				Output.AppendLine("</div>");
+				Output.AppendLine("</div>");
 			}
-
-			while (LastLevel > (SkipLevel1 ? 1 : 0))
+			finally
 			{
-				if (ListItemAdded)
-					Output.Append("</li>");
-
-				Output.Append("</ol>");
-				ListItemAdded = true;
-				LastLevel--;
+				Document.EndTableOfContents();
 			}
-
-			if (AloneInParagraph)
-				Output.AppendLine();
-
-			Output.AppendLine("</div>");
-			Output.AppendLine("</div>");
 		}
 
 		/// <summary>
@@ -129,59 +142,72 @@ namespace Waher.Content.Markdown.Rendering.Multimedia
 		public async Task RenderText(TextRenderer Renderer, MultimediaItem[] Items,
 			ChunkedList<MarkdownElement> ChildNodes, bool AloneInParagraph, MarkdownDocument Document)
 		{
-			ChunkedList<int> Stack = new ChunkedList<int>();
-			StringBuilder Output = Renderer.Output;
-			int LastLevel = 0;
-			int ItemNr = 0;
-			bool ListItemAdded = true;
-
-			foreach (Header Header in Document.Headers)
+			if (!Document.BeginTableOfContents())
 			{
-				if (Header.Level > LastLevel)
-				{
-					while (Header.Level > LastLevel)
-					{
-						if (!ListItemAdded)
-						{
-							ItemNr++;
-							if (LastLevel > 1)
-								JSON.Indent(Output, LastLevel - 1);
-							Output.Append(ItemNr.ToString());
-							Output.AppendLine(".\t");
-						}
-
-						LastLevel++;
-						ListItemAdded = false;
-						Stack.AddFirstItem(ItemNr);
-						ItemNr = 0;
-					}
-				}
-				else if (Header.Level < LastLevel)
-				{
-					while (Header.Level < LastLevel)
-					{
-						ListItemAdded = true;
-						LastLevel--;
-
-						ItemNr = Stack.RemoveFirst();
-					}
-				}
-
-				ItemNr++;
-
-				if (LastLevel > 1)
-					JSON.Indent(Output, LastLevel - 1);
-				Output.Append(ItemNr.ToString());
-				Output.Append(".\t");
-
-				await Renderer.RenderChildren(Header);
-
-				Output.AppendLine();
-				ListItemAdded = true;
+				await Renderer.Render(ChildNodes);
+				return;
 			}
 
-			if (AloneInParagraph)
-				Output.AppendLine();
+			try
+			{
+				ChunkedList<int> Stack = new ChunkedList<int>();
+				StringBuilder Output = Renderer.Output;
+				int LastLevel = 0;
+				int ItemNr = 0;
+				bool ListItemAdded = true;
+
+				foreach (Header Header in Document.Headers)
+				{
+					if (Header.Level > LastLevel)
+					{
+						while (Header.Level > LastLevel)
+						{
+							if (!ListItemAdded)
+							{
+								ItemNr++;
+								if (LastLevel > 1)
+									JSON.Indent(Output, LastLevel - 1);
+								Output.Append(ItemNr.ToString());
+								Output.AppendLine(".\t");
+							}
+
+							LastLevel++;
+							ListItemAdded = false;
+							Stack.AddFirstItem(ItemNr);
+							ItemNr = 0;
+						}
+					}
+					else if (Header.Level < LastLevel)
+					{
+						while (Header.Level < LastLevel)
+						{
+							ListItemAdded = true;
+							LastLevel--;
+
+							ItemNr = Stack.RemoveFirst();
+						}
+					}
+
+					ItemNr++;
+
+					if (LastLevel > 1)
+						JSON.Indent(Output, LastLevel - 1);
+					Output.Append(ItemNr.ToString());
+					Output.Append(".\t");
+
+					await Renderer.RenderChildren(Header);
+
+					Output.AppendLine();
+					ListItemAdded = true;
+				}
+
+				if (AloneInParagraph)
+					Output.AppendLine();
+			}
+			finally
+			{
+				Document.EndTableOfContents();
+			}
 		}
 
 		/// <summary>

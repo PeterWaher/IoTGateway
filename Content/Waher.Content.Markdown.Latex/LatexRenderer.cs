@@ -29,6 +29,7 @@ namespace Waher.Content.Markdown.Latex
 		/// </summary>
 		public readonly LaTeXSettings LatexSettings;
 
+		private ChunkedList<Footnote> footnotes = null;
 		private bool inAbstract = false;
 		private bool abstractOutput = false;
 
@@ -338,21 +339,54 @@ namespace Waher.Content.Markdown.Latex
 			{
 				if (Element.AutoExpand)
 					await this.Render(Footnote);
+				else if (this.footnotes is null)
+				{
+					Dictionary<string, bool> Written = new Dictionary<string, bool>();
+					string Command = "\\footnote";
+
+					this.footnotes = new ChunkedList<Footnote>() { Footnote };
+					try
+					{
+						while (this.footnotes.HasFirstItem)
+						{
+							Footnote = this.footnotes.RemoveFirst();
+							if (Written.ContainsKey(Footnote.Key))
+								continue;
+
+							Written[Footnote.Key] = true;
+
+							this.AppendFootnoteCommand(Command, Footnote.Key);
+							this.Output.Append('{');
+							await this.Render(Footnote);
+							this.Output.Append('}');
+
+							Command = "\\footnotetext";
+						}
+					}
+					finally
+					{
+						this.footnotes = null;
+					}
+				}
 				else
 				{
-					this.Output.Append("\\footnote");
+					// In LaTeX, the text of a footnote referenced in another footnote is written after that footnote.
 
-					if (this.Document?.TryGetFootnoteNumber(Element.Key, out int Nr) ?? false)
-					{
-						this.Output.Append('[');
-						this.Output.Append(Nr.ToString());
-						this.Output.Append(']');
-					}
-
-					this.Output.Append('{');
-					await this.Render(Footnote);
-					this.Output.Append('}');
+					this.AppendFootnoteCommand("\\footnotemark", Footnote.Key);
+					this.footnotes.Add(Footnote);
 				}
+			}
+		}
+
+		private void AppendFootnoteCommand(string Command, string Key)
+		{
+			this.Output.Append(Command);
+
+			if (this.Document?.TryGetFootnoteNumber(Key, out int Nr) ?? false)
+			{
+				this.Output.Append('[');
+				this.Output.Append(Nr.ToString());
+				this.Output.Append(']');
 			}
 		}
 
@@ -2188,7 +2222,7 @@ namespace Waher.Content.Markdown.Latex
 				return;
 
 			if (Result is XmlDocument Xml)
-				Result = await MarkdownDocument.TransformXml(Xml, Variables);
+				Result = await MarkdownDocument.TransformXml(Xml, Variables, this.ScriptSettings);
 			else if (Result is IToMatrix ToMatrix)
 				Result = ToMatrix.ToMatrix();
 

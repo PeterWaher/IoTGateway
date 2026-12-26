@@ -79,6 +79,7 @@ namespace Waher.Content.Markdown.Functions
 			{
 				string Script = await Files.ReadAllTextAsync(Source);
 				Expression Exp = new Expression(Script, Source);
+				this.Expression.CheckNested(Exp);
 
 				return await Exp.Root.EvaluateAsync(Variables);
 			}

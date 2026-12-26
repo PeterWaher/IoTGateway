@@ -484,7 +484,7 @@ namespace Waher.Content.Markdown.Wpf
 			string s;
 
 			if (Result is XmlDocument Xml)
-				Result = await MarkdownDocument.TransformXml(Xml, Variables);
+				Result = await MarkdownDocument.TransformXml(Xml, Variables, this.ScriptSettings);
 			else if (Result is IToMatrix ToMatrix)
 				Result = ToMatrix.ToMatrix();
 

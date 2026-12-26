@@ -41,6 +41,7 @@ namespace Waher.Content.Markdown
 		private bool allowScriptTag = true;
 		private bool allowHtml = true;
 		private bool allowInlineScript = true;
+		private bool allowJavaScript = true;
 
 		/// <summary>
 		/// Contains settings that the Markdown parser uses to customize its behavior.
@@ -210,6 +211,114 @@ namespace Waher.Content.Markdown
 		{
 			get => this.allowInlineScript;
 			set => this.allowInlineScript = value;
+		}
+
+		/// <summary>
+		/// If JavaScript is allowed in embedded HTML (for instance in event attributes) and in links. If not, only HTML elements
+		/// and attributes that format text, or show links, images, audio or video, are allowed. Set this property to false for
+		/// Markdown written by others. SCRIPT tags are controlled separately, using <see cref="AllowScriptTag"/>. Default=true.
+		/// </summary>
+		public bool AllowJavaScript
+		{
+			get => this.allowJavaScript;
+			set => this.allowJavaScript = value;
+		}
+
+		/// <summary>
+		/// If JavaScript is allowed in links, and in pages shown in frames. This requires HTML, SCRIPT tags and JavaScript to be allowed.
+		/// </summary>
+		internal bool AllowJavaScriptLinks => this.allowJavaScript && this.allowHtml && this.allowScriptTag;
+
+		/// <summary>
+		/// If Markdown is allowed to execute script. This requires inline script to be allowed, and a collection of variables to be
+		/// provided.
+		/// </summary>
+		public bool AllowsScript => this.allowInlineScript && !(this.variables is null);
+
+		/// <summary>
+		/// Checks if Markdown is allowed to execute an expression.
+		/// </summary>
+		/// <param name="Expression">Expression about to be executed.</param>
+		/// <exception cref="UnauthorizedAccessException">If the expression is not permitted.</exception>
+		public async Task CheckAuthorized(Expression Expression)
+		{
+			if (!this.AllowsScript)
+				throw new UnauthorizedAccessException("Script not permitted.");
+
+			if (!(this.authorizeExpression is null))
+			{
+				ScriptNode Prohibited = await this.authorizeExpression(Expression);
+				if (!(Prohibited is null))
+					throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
+			}
+		}
+
+		/// <summary>
+		/// Copies permissions from other settings.
+		/// </summary>
+		/// <param name="Settings">Settings to copy from.</param>
+		internal void CopyPermissions(MarkdownSettings Settings)
+		{
+			this.allowHtml = Settings.allowHtml;
+			this.allowInlineScript = Settings.allowInlineScript;
+			this.allowJavaScript = Settings.allowJavaScript;
+			this.allowScriptTag = Settings.allowScriptTag;
+			this.authorizeExpression = Settings.authorizeExpression;
+			this.scriptContext = Settings.scriptContext;
+		}
+
+		/// <summary>
+		/// Copies permissions from the settings of the document currently being processed, if available.
+		/// </summary>
+		/// <param name="Variables">Current variables.</param>
+		internal void CopyPermissions(Variables Variables)
+		{
+			if (TryGetCurrent(Variables, out MarkdownSettings Current))
+				this.CopyPermissions(Current);
+		}
+
+		/// <summary>
+		/// Tries to get the settings of the document currently being processed.
+		/// </summary>
+		/// <param name="Variables">Current variables.</param>
+		/// <param name="Settings">Settings, if found.</param>
+		/// <returns>If settings were found.</returns>
+		internal static bool TryGetCurrent(Variables Variables, out MarkdownSettings Settings)
+		{
+			if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) &&
+				v.ValueObject is MarkdownSettings Current)
+			{
+				Settings = Current;
+				return true;
+			}
+			else
+			{
+				Settings = null;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Gets the settings to use for Markdown that is processed when an expression is evaluated. If the expression has been checked,
+		/// script in the Markdown is checked in the same way.
+		/// </summary>
+		/// <param name="Expression">Expression processing the Markdown.</param>
+		/// <returns>These settings, or a copy of them that checks script in the Markdown.</returns>
+		internal MarkdownSettings CheckedBy(Expression Expression)
+		{
+			if (Expression?.NestedScriptCheck is null)
+				return this;
+
+			AuthorizeExpression Authorize = this.authorizeExpression;
+			MarkdownSettings Result = (MarkdownSettings)this.MemberwiseClone();
+
+			Result.authorizeExpression = (Nested) =>
+			{
+				Expression.CheckNested(Nested);
+				return Authorize?.Invoke(Nested) ?? Task.FromResult<ScriptNode>(null);
+			};
+
+			return Result;
 		}
 
 		/// <summary>

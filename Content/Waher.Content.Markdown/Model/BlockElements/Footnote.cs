@@ -1,4 +1,5 @@
 ﻿using System.Threading.Tasks;
+using Waher.Content.Markdown.Model.SpanElements;
 using Waher.Content.Markdown.Rendering;
 using Waher.Runtime.Collections;
 
@@ -9,10 +10,16 @@ namespace Waher.Content.Markdown.Model.BlockElements
 	/// </summary>
 	public class Footnote : BlockElementChildren
 	{
+		private const int maxLevels = 3;
+
 		private readonly string key;
+		private ChunkedList<FootnoteReference> cellReferences = null;
+		private Footnote container = null;
+		private int levels = 1;
 		private bool referenced;
 		private bool tableCellContents;
 		private bool backlinkAdded;
+		private bool inline = false;
 
 		/// <summary>
 		/// Footnote reference
@@ -63,6 +70,53 @@ namespace Waher.Content.Markdown.Model.BlockElements
 		}
 
 		/// <summary>
+		/// If the text of the footnote is written where it is referenced (true), or separately (false).
+		/// </summary>
+		internal bool Inline
+		{
+			get => this.inline;
+			set => this.inline = value;
+		}
+
+		/// <summary>
+		/// References to footnotes, from table cells in this footnote. Such cells display the footnotes they refer to.
+		/// </summary>
+		internal ChunkedList<FootnoteReference> CellReferences
+		{
+			get => this.cellReferences;
+			set => this.cellReferences = value;
+		}
+
+		/// <summary>
+		/// Tries to display another footnote in a table cell in this footnote. A footnote cannot contain itself. Footnotes are only
+		/// displayed in one place inside other footnotes, and only a few levels deep. This limits the size of the output.
+		/// </summary>
+		/// <param name="Footnote">Footnote to display.</param>
+		/// <returns>If the footnote can be displayed in the cell.</returns>
+		internal bool TryDisplay(Footnote Footnote)
+		{
+			if (!(Footnote.container is null))
+				return false;
+
+			int Levels = Footnote.levels;
+			Footnote Loop;
+
+			for (Loop = this; !(Loop is null); Loop = Loop.container)
+			{
+				if (ReferenceEquals(Loop, Footnote) || ++Levels > maxLevels)
+					return false;
+			}
+
+			Footnote.container = this;
+			Levels = Footnote.levels;
+
+			for (Loop = this; !(Loop is null) && Loop.levels <= Levels; Loop = Loop.container)
+				Loop.levels = ++Levels;
+
+			return true;
+		}
+
+		/// <summary>
 		/// If a backlink has been added to the footnote.
 		/// </summary>
 		public bool BacklinkAdded
@@ -106,7 +160,10 @@ namespace Waher.Content.Markdown.Model.BlockElements
 		/// <returns>Object of same type and meta-data, but with new content.</returns>
 		public override MarkdownElementChildren Create(ChunkedList<MarkdownElement> Children, MarkdownDocument Document)
 		{
-			return new Footnote(Document, this.key, Children);
+			return new Footnote(Document, this.key, Children)
+			{
+				inline = this.inline
+			};
 		}
 
 		/// <summary>

@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -16,7 +17,6 @@ using Waher.Content.Markdown.Model.Atoms;
 using Waher.Content.Markdown.Model.BlockElements;
 using Waher.Content.Markdown.Model.SpanElements;
 using Waher.Content.Markdown.Rendering;
-using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
@@ -59,6 +59,10 @@ namespace Waher.Content.Markdown
 		/// Maximum number of nested levels of blocks and inline constructs. Each level requires more stack than a level in
 		/// other parsers, and counts as two of the levels defined by <see cref="Expression.MaxNestingDepth"/>. Constructs
 		/// nested deeper than this are not parsed, but shown as plain text.
+		/// 
+		/// The limit is not sufficient if script in a document parses other documents, as each document is counted separately. The
+		/// stack is therefore checked as well. If there is not enough stack left, an
+		/// <see cref="InsufficientExecutionStackException"/> is thrown.
 		/// </summary>
 		private const int maxNestingDepth = Expression.MaxNestingDepth / 2;
 
@@ -73,6 +77,7 @@ namespace Waher.Content.Markdown
 		private SortedDictionary<int, char> toInsert = null;
 		private readonly Type[] transparentExceptionTypes;
 		private ChunkedList<string> footnoteOrder = null;
+		private ChunkedList<FootnoteReference> cellReferences = null;
 		private ChunkedList<MarkdownElement> elements;
 		private readonly ChunkedList<Header> headers = new ChunkedList<Header>();
 		private readonly IEmojiSource emojiSource;
@@ -87,6 +92,7 @@ namespace Waher.Content.Markdown
 		private int nestingDepth = 0;
 		private bool syntaxHighlighting = false;
 		private bool includesTableOfContents = false;
+		private bool renderingTableOfContents = false;
 		private bool isDynamic = false;
 		private bool? allowScriptTag = null;
 		private object tag = null;
@@ -222,6 +228,7 @@ namespace Waher.Content.Markdown
 				await Progress.HeaderProcessed();
 
 			Result.elements = await Result.ParseBlocks(Blocks, Start, End);
+			Result.CheckCellReferences();
 
 			if (HasProgress)
 				await Progress.BodyProcessed();
@@ -244,6 +251,33 @@ namespace Waher.Content.Markdown
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Table cells display the footnotes they refer to. As footnotes can contain tables, a footnote could contain itself, or many
+		/// copies of other footnotes. Cells that cannot display the footnote they refer to, contain an ordinary reference instead.
+		/// </summary>
+		private void CheckCellReferences()
+		{
+			if (this.footnotes is null)
+				return;
+
+			foreach (Footnote Footnote in this.footnotes.Values)
+			{
+				if (Footnote.CellReferences is null)
+					continue;
+
+				foreach (FootnoteReference Reference in Footnote.CellReferences)
+				{
+					if (!this.footnotes.TryGetValue(Reference.Key, out Footnote Displayed) || Footnote.TryDisplay(Displayed))
+						continue;
+
+					Reference.AutoExpand = false;
+
+					if (!this.footnoteNumberByKey.ContainsKey(Reference.Key))
+						this.footnoteNumberByKey[Reference.Key] = ++this.lastFootnote;
+				}
+			}
 		}
 
 		private MarkdownDocument(string MarkdownText, bool IsDynamic, MarkdownSettings Settings, string FileName, string ResourceName, string URL,
@@ -468,7 +502,7 @@ namespace Waher.Content.Markdown
 						StringBuilder sb = new StringBuilder();
 
 						Variables.ConsoleOut = new StringWriter(sb);
-						Variables.Printer = PrintMarkdown;
+						Variables.Printer = (Value, Variables2) => PrintMarkdown(Value, Variables2, Settings);
 						try
 						{
 							await Exp.EvaluateAsync(Variables);
@@ -500,7 +534,7 @@ namespace Waher.Content.Markdown
 							Log.Exception(ex3, FileName);
 
 							Transformed.Append("<p>");
-							Transformed.Append(XML.HtmlValueEncode(ex3.Message));
+							Transformed.Append(Encode(ex3.Message));
 							Transformed.AppendLine("</p>");
 						}
 					}
@@ -510,7 +544,7 @@ namespace Waher.Content.Markdown
 
 						Log.Exception(ex, FileName);
 
-						Transformed.AppendLine(XML.HtmlValueEncode(ex.Message));
+						Transformed.AppendLine(Encode(ex.Message));
 					}
 
 					Transformed.AppendLine("</font>");
@@ -521,7 +555,7 @@ namespace Waher.Content.Markdown
 				if (!(Result is null))
 				{
 					if (!(Result is string s3))
-						s3 = await PrintMarkdown(Result, Variables);
+						s3 = await PrintMarkdown(Result, Variables, Settings);
 
 					Transformed.Append(s3);
 				}
@@ -535,7 +569,7 @@ namespace Waher.Content.Markdown
 			return new KeyValuePair<string, bool>(Transformed.ToString(), IsDynamic);
 		}
 
-		private static async Task<string> PrintMarkdown(object Value, Variables Variables)
+		private static async Task<string> PrintMarkdown(object Value, Variables Variables, MarkdownSettings Settings)
 		{
 			if (Expression.IsNullOrVoid(Value))
 				return string.Empty;
@@ -556,6 +590,7 @@ namespace Waher.Content.Markdown
 			{
 				using (MarkdownRenderer Renderer = new MarkdownRenderer())
 				{
+					Renderer.ScriptSettings = Settings;
 					await Renderer.RenderObject(Value, false, Variables);
 					return Renderer.ToString();
 				}
@@ -610,6 +645,8 @@ namespace Waher.Content.Markdown
 
 				return Elements;
 			}
+
+			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			this.nestingDepth++;
 
@@ -895,7 +932,10 @@ namespace Waher.Content.Markdown
 					string[] Comment = new string[Block.End - Block.Start + 1];
 
 					for (i = Block.Start; i <= Block.End; i++)
-						Comment[i] = Block.Rows[i].Substring(2);
+					{
+						s = Block.Rows[i];
+						Comment[i - Block.Start] = s.StartsWith("//", StringComparison.Ordinal) ? s.Substring(2) : s;
+					}
 
 					Elements.Add(new CommentBlock(this, Comment));
 					continue;
@@ -1380,6 +1420,7 @@ namespace Waher.Content.Markdown
 									if (CellElements.FirstItem is FootnoteReference FRef)
 									{
 										FRef.AutoExpand = true;
+										this.cellReferences?.Add(FRef);
 
 										if (this.footnotes.TryGetValue(FRef.Key, out Footnote Note))
 											Note.TableCellContents = true;
@@ -1425,6 +1466,7 @@ namespace Waher.Content.Markdown
 									if (CellElements.FirstItem is FootnoteReference FRef)
 									{
 										FRef.AutoExpand = true;
+										this.cellReferences?.Add(FRef);
 
 										if (this.footnotes.TryGetValue(FRef.Key, out Footnote Note))
 											Note.TableCellContents = true;
@@ -1512,6 +1554,9 @@ namespace Waher.Content.Markdown
 				}
 				else if (Block.IsFootnote(out s, out int WhiteSparePrefix))
 				{
+					ChunkedList<FootnoteReference> CellReferences = this.cellReferences;
+					this.cellReferences = new ChunkedList<FootnoteReference>();
+
 					Footnote Footnote = new Footnote(this, s,
 						await this.ParseBlocks(Block.RemovePrefix(string.Empty, WhiteSparePrefix)));
 
@@ -1524,6 +1569,9 @@ namespace Waher.Content.Markdown
 
 					if (BlockIndex > i)
 						Footnote.AddChildren(await this.ParseBlocks(Blocks, i + 1, BlockIndex));
+
+					Footnote.CellReferences = this.cellReferences;
+					this.cellReferences = CellReferences;
 
 					if (this.footnoteNumberByKey is null)
 					{
@@ -1600,7 +1648,8 @@ namespace Waher.Content.Markdown
 							Content.HasLastItem &&
 							Content.FirstItem is MarkdownElementChildren MarkdownElementChildren &&
 							MarkdownElementChildren.JoinOverParagraphs &&
-							Elements.LastItem is MarkdownElementChildren MarkdownElementChildrenLast)
+							Elements.LastItem is MarkdownElementChildren MarkdownElementChildrenLast &&
+							MarkdownElementChildrenLast.GetType() == MarkdownElementChildren.GetType())
 						{
 							MarkdownElementChildrenLast.AddChildren(MarkdownElementChildren.Children);
 						}
@@ -1828,6 +1877,8 @@ namespace Waher.Content.Markdown
 		{
 			if (this.nestingDepth >= maxNestingDepth)
 				return false;
+
+			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			this.nestingDepth++;
 
@@ -2174,7 +2225,10 @@ namespace Waher.Content.Markdown
 										Elements.Add(new FootnoteReference(this, Title));
 										this.footnoteNumberByKey[Title] = ++this.lastFootnote;
 										this.footnoteOrder.Add(Title);
-										this.footnotes[Title] = new Footnote(this, Title, new Paragraph(this, await this.ParseBlock(new string[] { Url }, new int[] { State.CurrentPosition - 1 - Url.Length })));
+										this.footnotes[Title] = new Footnote(this, Title, new Paragraph(this, await this.ParseBlock(new string[] { Url }, new int[] { State.CurrentPosition - 1 - Url.Length })))
+									{
+										Inline = true
+									};
 									}
 								}
 								else
@@ -2343,10 +2397,10 @@ namespace Waher.Content.Markdown
 
 									if (ch == '!')
 									{
-										ChunkedList<MultimediaItem> Items = new ChunkedList<MultimediaItem>()
-										{
-											new MultimediaItem(this, Url, Title, Width, Height)
-										};
+										ChunkedList<MultimediaItem> Items = new ChunkedList<MultimediaItem>();
+
+										if (!SafeHtml.IsScriptUrl(Url))
+											Items.Add(new MultimediaItem(this, Url, Title, Width, Height));
 
 										if (!this.includesTableOfContents && string.Compare(Url, "ToC", true) == 0)
 											this.includesTableOfContents = true;
@@ -2404,7 +2458,8 @@ namespace Waher.Content.Markdown
 												}
 											}
 
-											Items.Add(new MultimediaItem(this, Url, Title, Width, Height));
+											if (!SafeHtml.IsScriptUrl(Url))
+												Items.Add(new MultimediaItem(this, Url, Title, Width, Height));
 
 											if (ch2 == ')')
 											{
@@ -2417,6 +2472,12 @@ namespace Waher.Content.Markdown
 										}
 
 										State.RestoreState();
+
+										if (!Items.HasFirstItem)
+										{
+											Elements.AddRange(ChildElements);
+											break;
+										}
 
 										Multimedia Multimedia = new Multimedia(this, ChildElements,
 											!Elements.HasFirstItem && State.PeekNextChar() == 0,
@@ -2431,8 +2492,10 @@ namespace Waher.Content.Markdown
 												await Renderer.Preload(this.settings.Progress, Multimedia.Items);
 										}
 									}
-									else
+									else if (this.IsLinkAllowed(Url))
 										Elements.Add(new Link(this, ChildElements, Url, Title));
+									else
+										Elements.AddRange(ChildElements);
 								}
 							}
 							else if (ch2 == ':' && FirstCharOnLine)
@@ -2482,7 +2545,9 @@ namespace Waher.Content.Markdown
 
 										ParseWidthHeight(State, out Width, out Height);
 
-										Items.Add(new MultimediaItem(this, Url, Title, Width, Height));
+										if (this.IsLinkAllowed(Url))
+											Items.Add(new MultimediaItem(this, Url, Title, Width, Height));
+
 										if (!this.includesTableOfContents && string.Compare(Url, "ToC", true) == 0)
 											this.includesTableOfContents = true;
 
@@ -2494,16 +2559,19 @@ namespace Waher.Content.Markdown
 										await Renderer.Render(ChildElements);
 									}
 
-									Multimedia Multimedia = new Multimedia(this, null,
-										!Elements.HasFirstItem && State.PeekNextChar() == 0, Items.ToArray());
-
-									this.references[Text.ToString().ToLower()] = Multimedia;
-
-									if (!(this.settings?.Progress is null))
+									if (Items.HasFirstItem)
 									{
-										IMultimediaHtmlRenderer Renderer = Multimedia.GetMultimediaHandler<IMultimediaHtmlRenderer>(Multimedia.Items);
-										if (!(Renderer is null))
-											await Renderer.Preload(this.settings.Progress, Multimedia.Items);
+										Multimedia Multimedia = new Multimedia(this, null,
+											!Elements.HasFirstItem && State.PeekNextChar() == 0, Items.ToArray());
+
+										this.references[Text.ToString().ToLower()] = Multimedia;
+
+										if (!(this.settings?.Progress is null))
+										{
+											IMultimediaHtmlRenderer Renderer = Multimedia.GetMultimediaHandler<IMultimediaHtmlRenderer>(Multimedia.Items);
+											if (!(Renderer is null))
+												await Renderer.Preload(this.settings.Progress, Multimedia.Items);
+										}
 									}
 
 									Text.Clear();
@@ -2654,9 +2722,20 @@ namespace Waher.Content.Markdown
 							}
 						}
 
+						if (!this.settings.AllowHtml && this.TryParseAutomaticLink(State, out Url))
+						{
+							this.AppendAnyText(Elements, Text);
+							Elements.Add(new AutomaticLinkUrl(this, Url));
+							break;
+						}
+
 						if ((!char.IsLetter(ch2) && ch2 != '/') || !this.settings.AllowHtml)
 						{
 							Text.Append(ch);
+
+							if (ch2 == '/')
+								Text.Append(ch2);
+
 							break;
 						}
 
@@ -2680,14 +2759,14 @@ namespace Waher.Content.Markdown
 						Text.Append(ch2);
 						Url = Text.ToString();
 
-						if (Url.StartsWith("</"))
+						if (Url.StartsWith("</", StringComparison.Ordinal))
 						{
-							if (Url.StartsWith("</script", StringComparison.CurrentCultureIgnoreCase))
+							if (Url.StartsWith("</script", StringComparison.OrdinalIgnoreCase))
 								Elements.Add(new InlineCode(this, Url));
 							else
-								Elements.Add(new InlineHTML(this, Url));
+								this.AppendHtmlTag(Elements, Url);
 						}
-						else if (Url.StartsWith("<script", StringComparison.CurrentCultureIgnoreCase))
+						else if (Url.StartsWith("<script", StringComparison.OrdinalIgnoreCase))
 						{
 							if (this.AllowScriptTag && this.settings.AllowScriptTag)
 							{
@@ -2701,7 +2780,7 @@ namespace Waher.Content.Markdown
 							else
 								Elements.Add(new InlineCode(this, Url));
 						}
-						else if (Url.StartsWith("<textarea", StringComparison.CurrentCultureIgnoreCase))
+						else if (Url.StartsWith("<textarea", StringComparison.OrdinalIgnoreCase) && this.settings.AllowJavaScript)
 						{
 							Elements.Add(new InlineHTML(this, Url));
 
@@ -2717,23 +2796,18 @@ namespace Waher.Content.Markdown
 							int i = Url.IndexOf(' ');
 
 							if ((i < 0 && Url.IndexOf(':') >= 0) || (i > 0 && Url.LastIndexOf(':', i) >= 0))
-								Elements.Add(new AutomaticLinkUrl(this, Url.Substring(1, Url.Length - 2)));
+							{
+								Url = Url.Substring(1, Url.Length - 2);
+
+								if (this.IsLinkAllowed(Url))
+									Elements.Add(new AutomaticLinkUrl(this, Url));
+								else
+									Elements.Add(new InlineText(this, Url));
+							}
 							else if ((i < 0 && Url.IndexOf('@') >= 0) || (i > 0 && Url.LastIndexOf('@', i) >= 0))
 								Elements.Add(new AutomaticLinkMail(this, Url.Substring(1, Url.Length - 2)));
 							else
-							{
-								Elements.Add(new InlineHTML(this, Url));
-
-								if (Url.StartsWith("<textarea", StringComparison.CurrentCultureIgnoreCase))
-								{
-									string s = State.UntilToken("</TEXTAREA>");
-
-									if (!string.IsNullOrEmpty(s))
-										Elements.Add(new InlineText(this, s));
-
-									Elements.Add(new InlineHTML(this, "</" + Url.Substring(1, 8) + ">"));
-								}
-							}
+								this.AppendHtmlTag(Elements, Url);
 						}
 
 						Text.Clear();
@@ -4143,15 +4217,15 @@ namespace Waher.Content.Markdown
 										if (Item.Count == 1)
 											TotItem = Item;
 										else
-											TotItem.Add(Item.FirstItem);
+										{
+											TotItem = new ChunkedList<MarkdownElement>()
+											{
+												new NestedBlock(this, Item)
+											};
+										}
 									}
 									else
-									{
-										if (TotItem is null)
-											TotItem = new ChunkedList<MarkdownElement>();
-
 										TotItem.Add(new NestedBlock(this, Item));
-									}
 								}
 
 								if (TotItem is null)
@@ -4833,7 +4907,7 @@ namespace Waher.Content.Markdown
 									ch2--;
 								}
 
-								while ((ch2 = State.PeekNextCharSameRow()) > ' ' && ch2 != 160)
+								while ((ch2 = State.PeekNextCharSameRow()) > ' ' && ch2 != 160 && ch2 != '<' && ch2 != '>')
 								{
 									Text.Append(ch2);
 									State.NextChar();
@@ -5039,6 +5113,70 @@ namespace Waher.Content.Markdown
 		{
 			Elements.Add(new InlineText(this, Prefix));
 			Elements.AddRange(ChildElements);
+		}
+
+		private void AppendHtmlTag(ChunkedList<MarkdownElement> Elements, string Tag)
+		{
+			if (!this.settings.AllowJavaScript)
+			{
+				string Filtered = SafeHtml.Filter(Tag);
+
+				if (Filtered is null)
+				{
+					Elements.Add(new InlineCode(this, Tag));
+					return;
+				}
+
+				if (string.IsNullOrEmpty(Filtered))
+					return;
+
+				Tag = Filtered;
+			}
+
+			Elements.Add(new InlineHTML(this, Tag));
+		}
+
+		/// <summary>
+		/// Checks if a link is permitted in the document. Links that execute JavaScript are only permitted if the settings of the
+		/// document permit HTML, SCRIPT tags and JavaScript.
+		/// </summary>
+		/// <param name="Url">URL of link.</param>
+		/// <returns>If the link is permitted.</returns>
+		public bool IsLinkAllowed(string Url)
+		{
+			return this.settings.AllowJavaScriptLinks || !SafeHtml.IsScriptUrl(Url);
+		}
+
+		/// <summary>
+		/// Tries to parse an automatic link to a web page, if HTML is not allowed. Such links have the same delimiters as HTML tags.
+		/// </summary>
+		/// <param name="State">Current state of parsing, after the first delimiter.</param>
+		/// <param name="Url">URL, if one was found.</param>
+		/// <returns>If an automatic link was found.</returns>
+		private bool TryParseAutomaticLink(BlockParseState State, out string Url)
+		{
+			StringBuilder sb = new StringBuilder();
+			char ch;
+
+			State.BackupState();
+
+			while ((ch = State.NextCharSameRow()) > ' ' && ch != 160 && ch != '<' && ch != '>')
+				sb.Append(ch);
+
+			Url = sb.ToString();
+
+			if (ch == '>' &&
+				(Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+				Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+			{
+				State.DiscardBackup();
+				return true;
+			}
+
+			State.RestoreState();
+			Url = null;
+
+			return false;
 		}
 
 		internal static bool IsPrefixedByNumber(string s, out int Numeral)
@@ -6050,6 +6188,29 @@ namespace Waher.Content.Markdown
 		public bool IncludesTableOfContents => this.includesTableOfContents;
 
 		/// <summary>
+		/// Must be called before rendering a table of contents. A heading can contain a table of contents. As that table of contents
+		/// contains the heading, and thereby itself, it must not be rendered again as part of the heading.
+		/// </summary>
+		/// <returns>If the table of contents can be rendered. If so, <see cref="EndTableOfContents"/> must be called when done.</returns>
+		public bool BeginTableOfContents()
+		{
+			if (this.renderingTableOfContents)
+				return false;
+
+			this.renderingTableOfContents = true;
+
+			return true;
+		}
+
+		/// <summary>
+		/// Must be called after rendering a table of contents.
+		/// </summary>
+		public void EndTableOfContents()
+		{
+			this.renderingTableOfContents = false;
+		}
+
+		/// <summary>
 		/// If the contents of the document is dynamic (i.e. includes script), or not (i.e. is static).
 		/// </summary>
 		public bool IsDynamic => this.isDynamic || (this.master?.isDynamic ?? false);
@@ -6595,7 +6756,20 @@ namespace Waher.Content.Markdown
 		/// <param name="Xml">XML Document.</param>
 		/// <param name="Variables">Current variables.</param>
 		/// <returns>Transformed object (possibly the same if no XML Visualizer found).</returns>
-		public static async Task<object> TransformXml(XmlDocument Xml, Variables Variables)
+		public static Task<object> TransformXml(XmlDocument Xml, Variables Variables)
+		{
+			return TransformXml(Xml, Variables, null);
+		}
+
+		/// <summary>
+		/// Transforms XML to an object that is easier to visualize.
+		/// </summary>
+		/// <param name="Xml">XML Document</param>
+		/// <param name="Variables">Current variables.</param>
+		/// <param name="Settings">Settings of the document showing the XML. If provided, script in the XML is only evaluated if
+		/// the settings permit it.</param>
+		/// <returns>Transformed object (possibly the same if no XML Visualizer found).</returns>
+		public static async Task<object> TransformXml(XmlDocument Xml, Variables Variables, MarkdownSettings Settings)
 		{
 			try
 			{
@@ -6603,7 +6777,10 @@ namespace Waher.Content.Markdown
 				if (Visualizer is null)
 					return Xml;
 
-				return (await Visualizer.TransformXml(Xml, Variables)) ?? Xml;
+				if (!(Settings is null) && Visualizer is IScriptXmlVisualizer ScriptVisualizer)
+					return (await ScriptVisualizer.TransformXml(Xml, Variables, Settings)) ?? Xml;
+				else
+					return (await Visualizer.TransformXml(Xml, Variables)) ?? Xml;
 			}
 			catch (Exception ex)
 			{

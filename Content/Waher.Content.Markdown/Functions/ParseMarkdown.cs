@@ -60,7 +60,9 @@ namespace Waher.Content.Markdown.Functions
 				ParseMetaData = MarkdownDocument.HeaderEndPosition(Argument).HasValue
 			};
 
-			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Argument, Settings);
+			Settings.CopyPermissions(Variables);
+
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Argument, Settings.CheckedBy(this.Expression));
 
 			return new ObjectValue(Doc);
         }

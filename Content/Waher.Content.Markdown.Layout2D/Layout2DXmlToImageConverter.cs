@@ -122,7 +122,7 @@ namespace Waher.Content.Markdown.Layout2D
 			{
 				Transformed = false;
 				Variables = new Variables();
-				Graph = await XmlLayout.GetFileName("layout", Xml, Variables, Format, Quality, Extension);
+				Graph = await XmlLayout.GetFileName("layout", Xml, Variables, null, Format, Quality, Extension);
 
 				if (!Graph.Converted && !(Graph.Xml is null))
 				{

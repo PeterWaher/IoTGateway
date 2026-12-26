@@ -39,7 +39,7 @@ namespace Waher.Content.Markdown.Layout2D
 	/// <summary>
 	/// Class managing 2D XML Layout integration into Markdown documents.
 	/// </summary>
-	public class XmlLayout : IImageCodeContent, IXmlVisualizer, ICodeContentMarkdownRenderer, ICodeContentHtmlRenderer, ICodeContentTextRenderer,
+	public class XmlLayout : IImageCodeContent, IScriptXmlVisualizer, ICodeContentMarkdownRenderer, ICodeContentHtmlRenderer, ICodeContentTextRenderer,
 		ICodeContentContractsRenderer, ICodeContentLatexRenderer, ICodeContentWpfXamlRenderer, ICodeContentXamarinFormsXamlRenderer
 	{
 		internal const string DefaultContentType = ImageCodec.ContentTypePng;
@@ -187,7 +187,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderHtml(HtmlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -234,15 +234,16 @@ namespace Waher.Content.Markdown.Layout2D
 		/// </summary>
 		/// <param name="Language">Language</param>
 		/// <param name="Rows">Code Block rows</param>
-		/// <param name="Session">Session variables.</param>
+		/// <param name="Settings">Settings of the document containing the layout.</param>
 		/// <param name="ImageFormat">Format of image requested.</param>
 		/// <param name="Quality">Quality of compression (if relevant).</param>
 		/// <param name="FileExtension">File extension to use.</param>
 		/// <returns>File name</returns>
-		internal static Task<GraphInfo> GetFileName(string Language, string[] Rows, Variables Session,
+		internal static Task<GraphInfo> GetFileName(string Language, string[] Rows, MarkdownSettings Settings,
 			SKEncodedImageFormat ImageFormat, int Quality, string FileExtension)
 		{
-			return GetFileName(Language, MarkdownDocument.AppendRows(Rows), Session, ImageFormat, Quality, FileExtension);
+			return GetFileName(Language, MarkdownDocument.AppendRows(Rows), Settings.Variables, Settings.CheckAuthorized,
+				ImageFormat, Quality, FileExtension);
 		}
 
 		/// <summary>
@@ -251,12 +252,13 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <param name="Language">Language</param>
 		/// <param name="Xml">Layout XML definition</param>
 		/// <param name="Session">Session variables.</param>
+		/// <param name="CheckScript">Optional method that checks if script in the layout is permitted.</param>
 		/// <param name="ImageFormat">Image format to generate.</param>
 		/// <param name="Quality">Quality (in percent), if required by <paramref name="ImageFormat"/>.</param>
 		/// <param name="FileExtension">File extension.</param>
 		/// <returns>File name</returns>
 		internal static async Task<GraphInfo> GetFileName(string Language, string Xml, Variables Session,
-			SKEncodedImageFormat ImageFormat, int Quality, string FileExtension)
+			Func<Expression, Task> CheckScript, SKEncodedImageFormat ImageFormat, int Quality, string FileExtension)
 		{
 			GraphInfo Result = new GraphInfo();
 			int i = Language.IndexOf(':');
@@ -286,7 +288,7 @@ namespace Waher.Content.Markdown.Layout2D
 
 				if (Layout2DDocument.IsLayoutXml(Result.Xml))
 				{
-					Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Result.Xml, Session);
+					Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Result.Xml, Session, CheckScript);
 					RenderSettings Settings = await LayoutDoc.GetRenderSettings(Session);
 
 					KeyValuePair<SKImage, Map[]> P = await LayoutDoc.Render(Settings);
@@ -338,7 +340,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderMarkdown(MarkdownRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -362,7 +364,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -382,7 +384,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderWpfXaml(WpfXamlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -421,7 +423,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderXamarinFormsXaml(XamarinFormsXamlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -455,7 +457,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderLatex(LatexRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return false;
 
@@ -493,7 +495,7 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <returns>Image, if successful, null otherwise.</returns>
 		public async Task<PixelInformation> GenerateImage(string[] Rows, string Language, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings.Variables, DefaultFormat, DefaultQuality, DefaultFileExtension);
+			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
 			if (Info?.FileName is null || !Info.Converted)
 				return null;
 
@@ -521,12 +523,29 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <param name="Xml">XML Document.</param>
 		/// <param name="Session">Current variables.</param>
 		/// <returns>Transformed object.</returns>
-		public async Task<object> TransformXml(XmlDocument Xml, Variables Session)
+		public Task<object> TransformXml(XmlDocument Xml, Variables Session)
 		{
-			Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Xml, Session);
-			RenderSettings Settings = await LayoutDoc.GetRenderSettings(Session);
+			return this.TransformXml(Xml, Session, null);
+		}
 
-			KeyValuePair<SKImage, Map[]> P = await LayoutDoc.Render(Settings);
+		/// <summary>
+		/// Transforms the XML document before visualizing it.
+		/// </summary>
+		/// <param name="Xml">XML Document.</param>
+		/// <param name="Session">Current variables.</param>
+		/// <param name="Settings">Settings of the document showing the XML. They control what script is permitted.</param>
+		/// <returns>Transformed object.</returns>
+		public async Task<object> TransformXml(XmlDocument Xml, Variables Session, MarkdownSettings Settings)
+		{
+			Func<Expression, Task> CheckScript = null;
+
+			if (!(Settings is null))
+				CheckScript = Settings.CheckAuthorized;
+
+			Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Xml, Session, CheckScript);
+			RenderSettings RenderSettings = await LayoutDoc.GetRenderSettings(Session);
+
+			KeyValuePair<SKImage, Map[]> P = await LayoutDoc.Render(RenderSettings);
 			using (SKImage Img = P.Key)   // TODO: Maps
 			{
 				return PixelInformation.FromImage(Img);
@@ -562,7 +581,7 @@ namespace Waher.Content.Markdown.Layout2D
 				XmlDocument Doc = XML.ParseXml(Xml);
 
 				Variables Variables = Document.Settings.Variables;
-				Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Doc, Variables);
+				Layout2DDocument LayoutDoc = await Layout2DDocument.FromXml(Doc, Variables, Document.Settings.CheckAuthorized);
 				RenderSettings Settings = await LayoutDoc.GetRenderSettings(Variables);
 				XmlWriter Output = Renderer.XmlOutput;
 

@@ -34,6 +34,9 @@ namespace Waher.Content.Markdown.Rendering.Multimedia
 
             foreach (MultimediaItem Item in Items)
             {
+                if (SafeHtml.IsScriptUrl(Item.Url))
+                    continue;
+
                 Output.Append("<iframe src=\"");
                 Output.Append(XML.HtmlAttributeEncode(Document.CheckURL(Item.Url, null)));
 
@@ -47,6 +50,13 @@ namespace Waher.Content.Markdown.Rendering.Multimedia
                 {
                     Output.Append("\" height=\"");
                     Output.Append(Item.Height.Value.ToString());
+                }
+
+                if (!Document.Settings.AllowJavaScriptLinks)
+                {
+                    // The page was chosen by someone else. Without a sandbox, it would get access to
+                    // this web site by redirecting the frame to it.
+                    Output.Append("\" sandbox=\"allow-scripts");
                 }
 
                 Output.Append("\">");

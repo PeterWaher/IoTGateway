@@ -96,10 +96,9 @@ namespace Waher.Content.Markdown.Functions
 				ParseMetaData = true
 			};
 
-			if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) &&
-				v.ValueObject is MarkdownSettings ParentSettings)
+			if (MarkdownSettings.TryGetCurrent(Variables, out MarkdownSettings ParentSettings))
 			{
-				Settings.AllowScriptTag = ParentSettings.AllowScriptTag;
+				Settings.CopyPermissions(ParentSettings);
 				Settings.AudioAutoplay = ParentSettings.AudioAutoplay;
 				Settings.AudioControls = ParentSettings.AudioControls;
 				Settings.EmbedEmojis = ParentSettings.EmbedEmojis;
@@ -111,7 +110,7 @@ namespace Waher.Content.Markdown.Functions
 				Settings.VideoControls = ParentSettings.VideoControls;
 			}
 
-			KeyValuePair<string, bool> P = await MarkdownDocument.Preprocess(Markdown, Settings, FileName);
+			KeyValuePair<string, bool> P = await MarkdownDocument.Preprocess(Markdown, Settings.CheckedBy(this.Expression), FileName);
 			Markdown = P.Key;
 
 			if (!IncludeHeaders)

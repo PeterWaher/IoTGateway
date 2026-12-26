@@ -53,7 +53,7 @@ namespace Waher.Content.Markdown.Functions
 		/// <returns>Function result.</returns>
 		public override async Task<IElement> EvaluateScalarAsync(string Argument, Variables Variables)
 		{
-			return new StringValue(await ToHtml(Argument, Variables));
+			return new StringValue(await ToHtml(Argument, Variables, this.Expression));
 		}
 
 		/// <summary>
@@ -72,7 +72,12 @@ namespace Waher.Content.Markdown.Functions
 		/// <param name="Markdown">Markdown</param>
 		/// <param name="Variables">Optional collection of variables.</param>
 		/// <returns>HTML</returns>
-		public static async Task<string> ToHtml(string Markdown, Variables Variables)
+		public static Task<string> ToHtml(string Markdown, Variables Variables)
+		{
+			return ToHtml(Markdown, Variables, null);
+		}
+
+		private static async Task<string> ToHtml(string Markdown, Variables Variables, Expression Expression)
 		{
 			MarkdownDocument Doc;
 
@@ -80,19 +85,17 @@ namespace Waher.Content.Markdown.Functions
 
 			if (Variables is null)
 				Doc = await MarkdownDocument.CreateAsync(Markdown);
-			else if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) &&
-				v.ValueObject is MarkdownSettings Settings)
-			{
-				Doc = await MarkdownDocument.CreateAsync(Markdown, Settings);
-			}
 			else
 			{
-				Settings = new MarkdownSettings()
+				if (!MarkdownSettings.TryGetCurrent(Variables, out MarkdownSettings Settings))
 				{
-					Variables = Variables
-				};
+					Settings = new MarkdownSettings()
+					{
+						Variables = Variables
+					};
+				}
 
-				Doc = await MarkdownDocument.CreateAsync(Markdown, Settings);
+				Doc = await MarkdownDocument.CreateAsync(Markdown, Settings.CheckedBy(Expression));
 			}
 
 			return await Doc.GenerateHTML();

@@ -31,14 +31,14 @@ namespace Waher.Content.Markdown.Rendering.CodeContent
 
 			Output.Append("<figure>");
 			Output.Append("<img class=\"aloneUnsized\" src=\"");
-			Output.Append(GenerateUrl(Language, Rows, out string _, out string Title));
+			Output.Append(XML.HtmlAttributeEncode(GenerateUrl(Language, Rows, out string _, out string Title)));
 			Output.Append('"');
 
 			if (!string.IsNullOrEmpty(Title))
 			{
 				Output.Append(" alt=\"");
 				Output.Append(XML.HtmlAttributeEncode(Title));
-				Output.Append(" title=\"");
+				Output.Append("\" title=\"");
 				Output.Append(XML.HtmlAttributeEncode(Title));
 				Output.Append("\"/><figcaption>");
 				Output.Append(XML.HtmlValueEncode(Title));

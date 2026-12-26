@@ -23,6 +23,18 @@ namespace Waher.Content.Markdown.Rendering
 		/// </summary>
 		public MarkdownDocument Document;
 
+		private MarkdownSettings scriptSettings = null;
+
+		/// <summary>
+		/// Settings that control what script is permitted in objects being rendered, such as XML containing script. By default, the
+		/// settings of the document being rendered are used. If there are no settings, all script is permitted.
+		/// </summary>
+		public MarkdownSettings ScriptSettings
+		{
+			get => this.Document?.Settings ?? this.scriptSettings;
+			set => this.scriptSettings = value;
+		}
+
 		/// <summary>
 		/// Abstract base class for Markdown renderers.
 		/// </summary>

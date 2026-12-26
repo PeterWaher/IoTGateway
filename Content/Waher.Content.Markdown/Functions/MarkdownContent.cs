@@ -40,11 +40,8 @@ namespace Waher.Content.Markdown.Functions
 		/// <returns>Function result.</returns>
 		public override IElement EvaluateScalar(string Argument, Variables Variables)
 		{
-			if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) &&
-				v.ValueObject is MarkdownSettings Settings)
-			{
-				return new ObjectValue(new Markdown.MarkdownContent(Argument, Settings));
-			}
+			if (MarkdownSettings.TryGetCurrent(Variables, out MarkdownSettings Settings))
+				return new ObjectValue(new Markdown.MarkdownContent(Argument, Settings.CheckedBy(this.Expression)));
 			else
 				return new ObjectValue(new Markdown.MarkdownContent(Argument));
 		}

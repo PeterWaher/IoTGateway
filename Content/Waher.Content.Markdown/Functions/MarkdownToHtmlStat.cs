@@ -58,8 +58,8 @@ namespace Waher.Content.Markdown.Functions
 
 			Argument = "BodyOnly: 1\r\n\r\n" + Argument;
 
-			if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) && v.ValueObject is MarkdownSettings ParentSettings)
-				Doc = await MarkdownDocument.CreateAsync(Argument, ParentSettings);
+			if (MarkdownSettings.TryGetCurrent(Variables, out MarkdownSettings ParentSettings))
+				Doc = await MarkdownDocument.CreateAsync(Argument, ParentSettings.CheckedBy(this.Expression));
 			else
 				Doc = await MarkdownDocument.CreateAsync(Argument);
 

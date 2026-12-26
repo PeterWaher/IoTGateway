@@ -60,7 +60,9 @@ namespace Waher.Content.Markdown.Functions
 				ParseMetaData = false
 			};
 
-			KeyValuePair<string, bool> P = await MarkdownDocument.Preprocess(Argument, Settings, string.Empty);
+			Settings.CopyPermissions(Variables);
+
+			KeyValuePair<string, bool> P = await MarkdownDocument.Preprocess(Argument, Settings.CheckedBy(this.Expression), string.Empty);
 
 			return new StringValue(P.Key);
         }

@@ -411,7 +411,10 @@ namespace Waher.Content.Markdown.PlantUml
 			public async Task Execute(CancellationToken Cancel)
 			{
 				StringBuilder Arguments = new StringBuilder();
-				Arguments.Append("-jar \"");
+				// Diagrams can be written by others. They must not be able to include files on the computer or contents from the
+				// network. The libraries included in PlantUML can still be used.
+
+				Arguments.Append("-DPLANTUML_SECURITY_PROFILE=SANDBOX -jar \"");
 				Arguments.Append(jarPath);
 				Arguments.Append("\" -quiet -charset UTF-8 -t");
 				Arguments.Append(this.type.ToString().ToLower());

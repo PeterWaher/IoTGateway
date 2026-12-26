@@ -460,14 +460,14 @@ namespace Waher.Content.Markdown.Model
 			if (!s.StartsWith("[^"))
 				return false;
 
-			i = s.IndexOf("]:");
-			if (i < 0)
+			c = s.Length;
+			i = s.IndexOf(']');
+			if (i < 0 || i + 1 >= c || s[i + 1] != ':')
 				return false;
 
 			Label = s.Substring(2, i - 2);
 
 			i += 2;
-			c = s.Length;
 
 			while (i < c && WhiteSparePrefix < 3 && ((ch = s[i]) <= ' ' || ch == 160))
 			{

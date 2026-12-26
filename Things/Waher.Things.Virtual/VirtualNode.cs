@@ -336,7 +336,7 @@ namespace Waher.Things.Virtual
 					else if (Prev.Value is short)
 					{
 						if (short.TryParse(Field.ValueString, out short sh))
-							Field.Error = "Value must be a valid short integer.";
+							Prev.Value = sh;
 					}
 					else if (Prev.Value is byte)
 					{

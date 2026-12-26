@@ -1314,6 +1314,7 @@
     <ProjectReference Include="..\Waher.Content.Markdown.GraphViz\Waher.Content.Markdown.GraphViz.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.JavaScript\Waher.Content.Markdown.JavaScript.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Latex\Waher.Content.Markdown.Latex.csproj" />
+    <ProjectReference Include="..\Waher.Content.Markdown.PlantUml\Waher.Content.Markdown.PlantUml.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Wpf\Waher.Content.Markdown.Wpf.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Xamarin\Waher.Content.Markdown.Xamarin.csproj" />
     <ProjectReference Include="..\Waher.Content.Markdown.Xml\Waher.Content.Markdown.Xml.csproj" />

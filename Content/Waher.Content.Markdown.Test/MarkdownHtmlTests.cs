@@ -8,6 +8,7 @@ using Waher.Content.Emoji.Emoji1;
 using Waher.Runtime.Console;
 using Waher.Runtime.IO;
 using Waher.Runtime.Text;
+using Waher.Script;
 
 namespace Waher.Content.Markdown.Test
 {
@@ -75,6 +76,44 @@ namespace Waher.Content.Markdown.Test
 			
 				throw new Exception(sb.ToString());
 			}
+		}
+
+		[TestMethod]
+		[DataRow("# Title\n\nTerm\n: Description", "<h1 id=\"title\">Title</h1>\n<dl>\n<dt>Term</dt>\n<dd>Description</dd>\n</dl>")]
+		[DataRow("Text\n\nTerm\n: Description", "<p>Text</p>\n<dl>\n<dt>Term</dt>\n<dd>Description</dd>\n</dl>")]
+		[DataRow("A\n: a\n\nB\n: b\n: c", "<dl>\n<dt>A</dt>\n<dd>a</dd>\n<dt>B</dt>\n<dd>b</dd>\n<dd>c</dd>\n</dl>")]
+		[DataRow("**A** b\n: c", "<dl>\n<dt><strong>A</strong> b</dt>\n<dd>c</dd>\n</dl>")]
+		public async Task Test_35_DefinitionsAfterOtherElements(string Markdown, string ExpectedHtml)
+		{
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown);
+			string Html = (await Doc.GenerateHTML()).Replace("\r\n", "\n");
+
+			Assert.IsTrue(Html.Contains(ExpectedHtml), Html);
+		}
+
+		[TestMethod]
+		[DataRow("Text {Doc}", "```cs\nint i;\n```", 1, 1)]
+		[DataRow("CSS: /Highlight/styles/vs.css\n\nText {Doc}", "```cs\nint i;\n```", 1, 0)]
+		[DataRow("```cs\nint j;\n```\n\nText {Doc}", "```cs\nint i;\n```", 1, 1)]
+		[DataRow("Text {Doc}", "Some *text*", 0, 0)]
+		public async Task Test_36_SyntaxHighlightingInScriptResult(string Markdown, string Nested, int NrScripts, int NrStyles)
+		{
+			Variables Variables = new()
+			{
+				{ "Doc", await MarkdownDocument.CreateAsync(Nested) }
+			};
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown, new MarkdownSettings(null, true, Variables));
+			string Html = await Doc.GenerateHTML();
+
+			ConsoleOut.WriteLine(Html);
+
+			string[] Parts = Html.Split("</head>");
+
+			Assert.AreEqual(2, Parts.Length);
+			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "highlight\\.pack\\.js"));
+			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "initHighlightingOnLoad"));
+			Assert.AreEqual(NrStyles, Regex.Count(Parts[0], "/highlight/styles/default\\.css"));
+			Assert.IsFalse(Parts[1].Contains("highlight.pack.js"));
 		}
 
 		private static string RemoveGuids(string s)

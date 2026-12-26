@@ -2,9 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Markdown.GraphViz;
+using Waher.Content.Markdown.Rendering;
 using Waher.Script;
 using Waher.Script.Graphs;
 
@@ -135,6 +137,28 @@ namespace Waher.Content.Markdown.Test
 			byte[] Expected = await Draw("dot", "digraph G { a [style=filled, fillcolor=green, fontcolor=black]; }", ResultType.Png, "#e6e6e6", "#1a1a1a");
 
 			CollectionAssert.AreEqual(Expected, Image);	// #00FF00 in images
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task Test_13_Links(bool AllowJavaScript)
+		{
+			MarkdownSettings Settings = new(null, false, [])
+			{
+				AllowJavaScript = AllowJavaScript
+			};
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(string.Empty, Settings);
+			StringBuilder Output = new();
+
+			using HtmlRenderer Renderer = new(Output, new HtmlSettings(), Doc);
+			Assert.IsTrue(await new GraphViz.GraphViz().RenderHtml(Renderer,
+				["digraph G { a [URL=\"javascript:Test()\"]; b [URL=\"https://example.com/\"]; }"], "dot", 0, Doc));
+
+			string Html = Output.ToString();
+
+			Assert.IsTrue(Html.Contains("href=\"https://example.com/\""), Html);
+			Assert.AreEqual(AllowJavaScript, Html.Contains("href=\"javascript:Test()\""), Html);
 		}
 
 		private static Task Test(string GraphText, string FgColor, string ExpectedColors)

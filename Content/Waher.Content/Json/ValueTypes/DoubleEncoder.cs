@@ -26,20 +26,19 @@ namespace Waher.Content.Json.ValueTypes
 		public void Encode(object Object, int? Indent, StringBuilder Json)
 		{
 			double Value = (double)Object;
-			string s = Value.ToString(CultureInfo.InvariantCulture);
-			int i = s.IndexOf('.');
 
-			if (i < 0)
+			if (double.IsNaN(Value) || double.IsInfinity(Value))
 			{
-				Json.Append(s);
+				Json.Append("null");    // Cannot be represented in JSON.
+				return;
+			}
+
+			string s = Value.ToString(CultureInfo.InvariantCulture);
+
+			Json.Append(s);
+
+			if (s.IndexOf('.') < 0 && s.IndexOf('E') < 0)
 				Json.Append(".0");
-			}
-			else
-			{
-				Json.Append(s.Substring(0, i));
-				Json.Append('.');
-				Json.Append(s.Substring(i + 1));
-			}
 		}
 
 		/// <summary>

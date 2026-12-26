@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Text;
 using Waher.Runtime.Inventory;
 
@@ -24,7 +25,7 @@ namespace Waher.Content.Json.ValueTypes
 		/// <param name="Json">JSON output.</param>
 		public void Encode(object Object, int? Indent, StringBuilder Json)
 		{
-			Json.Append(Object.ToString());
+			Json.Append(Convert.ToString(Object, CultureInfo.InvariantCulture));
 		}
 
 		/// <summary>

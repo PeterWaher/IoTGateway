@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Text;
 using Waher.Runtime.Inventory;
 
@@ -27,7 +28,7 @@ namespace Waher.Content.Json.ValueTypes
 			DateTime TP = ((DateTimeOffset)Object).ToUniversalTime().DateTime;
 			long Seconds = (long)(TP - JSON.UnixEpoch).TotalSeconds;
 
-			Json.Append(Seconds.ToString());
+			Json.Append(Seconds.ToString(CultureInfo.InvariantCulture));
 		}
 
 		/// <summary>

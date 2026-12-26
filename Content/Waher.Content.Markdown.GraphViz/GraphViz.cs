@@ -643,6 +643,24 @@ namespace Waher.Content.Markdown.GraphViz
 			return Result;
 		}
 
+		/// <summary>
+		/// Diagrams can refer to image files. As they can be written by users, without permission to read files on the server (or files
+		/// on other computers the server can access), only image files in a given folder can be used. An administrator can permit other
+		/// folders, using the environment variable GV_FILE_PATH.
+		/// </summary>
+		/// <param name="ProcessInformation">Information about the GraphViz process to start.</param>
+		/// <param name="Folder">Folder with image files that can be used.</param>
+		private static void LimitFileAccess(ProcessStartInfo ProcessInformation, string Folder)
+		{
+			// GraphViz limits access to files, if SERVER_NAME is defined.
+
+			if (!ProcessInformation.EnvironmentVariables.ContainsKey("SERVER_NAME"))
+				ProcessInformation.EnvironmentVariables["SERVER_NAME"] = "localhost";
+
+			if (!ProcessInformation.EnvironmentVariables.ContainsKey("GV_FILE_PATH"))
+				ProcessInformation.EnvironmentVariables["GV_FILE_PATH"] = Folder;
+		}
+
 		private class ChartRecord : IWorkItem
 		{
 			private readonly GraphInfo info;
@@ -710,6 +728,8 @@ namespace Waher.Content.Markdown.GraphViz
 					CreateNoWindow = true,
 					WindowStyle = ProcessWindowStyle.Hidden
 				};
+
+				LimitFileAccess(ProcessInformation, graphVizFolder);
 
 				using (Process P = new Process())
 				{

@@ -61,12 +61,38 @@ namespace Waher.Content.Markdown.Test
 		}
 
 		/// <summary>
+		/// The first row of a diagram can contain the name of the file to generate. Names of files are chosen by the library.
+		/// </summary>
+		[TestMethod]
+		[DataRow("@startuml ../PlantUmlOutside", "Hello")]
+		[DataRow("@startuml \"../PlantUmlOutside\"", "Hello")]
+		[DataRow("\\startuml ../PlantUmlOutside", "Hello")]
+		[DataRow("<b>@startuml ../PlantUmlOutside", "Hello")]
+		[DataRow("' @startuml ../PlantUmlOutside", "")]	// Contains errors, but PlantUML generates a picture showing them.
+		[DataRow("@startuml PlantUmlInside", "Hello")]
+		public async Task Test_03_NamesOfFiles(string FirstRow, string ExpectedText)
+		{
+			Assert.Contains(ExpectedText, await Draw(FirstRow, "Alice -> Bob: Hello"));
+
+			Assert.IsEmpty(Directory.GetFiles(rootFolder, "PlantUmlOutside*"));
+			Assert.IsEmpty(Directory.GetFiles(Path.Combine(rootFolder, "PlantUML"), "PlantUmlInside*"));
+		}
+
+		/// <summary>
 		/// Draws a diagram, and returns the text in it. If the diagram contains errors, the text describes them.
 		/// </summary>
-		private static async Task<string> Draw(string Diagram)
+		private static Task<string> Draw(string Diagram)
+		{
+			return Draw("@startuml", Diagram);
+		}
+
+		/// <summary>
+		/// Draws a diagram, and returns the text in it. If the diagram contains errors, the text describes them.
+		/// </summary>
+		private static async Task<string> Draw(string FirstRow, string Diagram)
 		{
 			PlantUml.PlantUml Content = new();
-			string[] Rows = ("@startuml\n" + Diagram + "\n' " + Guid.NewGuid().ToString() + "\n@enduml").Split('\n');
+			string[] Rows = (FirstRow + "\n" + Diagram + "\n' " + Guid.NewGuid().ToString() + "\n@enduml").Split('\n');
 			string Html;
 
 			using (HtmlRenderer Renderer = new(new HtmlSettings()))

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
@@ -384,6 +385,44 @@ namespace Waher.Content.Markdown.PlantUml
 				throw new Exception("Unable to process PlantUML chart.");
 		}
 
+		/// <summary>
+		/// PlantUML uses GraphViz for some diagrams. Diagrams can refer to image files. As they can be written by users, without permission
+		/// to read files on the server (or files on other computers the server can access), GraphViz can only use image files in a given
+		/// folder.
+		/// </summary>
+		/// <param name="ProcessInformation">Information about the PlantUML process to start.</param>
+		/// <param name="Folder">Folder with image files that can be used.</param>
+		private static void LimitFileAccess(ProcessStartInfo ProcessInformation, string Folder)
+		{
+			// GraphViz limits access to files, if SERVER_NAME is defined.
+
+			if (!ProcessInformation.EnvironmentVariables.ContainsKey("SERVER_NAME"))
+				ProcessInformation.EnvironmentVariables["SERVER_NAME"] = "localhost";
+
+			if (!ProcessInformation.EnvironmentVariables.ContainsKey("GV_FILE_PATH"))
+				ProcessInformation.EnvironmentVariables["GV_FILE_PATH"] = Folder;
+		}
+
+		/// <summary>
+		/// Matches rows that start a diagram, as PlantUML does: They can be preceded by characters other than letters, digits, underscores
+		/// and tildes, and by tags. What follows the keyword is the name of the file to generate.
+		/// </summary>
+		private static readonly Regex diagramStart = new Regex(
+			@"(?<![^\r\n])((?>(?![@\\]start)(?:<(?:(?![@\\]start)[^>\r\n])*>?|[^A-Za-z0-9_~\r\n]))*[@\\][Ss][Tt][Aa][Rr][Tt][A-Za-z]*)[^\r\n]*",
+			RegexOptions.Compiled);
+
+		/// <summary>
+		/// Removes names of files from the definition of a diagram. The first row of a diagram can contain the name of the file to generate,
+		/// including a path. The names of files are chosen by the library. If defined in the diagram, the generated file would not be found,
+		/// and other files on the server could be overwritten. The security profile of PlantUML does not prevent this.
+		/// </summary>
+		/// <param name="Graph">Diagram definition.</param>
+		/// <returns>Diagram definition, without names of files.</returns>
+		internal static string RemoveFileNames(string Graph)
+		{
+			return diagramStart.Replace(Graph, "$1");
+		}
+
 		private class ChartRecord : IWorkItem
 		{
 			private readonly TaskCompletionSource<bool> result = new TaskCompletionSource<bool>();
@@ -438,6 +477,8 @@ namespace Waher.Content.Markdown.PlantUml
 					CreateNoWindow = true,
 					WindowStyle = ProcessWindowStyle.Hidden
 				};
+
+				LimitFileAccess(ProcessInformation, this.files[0].PlantUmlFolder);
 
 				using (Process P = new Process())
 				{
@@ -589,6 +630,8 @@ namespace Waher.Content.Markdown.PlantUml
 
 		internal static async Task<GraphInfo> GetGraphInfo(string Language, string Graph, ResultType Type)
 		{
+			Graph = RemoveFileNames(Graph);
+
 			string FileName = Hashes.ComputeSHA256HashString(Encoding.UTF8.GetBytes(Graph + Language));
 			string PlantUmlFolder = Path.Combine(contentRootFolder, "PlantUML");
 

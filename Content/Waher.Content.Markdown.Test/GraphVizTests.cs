@@ -161,6 +161,33 @@ namespace Waher.Content.Markdown.Test
 			Assert.AreEqual(AllowJavaScript, Html.Contains("href=\"javascript:Test()\""), Html);
 		}
 
+		[TestMethod]
+		[DataRow("digraph G { a [shape=none, label=\"\", image=\"%FILE%\"]; }")]
+		[DataRow("digraph G { a [label=<<TABLE><TR><TD><IMG SRC=\"%FILE%\"/></TD></TR></TABLE>>]; }")]
+		public async Task Test_14_ImageFiles(string GraphText)
+		{
+			// Graphs can be written by users, who are not permitted to read files on the computer that draws them.
+
+			string FileName = Path.Combine(Path.GetTempPath(), "GraphVizTests" + Guid.NewGuid().ToString("N") + ".png");
+
+			await File.WriteAllBytesAsync(FileName, Convert.FromBase64String(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+			try
+			{
+				XmlDocument Doc = await DrawSvg("dot", GraphText.Replace("%FILE%", FileName.Replace('\\', '/')), null, null);
+
+				Assert.IsEmpty(Doc.GetElementsByTagName("image"));
+			}
+			catch (Exception ex) when (ex.Message.Contains(Path.GetFileName(FileName)))
+			{
+				// GraphViz reports that the file cannot be used.
+			}
+			finally
+			{
+				File.Delete(FileName);
+			}
+		}
+
 		private static Task Test(string GraphText, string FgColor, string ExpectedColors)
 		{
 			return Test(GraphText, FgColor, null, ExpectedColors);

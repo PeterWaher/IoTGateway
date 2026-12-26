@@ -2925,6 +2925,23 @@ namespace Waher.Networking.XMPP.Contracts
 				From.EndsWith("." + Id, StringComparison.CurrentCultureIgnoreCase));
 		}
 
+		/// <summary>
+		/// Checks if an entity sent by a Trust Provider belongs to the Trust Provider sending it. The provider specified in the entity is 
+		/// not sufficient, since it is written by the sender, and anyone can operate a Trust Provider.
+		/// </summary>
+		/// <param name="Id">ID of entity.</param>
+		/// <param name="Provider">Trust Provider, as specified by the entity.</param>
+		/// <param name="From">Bare JID of sender.</param>
+		/// <returns>If the sender is the Trust Provider of the entity.</returns>
+		private bool IsFromTrustProvider(string Id, string Provider, string From)
+		{
+			return
+				!string.IsNullOrEmpty(Id) &&
+				!string.IsNullOrEmpty(Provider) &&
+				string.Compare(From, Provider, true) == 0 &&
+				this.IsFromTrustProvider(Id, From);
+		}
+
 		private async Task IdentityMessageHandler(object Sender, MessageEventArgs e)
 		{
 			LegalIdentity Identity = LegalIdentity.Parse(e.Content);
@@ -7790,8 +7807,10 @@ namespace Waher.Networking.XMPP.Contracts
 				}
 			}
 
-			if (!Response || string.Compare(e.FromBareJID, Identity?.Provider ?? string.Empty, true) == 0)
+			if (!Response || this.IsFromTrustProvider(Identity?.Id, Identity?.Provider, e.FromBareJID))
 				await this.PetitionedIdentityResponseReceived.Raise(this, new LegalIdentityPetitionResponseEventArgs(e, Identity, PetitionId, Response, ClientEndpoint, Context));
+			else
+				this.client.Warning("Sender invalid. Response ignored.");
 		}
 
 		/// <summary>
@@ -8285,7 +8304,7 @@ namespace Waher.Networking.XMPP.Contracts
 				}
 			}
 
-			if (!Response || string.Compare(e.FromBareJID, Identity?.Provider ?? string.Empty, true) == 0)
+			if (!Response || this.IsFromTrustProvider(Identity?.Id, Identity?.Provider, e.FromBareJID))
 			{
 				try
 				{
@@ -8659,13 +8678,15 @@ namespace Waher.Networking.XMPP.Contracts
 					Context = E;
 			}
 
-			if (!Response || string.Compare(e.FromBareJID, Contract?.Provider ?? string.Empty, true) == 0)
+			if (!Response || this.IsFromTrustProvider(Contract?.ContractId, Contract?.Provider, e.FromBareJID))
 			{
 				ContractPetitionResponseEventArgs e2 = new ContractPetitionResponseEventArgs(
 					e, Contract, PetitionId, Response, From, ClientEndpoint, Context);
 
 				await this.PetitionedContractResponseReceived.Raise(this, e2);
 			}
+			else
+				this.client.Warning("Sender invalid. Response ignored.");
 		}
 
 		/// <summary>

@@ -454,11 +454,20 @@ function PopupHandler()
         popupContainer.focus()
     }
 
+    // The message is text that can contain values from others. It must not be interpreted as HTML.
+    function MessageHtml(message)
+    {
+        const paragraph = document.createElement("p")
+        paragraph.id = "native-popup-message"
+        paragraph.innerText = message
+        return paragraph.outerHTML
+    }
+
     /////////// Alert
 
     async function Alert(message, returnControlObject = false)
     {
-        const html = CreateHTMLAlertPopup({ Message: `<p id="native-popup-message">${message}</p>` });
+        const html = CreateHTMLAlertPopup({ Message: MessageHtml(message) });
 
         const controlObject = Popup(html, {
             enterFunction: AlertOk,
@@ -475,7 +484,7 @@ function PopupHandler()
                 NativeFavicon.AddFaviconDot()
             if (ActivePopup() && ActivePopup().uuid === controlObject.uuid)
                 document.getElementById("native-popup-message").innerText = newMessage
-            return SoftUpdate(CreateHTMLAlertPopup({ Message: `<p id="native-popup-message">${newMessage}</p>` }), controlObject.uuid)
+            return SoftUpdate(CreateHTMLAlertPopup({ Message: MessageHtml(newMessage) }), controlObject.uuid)
         }
 
         return controlObject
@@ -489,7 +498,7 @@ function PopupHandler()
 
     async function Confirm(message, returnControlObject = false)
     {
-        const html = CreateHTMLConfirmPopup({ Message: `<p id="native-popup-message">${message}</p>` });
+        const html = CreateHTMLConfirmPopup({ Message: MessageHtml(message) });
 
         const controlObject = Popup(html, {
             enterFunction: () =>
@@ -511,7 +520,7 @@ function PopupHandler()
                 NativeFavicon.AddFaviconDot()
             if (ActivePopup() && ActivePopup().uuid === controlObject.uuid)
                 document.getElementById("native-popup-message").innerText = newMessage
-            return SoftUpdate(CreateHTMLConfirmPopup({ Message: `<p id="native-popup-message">${newMessage}</p>` }), controlObject.uuid)
+            return SoftUpdate(CreateHTMLConfirmPopup({ Message: MessageHtml(newMessage) }), controlObject.uuid)
         }
 
         return controlObject
@@ -531,7 +540,7 @@ function PopupHandler()
 
     async function Prompt(message, defaultValue, returnControlObject = false)
     {
-        const html = CreateHTMLPromptPopup({ Message: `<p id="native-popup-message">${message}</p>`, DefaultValue: defaultValue });
+        const html = CreateHTMLPromptPopup({ Message: MessageHtml(message), DefaultValue: defaultValue });
 
         const controlObject = Popup(html, {
             enterFunction: () => PromptSubmit(document.getElementById('native-prompt-input').value),
@@ -557,7 +566,7 @@ function PopupHandler()
                 NativeFavicon.AddFaviconDot()
             if (ActivePopup() && ActivePopup().uuid === controlObject.uuid)
                 document.getElementById("native-popup-message").innerText = newMessage
-            return SoftUpdate(CreateHTMLPromptPopup({ Message: `<p id="native-popup-message">${newMessage}</p>` }), controlObject.uuid)
+            return SoftUpdate(CreateHTMLPromptPopup({ Message: MessageHtml(newMessage) }), controlObject.uuid)
         }
 
         return controlObject

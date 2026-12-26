@@ -25,8 +25,6 @@ namespace Waher.IoTGateway.CodeContent
 	{
 		private static readonly AsyncMarkdownHtmlContent asyncHtmlOutput = new AsyncMarkdownHtmlContent();
 
-		private MarkdownDocument document;
-
 		/// <summary>
 		/// Class managing asynchronous script execution in Markdown documents.
 		/// </summary>
@@ -62,7 +60,6 @@ namespace Waher.IoTGateway.CodeContent
 		/// <param name="Document">Document containing the instance.</param>
 		public void Register(MarkdownDocument Document)
 		{
-			this.document = Document;
 
 			if (!Document.TryGetMetaData("JAVASCRIPT", out KeyValuePair<string, bool>[] Values) ||
 				!Contains(Values, "/Events.js"))
@@ -93,6 +90,9 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderHtml(HtmlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
+			if (!Document.Settings.AllowsScript)
+				return false;
+
 			string Title;
 			int i = Language.IndexOf(':');
 			if (i > 0)
@@ -104,13 +104,14 @@ namespace Waher.IoTGateway.CodeContent
 			AsyncState State = new AsyncState()
 			{
 				Id = await asyncHtmlOutput.GenerateStub(MarkdownOutputType.Html, Renderer.Output, Title, Document),
-				Script = this.BuildExpression(Rows),
+				Document = Document,
+				Script = BuildExpression(Rows, Document),
 				Variables = SessionVariables,
 				ImplicitPrint = new StringBuilder()
 			};
 
 			State.Variables.ConsoleOut = new StringWriter(State.ImplicitPrint);
-			Document.Settings.Variables?.CopyTo(State.Variables);
+			Document.Settings.Variables.CopyTo(State.Variables);
 
 			if (Document.Settings.Variables is SessionVariables CurrentSessionVariables)
 			{
@@ -129,6 +130,7 @@ namespace Waher.IoTGateway.CodeContent
 		private class AsyncState
 		{
 			public string Id;
+			public MarkdownDocument Document;
 			public Expression Script;
 			public Variables Variables;
 			public StringBuilder ImplicitPrint;
@@ -137,18 +139,19 @@ namespace Waher.IoTGateway.CodeContent
 		private Task ExecuteScript(object State)
 		{
 			AsyncState AsyncState = (AsyncState)State;
-			return this.Evaluate(AsyncState.Script, AsyncState.Variables, AsyncState.ImplicitPrint, AsyncState.Id);
+			return this.Evaluate(AsyncState.Script, AsyncState.Variables, AsyncState.ImplicitPrint, AsyncState.Id, AsyncState.Document);
 		}
 
-		private Expression BuildExpression(string[] Rows)
+		private static Expression BuildExpression(string[] Rows, MarkdownDocument Document)
 		{
-			return new Expression(MarkdownDocument.AppendRows(Rows), this.document?.FileName);
+			return new Expression(MarkdownDocument.AppendRows(Rows), Document.FileName, Document.Settings.ScriptContext);
 		}
 
-		private async Task<object> Evaluate(Expression Script, Variables Variables)
+		private async Task<object> Evaluate(Expression Script, Variables Variables, MarkdownDocument Document)
 		{
 			try
 			{
+				await Document.Settings.CheckAuthorized(Script);
 				return await Script.EvaluateAsync(Variables);
 			}
 			catch (Exception ex)
@@ -157,7 +160,7 @@ namespace Waher.IoTGateway.CodeContent
 			}
 		}
 
-		private async Task Evaluate(Expression Script, Variables Variables, StringBuilder ImplicitPrint, string Id)
+		private async Task Evaluate(Expression Script, Variables Variables, StringBuilder ImplicitPrint, string Id, MarkdownDocument Document)
 		{
 			async Task Preview(object Sender, PreviewEventArgs e)
 			{
@@ -166,7 +169,10 @@ namespace Waher.IoTGateway.CodeContent
 					using HtmlRenderer Renderer2 = new HtmlRenderer(new HtmlSettings()
 					{
 						XmlEntitiesOnly = true
-					});
+					})
+					{
+						ScriptSettings = Document.Settings
+					};
 
 					await Renderer2.RenderObject(e.Preview.AssociatedObjectValue, true, Variables);
 					await asyncHtmlOutput.ReportResult(MarkdownOutputType.Html, Id, Renderer2.ToString(), true);
@@ -180,12 +186,15 @@ namespace Waher.IoTGateway.CodeContent
 			using HtmlRenderer Renderer = new HtmlRenderer(new HtmlSettings()
 			{
 				XmlEntitiesOnly = true
-			});
+			})
+			{
+				ScriptSettings = Document.Settings
+			};
 
 			Variables.OnPreview += Preview;
 			try
 			{
-				object Result = await this.Evaluate(Script, Variables);
+				object Result = await this.Evaluate(Script, Variables, Document);
 
 				string Printed = ImplicitPrint.ToString();
 				if (!string.IsNullOrEmpty(Printed))
@@ -193,24 +202,13 @@ namespace Waher.IoTGateway.CodeContent
 					StringBuilder sb = new StringBuilder();
 					sb.AppendLine("BodyOnly: 1");
 
-					if (this.document?.Settings.AllowScriptTag ?? false)
+					if (Document.Settings.AllowScriptTag)
 						sb.AppendLine("AllowScriptTag: 1");
 
 					sb.AppendLine();
 					sb.Append(Printed);
 
-					MarkdownDocument Doc;
-
-					if (!(this.document is null))
-						Doc = await MarkdownDocument.CreateAsync(sb.ToString(), this.document.Settings);
-					else if (Variables.TryGetVariable(MarkdownDocument.MarkdownSettingsVariableName, out Variable v) &&
-						v.ValueObject is MarkdownSettings Settings)
-					{
-						Doc = await MarkdownDocument.CreateAsync(sb.ToString(), Settings);
-					}
-					else
-						Doc = await MarkdownDocument.CreateAsync(sb.ToString());
-
+					MarkdownDocument Doc = await MarkdownDocument.CreateAsync(sb.ToString(), Document.Settings);
 					await Doc.RenderDocument(Renderer);
 				}
 
@@ -240,9 +238,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderMarkdown(MarkdownRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true, Variables);
 
@@ -260,9 +261,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true);
 
@@ -280,9 +284,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderWpfXaml(WpfXamlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true, Variables);
 
@@ -300,9 +307,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderXamarinFormsXaml(XamarinFormsXamlRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true, Variables);
 
@@ -320,9 +330,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderLatex(LatexRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true, Variables);
 
@@ -340,9 +353,12 @@ namespace Waher.IoTGateway.CodeContent
 		/// <returns>If renderer was able to generate output.</returns>
 		public async Task<bool> RenderContractXml(ContractsRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			Expression Script = this.BuildExpression(Rows);
-			Variables Variables = Document.Settings.Variables ?? HttpServer.CreateSessionVariables();
-			object Result = await this.Evaluate(Script, Variables);
+			if (!Document.Settings.AllowsScript)
+				return false;
+
+			Expression Script = BuildExpression(Rows, Document);
+			Variables Variables = Document.Settings.Variables;
+			object Result = await this.Evaluate(Script, Variables, Document);
 
 			await Renderer.RenderObject(Result, true, Variables);
 

@@ -99,14 +99,14 @@ namespace Waher.IoTGateway.CodeContent
 			if (i > 0)
 			{
 				Output.Append(" title=\"");
-				Output.Append(XML.HtmlValueEncode(Language[(i + 1)..].Trim()));
+				Output.Append(XML.HtmlAttributeEncode(Language[(i + 1)..].Trim()));
 				Output.Append('"');
 			}
 
 			Output.Append(" src=\"data:application/pdf;base64,");
 
 			foreach (string Row in Rows)
-				Output.Append(Row.Trim());
+				Output.Append(XML.HtmlAttributeEncode(Row.Trim()));
 
 			Output.AppendLine("\"/>");
 

@@ -34,7 +34,7 @@ namespace Waher.Script.Functions.Strings
         /// <returns>Function result.</returns>
         public override IElement EvaluateScalar(string Argument, Variables Variables)
         {
-            Expression Exp = new Expression(Argument, this.Expression.Source);
+            Expression Exp = this.Expression.ParseNested(Argument);
             return new ObjectValue(Exp);
         }
     }

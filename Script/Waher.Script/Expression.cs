@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Events;
@@ -63,6 +64,7 @@ namespace Waher.Script
 		private readonly string script;
 		private readonly string source;
 		private object tag;
+		private Func<Expression, ScriptNode> nestedScriptCheck = null;
 		private int pos;
 		private int nestingDepth = 0;
 		private readonly int len;
@@ -392,12 +394,19 @@ namespace Waher.Script
 		/// in <see cref="ParseObject"/>, in <see cref="ParseUnaryPrefixOperator"/>, in <see cref="ParseStatement(bool)"/> if
 		/// it does not parse lists, or where <see cref="ParseList"/> or <see cref="ParseUnit(bool)"/> is called recursively.
 		/// If parsing fails, an exception aborts the parsing, so the counter only needs to be restored when a method returns.
+		/// 
+		/// The limit is not sufficient if script parses and evaluates script, for instance using the Evaluate function, as each
+		/// script is counted separately. The stack is therefore checked as well.
 		/// </summary>
 		/// <exception cref="SyntaxException">If the script is nested too deeply.</exception>
+		/// <exception cref="InsufficientExecutionStackException">If there is not enough stack left, for instance because script
+		/// evaluates itself endlessly.</exception>
 		internal void EnterNestedLevel()
 		{
 			if (this.nestingDepth >= MaxNestingDepth)
 				throw new SyntaxException("Script nested too deeply.", this.pos, this.script);
+
+			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			this.nestingDepth++;
 		}
@@ -4739,7 +4748,24 @@ namespace Waher.Script
 		/// <param name="Variables">Collection of variables.</param>
 		/// <param name="Source">Optional source of <paramref name="s"/>.</param>
 		/// <returns>Transformed string.</returns>
-		public static async Task<string> TransformAsync(string s, string StartDelimiter, string StopDelimiter, Variables Variables, string Source)
+		public static Task<string> TransformAsync(string s, string StartDelimiter, string StopDelimiter, Variables Variables, string Source)
+		{
+			return TransformAsync(s, StartDelimiter, StopDelimiter, Variables, Source, null);
+		}
+
+		/// <summary>
+		/// Transforms a string by executing embedded script.
+		/// </summary>
+		/// <param name="s">String to transform.</param>
+		/// <param name="StartDelimiter">Start delimiter.</param>
+		/// <param name="StopDelimiter">Stop delimiter.</param>
+		/// <param name="Variables">Collection of variables.</param>
+		/// <param name="Source">Optional source of <paramref name="s"/>.</param>
+		/// <param name="CheckScript">Optional method that is called before embedded script is evaluated. It throws an exception if the
+		/// script is not permitted. If no method is provided, all script is permitted.</param>
+		/// <returns>Transformed string.</returns>
+		public static async Task<string> TransformAsync(string s, string StartDelimiter, string StopDelimiter, Variables Variables, string Source,
+			Func<Expression, Task> CheckScript)
 		{
 			int i = s.IndexOf(StartDelimiter);
 			if (i < 0)
@@ -4774,6 +4800,10 @@ namespace Waher.Script
 				Script = s.Substring(i + StartLen, j - i - StartLen);
 
 				Exp = new Expression(Script, Source);
+
+				if (!(CheckScript is null))
+					await CheckScript(Exp);
+
 				Result = await Exp.EvaluateAsync(Variables);
 
 				if (!IsNullOrVoid(Result))
@@ -5519,6 +5549,118 @@ namespace Waher.Script
 		{
 			get => this.tag;
 			set => this.tag = value;
+		}
+
+		/// <summary>
+		/// Depth of the tree of script nodes the expression consists of. Traversing or evaluating the expression uses stack in
+		/// proportion to this depth. Script written by others should not be traversed or evaluated if the depth is too large.
+		/// </summary>
+		public int Depth => this.root?.Depth ?? 0;
+
+		/// <summary>
+		/// Optional method that checks script that is parsed when this expression is evaluated, for instance by the Evaluate function,
+		/// as well as functions and methods the expression refers to by name, without calling them directly.
+		/// It returns the first script node that is not permitted, or null if the script is permitted. Such script can also contain
+		/// script, that is checked in the same way. If no method is defined, all script is permitted.
+		/// </summary>
+		public Func<Expression, ScriptNode> NestedScriptCheck
+		{
+			get => this.nestedScriptCheck;
+			set => this.nestedScriptCheck = value;
+		}
+
+		/// <summary>
+		/// Parses script when this expression is evaluated. If the script this expression contains has been checked, using
+		/// <see cref="NestedScriptCheck"/>, the parsed script is checked in the same way.
+		/// </summary>
+		/// <param name="Script">Script to parse.</param>
+		/// <returns>Parsed script.</returns>
+		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		public Expression ParseNested(string Script)
+		{
+			Expression Result = new Expression(Script, this.source);
+			this.CheckNested(Result);
+			return Result;
+		}
+
+		/// <summary>
+		/// Checks script that is about to be evaluated as part of this expression, using <see cref="NestedScriptCheck"/>.
+		/// </summary>
+		/// <param name="Nested">Script to check.</param>
+		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		public void CheckNested(Expression Nested)
+		{
+			if (this.nestedScriptCheck is null)
+				return;
+
+			ScriptNode Prohibited = this.nestedScriptCheck(Nested);
+			if (!(Prohibited is null))
+				throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
+
+			Nested.nestedScriptCheck = this.nestedScriptCheck;
+		}
+
+		/// <summary>
+		/// Checks a function that is referred to by its name when this expression is evaluated, using <see cref="NestedScriptCheck"/>.
+		/// As the function can be called using the reference, it is checked in the same way as a direct call to the function.
+		/// </summary>
+		/// <param name="FunctionName">Name of function.</param>
+		/// <param name="Reference">Lambda expression, or vector of lambda expressions if there are several versions of the function.</param>
+		/// <exception cref="UnauthorizedAccessException">If the function is not permitted.</exception>
+		internal void CheckFunctionReference(string FunctionName, IElement Reference)
+		{
+			if (this.nestedScriptCheck is null)
+				return;
+
+			if (Reference is ILambdaExpression Lambda)
+			{
+				StringBuilder sb = new StringBuilder();
+				int i, c = Lambda.NrArguments;
+
+				sb.Append(FunctionName);
+				sb.Append('(');
+
+				for (i = 1; i <= c; i++)
+				{
+					if (i > 1)
+						sb.Append(',');
+
+					sb.Append('x');
+					sb.Append(i.ToString());
+				}
+
+				sb.Append(')');
+
+				this.CheckNested(new Expression(sb.ToString()));
+			}
+			else
+			{
+				foreach (IElement E in Reference.ChildElements)
+					this.CheckFunctionReference(FunctionName, E);
+			}
+		}
+
+		/// <summary>
+		/// Checks a method that is referred to by its name when this expression is evaluated, using <see cref="NestedScriptCheck"/>.
+		/// As the method can be called using the reference, it is checked in the same way as a direct call to a method.
+		/// </summary>
+		/// <param name="MethodName">Name of method.</param>
+		/// <exception cref="UnauthorizedAccessException">If calling the method is not permitted.</exception>
+		internal void CheckMethodReference(string MethodName)
+		{
+			if (!(this.nestedScriptCheck is null))
+				this.CheckNested(new Expression("x." + MethodName + "()"));
+		}
+
+		/// <summary>
+		/// Checks script that is about to be evaluated as part of this expression, using <see cref="NestedScriptCheck"/>.
+		/// </summary>
+		/// <param name="Nested">Script to check.</param>
+		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		public Task CheckNestedAsync(Expression Nested)
+		{
+			this.CheckNested(Nested);
+			return Task.CompletedTask;
 		}
 
 		/// <summary>

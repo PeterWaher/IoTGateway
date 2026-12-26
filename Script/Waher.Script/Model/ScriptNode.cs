@@ -71,6 +71,7 @@ namespace Waher.Script.Model
 		private ScriptNode parent;
 		private int start;
 		private int length;
+		private int depth = 1;
 
 		/// <summary>
 		/// Base class for all nodes in a parsed script tree.
@@ -133,7 +134,15 @@ namespace Waher.Script.Model
 		{
 			if (this.parent is null || this.expression?.Root is null)
 				this.parent = Parent;
+
+			if (!(Parent is null) && Parent.depth <= this.depth)
+				Parent.depth = this.depth + 1;
 		}
+
+		/// <summary>
+		/// Depth of the tree of script nodes that has this node as root.
+		/// </summary>
+		internal int Depth => this.depth;
 
 		/// <summary>
 		/// If the node (or its decendants) include asynchronous evaluation. Asynchronous nodes should be evaluated using

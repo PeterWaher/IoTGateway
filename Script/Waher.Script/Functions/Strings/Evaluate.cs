@@ -58,7 +58,7 @@ namespace Waher.Script.Functions.Strings
         /// <returns>Function result.</returns>
         public override async Task<IElement> EvaluateScalarAsync(string Argument, Variables Variables)
         {
-            Expression Exp = new Expression(Argument, this.Expression.Source);
+            Expression Exp = this.Expression.ParseNested(Argument);
 
             try
             {

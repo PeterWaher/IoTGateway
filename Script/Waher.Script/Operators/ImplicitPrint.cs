@@ -54,7 +54,7 @@ namespace Waher.Script.Operators
 		/// <returns>Result.</returns>
 		public override async Task<IElement> EvaluateAsync(Variables Variables)
 		{
-			string s = await Expression.TransformAsync(this.content, "((", "))", Variables);
+			string s = await Expression.TransformAsync(this.content, "((", "))", Variables, null, this.Expression.CheckNestedAsync);
 			Variables.ConsoleOut?.Write(s);
 			return new StringValue(s);
 		}

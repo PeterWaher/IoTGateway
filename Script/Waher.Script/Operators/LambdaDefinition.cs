@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
@@ -163,6 +164,9 @@ namespace Waher.Script.Operators
 			if (Arguments.Length != this.nrArguments)
 				throw new ScriptRuntimeException("Expected " + this.nrArguments.ToString() + " arguments.", this);
 
+			// A function that calls itself endlessly must not exhaust the stack, which would terminate the process.
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			Variables.Push();
 			try
 			{
@@ -217,6 +221,9 @@ namespace Waher.Script.Operators
 
 			if (Arguments.Length != this.nrArguments)
 				throw new ScriptRuntimeException("Expected " + this.nrArguments.ToString() + " arguments.", this);
+
+			// A function that calls itself endlessly must not exhaust the stack, which would terminate the process.
+			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			Variables.Push();
 			try

@@ -87,7 +87,10 @@ namespace Waher.Script.Model
 
 			ValueElement = Expression.GetFunctionLambdaDefinition(VariableName, Node.Start, Node.Length, Node.Expression);
 			if (!(ValueElement is null))
+			{
+				Node.Expression?.CheckFunctionReference(VariableName, ValueElement);
 				return ValueElement;
+			}
 
 			if (Types.TryGetQualifiedNames(VariableName, out string[] QualifiedNames))
 			{

@@ -183,6 +183,8 @@ namespace Waher.Script.Operators.Membership
 					return Expression.Encapsulate(this._event);
 				else if (!(this.methods is null))
 				{
+					this.Expression?.CheckMethodReference(this.name);
+
 					if (this.methods.Length == 1)
 						return Expression.Encapsulate(this.methods[0]);
 					else
@@ -279,6 +281,8 @@ namespace Waher.Script.Operators.Membership
 
 			if (!(Methods is null))
 			{
+				Node?.Expression?.CheckMethodReference(Name);
+
 				if (Methods.Count == 1)
 					return Expression.Encapsulate(Methods[0]);
 				else

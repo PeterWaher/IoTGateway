@@ -21,9 +21,9 @@ https://waher.se/Script.md#3dGraphFunctionsWaherScriptGraphs3d</Description>
     <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing graphs 3D</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>2.8.2</AssemblyVersion>
-    <FileVersion>2.8.2</FileVersion>
-		<Version>2.8.2</Version>
+    <AssemblyVersion>2.8.3</AssemblyVersion>
+    <FileVersion>2.8.3</FileVersion>
+		<Version>2.8.3</Version>
 		<FileUpgradeFlags>40</FileUpgradeFlags>
 		<UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Script\Waher.Script.Graphs3D\</UpgradeBackupLocation>
 		<OldToolsVersion>2.0</OldToolsVersion>

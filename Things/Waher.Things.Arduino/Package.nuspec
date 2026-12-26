@@ -18,13 +18,13 @@
 		<dependencies>
 			<dependency id="Waher.Content" version="3.6.6"/>
 			<dependency id="Waher.Events" version="1.4.8"/>
-			<dependency id="Waher.Networking.XMPP.UWP" version="4.5.0"/>
+			<dependency id="Waher.Networking.XMPP.UWP" version="4.5.1"/>
 			<dependency id="Waher.Persistence" version="2.2.0"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.2"/>
 			<dependency id="Waher.Runtime.Language" version="1.2.2"/>
-			<dependency id="Waher.Script" version="2.15.5"/>
-			<dependency id="Waher.Things" version="3.5.3"/>
+			<dependency id="Waher.Script" version="2.15.6"/>
+			<dependency id="Waher.Things" version="3.5.4"/>
 			<dependency id="Waher.Things.Metering.UWP" version="2.3.4"/>
 			<dependency id="Windows-Remote-Arduino" version="1.4.0"/>
 		</dependencies>

@@ -18,9 +18,9 @@
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>security users roles privileges authorization</PackageTags>
-    <AssemblyVersion>1.5.2</AssemblyVersion>
-    <FileVersion>1.5.2</FileVersion>
-    <Version>1.5.2</Version>
+    <AssemblyVersion>1.5.3</AssemblyVersion>
+    <FileVersion>1.5.3</FileVersion>
+    <Version>1.5.3</Version>
     <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 

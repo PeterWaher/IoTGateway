@@ -18,9 +18,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>Markdown PlantUML</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>5.1.4</AssemblyVersion>
-    <FileVersion>5.1.4</FileVersion>
-    <Version>5.1.4</Version>
+    <AssemblyVersion>5.1.5</AssemblyVersion>
+    <FileVersion>5.1.5</FileVersion>
+    <Version>5.1.5</Version>
   </PropertyGroup>
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

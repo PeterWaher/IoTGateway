@@ -19,9 +19,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>QR Encoding Text Image Color Coding Managed</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>2.1.4</AssemblyVersion>
-    <FileVersion>2.1.4</FileVersion>
-    <Version>2.1.4</Version>
+    <AssemblyVersion>2.1.5</AssemblyVersion>
+    <FileVersion>2.1.5</FileVersion>
+    <Version>2.1.5</Version>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
   </PropertyGroup>
 

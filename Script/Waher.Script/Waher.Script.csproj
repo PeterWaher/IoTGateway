@@ -12,7 +12,7 @@
     <Copyright>Copyright © Waher Data AB 2016-2026. All rights reserved.</Copyright>
     <Description>Class library that defines a script language and an object abstraction of computable elements. The library helps application parse and execute script. Script is extensible, and it is easy for modules to extend the script engine.
 
- Script can be evaluated using either synchronous or asynchronous processing.
+Script can be evaluated using either synchronous or asynchronous processing.
 
 Script Syntax: https://waher.se/Script.md</Description>
     <PackageLicenseUrl />
@@ -21,9 +21,9 @@ Script Syntax: https://waher.se/Script.md</Description>
     <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>2.15.5</AssemblyVersion>
-    <FileVersion>2.15.5</FileVersion>
-    <Version>2.15.5</Version>
+    <AssemblyVersion>2.15.6</AssemblyVersion>
+    <FileVersion>2.15.6</FileVersion>
+    <Version>2.15.6</Version>
     <PackageIconUrl />
     <FileUpgradeFlags>40</FileUpgradeFlags>
     <UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Script\Waher.Script\</UpgradeBackupLocation>

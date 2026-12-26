@@ -18,9 +18,9 @@
 		<RepositoryType>git</RepositoryType>
 		<PackageTags>geo spatial collections</PackageTags>
 		<NeutralLanguage>en</NeutralLanguage>
-		<AssemblyVersion>1.0.4</AssemblyVersion>
-		<FileVersion>1.0.4</FileVersion>
-		<Version>1.0.4</Version>
+		<AssemblyVersion>1.0.5</AssemblyVersion>
+		<FileVersion>1.0.5</FileVersion>
+		<Version>1.0.5</Version>
 		<PackageIconUrl />
 		<PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
 		<PackageIcon>Icon_64x64.png</PackageIcon>

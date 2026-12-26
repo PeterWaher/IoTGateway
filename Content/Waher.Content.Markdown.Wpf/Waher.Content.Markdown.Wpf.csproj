@@ -20,9 +20,9 @@ https://waher.se/Markdown.md</Description>
     <RepositoryUrl>https://github.com/PeterWaher/IoTGateway</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>Markdown XAML WPF</PackageTags>
-    <AssemblyVersion>5.0.4</AssemblyVersion>
-    <FileVersion>5.0.4</FileVersion>
-		<Version>5.0.4</Version>
+    <AssemblyVersion>5.0.5</AssemblyVersion>
+    <FileVersion>5.0.5</FileVersion>
+		<Version>5.0.5</Version>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
   </PropertyGroup>
 	<PropertyGroup>

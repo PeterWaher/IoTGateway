@@ -52,7 +52,10 @@ namespace Waher.Networking.XMPP.DataForms.DataTypes
 					int.TryParse(Value.Substring(5, 2), out int Month) &&
 					int.TryParse(Value.Substring(8, 2), out int Day))
 				{
-					return new DateTime(Year, Month, Day);
+					if (Year > 0 && Month > 0 && Month <= 12 && Day > 0 && Day <= DateTime.DaysInMonth(Year, Month))
+						return new DateTime(Year, Month, Day);
+					else
+						return null;
 				}
 			}
 

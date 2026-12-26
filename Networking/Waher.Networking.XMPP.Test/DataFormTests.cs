@@ -10,7 +10,8 @@ using Waher.Networking.XMPP.DataForms.ValidationMethods;
 namespace Waher.Networking.XMPP.Test
 {
 	/// <summary>
-	/// Values are entered in forms as text. .NET reads numbers without colons, and hours above 23, as days.
+	/// Values are entered in forms as text. .NET reads numbers without colons, and hours above 23, as days. Dates that do not exist
+	/// must be refused, not cause exceptions.
 	/// </summary>
 	[TestClass]
 	public class DataFormTests
@@ -95,6 +96,37 @@ namespace Waher.Networking.XMPP.Test
 			Assert.IsTrue(Field.HasError);
 
 			Assert.IsNull(await Field.SetValue("24"));
+			Assert.IsTrue(Field.HasError);
+		}
+
+		[TestMethod]
+		[DataRow("2026-02-28", "2026-02-28")]
+		[DataRow("2028-02-29", "2028-02-29")]
+		[DataRow("0001-01-01", "0001-01-01")]
+		[DataRow("9999-12-31", "9999-12-31")]
+		public void Test_07_Date(string Text, string Expected)
+		{
+			Assert.AreEqual(DateTime.ParseExact(Expected, "yyyy-MM-dd", CultureInfo.InvariantCulture), DateDataType.Instance.Parse(Text));
+		}
+
+		[TestMethod]
+		[DataRow("2026-02-29")]
+		[DataRow("2026-02-30")]
+		[DataRow("2026-04-31")]
+		[DataRow("2026-00-01")]
+		[DataRow("2026-13-01")]
+		[DataRow("2026-01-00")]
+		[DataRow("0000-01-01")]
+		[DataRow("-026-01-01")]
+		public async Task Test_08_NotADate(string Text)
+		{
+			Assert.IsNull(DateDataType.Instance.Parse(Text));
+			Assert.IsNull(DateTimeDataType.Instance.Parse(Text + "T09:30:00"));
+
+			Field Field = new TextSingleField(null, "Date", "Date:", true, null, null, string.Empty, DateDataType.Instance,
+				new BasicValidation(), string.Empty, false, false, false);
+
+			Assert.IsNull(await Field.SetValue(Text));
 			Assert.IsTrue(Field.HasError);
 		}
 	}

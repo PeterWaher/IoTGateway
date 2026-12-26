@@ -11,9 +11,9 @@
     <Company>Waher Data AB</Company>
     <Copyright>Copyright © Waher Data AB 2016-2026. All rights reserved.</Copyright>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>3.0.1</AssemblyVersion>
-    <FileVersion>3.0.1</FileVersion>
-		<Version>3.0.1</Version>
+    <AssemblyVersion>3.0.2</AssemblyVersion>
+    <FileVersion>3.0.2</FileVersion>
+		<Version>3.0.2</Version>
 		<Authors>Peter Waher</Authors>
     <Product>Waher.IoTGateway</Product>
     <PackageLicenseUrl></PackageLicenseUrl>

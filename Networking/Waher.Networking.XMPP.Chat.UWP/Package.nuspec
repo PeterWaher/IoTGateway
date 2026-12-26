@@ -19,7 +19,7 @@
 			<dependency id="Waher.Content" version="3.6.6"/>
 			<dependency id="Waher.Content.Emoji" version="2.0.4"/>
 			<dependency id="Waher.Content.Images" version="3.2.3"/>
-			<dependency id="Waher.Content.Html" version="3.2.4"/>
+			<dependency id="Waher.Content.Html" version="3.2.5"/>
 			<dependency id="Waher.Content.Markdown" version="6.4.4"/>
 			<dependency id="Waher.Content.Xml" version="3.2.2"/>
 			<dependency id="Waher.Events" version="1.4.8"/>

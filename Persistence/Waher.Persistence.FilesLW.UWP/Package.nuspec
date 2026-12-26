@@ -17,7 +17,7 @@
 		<tags>persistence object database encryption file storage uwp</tags>
 		<dependencies>
 			<dependency id="Waher.Events" version="1.4.8"/>
-			<dependency id="Waher.Persistence" version="2.2.0"/>
+			<dependency id="Waher.Persistence" version="2.2.1"/>
 			<dependency id="Waher.Persistence.Serialization.UWP" version="2.0.3"/>
 			<dependency id="Waher.Runtime.Cache" version="2.2.2"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>

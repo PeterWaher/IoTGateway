@@ -52,7 +52,7 @@ Support for other extensions is provided by separate nuget packages. See: https:
       <dependency id="Waher.Content.Xml" version="3.2.2"/>
       <dependency id="Waher.Events" version="1.4.8"/>
       <dependency id="Waher.Networking.UWP" version="4.7.3"/>
-      <dependency id="Waher.Persistence" version="2.2.0"/>
+      <dependency id="Waher.Persistence" version="2.2.1"/>
       <dependency id="Waher.Runtime.Cache" version="2.2.2"/>
 			<dependency id="Waher.Runtime.Collections" version="1.0.5"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.2"/>

@@ -78,6 +78,10 @@ namespace Waher.IoTGateway.Setup
 
 			WebServer.Register(this.exportFolder = new HttpFolderResource("/Export", await Export.GetFullExportFolderAsync(), false, false, false, true, HostDomainOptions.SameForAllDomains, Auth));
 			WebServer.Register(this.keyFolder = new HttpFolderResource("/Key", await Export.GetFullKeyExportFolderAsync(), false, false, false, true, HostDomainOptions.SameForAllDomains, Auth));
+
+			AddUserContentSubfolders(this.exportFolder.FolderPath);
+			AddUserContentSubfolders(this.keyFolder.FolderPath);
+
 			WebServer.Register(this.startExport = new StartExport());
 			WebServer.Register(this.abortExport = new AbortExport());
 			WebServer.Register(this.startAnalyze = new StartAnalyze());
@@ -111,10 +115,28 @@ namespace Waher.IoTGateway.Setup
 			return base.UnregisterSetup(WebServer);
 		}
 
+		/// <summary>
+		/// Other computers can use this computer to store their backups. Their files are stored in subfolders, named after
+		/// the senders. The server must not process them as if they were its own pages or script. Backups and reports made on
+		/// this computer lie directly in the folder.
+		/// </summary>
+		/// <param name="Folder">Folder with backups or keys.</param>
+		private static void AddUserContentSubfolders(string Folder)
+		{
+			Folder = Path.GetFullPath(Folder + Path.DirectorySeparatorChar);
+
+			// If the web pages lie in a subfolder of the folder, they must still work.
+			if (!(Gateway.RootFolder?.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) ?? false))
+				HttpFolderResource.AddUserContentFolder(Folder, true);
+		}
+
 		internal async Task UpdateExportFolder(string Folder)
 		{
 			if (!(this.exportFolder is null))
+			{
 				this.exportFolder.FolderPath = Folder;
+				AddUserContentSubfolders(Folder);
+			}
 
 			if (!(Gateway.InternalDatabase is null))
 			{
@@ -129,7 +151,10 @@ namespace Waher.IoTGateway.Setup
 		internal void UpdateExportKeyFolder(string Folder)
 		{
 			if (!(this.keyFolder is null))
+			{
 				this.keyFolder.FolderPath = Folder;
+				AddUserContentSubfolders(Folder);
+			}
 		}
 
 		/// <summary>

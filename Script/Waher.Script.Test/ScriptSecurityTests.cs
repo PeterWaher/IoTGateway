@@ -1,0 +1,381 @@
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Xml;
+using Waher.Script.Abstraction.Elements;
+using Waher.Script.Exceptions;
+using Waher.Script.Functions.Analytic;
+using Waher.Script.Graphs;
+using Waher.Script.Model;
+using Waher.Script.Operators.Assignments;
+using Waher.Script.Operators.Membership;
+
+namespace Waher.Script.Test
+{
+	/// <summary>
+	/// Tests with script written by others, trying to end the process, or to avoid checks of what is permitted.
+	/// </summary>
+	[TestClass]
+	public class ScriptSecurityTests
+	{
+		[TestMethod]
+		[DataRow("1", 1)]
+		[DataRow("1+2", 2)]
+		[DataRow("1+2+3", 3)]
+		[DataRow("1+2*3", 3)]
+		[DataRow("a:=sin(1+2)", 4)]
+		[DataRow("[1,2,[3,4]]", 3)]
+		[DataRow("a.b.c", 3)]
+		[DataRow("a;b;c;d", 2)]
+		public void Test_01_Depth(string Script, int ExpectedDepth)
+		{
+			Assert.AreEqual(ExpectedDepth, new Expression(Script).Depth);
+		}
+
+		[TestMethod]
+		public void Test_02_DepthOfLongScript()
+		{
+			StringBuilder sb = new();
+
+			sb.Append('1');
+
+			for (int i = 1; i < 2000; i++)
+				sb.Append("+1");
+
+			Assert.AreEqual(2000, new Expression(sb.ToString()).Depth);
+		}
+
+		[TestMethod]
+		[DataRow("Evaluate('x:=1')", "x:=1")]
+		[DataRow("eval('x:=1')", "x:=1")]
+		[DataRow("Evaluate(\"Evaluate('x:=1')\")", "Evaluate('x:=1')", "x:=1")]
+		[DataRow("Parse('x:=1')", "x:=1")]
+		[DataRow("s:='x:=';Evaluate(s+'1')", "x:=1")]
+		[DataRow("]]a((x:=1))b[[", "x:=1")]
+		public async Task Test_03_NestedScript_Prohibited(string Script, params string[] ExpectedChecked)
+		{
+			List<string> Checked = [];
+			Variables Variables = [];
+			using StringWriter Output = new();
+			Variables.ConsoleOut = Output;
+
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) =>
+				{
+					Checked.Add(Nested.Script);
+					return FindAssignment(Nested, "x");
+				}
+			};
+
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync(Variables));
+
+			Assert.IsFalse(Variables.ContainsVariable("x"));
+			CollectionAssert.AreEqual(ExpectedChecked, Checked);
+		}
+
+		[TestMethod]
+		[DataRow("Evaluate('6*7')", "42")]
+		[DataRow("Evaluate(\"Evaluate('6*7')\")", "42")]
+		[DataRow("]]a((6*7))b[[", "a42b")]
+		public async Task Test_04_NestedScript_Permitted(string Script, string Expected)
+		{
+			Variables Variables = [];
+			using StringWriter Output = new();
+			Variables.ConsoleOut = Output;
+
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => FindAssignment(Nested, "x")
+			};
+
+			object Result = await Exp.EvaluateAsync(Variables);
+			Output.Flush();
+
+			string Printed = Output.ToString();
+			Assert.AreEqual(Expected, string.IsNullOrEmpty(Printed) ? Expression.ToExpressionString(Result) : Printed);
+		}
+
+		[TestMethod]
+		public async Task Test_05_NestedScript_NoCheck()
+		{
+			Variables Variables = [];
+			Expression Exp = new("Evaluate('x:=1')");
+
+			await Exp.EvaluateAsync(Variables);
+
+			Assert.AreEqual(1.0, Variables["x"]);
+		}
+
+		[TestMethod]
+		public async Task Test_06_Transform_Check()
+		{
+			Variables Variables = [];
+			List<string> Checked = [];
+
+			string Result = await Expression.TransformAsync("a((6*7))b((x:=1))c", "((", "))", Variables, null, (Exp) =>
+			{
+				Checked.Add(Exp.Script);
+				return Task.CompletedTask;
+			});
+
+			Assert.AreEqual("a42b1c", Result);
+			CollectionAssert.AreEqual(new string[] { "6*7", "x:=1" }, Checked);
+
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
+				Expression.TransformAsync("((y:=1))", "((", "))", Variables, null, (_) => throw new UnauthorizedAccessException()));
+
+			Assert.IsFalse(Variables.ContainsVariable("y"));
+		}
+
+		[TestMethod]
+		public async Task Test_07_LongScriptInGraph()
+		{
+			StringBuilder sb = new();
+
+			for (int i = 0; i < Expression.MaxNestingDepth; i++)
+				sb.Append("1+");
+
+			sb.Append('1');
+
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Graph.ParseAsync(sb.ToString(), []));
+		}
+
+		[TestMethod]
+		public async Task Test_08_ScriptInGraph()
+		{
+			Variables Variables = [];
+
+			IElement Result = await Graph.ParseAsync("X1:=[1,5,-4]", Variables);
+			CollectionAssert.AreEqual(new double[] { 1, 5, -4 }, (double[])Result.AssociatedObjectValue);
+
+			Result = await Graph.ParseAsync("X1", Variables);
+			CollectionAssert.AreEqual(new double[] { 1, 5, -4 }, (double[])Result.AssociatedObjectValue);
+		}
+
+		[TestMethod]
+		[DataRow("0")]
+		[DataRow("\"A\"")]
+		[DataRow("Color(\"FF0000\")")]
+		[DataRow("P1:=[Color(\"FF000080\"), 5, \"Red\", null, ⊤]")]
+		[DataRow("[[1, 2], [3, 4]]")]
+		[DataRow("[1 m, -20.5 m/s^2]")]
+		[DataRow("[1 ± 0.1, 2 ± 0.1]")]
+		[DataRow("[Infinity, -Infinity]")]
+		[DataRow("[DateTime(2026,12,01), DateTimeUtc(2026,12,01,01,02,03)]")]
+		[DataRow("[TimeSpan(0,01,00,00)]")]
+		[DataRow("[System.DayOfWeek.Monday, System.DayOfWeek.Friday]")]
+		public async Task Test_09_GraphDefinition_Permitted(string Script)
+		{
+			IElement Result = await Graph.ParseAsync(Script, []);
+			Assert.IsNotNull(Result.AssociatedObjectValue);
+		}
+
+		[TestMethod]
+		[DataRow("f:=Evaluate")]
+		[DataRow("f:=Evaluate;f('x:=1')")]
+		[DataRow("f('x:=1')")]
+		[DataRow("f:=System.IO.Path.GetTempPath")]
+		[DataRow("f:=System.IO.Path.GetTempPath;f()")]
+		[DataRow("System.IO.Path.GetTempPath()")]
+		[DataRow("[System.Environment.MachineName]")]
+		[DataRow("X1:=System.Environment.MachineName")]
+		[DataRow("Color(System.Environment.MachineName)")]
+		[DataRow("[System.DayOfWeek]")]
+		[DataRow("[System.DayOfWeek.Friday.GetType]")]
+		[DataRow("[System.DayOfWeek.ToString]")]
+		[DataRow("[X1]")]
+		[DataRow("X1+=1")]
+		[DataRow("[Variables]")]
+		[DataRow("[1,2].Length")]
+		[DataRow("[sin(1)]")]
+		[DataRow("1..1000000000")]
+		[DataRow("while true do 1")]
+		[DataRow("s:=0;for i:=1 to 1000 do s+=i;[s]")]
+		[DataRow("if 1=1 then [1] else [2]")]
+		[DataRow("x->x")]
+		[DataRow("]]a[[")]
+		public async Task Test_10_GraphDefinition_Prohibited(string Script)
+		{
+			Variables Variables = [];
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Graph.ParseAsync(Script, Variables));
+			Assert.IsFalse(Variables.ContainsVariable("x"));
+		}
+
+		[TestMethod]
+		[DataRow("X1+=[1,2,3]")]
+		[DataRow("X1*=[1,2,3]")]
+		[DataRow("X1-=X1")]
+		public async Task Test_19_GraphDefinition_Growth(string Script)
+		{
+			Variables Variables = [];
+			await Graph.ParseAsync("X1:=[1,2]", Variables);
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Graph.ParseAsync(Script, Variables));
+		}
+
+		[TestMethod]
+		[DataRow("x:=0..5;plot2dline(x,x)")]
+		[DataRow("plot2dline([1,2,3],[-1,2.5,3],'Red',5)")]
+		[DataRow("plot2dcurve([1,2,3],[1,3,2],Color('Blue'))")]
+		[DataRow("plot2darea([1,2,3],[1,2,3],Alpha('Red',128))")]
+		[DataRow("x:=[1,2,3];plot2dlayeredarea(x,x,Alpha('Blue',64))+plot2dlayeredarea(x,2*x,Alpha('Red',64))")]
+		[DataRow("x:=[1,2,3];plot2dline(x,x)+scatter2d(x,x,'Red',4)")]
+		[DataRow("plot2dline([DateTime(2026,12,1),DateTime(2026,12,2)],[1,2])")]
+		[DataRow("plot2dline([DateTimeUtc(2026,12,1,1,2,3),DateTimeUtc(2026,12,2,1,2,3)],[1,2])")]
+		[DataRow("plot2dline([TimeSpan(1,0,0),TimeSpan(2,0,0)],[1,2])")]
+		[DataRow("plot2dline([1 s,2 s],[20.5 m/s^2,-21 m/s^2])")]
+		[DataRow("plot2dline([1,2,3],[1±0.1,2±0.1,3±0.1])")]
+		[DataRow("plot2dline([1,2,3],[1,-Infinity,Infinity])")]
+		[DataRow("verticalbars(['A','B'],[1,2])")]
+		[DataRow("horizontalbars([System.DayOfWeek.Friday,System.DayOfWeek.Monday],[1,2])")]
+		[DataRow("G:=plot2dline([1,2,3],[1,2,3]);G.MinX:=0;G.MaxX:=5;G.Title:='T';G")]
+		[DataRow("C:=Canvas(100,50,'Red','White');C.LineTo(10,20);C")]
+		public async Task Test_11_ExportImport(string Script)
+		{
+			Graph Graph = (Graph)await Expression.EvalAsync(Script);
+			string Exported = Graph.ToXml();
+
+			XmlDocument Doc = new();
+			Doc.LoadXml(Exported);
+
+			Graph Imported = await Graph.Import(Doc.DocumentElement);
+			Assert.AreEqual(Exported, Imported.ToXml());
+		}
+
+		[TestMethod]
+		[DataRow("f:=sin;f(1)", "sin(x1)")]
+		[DataRow("sin", "sin(x1)")]
+		[DataRow("[sin][0]", "sin(x1)")]
+		[DataRow("Evaluate('sin')", "sin", "sin(x1)")]
+		[DataRow("f:=System.IO.Path.GetTempPath;f()", "x.GetTempPath()")]
+		[DataRow("'a'.ToUpper", "x.ToUpper()")]
+		[DataRow("['a','b'].ToUpper", "x.ToUpper()")]
+		[DataRow("'a'.('ToUpper')", "x.ToUpper()")]
+		public async Task Test_12_References_Prohibited(string Script, params string[] ExpectedChecked)
+		{
+			List<string> Checked = [];
+
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) =>
+				{
+					Checked.Add(Nested.Script);
+					return FindCall(Nested);
+				}
+			};
+
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync([]));
+			CollectionAssert.AreEqual(ExpectedChecked, Checked);
+		}
+
+		[TestMethod]
+		public async Task Test_13_References_AllVersionsChecked()
+		{
+			List<string> Checked = [];
+
+			Expression Exp = new("DateTime")
+			{
+				NestedScriptCheck = (Nested) =>
+				{
+					Checked.Add(Nested.Script);
+					return null;
+				}
+			};
+
+			await Exp.EvaluateAsync([]);
+
+			CollectionAssert.Contains(Checked, "DateTime(x1,x2,x3)");
+			CollectionAssert.AllItemsAreUnique(Checked);
+			Assert.HasCount(Expression.GetOverloads("DateTime").Length, Checked);
+		}
+
+		[TestMethod]
+		public async Task Test_14_References_Methods()
+		{
+			Expression Exp = new("Methods('a')");
+			Assert.IsNotNull(await Exp.EvaluateAsync([]));
+
+			Exp.NestedScriptCheck = (Nested) => FindCall(Nested);
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync([]));
+		}
+
+		[TestMethod]
+		[DataRow("f:=cos;f(0)", 1)]
+		[DataRow("sin:=2;sin+1", 3)]
+		[DataRow("'abc'.Length", 3)]
+		public async Task Test_15_References_Permitted(string Script, double Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => FindCall(Nested)
+			};
+
+			Assert.AreEqual(Expected, Expression.ToDouble(await Exp.EvaluateAsync([])));
+		}
+
+		[TestMethod]
+		[DataRow("f:=sin;f(0)", 0)]
+		[DataRow("f:=System.Math.Exp;f(0)", 1)]
+		public async Task Test_16_References_NoCheck(string Script, double Expected)
+		{
+			Assert.AreEqual(Expected, Expression.ToDouble(await Expression.EvalAsync(Script)));
+		}
+
+		[TestMethod]
+		[DataRow("f(x):=f(x+1);f(1)")]
+		[DataRow("f(x):=f(x+1)+1+1+1+1+1+1+1+1+1+1;f(1)")]
+		[DataRow("f:=x->f(x+1);f(1)")]
+		[DataRow("f(x):=[f(x+1),f(x+2)];f(1)")]
+		[DataRow("o:={'f':x->o.f(x+1)};o.f(1)")]
+		[DataRow("s:='Evaluate(s)';Evaluate(s)")]
+		[DataRow("s:='((((((((((((((((((((Evaluate(s)))))))))))))))))))))';Evaluate(s)")]
+		[DataRow("f(x):=Evaluate('((((((((((f(x+1)))))))))))');f(1)")]
+		public async Task Test_17_EndlessRecursion(string Script)
+		{
+			await Assert.ThrowsExactlyAsync<InsufficientExecutionStackException>(() => Expression.EvalAsync(Script));
+		}
+
+		[TestMethod]
+		public async Task Test_18_Recursion()
+		{
+			Assert.AreEqual(125250.0, await Expression.EvalAsync("f(x):=if x<=0 then 0 else x+f(x-1);f(500)"));
+		}
+
+		private static ScriptNode FindCall(Expression Expression)
+		{
+			ScriptNode Result = null;
+
+			Expression.ForAll((ScriptNode Node, out ScriptNode NewNode, object _) =>
+			{
+				NewNode = null;
+
+				if (Node is Sin || Node is NamedMethodCall)
+					Result = Node;
+
+				return Result is null;
+			}, null, SearchMethod.TreeOrder);
+
+			return Result;
+		}
+
+		private static ScriptNode FindAssignment(Expression Expression, string VariableName)
+		{
+			ScriptNode Result = null;
+
+			Expression.ForAll((ScriptNode Node, out ScriptNode NewNode, object _) =>
+			{
+				NewNode = null;
+
+				if (Node is Assignment Assignment && Assignment.VariableName == VariableName)
+					Result = Node;
+
+				return Result is null;
+			}, null, SearchMethod.TreeOrder);
+
+			return Result;
+		}
+	}
+}

@@ -224,6 +224,43 @@ namespace Waher.Script.Test
 			return ((Array)await Test(Script)).Length;
 		}
 
+		[TestMethod]
+		[Priority(16)]
+		public Task Test_16_SimultaneousEvaluations_Lambda()
+		{
+			return TestSimultaneousEvaluations(new LambdaEvaluator(), "(Obj)->(Sleep(20);Obj.P2)");
+		}
+
+		[TestMethod]
+		[Priority(17)]
+		public Task Test_17_SimultaneousEvaluations_Expression()
+		{
+			return TestSimultaneousEvaluations(new ExpressionEvaluator(), "Sleep(20);P2");
+		}
+
+		private static async Task TestSimultaneousEvaluations(IPropertyEvaluator Evaluator, string Definition)
+		{
+			await Evaluator.Prepare(Definition);
+
+			List<Task<object>> Evaluations = [];
+			int i;
+
+			for (i = 0; i < 10; i++)
+				Evaluations.Add(Evaluator.Evaluate(new TestObject() { P2 = "Text " + i.ToString() }));
+
+			object[] Values = await Task.WhenAll(Evaluations);
+
+			for (i = 0; i < 10; i++)
+				Assert.AreEqual("Text " + i.ToString(), Values[i]);
+
+			Assert.AreEqual("Last", await Evaluator.Evaluate(new TestObject() { P2 = "Last" }));
+		}
+
+		private class TestObject
+		{
+			public string P2 { get; set; }
+		}
+
 		private static async Task<object> Test(string Script)
 		{
 			Variables v = new();

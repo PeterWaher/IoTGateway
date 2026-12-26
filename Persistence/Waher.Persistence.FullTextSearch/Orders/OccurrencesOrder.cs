@@ -31,7 +31,11 @@ namespace Waher.Persistence.FullTextSearch.Orders
 			if (i != 0)
 				return i;
 
-			return y.Timestamp.CompareTo(x.Timestamp);
+			i = y.Timestamp.CompareTo(x.Timestamp);
+			if (i != 0)
+				return i;
+
+			return y.ObjectReference.CompareTo(x.ObjectReference);
 		}
 
 

@@ -19,7 +19,11 @@ namespace Waher.Persistence.FullTextSearch.Orders
 		/// </summary>
 		public int Compare(MatchInformation x, MatchInformation y)
 		{
-			return y.Timestamp.CompareTo(x.Timestamp);
+			int i = y.Timestamp.CompareTo(x.Timestamp);
+			if (i != 0)
+				return i;
+
+			return y.ObjectReference.CompareTo(x.ObjectReference);
 		}
 	}
 }

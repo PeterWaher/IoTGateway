@@ -52,7 +52,7 @@ var keywords = Search.ParseKeywords("temperature sensor");
 
 ## Reindexing
 
-The first time the module starts with a new version of the library, it reindexes all collections before the start completes. This may take some time. An event is logged when it is done. Call `Search.ReindexCollections` to reindex all collections at any other time, or `Search.ReindexCollection` to reindex the collections of a specific index.
+The first time the module starts with a new major or minor version of the library, it reindexes all collections before the start completes. This may take some time. An event is logged when it is done. Collections are not reindexed if only the release number has changed, for example from 1.3.4 to 1.3.5. Call `Search.ReindexCollections` to reindex all collections at any other time, or `Search.ReindexCollection` to reindex the collections of a specific index.
 
 ## Documentation and feedback
 

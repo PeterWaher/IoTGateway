@@ -14,7 +14,6 @@ using System.Windows.Media.Imaging;
 using Waher.Client.WPF.Model;
 using Waher.Events;
 using Waher.Networking.XMPP;
-using Waher.Networking.XMPP.P2P.SOCKS5;
 using Waher.Networking.XMPP.RDP;
 
 namespace Waher.Client.WPF.Controls
@@ -35,7 +34,6 @@ namespace Waher.Client.WPF.Controls
 			KeyInterop.VirtualKeyFromKey(Key.RWin)
 		];
 
-		private readonly LinkedList<(Pending, int, int)> queue = new();
 		private readonly HashSet<int> pressedKeys = [];
 		private readonly XmppContact node;
 		private readonly XmppClient client;
@@ -43,29 +41,13 @@ namespace Waher.Client.WPF.Controls
 		private readonly object synchObj = new();
 		private readonly object decodeObj = new();
 		private RemoteDesktopSession session;
-		private Pending[,] pendingTiles = null;
+		private byte[,][] pendingTiles = null;
 		private WriteableBitmap desktop = null;
 		private DateTime updateScreenTimer;
 		private ModifierKeys heldModifiers = ModifierKeys.None;
 		private int columns;
 		private int rows;
 		private bool disposeRdpClient;
-
-		private class Pending
-		{
-			public string Base64;
-			public byte[] Bin;
-
-			public Pending(string Base64)
-			{
-				this.Base64 = Base64;
-			}
-
-			public Pending(byte[] Bin)
-			{
-				this.Bin = Bin;
-			}
-		}
 
 		private class DecodedTile
 		{
@@ -137,12 +119,7 @@ namespace Waher.Client.WPF.Controls
 				int ScreenHeight = this.session.Height;
 				this.columns = (ScreenWidth + this.session.TileSize - 1) / this.session.TileSize;
 				this.rows = (ScreenHeight + this.session.TileSize - 1) / this.session.TileSize;
-				this.pendingTiles = new Pending[this.rows, this.columns];
-
-				foreach ((Pending Tile, int X, int Y) in this.queue)
-					this.pendingTiles[Y, X] = Tile;
-
-				this.queue.Clear();
+				this.pendingTiles = new byte[this.rows, this.columns][];
 			}
 		}
 
@@ -150,10 +127,7 @@ namespace Waher.Client.WPF.Controls
 		{
 			lock (this.synchObj)
 			{
-				if (this.pendingTiles is null)
-					this.queue.AddLast((new Pending(e.TileBase64), e.X, e.Y));
-				else
-					this.pendingTiles[e.Y, e.X] = new Pending(e.TileBase64);
+				this.pendingTiles[e.Y, e.X] = e.Tile;
 
 				if (this.updateScreenTimer == DateTime.MinValue)
 					this.updateScreenTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null) ?? DateTime.MinValue;
@@ -164,198 +138,6 @@ namespace Waher.Client.WPF.Controls
 		{
 			this.UpdateScreen(null);
 			return Task.CompletedTask;
-		}
-
-		private byte[] buffer;
-		private byte[] block;
-		private int blockState = 0;
-		private int blockLen = 0;
-		private int blockLeft = 0;
-		private int blockPos = 0;
-		private int state = 0;
-		private byte command = 0;
-		private int len = 0;
-		private int left = 0;
-		private int pos = 0;
-		private int x = 0;
-		private int y = 0;
-
-		internal async Task Socks5DataReceived(object Sender, DataReceivedEventArgs e)
-		{
-			RemoteDesktopSession Session = (RemoteDesktopSession)e.State;
-			byte[] Data = e.Buffer;
-			int i = e.Offset;
-			int c = e.Count;
-
-			while (c > 0)
-			{
-				switch (this.blockState)
-				{
-					case 0:
-						this.blockLen = Data[i++];
-						this.blockState++;
-						c--;
-						break;
-
-					case 1:
-						this.blockLen <<= 8;
-						this.blockLen |= Data[i++];
-						c--;
-
-						if (this.blockLen == 0)     // End of stream
-						{
-							this.blockState = 0;
-							break;
-						}
-
-						this.blockLeft = this.blockLen;
-						if ((this.block?.Length ?? 0) != this.blockLen)
-							this.block = new byte[this.blockLen];
-						this.blockPos = 0;
-						this.blockState++;
-						break;
-
-					case 2:
-						int j = Math.Min(this.blockLeft, c);
-						Buffer.BlockCopy(Data, i, this.block, this.blockPos, j);
-						this.blockPos += j;
-						this.blockLeft -= j;
-						i += j;
-						c -= j;
-
-						if (this.blockLeft == 0)
-						{
-							byte[] Decrypted = await Session.DecryptBlock(this.block);
-							if (Decrypted is null)
-							{
-								await e.Stream.DisposeAsync();
-								return;
-							}
-
-							this.BlockReceived(Decrypted);
-							this.blockState = 0;
-						}
-						break;
-				}
-			}
-		}
-
-		private void BlockReceived(byte[] Data)
-		{
-			int i = 0;
-			int c = Data.Length;
-			int j;
-
-			while (c > 0)
-			{
-				switch (this.state)
-				{
-					case 0:
-						this.command = Data[i++];
-						c--;
-						this.state++;
-						break;
-
-					case 1:
-						this.len = Data[i++];
-						c--;
-						this.state++;
-						break;
-
-					case 2:
-						this.len |= Data[i++] << 8;
-						c--;
-						this.state++;
-						break;
-
-					case 3:
-						this.len |= Data[i++] << 16;
-						c--;
-						this.left = this.len;
-						this.buffer = new byte[this.len];
-						this.pos = 0;
-						this.state++;
-						break;
-
-					case 4:
-						this.x = Data[i++];
-						c--;
-						this.state++;
-						break;
-
-					case 5:
-						this.x |= Data[i++] << 8;
-						c--;
-						this.state++;
-						break;
-
-					case 6:
-						this.y = Data[i++];
-						c--;
-						this.state++;
-						break;
-
-					case 7:
-						this.y |= Data[i++] << 8;
-						c--;
-
-						if (this.left > 0)
-							this.state++;
-						else
-						{
-							this.ProcessCommand();
-							this.state = 0;
-						}
-						break;
-
-					case 8:
-						j = Math.Min(this.left, c);
-						Buffer.BlockCopy(Data, i, this.buffer, this.pos, j);
-						this.pos += j;
-						this.left -= j;
-						i += j;
-						c -= j;
-
-						if (this.left == 0)
-						{
-							this.ProcessCommand();
-							this.state = 0;
-						}
-						break;
-
-					default:
-						c = 0;
-						break;
-				}
-			}
-		}
-
-		private void ProcessCommand()
-		{
-			switch (this.command)
-			{
-				case 0:
-					lock (this.synchObj)
-					{
-						if (this.pendingTiles is null)
-							this.queue.AddLast((new Pending(this.buffer), this.x, this.y));
-						else
-							this.pendingTiles[this.y, this.x] = new Pending(this.buffer);
-
-						if (this.updateScreenTimer == DateTime.MinValue)
-							this.updateScreenTimer = MainWindow.Scheduler?.Add(DateTime.Now.AddMilliseconds(250), this.UpdateScreen, null) ?? DateTime.MinValue;
-					}
-					break;
-
-				case 1:
-					this.UpdateScreen(null);
-					break;
-			}
-		}
-
-		internal static Task Socks5StreamClosed(object Sender, StreamEventArgs e)
-		{
-			return Task.CompletedTask;  // TODO
 		}
 
 		/// <summary>
@@ -371,7 +153,7 @@ namespace Waher.Client.WPF.Controls
 			lock (this.decodeObj)   // Tiles are shown in the order they are decoded.
 			{
 				List<DecodedTile> Tiles = [];
-				Pending PendingTile;
+				byte[] PendingTile;
 				int Size = this.session.TileSize;
 				int x, y;
 
@@ -404,9 +186,9 @@ namespace Waher.Client.WPF.Controls
 			}
 		}
 
-		private static DecodedTile Decode(Pending PendingTile, int X, int Y)
+		private static DecodedTile Decode(byte[] PendingTile, int X, int Y)
 		{
-			using MemoryStream ms = new(PendingTile.Bin ?? Convert.FromBase64String(PendingTile.Base64));
+			using MemoryStream ms = new(PendingTile);
 			using Bitmap Tile = (Bitmap)Bitmap.FromStream(ms);
 			BitmapData Data = Tile.LockBits(new Rectangle(0, 0, Tile.Width, Tile.Height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
 
@@ -459,8 +241,6 @@ namespace Waher.Client.WPF.Controls
 		{
 			try
 			{
-				this.node?.XmppAccountNode?.UnregisterView(this);
-
 				if (this.session is not null)
 				{
 					this.session.StateChanged -= this.Session_StateChanged;

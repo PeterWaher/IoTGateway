@@ -48,36 +48,55 @@ Code running in the IoT Gateway does not need to initialize the inventory: `Gate
 
 ## Usage
 
-Use an `XmppClient` from `Waher.Networking.XMPP` as `client` in the example.
-
-Provide an `EndpointSecurity` instance as `security`. Call `StartSessionAsync` to open a session, display the incoming screen tiles and call `StopSessionAsync` when finished.
+Use an `XmppClient` from `Waher.Networking.XMPP` as `client` in the examples. Create the `RemoteDesktopClient` with the `EndpointSecurity` instance that handles the end-to-end encryption of the XMPP client, and with a `Socks5Proxy`:
 
 ```csharp
+using Waher.Networking.XMPP.P2P;
+using Waher.Networking.XMPP.P2P.SOCKS5;
 using Waher.Networking.XMPP.RDP;
 
-var desktop = new RemoteDesktopClient(client, security);
+var security = new EndpointSecurity(client, 128);
+var desktop = new RemoteDesktopClient(client, security, new Socks5Proxy(client));
 ```
 
-### Receiving the screen over SOCKS5
-
-If there is a SOCKS5 proxy, the remote computer offers a SOCKS5 stream for its screen, which is faster than XMPP. The Stream ID is the Session ID. The stream is encrypted end-to-end, with keys that only exist during the session. Accept it if `TryOpenStream` returns `true`:
+Create a session with the Full JID of the remote computer. Register event handlers before you start it, so that no events are lost:
 
 ```csharp
-using System.Threading.Tasks;
-using Waher.Networking.XMPP.P2P.SOCKS5;
+var session = new RemoteDesktopSession(Guid.NewGuid().ToString(), remoteFullJid, desktop);
 
-var proxy = new Socks5Proxy(client);
-
-proxy.OnOpen += (sender, e) =>
+session.TileUpdated += (sender, e) => ShowTile(e.X * session.TileSize, e.Y * session.TileSize, e.Tile);
+session.StateChanged += (sender, e) =>
 {
-    if (desktop.TryGetSession(e.StreamId, out RemoteDesktopSession session) && session.TryOpenStream(e))
-        e.AcceptStream(DataReceived, StreamClosed, session);
-
+    ShowState(session.State);
     return Task.CompletedTask;
 };
+
+await desktop.StartSessionAsync(session);
 ```
 
-Each block in the stream starts with its length in two bytes, the most significant byte first. Decrypt each block with `DecryptBlock`, and close the stream if it returns `null`. An application that does not accept the stream receives the screen over XMPP instead, which is also encrypted end-to-end.
+Each tile is a PNG image of a part of the screen. Call methods such as `MouseMoved`, `MouseDown` and `KeyDown` on the session to send input. When finished, stop the session:
+
+```csharp
+await desktop.StopSessionAsync(session.RemoteJid, session.SessionId);
+```
+
+### How the screen is received
+
+The library connects to the remote computer, and encrypts and decrypts everything that is sent, using the endpoints of the `EndpointSecurity` instance. The application only receives events. The screen is received in the first of the following ways that is available. In the first two, it is encrypted using keys that are created for the session, and exchanged using these endpoints. The `Transport` property of the session shows which way is used.
+
+1. **Peer-to-peer:** directly from the remote computer. This has to be enabled, see below.
+2. **SOCKS5:** through the SOCKS5 proxy of the broker, if there is one. If you do not provide a `Socks5Proxy`, this step is skipped. Older versions of Lil'Sis' do not encrypt what they send this way. The library logs a warning if this happens.
+3. **XMPP:** in messages that pass the broker. This is normally the slowest way.
+
+### Enabling peer-to-peer connections
+
+```csharp
+security.ServerlessMessaging = new XmppServerlessMessaging("My Application", client.FullJID);
+```
+
+This opens a port in the Internet gateway, using UPnP, and makes the IP addresses of the computer known to the contacts of the client. Set the `FullJid` property of the object if the client reconnects with another Full JID. When finished, set `ServerlessMessaging` to `null`, and call `DisposeAsync` on the object. This closes the port.
+
+A peer-to-peer connection requires that both computers are behind an Internet gateway that supports UPnP, and that the remote computer supports peer-to-peer connections for remote desktop sessions. Otherwise, the next way is used. Establishing the connection can take a few seconds.
 
 ## Documentation and feedback
 

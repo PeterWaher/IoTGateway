@@ -277,6 +277,7 @@ namespace Waher.Client.WPF
 			}
 
 			this.StopRemoteDesktopSessions();
+			this.ClosePeerToPeerNetworks();
 
 			scheduler?.Dispose();
 			scheduler = null;
@@ -316,6 +317,22 @@ namespace Waher.Client.WPF
 
 			if (Tasks.Count > 0)
 				Task.WaitAll([.. Tasks], 5000);
+		}
+
+		/// <summary>
+		/// Closes the networks used for peer-to-peer connections. Otherwise, the ports opened for them in the Internet gateway remain open.
+		/// </summary>
+		private void ClosePeerToPeerNetworks()
+		{
+			List<Task> Tasks = [];
+
+			foreach (TreeNode Node in this.MainView.Connections.RootNodes)
+			{
+				if (Node is XmppAccountNode Account)
+					Tasks.Add(Account.ClosePeerToPeerNetwork());
+			}
+
+			Task.WaitAll([.. Tasks], 5000);
 		}
 
 		private void Hyperlink_RequestNavigate(object Sender, RequestNavigateEventArgs e)

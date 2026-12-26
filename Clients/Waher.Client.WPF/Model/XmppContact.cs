@@ -404,12 +404,14 @@ namespace Waher.Client.WPF.Model
 			{
 				Mouse.OverrideCursor = Cursors.Wait;
 
-				Guid SessionGuid = Guid.NewGuid();
-				RemoteDesktopView View = new(this, Client, RdpClient, DisposeRdpClient);
+				this.XmppAccountNode.OpenPeerToPeerNetwork();
 
-				this.XmppAccountNode?.ReregisterView(SessionGuid.ToString(), View);
+				RemoteDesktopView View = new(this, Client, RdpClient, DisposeRdpClient)
+				{
+					Session = new RemoteDesktopSession(Guid.NewGuid().ToString(), FullJid, RdpClient)
+				};
 
-				View.Session = await RdpClient.StartSessionAsync(FullJid, SessionGuid);
+				await RdpClient.StartSessionAsync(View.Session);
 
 				Mouse.OverrideCursor = null;
 

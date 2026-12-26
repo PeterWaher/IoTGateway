@@ -65,7 +65,6 @@ namespace Waher.Client.WPF.Model
 		private const string OtherGroupName = "Others";
 		private const string RemoteDesktopGroupName = "RDP";
 
-		private readonly Dictionary<string, RemoteDesktopView> activeViews = [];
 		private readonly LinkedList<KeyValuePair<DateTime, MessageEventArgs>> unhandledMessages = new();
 		private readonly LinkedList<XmppComponent> components = new();
 		private readonly Dictionary<string, List<EventHandlerAsync<RosterItem>>> rosterSubscriptions = new(StringComparer.CurrentCultureIgnoreCase);
@@ -81,7 +80,7 @@ namespace Waher.Client.WPF.Model
 		private RemoteDesktopClient rdpClient;
 		private XmppEventReceptor eventReceptor;
 		private Socks5Proxy socks5Proxy = null;
-		//private XmppServerlessMessaging p2pNetwork;
+		private XmppServerlessMessaging p2pNetwork = null;
 		private DateTime connectionTimer = DateTime.MinValue;
 		private Exception lastError = null;
 		private TransportMethod transport = TransportMethod.TraditionalSocket;
@@ -230,17 +229,11 @@ namespace Waher.Client.WPF.Model
 			this.concentratorClient.OnCustomSnifferMessage += this.ConcentratorClient_OnCustomSnifferMessage;
 			this.concentratorClient.OnEvent += this.ConcentratorClient_OnEvent;
 
-			//this.p2pNetwork = new XmppServerlessMessaging("RDP " + this.BareJID, this.client.BareJID);
-			//this.p2pNetwork.OnNewXmppClient += ServerlessMessaging_OnNewXmppClient;
-			//this.p2pNetwork.OnResynch += ServerlessMessaging_OnResynch;
-
-			this.e2eEncryption = new EndpointSecurity(this.client, /*this.p2pNetwork,*/ 128,
-				new Edwards25519Endpoint(), new Edwards448Endpoint());
+			this.e2eEncryption = new EndpointSecurity(this.client, 128, new Edwards25519Endpoint(), new Edwards448Endpoint());
 
 			this.socks5Proxy = new Socks5Proxy(this.client);  //, this.XmppAccountNode.E2E);		TODO
-			this.socks5Proxy.OnOpen += this.Proxy_OnOpen;
 
-			this.rdpClient = new RemoteDesktopClient(this.client, this.e2eEncryption);
+			this.rdpClient = new RemoteDesktopClient(this.client, this.e2eEncryption, this.socks5Proxy);
 		}
 
 		private Task Client_OnErrorMessage(object _, MessageEventArgs e)
@@ -395,7 +388,8 @@ namespace Waher.Client.WPF.Model
 					this.CheckRoster();
 					this.SearchComponents();
 
-					//this.p2pNetwork.FullJid = this.client.FullJID;
+					if (this.p2pNetwork is not null)
+						this.p2pNetwork.FullJid = this.client.FullJID;
 					break;
 
 				case XmppState.Offline:
@@ -471,6 +465,8 @@ namespace Waher.Client.WPF.Model
 			this.rdpClient?.Dispose();
 			this.rdpClient = null;
 
+			Task P2pNetworkClosed = this.ClosePeerToPeerNetwork();
+
 			this.pepClient?.Dispose();
 			this.pepClient = null;
 
@@ -515,7 +511,7 @@ namespace Waher.Client.WPF.Model
 				// is taken offline and disposed on the thread pool. The wait is limited, so a slow network cannot
 				// keep the GUI waiting.
 
-				Task.Run(() => Client.OfflineAndDisposeAsync()).Wait(10000);
+				Task.WaitAll([P2pNetworkClosed, Task.Run(() => Client.OfflineAndDisposeAsync())], 10000);
 			}
 		}
 
@@ -1130,7 +1126,6 @@ namespace Waher.Client.WPF.Model
 		public override string Key => this.BareJID;
 		public override bool IsSniffable => this.client is not null;
 		public XmppClient Client => this.client;
-		//public XmppServerlessMessaging P2P => this.p2pNetwork;
 		public EndpointSecurity E2E => this.e2eEncryption;
 		public PepClient PepClient => this.pepClient;
 		public MultiUserChatClient MucClient => this.mucClient;
@@ -1724,58 +1719,42 @@ namespace Waher.Client.WPF.Model
 			return Task.CompletedTask;
 		}
 
-		private void ServerlessMessaging_OnNewXmppClient(object _, PeerConnectionEventArgs e)
+		/// <summary>
+		/// Makes peer-to-peer connections to remote computers possible. This is done when they are needed for the first time, as it opens a
+		/// port in the Internet gateway, and makes the addresses of the client known to other parties.
+		/// </summary>
+		internal void OpenPeerToPeerNetwork()
 		{
-			XmppClient Client = e.Client;
-
-			this.e2eEncryption.RegisterHandlers(Client);
-		}
-
-		private void ServerlessMessaging_OnResynch(object _, ResynchEventArgs e)
-		{
-			if (this.e2eEncryption is null)
-				e.Done(false);
-			else
+			if (this.p2pNetwork is null && this.client is not null)
 			{
-				this.e2eEncryption.SynchronizeE2e(e.RemoteFullJid, (Sender2, e2) =>
-				{
-					return e.Done(e2.Ok);
-				});
+				this.p2pNetwork = new XmppServerlessMessaging("RDP " + this.BareJID, this.client.FullJID);
+				this.e2eEncryption.ServerlessMessaging = this.p2pNetwork;
 			}
 		}
 
-		internal void ReregisterView(string SessionId, RemoteDesktopView View)
+		/// <summary>
+		/// Closes peer-to-peer connections, and the port in the Internet gateway, if they have been used.
+		/// </summary>
+		internal Task ClosePeerToPeerNetwork()
 		{
-			lock (this.activeViews)
-			{
-				this.activeViews[SessionId] = View;
-			}
-		}
-
-		internal void UnregisterView(RemoteDesktopView View)
-		{
-			lock (this.activeViews)
-			{
-				this.activeViews.Remove(View.Session.SessionId);
-			}
-		}
-
-		private Task Proxy_OnOpen(object _, ValidateStreamEventArgs e)
-		{
-			RemoteDesktopView View;
-
-			lock (this.activeViews)
-			{
-				if (!this.activeViews.TryGetValue(e.StreamId, out View))
-					return Task.CompletedTask;
-			}
-
-			if (this.rdpClient is null || !this.rdpClient.TryGetSession(e.StreamId, out RemoteDesktopSession Session) || !Session.TryOpenStream(e))
+			XmppServerlessMessaging Network = this.p2pNetwork;
+			if (Network is null)
 				return Task.CompletedTask;
 
-			e.AcceptStream(View.Socks5DataReceived, RemoteDesktopView.Socks5StreamClosed, Session);
+			this.p2pNetwork = null;
+			this.e2eEncryption.ServerlessMessaging = null;
 
-			return Task.CompletedTask;
+			return Task.Run(async () =>     // By another thread, as the GUI thread may wait for it.
+			{
+				try
+				{
+					await Network.DisposeAsync();
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			});
 		}
 
 		/// <summary>

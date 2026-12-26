@@ -52,7 +52,7 @@ namespace Waher.Networking.XMPP.P2P
 		private readonly HashSet<XmppClient> registeredClients = new HashSet<XmppClient>();
 		private readonly Dictionary<string, DateTimeOffset> lastPresence = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 		private readonly System.Threading.SemaphoreSlim presenceSynch = new System.Threading.SemaphoreSlim(1, 1);
-		private readonly XmppServerlessMessaging serverlessMessaging;
+		private XmppServerlessMessaging serverlessMessaging;
 		private Dictionary<string, IE2eEndpoint> oldKeys = null;
 		private Dictionary<string, IE2eEndpoint> keys = null;
 		private IE2eEndpoint[] oldKeysSorted = null;
@@ -170,6 +170,16 @@ namespace Waher.Networking.XMPP.P2P
 		/// Associated XMPP client, if any.
 		/// </summary>
 		public XmppClient Client => this.client;
+
+		/// <summary>
+		/// Serverless messaging object, if any. While it is set, addresses for peer-to-peer connections are exchanged with other entities,
+		/// together with the public keys. Set it to null before disposing of the serverless messaging object.
+		/// </summary>
+		public XmppServerlessMessaging ServerlessMessaging
+		{
+			get => this.serverlessMessaging;
+			set => this.serverlessMessaging = value;
+		}
 
 		private Task Client_CustomPresenceXml(object Sender, CustomPresenceEventArgs e)
 		{
@@ -342,7 +352,6 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.RegisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaMessageHandler, false);
 			Client?.RegisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqGetHandler, false);
 			Client?.RegisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqSetHandler, false);
-			Client?.RegisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.SynchE2eHandler, false);
 			#endregion
 
 			#region IEEE v1
@@ -356,12 +365,16 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.RegisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaMessageHandler, false);
 			Client?.RegisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqGetHandler, false);
 			Client?.RegisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqSetHandler, false);
-			Client?.RegisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.SynchE2eHandler, false);
 			#endregion
 
 			if (IsMain)
 			{
-				// Key rotation and presence-based key exchange follow the main client only.
+				// Key rotation and key exchange follow the main client only. On other clients, such as peer-to-peer clients, the address of the
+				// sender is not verified by a broker. Anyone claiming to be a contact could otherwise replace the keys of that contact.
+
+				Client.RegisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.SynchE2eHandler, false);
+				Client.RegisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.SynchE2eHandler, false);
+
 				Client.OnStateChanged += this.Client_OnStateChanged;
 				Client.OnPresence += this.Client_OnPresence;
 				Client.CustomPresenceXml += this.Client_CustomPresenceXml;
@@ -1225,7 +1238,7 @@ namespace Waher.Networking.XMPP.P2P
 			EventHandlerAsync<IqResultEventArgs> Callback = (EventHandlerAsync<IqResultEventArgs>)P[0];
 			object State = P[1];
 
-			if (!this.TryGetSymmetricCipher(E.LocalName, E.NamespaceURI, out IE2eSymmetricCipher Cipher))
+			if (E is null || !this.TryGetSymmetricCipher(E.LocalName, E.NamespaceURI, out IE2eSymmetricCipher Cipher))
 				Cipher = null;
 
 			if (!(Cipher is null))
@@ -1548,7 +1561,7 @@ namespace Waher.Networking.XMPP.P2P
 			StringBuilder Encrypted = new StringBuilder();
 
 			// TODO: Custom signal strength
-			if (await this.Encrypt(Client, Id, string.Empty, this.client.FullJID, To,
+			if (await this.Encrypt(Client, Id, string.Empty, Client.FullJID, To,
 				E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
 			{
 				MessageXml = Encrypted.ToString();
@@ -1569,7 +1582,7 @@ namespace Waher.Networking.XMPP.P2P
 					{
 						Encrypted.Clear();
 
-						if (await this.Encrypt(Client, Id, string.Empty, this.client.FullJID, e.From,
+						if (await this.Encrypt(Client, Id, string.Empty, Client.FullJID, e.From,
 							E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
 						{
 							await Client.SendMessage(QoS, MessageType.Normal, Id, e.From, Encrypted.ToString(), string.Empty,
@@ -1964,7 +1977,7 @@ namespace Waher.Networking.XMPP.P2P
 
 			StringBuilder Encrypted = new StringBuilder();
 
-			if (await this.Encrypt(Client, Id, Type, this.client.FullJID, To,
+			if (await this.Encrypt(Client, Id, Type, Client.FullJID, To,
 				E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, Xml, Encrypted))
 			{
 				string XmlEnc = Encrypted.ToString();
@@ -2357,7 +2370,8 @@ namespace Waher.Networking.XMPP.P2P
 			}
 
 			bool HasE2E = this.AddPeerPkiInfo(RemoteFullJID, E2E);
-			bool HasP2P = !(this.serverlessMessaging is null) && await this.serverlessMessaging.AddPeerAddressInfo(RemoteFullJID, P2P);
+			XmppServerlessMessaging ServerlessMessaging = this.serverlessMessaging;
+			bool HasP2P = !(ServerlessMessaging is null) && await ServerlessMessaging.AddPeerAddressInfo(RemoteFullJID, P2P);
 
 			await this.PeerUpdated.Raise(this, new PeerSynchronizedEventArgs(RemoteFullJID, HasE2E, HasP2P));
 		}
@@ -2442,6 +2456,7 @@ namespace Waher.Networking.XMPP.P2P
 						}
 					}
 
+					XmppServerlessMessaging ServerlessMessaging = this.serverlessMessaging;
 					bool HasE2E;
 					bool HasP2P;
 
@@ -2454,7 +2469,7 @@ namespace Waher.Networking.XMPP.P2P
 							return;
 
 						HasE2E = this.AddPeerPkiInfo(e.From, E2E);
-						HasP2P = !(this.serverlessMessaging is null) && await this.serverlessMessaging.AddPeerAddressInfo(e.From, P2P);
+						HasP2P = !(ServerlessMessaging is null) && await ServerlessMessaging.AddPeerAddressInfo(e.From, P2P);
 					}
 					finally
 					{

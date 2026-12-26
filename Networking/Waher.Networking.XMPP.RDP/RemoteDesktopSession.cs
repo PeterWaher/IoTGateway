@@ -1,15 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Xml;
 using Waher.Events;
-using Waher.Networking.XMPP.Events;
 using Waher.Networking.XMPP.P2P;
-using Waher.Networking.XMPP.P2P.SOCKS5;
-using Waher.Security.EllipticCurves.E2EE;
 
 namespace Waher.Networking.XMPP.RDP
 {
@@ -42,10 +38,13 @@ namespace Waher.Networking.XMPP.RDP
 		private readonly string sessionId;
 		private readonly string remoteJid;
 		private readonly RemoteDesktopClient client;
-		private readonly EndpointSecurity streamSecurity;
-		private readonly TaskCompletionSource<bool> started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly ScreenReceiver receiver;
+		private readonly object synchObj = new object();
 		private RemoteDesktopSessionState state = RemoteDesktopSessionState.Starting;
-		private ScreenInfo[] screens = new ScreenInfo[0];
+		private RemoteDesktopTransport? transport = null;
+		private XmppClient peerClient = null;
+		private bool startRequested = false;
+		private ScreenInfo[] screens = Array.Empty<ScreenInfo>();
 		private string deviceName = string.Empty;
 		private int bitsPerPixel = 0;
 		private int left = 0;
@@ -53,27 +52,21 @@ namespace Waher.Networking.XMPP.RDP
 		private int width = 0;
 		private int height = 0;
 		private int tileSize = 0;
-		private string streamFrom = null;
-		private string streamTo = null;
-		private bool streamEncrypted = false;
-		private int streamOpened = 0;
-		private int nrStreamBlocks = 0;
+		private long nextInputNr = -1;
 
 		/// <summary>
-		/// Maintains the client-side state of a Remote Desktop Session.
+		/// Maintains the client-side state of a Remote Desktop Session. The session is started by calling
+		/// <see cref="RemoteDesktopClient.StartSessionAsync(RemoteDesktopSession)"/>. Event handlers registered before that receive all events.
 		/// </summary>
-		/// <param name="SessionId">Session ID</param>
-		/// <param name="RemoteJid">Remote JID</param>
+		/// <param name="SessionId">Session ID. Must be unique.</param>
+		/// <param name="RemoteJid">Full JID of remote computer.</param>
 		/// <param name="Client">Remote Desktop Client</param>
 		public RemoteDesktopSession(string SessionId, string RemoteJid, RemoteDesktopClient Client)
 		{
 			this.sessionId = SessionId;
 			this.remoteJid = RemoteJid;
 			this.client = Client;
-
-			// Each session has its own key. It is only used to decrypt what the remote computer sends over SOCKS5.
-
-			this.streamSecurity = new EndpointSecurity(null, 128, new Curve25519Endpoint());
+			this.receiver = new ScreenReceiver(this);
 		}
 
 		/// <summary>
@@ -96,121 +89,115 @@ namespace Waher.Networking.XMPP.RDP
 		/// </summary>
 		public RemoteDesktopSessionState State => this.state;
 
-		internal async Task SetState(RemoteDesktopSessionState value)
+		/// <summary>
+		/// How the screen of the remote computer is received. The value is null until the first part of the screen has been received.
+		/// </summary>
+		public RemoteDesktopTransport? Transport => this.transport;
+
+		/// <summary>
+		/// Receives and decrypts the screen of the remote computer.
+		/// </summary>
+		internal ScreenReceiver Receiver => this.receiver;
+
+		/// <summary>
+		/// Peer-to-peer client connected to the remote computer, or null if the session does not use a peer-to-peer connection.
+		/// </summary>
+		internal XmppClient PeerClient => this.peerClient;
+
+		/// <summary>
+		/// If the remote computer has been, or is about to be, asked to start the session.
+		/// </summary>
+		internal bool StartRequested => this.startRequested;
+
+		/// <summary>
+		/// Is called right before the remote computer is asked to start the session.
+		/// </summary>
+		/// <param name="PeerClient">Peer-to-peer client to use in the session, or null if a peer-to-peer connection is not available.</param>
+		/// <returns>If the session can be started. It cannot, if it has been stopped.</returns>
+		internal bool RequestStart(XmppClient PeerClient)
 		{
-			if (this.state != value)
+			lock (this.synchObj)
 			{
-				this.state = value;
+				if (this.state != RemoteDesktopSessionState.Starting)
+					return false;
 
-				if (value == RemoteDesktopSessionState.Stopped)
-					this.started.TrySetResult(false);   // If the session never started.
+				this.peerClient = PeerClient;
+				this.startRequested = true;
 
-				await this.StateChanged.Raise(this, EventArgs.Empty);
+				return true;
 			}
 		}
 
 		/// <summary>
-		/// Appends the public key of the session, which the remote computer uses to encrypt what it sends over SOCKS5.
+		/// Changes the state of the session. A session never returns to an earlier state.
 		/// </summary>
-		/// <param name="Xml">XML output</param>
-		internal void AppendStreamKeys(StringBuilder Xml)
+		/// <param name="NewState">New state.</param>
+		internal async Task SetState(RemoteDesktopSessionState NewState)
 		{
-			this.streamSecurity.AppendE2eInfo(Xml);
+			lock (this.synchObj)
+			{
+				if (NewState <= this.state)
+					return;
+
+				this.state = NewState;
+			}
+
+			if (NewState >= RemoteDesktopSessionState.Stopping)
+				this.receiver.Close();
+
+			await this.StateChanged.Raise(this, EventArgs.Empty);
+
+			if (NewState == RemoteDesktopSessionState.Stopped)
+				await this.receiver.CloseStream();
 		}
 
 		/// <summary>
-		/// If a message has been sent by the remote computer, and is end-to-end encrypted.
+		/// If a stanza has been sent by the remote computer, and is end-to-end encrypted.
 		/// </summary>
-		/// <param name="e">Message</param>
-		/// <returns>If the message can be trusted.</returns>
-		internal bool IsFromRemoteComputer(MessageEventArgs e)
+		/// <param name="From">Sender of the stanza.</param>
+		/// <param name="UsesE2eEncryption">If the stanza was end-to-end encrypted.</param>
+		/// <returns>If the stanza can be trusted.</returns>
+		internal bool IsFromRemoteComputer(string From, bool UsesE2eEncryption)
 		{
-			return e.UsesE2eEncryption && this.IsRemoteJid(e.From);
+			return UsesE2eEncryption && this.IsRemoteJid(From);
 		}
 
-		private bool IsRemoteJid(string Jid)
+		/// <summary>
+		/// If a JID is the JID of the remote computer.
+		/// </summary>
+		/// <param name="Jid">JID</param>
+		/// <returns>If it is the JID of the remote computer.</returns>
+		internal bool IsRemoteJid(string Jid)
 		{
 			return string.Equals(Jid, this.remoteJid, StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>
-		/// Is called when the remote computer has started the session.
+		/// Is called when the remote computer has started the session. Events about its screen are raised after the state has changed.
 		/// </summary>
-		/// <param name="StreamKeys">Public key of the remote computer for this session, or null if it does not encrypt what it sends
-		/// over SOCKS5.</param>
-		internal Task Started(XmlElement StreamKeys)
+		/// <param name="Keys">Public key of the remote computer for this session, or null if it does not encrypt what it sends over
+		/// SOCKS5.</param>
+		internal async Task Started(XmlElement Keys)
 		{
-			if (!(StreamKeys is null))
-			{
-				this.streamEncrypted = true;    // Also if the key cannot be used. No block is accepted in that case.
-				this.streamSecurity.AddPeerPkiInfo(this.remoteJid, StreamKeys);
-			}
-
-			this.started.TrySetResult(true);
-
-			return this.SetState(RemoteDesktopSessionState.Started);
+			await this.SetState(RemoteDesktopSessionState.Started);
+			this.receiver.Start(Keys);
 		}
 
 		/// <summary>
-		/// Checks if a SOCKS5 stream, offered by a remote entity, contains the screen of this session. If it does, the stream can be accepted.
-		/// Each block received must then be decrypted using <see cref="DecryptBlock(byte[])"/>.
+		/// Is called when a part of the screen is received.
 		/// </summary>
-		/// <param name="e">Event arguments of the offered stream.</param>
-		/// <returns>If the stream belongs to the session. There is only one such stream per session.</returns>
-		public bool TryOpenStream(ValidateStreamEventArgs e)
+		/// <param name="Transport">How it was received.</param>
+		internal void ReceivingScreen(RemoteDesktopTransport Transport)
 		{
-			if (e.StreamId != this.sessionId || !this.IsRemoteJid(e.From) || Interlocked.Exchange(ref this.streamOpened, 1) != 0)
-				return false;
-
-			this.streamFrom = e.From;
-			this.streamTo = e.Client.FullJID;
-
-			return true;
-		}
-
-		/// <summary>
-		/// Decrypts a block received over the SOCKS5 stream of the session. Blocks must be decrypted one at a time, in the order they are
-		/// received.
-		/// </summary>
-		/// <param name="Block">Block received</param>
-		/// <returns>Contents of block. If null, the block is not valid, or the session has ended, and the stream should be closed.</returns>
-		public async Task<byte[]> DecryptBlock(byte[] Block)
-		{
-			// The first block can arrive before the message that starts the session, and that contains the key of the remote computer.
-
-			if (!await this.started.Task || this.state == RemoteDesktopSessionState.Stopped)
-				return null;
-
-			int BlockNr = this.nrStreamBlocks++;
-
-			if (!this.streamEncrypted)
+			if (!this.transport.HasValue)
 			{
-				if (BlockNr == 0)
-				{
-					Log.Warning("The remote computer does not encrypt its screen when sending it over SOCKS5. It needs to be updated.",
-						this.sessionId, this.remoteJid);
-				}
+				this.transport = Transport;
 
-				return Block;
+				Log.Informational("Receiving the screen of the remote computer.",
+					new KeyValuePair<string, object>("RemoteJid", this.remoteJid),
+					new KeyValuePair<string, object>("SessionId", this.sessionId),
+					new KeyValuePair<string, object>("Transport", Transport));
 			}
-
-			try
-			{
-				byte[] Decrypted = await this.streamSecurity.Decrypt(null, BlockNr.ToString(), this.sessionId, this.streamFrom, this.streamTo,
-					Block, null);
-
-				if (!(Decrypted is null))
-					return Decrypted;
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
-
-			Log.Error("Screen received over SOCKS5 could not be decrypted, and is ignored.", this.sessionId, this.remoteJid,
-				new KeyValuePair<string, object>("Block", BlockNr));
-
-			return null;
 		}
 
 		/// <summary>
@@ -282,6 +269,16 @@ namespace Waher.Networking.XMPP.RDP
 		}
 
 		/// <summary>
+		/// Number of the next mouse or keyboard input sent to the remote computer. It is negative, if the remote computer does not check the
+		/// number of what it receives.
+		/// </summary>
+		internal long NextInputNr
+		{
+			get => this.nextInputNr;
+			set => this.nextInputNr = value;
+		}
+
+		/// <summary>
 		/// Name of device
 		/// </summary>
 		public string DeviceName
@@ -292,7 +289,19 @@ namespace Waher.Networking.XMPP.RDP
 
 		internal void UpdateTile(int X, int Y, string TileBase64)
 		{
-			this.TileUpdated.Raise(this, new TileEventArgs(this, X, Y, TileBase64));
+			if (this.IsOnScreen(X, Y))
+				this.TileUpdated.Raise(this, new TileEventArgs(this, X, Y, TileBase64));
+		}
+
+		internal void UpdateTile(int X, int Y, byte[] Tile)
+		{
+			if (this.IsOnScreen(X, Y))
+				this.TileUpdated.Raise(this, new TileEventArgs(this, X, Y, Tile));
+		}
+
+		private bool IsOnScreen(int X, int Y)
+		{
+			return X >= 0 && Y >= 0 && (long)X * this.tileSize < this.width && (long)Y * this.tileSize < this.height;
 		}
 
 		/// <summary>
@@ -323,6 +332,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' x='");
 			Xml.Append(X.ToString());
 			Xml.Append("' y='");
@@ -332,10 +342,28 @@ namespace Waher.Networking.XMPP.RDP
 			this.SendMessage(Xml.ToString());
 		}
 
+		/// <summary>
+		/// Appends the number of the input. The remote computer selects the first number, and only accepts each number once. Otherwise, anyone
+		/// along the way of a peer-to-peer connection could record input, and send it again, although it is encrypted.
+		/// </summary>
+		private void AppendInputNr(StringBuilder Xml)
+		{
+			lock (this.synchObj)
+			{
+				if (this.nextInputNr < 0)
+					return;
+
+				Xml.Append("' nr='");
+				Xml.Append(this.nextInputNr.ToString());
+
+				this.nextInputNr++;
+			}
+		}
+
 		private Task SendMessage(string Xml)
 		{
-			return this.client.E2E.SendMessage(this.client.Client, E2ETransmission.NormalIfNotE2E, QoSLevel.Unacknowledged, MessageType.Normal,
-				string.Empty, this.remoteJid, Xml, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, null, null);
+			return this.client.E2E.SendMessage(this.peerClient ?? this.client.Client, E2ETransmission.AssertE2E, QoSLevel.Unacknowledged,
+				MessageType.Normal, string.Empty, this.remoteJid, Xml, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, null, null);
 		}
 
 		/// <summary>
@@ -352,6 +380,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' x='");
 			Xml.Append(X.ToString());
 			Xml.Append("' y='");
@@ -377,6 +406,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' x='");
 			Xml.Append(X.ToString());
 			Xml.Append("' y='");
@@ -402,6 +432,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' x='");
 			Xml.Append(X.ToString());
 			Xml.Append("' y='");
@@ -425,6 +456,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' key='");
 			Xml.Append(KeyCode.ToString());
 			Xml.Append("'/>");
@@ -444,6 +476,7 @@ namespace Waher.Networking.XMPP.RDP
 			Xml.Append(RemoteDesktopClient.RemoteDesktopNamespace);
 			Xml.Append("' sid='");
 			Xml.Append(XML.Encode(this.sessionId));
+			this.AppendInputNr(Xml);
 			Xml.Append("' key='");
 			Xml.Append(KeyCode.ToString());
 			Xml.Append("'/>");

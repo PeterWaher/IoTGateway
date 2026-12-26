@@ -508,7 +508,7 @@ namespace Waher.Networking.XMPP.P2P
 										this.TransmitText(Header);
 									}
 									else
-										await Result.CallCallbacks();
+										await this.NotConnected(Result);
 								}
 								catch (Exception ex)
 								{
@@ -516,11 +516,11 @@ namespace Waher.Networking.XMPP.P2P
 								}
 							}), false))
 							{
-								await Result.CallCallbacks();
+								await this.NotConnected(Result);
 							}
 						}
 						else
-							await Result.CallCallbacks();
+							await this.NotConnected(Result);
 					});
 
 					Result.HeaderSent = true;
@@ -528,6 +528,17 @@ namespace Waher.Networking.XMPP.P2P
 					this.TransmitText(Header);
 				}
 			});
+		}
+
+		/// <summary>
+		/// Is called when a connection was closed before it was established. The next request for a connection to the same peer
+		/// makes a new attempt.
+		/// </summary>
+		/// <param name="State">State of the connection that was closed.</param>
+		private Task NotConnected(PeerState State)
+		{
+			this.PeerClosed(State);
+			return State.CallCallbacks();
 		}
 
 		private async Task<PeerConnection> ConnectToAsync(string FullJID, AddressInfo Info)

@@ -13,13 +13,20 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 	public class RegexKeyword : Keyword
 	{
 		/// <summary>
+		/// Maximum time spent on matching one token. Expressions can come from users, and it can take a very long time to evaluate some of
+		/// them, even for short tokens.
+		/// </summary>
+		private const int maxTokenTimeMs = 1000;
+
+		/// <summary>
 		/// Represents a wildcard keyword.
 		/// </summary>
 		/// <param name="Expression">Keyword, as a regular expression.</param>
 		public RegexKeyword(string Expression)
 		{
 			this.Expression = Expression;
-			this.Parsed = new Regex(Expression, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+			this.Parsed = new Regex(Expression, RegexOptions.IgnoreCase | RegexOptions.Singleline,
+				TimeSpan.FromMilliseconds(maxTokenTimeMs));
 
 			if (Expression.EndsWith(".*"))
 			{
@@ -83,8 +90,7 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 					if (GetToken(Key) != Key)
 						continue;	// Older blocks are loaded together with the newest block of the token.
 
-					Match M = this.Parsed.Match(Key);
-					if (M.Success && M.Index == 0 && M.Length == Key.Length)
+					if (Process.IsMatch(Key, this.Parsed))
 					{
 						foreach (KeyValuePair<string, object> P in await Process.Index.GetEntriesAsync(Key, Key + "!"))
 						{
@@ -101,8 +107,7 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 				foreach (KeyValuePair<string, object> Rec in Records)
 				{
 					string Token = GetToken(Rec.Key);
-					Match M = this.Parsed.Match(Token);
-					if (M.Success && M.Index == 0 && M.Length == Token.Length && Rec.Value is TokenReferences References)
+					if (Process.IsMatch(Token, this.Parsed) && Rec.Value is TokenReferences References)
 						Result.Add(new KeyValuePair<string, TokenReferences>(Token, References));
 				}
 			}

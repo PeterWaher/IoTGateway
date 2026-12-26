@@ -1,4 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Persistence.Filters;
 using Waher.Persistence.FullTextSearch.Orders;
@@ -10,6 +13,13 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 	/// </summary>
 	public class SearchProcess
 	{
+		/// <summary>
+		/// Maximum time spent on matching the tokens of a search with regular expressions. Expressions can come from users, and it can take a
+		/// very long time to evaluate some of them.
+		/// </summary>
+		private const int maxMatchTimeMs = 10000;
+
+		private readonly Stopwatch matchTime = new Stopwatch();
 		private readonly Dictionary<ulong, ObjectReference> references = new Dictionary<ulong, ObjectReference>();
 		private readonly string indexCollection;
 
@@ -63,6 +73,35 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 			{
 				this.IsRestricted = true;
 				this.Found = new Dictionary<ulong, bool>();
+			}
+		}
+
+		/// <summary>
+		/// Checks if an entire token matches a regular expression.
+		/// </summary>
+		/// <param name="Token">Token</param>
+		/// <param name="Expression">Regular expression, created with a time-out.</param>
+		/// <returns>If the entire token matches the expression.</returns>
+		/// <exception cref="TimeoutException">If the expressions of the search take too long to evaluate.</exception>
+		internal bool IsMatch(string Token, Regex Expression)
+		{
+			this.matchTime.Start();
+			try
+			{
+				Match M = Expression.Match(Token);
+
+				if (this.matchTime.ElapsedMilliseconds > maxMatchTimeMs)
+					throw new TimeoutException("Expression takes too long to evaluate: " + Expression.ToString());
+
+				return M.Success && M.Index == 0 && M.Length == Token.Length;
+			}
+			catch (RegexMatchTimeoutException)
+			{
+				throw new TimeoutException("Expression takes too long to evaluate: " + Expression.ToString());
+			}
+			finally
+			{
+				this.matchTime.Stop();
 			}
 		}
 

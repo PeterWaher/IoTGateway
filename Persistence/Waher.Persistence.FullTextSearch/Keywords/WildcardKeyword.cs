@@ -76,8 +76,7 @@ namespace Waher.Persistence.FullTextSearch.Keywords
 			foreach (KeyValuePair<string, object> Rec in Records)
 			{
 				string Token = GetToken(Rec.Key);
-				Match M = this.Parsed.Match(Token);
-				if (M.Success && M.Index == 0 && M.Length == Token.Length && Rec.Value is TokenReferences References)
+				if (Process.IsMatch(Token, this.Parsed) && Rec.Value is TokenReferences References)
 					Result.Add(new KeyValuePair<string, TokenReferences>(Token, References));
 			}
 

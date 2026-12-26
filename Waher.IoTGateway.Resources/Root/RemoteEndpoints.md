@@ -29,5 +29,5 @@ The following table contains {{BlockedOnly?"blocked":""}} remote endpoints.
 | {{Header("Endpoint","Endpoint")}} | {{Header("Created","Created")}} | {{Header("Last Protocol","LastProtocol")}} | {{Header("Blocked","Blocked")}} | {{Header("Last Failed","LastFailed")}} | {{Header("City","City")}} | {{Header("Region","Region")}} | {{Header("Country","Country")}} | {{Header("Code","Code")}} | {{Header("Flag","Flag")}} |
 |:----------|:------:|:-------|:-------:|:----------:|:-----|:-----|:-----|:-----|:-----|
 {{foreach EP in Page.Table do
-	]]| <a target="_blank" href="/RemoteEndpoint.md?EP=((EP.Endpoint))">((EP.Endpoint))</a> | ((MarkdownEncode(EP.Created.ToShortDateString() ) )) | ((EP.LastProtocol)) | ((EP.Blocked ? "✔" : "✗")) | ((EP.LastFailed)) | ((MarkdownEncode(EP.City) )) | ((MarkdownEncode(EP.Region) )) | ((MarkdownEncode(EP.Country) )) | ((MarkdownEncode(EP.Code) )) | ((EP.Flag)) |
+	]]| <a target="_blank" href="/RemoteEndpoint.md?EP=((UrlEncode(EP.Endpoint) ))">((MarkdownEncode(EP.Endpoint) ))</a> | ((MarkdownEncode(EP.Created.ToShortDateString() ) )) | ((MarkdownEncode(EP.LastProtocol) )) | ((EP.Blocked ? "✔" : "✗")) | ((EP.LastFailed)) | ((MarkdownEncode(EP.City) )) | ((MarkdownEncode(EP.Region) )) | ((MarkdownEncode(EP.Country) )) | ((MarkdownEncode(EP.Code) )) | (((EP.Flag ?? "") like ":[\\w\\-]+:" ? EP.Flag : "")) |
 [[}}

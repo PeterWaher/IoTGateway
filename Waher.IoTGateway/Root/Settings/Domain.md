@@ -43,15 +43,15 @@ the machine.
 <p>
 <label for="DomainName">Domain Name:</label>  
 <input id="DomainName" name="DomainName" type="text" style="max-width:20em" title="Domain name used to identify the machine." oninput="DomainNameInput(this)"
-	value="{{Config.Domain}}" {{Config.Step=0 ? "autofocus" : ""}}/>
-<span id="DomainName2" style="display:none">{{Config.Domain}}</span>
+	value="{{HtmlAttributeEncode(Config.Domain)}}" {{Config.Step=0 ? "autofocus" : ""}}/>
+<span id="DomainName2" style="display:none">{{MarkdownEncode(Config.Domain)}}</span>
 </p>
 
 {{if Config.AlternativeDomains!=null then (Index:=0;foreach AlternativeDomain in Config.AlternativeDomains do (]]
 <p>
 <label for="AltDomainName((Index))">Alternative Domain Name:</label>  
 <input id="AltDomainName((Index))" name="AltDomainName((Index))" type="text" style="max-width:20em" title="Alternative domain name used to identify the machine."
-	value="((AlternativeDomain))"/>
+	value="((HtmlAttributeEncode(AlternativeDomain) ))"/>
 <button type="button" class="negButtonSm" onclick="RemoveAltDomainName('((Index))')">Remove</button>
 </p>
 [[;Index++))}}
@@ -82,10 +82,10 @@ DNS every time you get a new IP address. This can be automated if the network pr
 </p>
 
 <label for="CheckIpScript">[Script](https://waher.se/Script.md) returning the current IP Address:</label>  
-<textarea id="CheckIpScript" autofocus="autofocus" wrap="hard" onkeydown="return DynamicDnsScriptUpdated(this,event);">{{Config.CheckIpScript}}</textarea>
+<textarea id="CheckIpScript" autofocus="autofocus" wrap="hard" onkeydown="return DynamicDnsScriptUpdated(this,event);">{{Replace(Config.CheckIpScript,"</textarea>","</textarea >","i")}}</textarea>
 
 <label for="UpdateIpScript">[Script](https://waher.se/Script.md) updating an IP Address in the DNS:</label>  
-<textarea id="UpdateIpScript" autofocus="autofocus" wrap="hard" onkeydown="return DynamicDnsScriptUpdated(this,event);">{{Config.UpdateIpScript}}</textarea>
+<textarea id="UpdateIpScript" autofocus="autofocus" wrap="hard" onkeydown="return DynamicDnsScriptUpdated(this,event);">{{Replace(Config.UpdateIpScript,"</textarea>","</textarea >","i")}}</textarea>
 
 **Note**: During the execution of the update script, the following variables are available: `Account` and `Password` contain the account
 name and password parameters provided below. The `IP` variable contains the current IP address, as a string. The `Domain` variable
@@ -94,13 +94,13 @@ contains the domain name that is to be updated.
 <p>
 <label for="DynDnsAccount">Dynamic DNS Account:</label>  
 <input id="DynDnsAccount" name="DynDnsAccount" type="text" style="max-width:20em" title="Account Name in the Dynamic DNS service." 
-	value="{{Config.DynDnsAccount}}"/>
+	value="{{HtmlAttributeEncode(Config.DynDnsAccount)}}"/>
 </p>
 
 <p>
 <label for="DynDnsPassword">Dynamic DNS Password:</label>  
 <input id="DynDnsPassword" name="DynDnsPassword" type="password" style="max-width:20em" title="Password for the Dynamic DNS account." 
-	value="{{Config.DynDnsPassword}}"/>
+	value="{{HtmlAttributeEncode(Config.DynDnsPassword)}}"/>
 </p>
 
 <p>
@@ -137,13 +137,13 @@ want. You do this by checking the box below.
 
 <p>
 <label for="ContactEMail">Contact e-mail address:</label>  
-<input id="ContactEMail" name="ContactEMail" type="email" style="max-width:20em" value="{{Config.ContactEMail}}"
+<input id="ContactEMail" name="ContactEMail" type="email" style="max-width:20em" value="{{HtmlAttributeEncode(Config.ContactEMail)}}"
 	title="Contact e-mail address to be used in communication with the Certificate Authority."/>
 </p>
 
 <p id="ToSParagraph" style="display:{{Config.HasToS?"block":"none"}}">
 <input type="checkbox" name="AcceptToS" id="AcceptToS" {{Config.AcceptToS ? "checked" : ""}}/>
-<label for="AcceptToS" title="If the CA requirers the acceptance of a Terms of Service agreement.">Accept <a id="ToS" target="_blank" href="{{Config.UrlToS}}">CA Terms of Service</a>.</label>
+<label for="AcceptToS" title="If the CA requirers the acceptance of a Terms of Service agreement.">Accept <a id="ToS" target="_blank" href="{{HtmlAttributeEncode(Config.UrlToS)}}">CA Terms of Service</a>.</label>
 </p>
 
 <p>
@@ -159,7 +159,7 @@ to provide is the URL to their ACME Directory below.
 <p>
 <label for="AcmeDirectory">URL to ACME Directory:</label>  
 <input id="AcmeDirectory" name="AcmeDirectory" type="text" title="URL to the ACME directory of the Certificate Authority you wish to use."
-	value="{{Config.AcmeDirectory}}"/>
+	value="{{HtmlAttributeEncode(Config.AcmeDirectory)}}"/>
 </p>
 
 </div>
@@ -227,13 +227,13 @@ languages.
 <p>
 <label for="HumanReadableName">Human-readable Name:</label>  
 <input id="HumanReadableName" name="HumanReadableName" type="text" title="Human-readable name used to identify the machine."
-	value="{{Config.HumanReadableName}}"/>
+	value="{{HtmlAttributeEncode(Config.HumanReadableName)}}"/>
 </p>
 
 <p>
 <label for="HumanReadableNameLanguage">Human-readable Name Language:</label>  
 <input id="HumanReadableNameLanguage" name="HumanReadableNameLanguage" type="text" style="max-width:20em" title="Language of human-readable name."
-	value="{{Config.HumanReadableNameLanguage}}"/>
+	value="{{HtmlAttributeEncode(Config.HumanReadableNameLanguage)}}"/>
 </p>
 
 {{Index:=0;
@@ -245,11 +245,11 @@ if Config.LocalizedNames!=null then
 <tr>
 <td>
 <label for="Language((++Index))">Language ((Index)):</label>  
-<input type="text" id="Language((Index))" value="((LocalizedName.Key))"/>
+<input type="text" id="Language((Index))" value="((HtmlAttributeEncode(LocalizedName.Key) ))"/>
 </td>
 <td style="width:65%">
 <label for="LocalizedName((Index))">Localized Name ((Index)):</label>  
-<input type="text" id="LocalizedName((Index))" value="((LocalizedName.Value))"/>
+<input type="text" id="LocalizedName((Index))" value="((HtmlAttributeEncode(LocalizedName.Value) ))"/>
 </td>
 <td>
 <button type="button" class="negButtonSm" onclick="RemoveLocalizedName( ((Index)) )">Remove</button>
@@ -276,13 +276,13 @@ different localized descriptions for different languages.
 <p>
 <label for="HumanReadableDescription">Human-readable Description:</label>  
 <input id="HumanReadableDescription" name="HumanReadableDescription" type="text" title="Human-readable description used to describe the purpose of the domain."
-	value="{{Config.HumanReadableDescription}}"/>
+	value="{{HtmlAttributeEncode(Config.HumanReadableDescription)}}"/>
 </p>
 
 <p>
 <label for="HumanReadableDescriptionLanguage">Human-readable Description Language:</label>  
 <input id="HumanReadableDescriptionLanguage" name="HumanReadableDescriptionLanguage" type="text" style="max-width:20em" title="Language of human-readable description."
-	value="{{Config.HumanReadableDescriptionLanguage}}"/>
+	value="{{HtmlAttributeEncode(Config.HumanReadableDescriptionLanguage)}}"/>
 </p>
 
 {{Index:=0;
@@ -294,11 +294,11 @@ if Config.LocalizedDescriptions!=null then
 <tr>
 <td>
 <label for="LanguageDescription((++Index))">Language ((Index)):</label>  
-<input type="text" id="LanguageDescription((Index))" value="((LocalizedDescription.Key))"/>
+<input type="text" id="LanguageDescription((Index))" value="((HtmlAttributeEncode(LocalizedDescription.Key) ))"/>
 </td>
 <td style="width:65%">
 <label for="LocalizedDescription((Index))">Localized Description ((Index)):</label>  
-<input type="text" id="LocalizedDescription((Index))" value="((LocalizedDescription.Value))"/>
+<input type="text" id="LocalizedDescription((Index))" value="((HtmlAttributeEncode(LocalizedDescription.Value) ))"/>
 </td>
 <td>
 <button type="button" class="negButtonSm" onclick="RemoveLocalizedDescription( ((Index)) )">Remove</button>

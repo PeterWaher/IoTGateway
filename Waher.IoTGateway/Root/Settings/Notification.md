@@ -28,14 +28,14 @@ enter one or more addresses below to which notifications will be sent.
 <textarea id="NotificationAddresses" name="NotificationAddresses" autofocus rows="10" title="Notifications will be sent to these addresses.">{{
 ConfigClass:=Waher.IoTGateway.Setup.NotificationConfiguration;
 Config:=ConfigClass.Instance;
-foreach Address in Config.Addresses do ]]((Address))
+foreach Address in Config.Addresses do ]]((Replace(Address,"</textarea>","</textarea >","i") ))
 [[}}</textarea>
 </p>
 
 <p>
 <label for="NotificationUrls">Call the following Web Hooks: (One URL per row)</label>  
 <textarea id="NotificationUrls" name="NotificationUrls" rows="10" title="Notifications will be posted to these URLs.">{{
-foreach Url in Config.Urls do ]]((Url))
+foreach Url in Config.Urls do ]]((Replace(Url,"</textarea>","</textarea >","i") ))
 [[}}</textarea>
 </p>
 

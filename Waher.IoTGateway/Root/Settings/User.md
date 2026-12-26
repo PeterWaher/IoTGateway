@@ -1,4 +1,4 @@
-﻿Title: {{UserId}}
+﻿Title: {{Str(UserId).Replace("\r"," ").Replace("\n"," ")}}
 Description: Allows editing of a user.
 Date: 2021-01-27
 Author: Peter Waher
@@ -90,7 +90,7 @@ if exists(Posted) then
 	if Add then SeeOther("User.md?UserId="+Item.UserName);
 );
 
-empty(Item.UserName) ? "Add new user" : Item.UserName
+empty(Item.UserName) ? "Add new user" : MarkdownEncode(Item.UserName)
 }}
 ===================
 
@@ -105,28 +105,28 @@ empty(Item.UserName) ? "Add new user" : Item.UserName
 		{{if Add then ]]
 		<p>
 		<label for="UserName">User Name:</label>  
-		<input type="text" id="UserName" name="UserName" value="((Item.UserName))" autofocus required/>
+		<input type="text" id="UserName" name="UserName" value="((HtmlAttributeEncode(Item.UserName) ))" autofocus required/>
 		</p>
 		[[}}
 
 		<p>
 		<label for="LegalId">Legal ID:</label>  
-		<input type="text" id="LegalId" name="LegalId" value="{{Item.LegalId}}"/>
+		<input type="text" id="LegalId" name="LegalId" value="{{HtmlAttributeEncode(Item.LegalId)}}"/>
 		</p>
 
 		<p>
 		<label for="PersonalNumber">Personal Number:</label>  
-		<input type="text" id="PersonalNumber" name="PersonalNumber" value="{{Item.PersonalNumber}}"/>
+		<input type="text" id="PersonalNumber" name="PersonalNumber" value="{{HtmlAttributeEncode(Item.PersonalNumber)}}"/>
 		</p>
 
 		<p>
 		<label for="Country">Country Code:</label>  
-		<input type="text" id="Country" name="Country" value="{{Item.Country}}"/>
+		<input type="text" id="Country" name="Country" value="{{HtmlAttributeEncode(Item.Country)}}"/>
 		</p>
 
 		<p>
 		<label for="Password">Password:</label>  
-		<input type="password" id="Password" name="Password" value='{{Item.PasswordHash}}' required/>
+		<input type="password" id="Password" name="Password" value="{{HtmlAttributeEncode(Item.PasswordHash)}}" required/>
 		</p>
 
 		<button type='button' onclick='RandomizePassword()'>Create Random Password</button>
@@ -139,7 +139,7 @@ empty(Item.UserName) ? "Add new user" : Item.UserName
 
 <p>
 <label for="Roles">Roles:</label>  
-<textarea id="Roles" name="Roles">{{foreach RoleId in Item.RoleIds do ]]((RoleId))
+<textarea id="Roles" name="Roles">{{foreach RoleId in Item.RoleIds do ]]((Replace(RoleId,"</textarea>","</textarea >","i") ))
 [[}}</textarea>
 </p>
 
@@ -150,7 +150,7 @@ if exists(Item.MetaData) then
 (
 	foreach Tag in Item.MetaData do
 	(
-		]]((Tag.Name))=((Tag.Value))
+		]]((Replace(Tag.Name,"</textarea>","</textarea >","i") ))=((Replace(Tag.Value,"</textarea>","</textarea >","i") ))
 [[
 	)
 )}}</textarea>

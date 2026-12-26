@@ -34,21 +34,21 @@ Following table displays available users, and the corresponding roles they have.
 Users:=select * from Waher.Security.Users.User order by UserName;
 foreach Item in Users do
 (
-	]]<tr><td><a target="_blank" href="User.md?UserId=((Item.UserName))">`((Item.UserName))`</a></td><td>[[;
+	]]<tr><td><a target="_blank" href="User.md?UserId=((UrlEncode(Item.UserName) ))"><code>((MarkdownEncode(Item.UserName) ))</code></a></td><td>[[;
 	
 	foreach RoleId in Item.RoleIds do
-		]]`((RoleId))`<br/>[[;
+		]]<code>((MarkdownEncode(RoleId) ))</code><br/>[[;
 		
 	]]</td><td>[[;
 	
 	if exists(Item.MetaData) then
 	(
 		foreach Tag in Item.MetaData do
-			]]`((Tag.Name))` = `((Tag.Value))`<br/>[[;
+			]]<code>((MarkdownEncode(Tag.Name) ))</code> = <code>((MarkdownEncode(Tag.Value) ))</code><br/>[[;
 	);
 	
 	]]</td><td>
-<button type="button" class="negButtonSm" onclick="DeleteUser('((Item.UserName))')">Delete</button>
+<button type="button" class="negButtonSm" onclick="DeleteUser('((HtmlAttributeEncode(Str(Item.UserName ?? "").Replace("\\","\\\\").Replace("'","\\'") ) ))')">Delete</button>
 </td></tr>
 [[;
 )

@@ -114,17 +114,17 @@ if exists(Posted) then
 
 <p>
 <label for="CurrentPassword">Current Password:</label>  
-<input type="password" id="CurrentPassword" name="CurrentPassword" required value='{{Posted?.CurrentPassword}}'/>
+<input type="password" id="CurrentPassword" name="CurrentPassword" required value="{{HtmlAttributeEncode(Posted?.CurrentPassword)}}"/>
 </p>
 
 <p>
 <label for="Password">New Password:</label>  
-<input type="password" id="Password" name="Password" required value='{{Posted?.Password}}'/>
+<input type="password" id="Password" name="Password" required value="{{HtmlAttributeEncode(Posted?.Password)}}"/>
 </p>
 
 <p>
 <label for="Password2">Repeat New Password:</label>  
-<input type="password" id="Password2" name="Password2" required value='{{Posted?.Password2}}'/>
+<input type="password" id="Password2" name="Password2" required value="{{HtmlAttributeEncode(Posted?.Password2)}}"/>
 </p>
 
 Rules for a new password:

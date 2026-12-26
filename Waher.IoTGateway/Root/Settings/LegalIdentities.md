@@ -64,7 +64,7 @@ JoinOther(Properties[],Attachments[]):=
 			else
 				s+=", ";
 			
-			s+="<a target=\"blank\" href=\"/Attachments/"+Attachment.Id+"\">"+Attachment.FileName+"</a>";
+			s+="<a target=\"blank\" href=\"/Attachments/"+HtmlAttributeEncode(Attachment.Id)+"\">"+MarkdownEncode(Attachment.FileName)+"</a>";
 		)
 	);
 
@@ -72,7 +72,7 @@ JoinOther(Properties[],Attachments[]):=
 );
 
 foreach ID in (Config.AllIdentitiesJSON ?? []) do
-	]]| `((ID.Id))` ||||||||||
+	]]| <code>((MarkdownEncode(ID.Id) ))</code> ||||||||||
 |  | ((MarkdownEncode(ID.Created.ToShortDateString() ) )) | ((MarkdownEncode(ID.Created.ToLongTimeString() ) )) | ((MarkdownEncode(ID["FULLNAME"]) )) | ((MarkdownEncode(ID["PNR"]) )) | ((JoinResidence(ID) )) | ((JoinOther(ID.Properties,ID.Attachments) )) | ((MarkdownEncode(ID.From.ToShortDateString() ) )) | ((MarkdownEncode(ID.To.ToShortDateString() ) )) | ((ID.State.ToString() )) |
 [[;
 }}

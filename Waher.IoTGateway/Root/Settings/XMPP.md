@@ -32,7 +32,7 @@ the free public servers listed at [xmpp.net](https://xmpp.net/directory.php). If
 <p>
 <label for="XmppServer">Server:</label>  
 <input id="XmppServer" name="XmppServer" type="text" style="max-width:20em" title="Name of server that hosts the XMPP server."
-	value="{{ConfigClass:=Waher.IoTGateway.Setup.XmppConfiguration;Config:=ConfigClass.Instance;Config.Host}}" {{Config.Step=0 ? "autofocus" : ""}}/>
+	value="{{ConfigClass:=Waher.IoTGateway.Setup.XmppConfiguration;Config:=ConfigClass.Instance;HtmlAttributeEncode(Config.Host)}}" {{Config.Step=0 ? "autofocus" : ""}}/>
 </p>
 
 <p id="XmppServerError" class="error" style="display:none">You must select an XMPP server.</p>
@@ -93,7 +93,7 @@ Featured servers:
 <div id="WS" style="display:{{TransportMethod="WS" ? "block" : "none"}}">
 <p>
 <label for="WsUrl">URL:</label>  
-<input id="WsUrl" name="WsUrl" type="url" style="width:40em" value="{{Config.WebSocketUrl}}" />
+<input id="WsUrl" name="WsUrl" type="url" style="width:40em" value="{{HtmlAttributeEncode(Config.WebSocketUrl)}}" />
 </p>
 <p id="WsUrlError" class="error" style="display:none">You must provide a Web-socket URL to connect to.</p>
 </div>
@@ -101,7 +101,7 @@ Featured servers:
 <div id="BOSH" style="display:{{TransportMethod="BOSH" ? "block" : "none"}}">
 <p>
 <label for="BoshUrl">URL:</label>  
-<input id="BoshUrl" name="BoshUrl" type="url" style="width:40em" value="{{Config.BoshUrl}}" />
+<input id="BoshUrl" name="BoshUrl" type="url" style="width:40em" value="{{HtmlAttributeEncode(Config.BoshUrl)}}" />
 </p>
 <p id="BoshUrlError" class="error" style="display:none">You must provide a Web URL to connect to.</p>
 </div>
@@ -121,12 +121,12 @@ Good. Successfully connected to server. Now, please provide user credentials.
 
 <p>
 <label for="Account">Account:</label>  
-<input id="Account" name="Account" type="text" style="max-width:20em" value="{{Config.Account}}" {{Config.Step=1 ? "autofocus" : ""}}/>
+<input id="Account" name="Account" type="text" style="max-width:20em" value="{{HtmlAttributeEncode(Config.Account)}}" {{Config.Step=1 ? "autofocus" : ""}}/>
 </p>
 
 <p>
 <label for="Password">Password:</label>  
-<input id="Password" name="Password" type="password" style="max-width:20em" value="{{Config.Password}}" />
+<input id="Password" name="Password" type="password" style="max-width:20em" value="{{HtmlAttributeEncode(Config.Password)}}" />
 </p>
 
 <p id="Fail1" class="error" style="display:none">
@@ -140,14 +140,14 @@ Password is incorrect, or a new account was not permitted to be created.
 
 <p>
 <label for="Password2">Repeat password:</label>  
-<input id="Password2" name="Password2" type="password" style="max-width:20em" value="{{Config.Password}}" />
+<input id="Password2" name="Password2" type="password" style="max-width:20em" value="{{HtmlAttributeEncode(Config.Password)}}" />
 <button type='button' onclick='RandomizePassword()'>Create Random Password</button>
 </p>
 <p id="Password2Error" class="error" style="display:none">Passwords do not match.</p>
 
 <p>
 <label for="AccountName">Readable name:</label>  
-<input id="AccountName" name="AccountName" type="text" style="max-width:20em" value="{{Config.AccountHumanReadableName}}" />
+<input id="AccountName" name="AccountName" type="text" style="max-width:20em" value="{{HtmlAttributeEncode(Config.AccountHumanReadableName)}}" />
 </p>
 
 </div>
@@ -183,15 +183,15 @@ limit applications using the server to interoperate accordingly.
 | Abuse reporting | <span id="AbuseReporting">{{Config.Abuse ? "✓" : "✗"}}</span> | N/A |
 | Spam reporting | <span id="SpamReporting">{{Config.Spam ? "✓" : "✗"}}</span> | N/A |
 | Mail support | <span id="MailSupport">{{Config.Mail ? "✓" : "✗"}}</span> | N/A |
-| Personal Eventing | <span id="Pep">{{Config.PersonalEventing ? "✓" : "✗"}}</span> | <span id="PepJID">{{Config.PersonalEventing ? Config.BareJid : ""}}</span> |
-| Thing Registry | <span id="ThingRegistry">{{empty(Config.ThingRegistry) ? "✗" : "✓"}}</span> | <span id="ThingRegistryJID">{{Config.ThingRegistry}}</span> |
-| Provisioning | <span id="Provisioning">{{empty(Config.Provisioning) ? "✗" : "✓"}}</span> | <span id="ProvisioningJID">{{Config.Provisioning}}</span> |
-| Event Log | <span id="EventLog">{{empty(Config.Events) ? "✗" : "✓"}}</span> | <span id="EventLogJID">{{Config.Events}}</span> |
-| Publish/Subscribe | <span id="PubSub">{{empty(Config.PubSub) ? "✗" : "✓"}}</span> | <span id="PubSubJID">{{Config.PubSub}}</span> |
-| Multi-User Chat | <span id="Muc">{{empty(Config.MultiUserChat) ? "✗" : "✓"}}</span> | <span id="MucJID">{{Config.MultiUserChat}}</span> |
-| Legal Identities | <span id="Legal">{{empty(Config.LegalIdentities) ? "✗" : "✓"}}</span> | <span id="LegalJID">{{Config.LegalIdentities}}</span> |
-| Software Updates | <span id="Software">{{empty(Config.SoftwareUpdates) ? "✗" : "✓"}}</span> | <span id="SoftwareJID">{{Config.SoftwareUpdates}}</span> |
-| Geo-spatial information | <span id="Geo">{{empty(Config.Geo) ? "✗" : "✓"}}</span> | <span id="GeoJID">{{Config.Geo}}</span> |
+| Personal Eventing | <span id="Pep">{{Config.PersonalEventing ? "✓" : "✗"}}</span> | <span id="PepJID">{{Config.PersonalEventing ? MarkdownEncode(Config.BareJid) : ""}}</span> |
+| Thing Registry | <span id="ThingRegistry">{{empty(Config.ThingRegistry) ? "✗" : "✓"}}</span> | <span id="ThingRegistryJID">{{MarkdownEncode(Config.ThingRegistry)}}</span> |
+| Provisioning | <span id="Provisioning">{{empty(Config.Provisioning) ? "✗" : "✓"}}</span> | <span id="ProvisioningJID">{{MarkdownEncode(Config.Provisioning)}}</span> |
+| Event Log | <span id="EventLog">{{empty(Config.Events) ? "✗" : "✓"}}</span> | <span id="EventLogJID">{{MarkdownEncode(Config.Events)}}</span> |
+| Publish/Subscribe | <span id="PubSub">{{empty(Config.PubSub) ? "✗" : "✓"}}</span> | <span id="PubSubJID">{{MarkdownEncode(Config.PubSub)}}</span> |
+| Multi-User Chat | <span id="Muc">{{empty(Config.MultiUserChat) ? "✗" : "✓"}}</span> | <span id="MucJID">{{MarkdownEncode(Config.MultiUserChat)}}</span> |
+| Legal Identities | <span id="Legal">{{empty(Config.LegalIdentities) ? "✗" : "✓"}}</span> | <span id="LegalJID">{{MarkdownEncode(Config.LegalIdentities)}}</span> |
+| Software Updates | <span id="Software">{{empty(Config.SoftwareUpdates) ? "✗" : "✓"}}</span> | <span id="SoftwareJID">{{MarkdownEncode(Config.SoftwareUpdates)}}</span> |
+| Geo-spatial information | <span id="Geo">{{empty(Config.Geo) ? "✗" : "✓"}}</span> | <span id="GeoJID">{{MarkdownEncode(Config.Geo)}}</span> |
 
 </fieldset>
 

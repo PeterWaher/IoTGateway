@@ -34,7 +34,7 @@ Following table displays available roles, and the corresponding privileges they 
 Roles:=select * from Waher.Security.Users.Role order by Id;
 foreach Role in Roles do
 (
-	]]<tr><td><a target="_blank" href="Role.md?RoleId=((Role.Id))">`((Role.Id))`</a></td><td>
+	]]<tr><td><a target="_blank" href="Role.md?RoleId=((UrlEncode(Role.Id) ))"><code>((MarkdownEncode(Role.Id) ))</code></a></td><td>
 
 ((MarkdownEncode(Role.Description) ))
 
@@ -45,14 +45,14 @@ foreach Role in Roles do
 	foreach Privilege in Role.Privileges do
 	(
 		if Privilege.Include then ]]+[[ else ]]-[[;
-		]]`((Privilege.Expression))`  
+		]]<code>((MarkdownEncode(Privilege.Expression) ))</code>  
 [[
 	);
 
 	]]
 
 </td><td>
-<button type="button" class="negButtonSm" onclick="DeleteRole('((Role.Id))')">Delete</button>
+<button type="button" class="negButtonSm" onclick="DeleteRole('((HtmlAttributeEncode(Str(Role.Id ?? "").Replace("\\","\\\\").Replace("'","\\'") ) ))')">Delete</button>
 </td></tr>
 [[;
 )

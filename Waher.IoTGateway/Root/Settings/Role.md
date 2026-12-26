@@ -1,4 +1,4 @@
-﻿Title: {{RoleId}}
+﻿Title: {{Str(RoleId).Replace("\r"," ").Replace("\n"," ")}}
 Description: Allows editing of a role.
 Date: 2021-01-27
 Author: Peter Waher
@@ -69,7 +69,7 @@ if exists(Posted) then
 	if Add then SeeOther("Role.md?RoleId="+Role.Id);
 );
 
-empty(Role.Id) ? "Add new role" : Role.Id
+empty(Role.Id) ? "Add new role" : MarkdownEncode(Role.Id)
 }}
 ===================
 
@@ -80,13 +80,13 @@ empty(Role.Id) ? "Add new role" : Role.Id
 {{if Add then ]]
 <p>
 <label for="Id">ID:</label>  
-<input type="text" id="Id" name="Id" value='((Role.Id))' autofocus required/>
+<input type="text" id="Id" name="Id" value="((HtmlAttributeEncode(Role.Id) ))" autofocus required/>
 </p>
 [[}}
 
 <p>
 <label for="Description">Description:</label>  
-<textarea id="Description" name="Description">{{Role.Description}}</textarea>
+<textarea id="Description" name="Description">{{Replace(Role.Description,"</textarea>","</textarea >","i")}}</textarea>
 </p>
 
 <p>
@@ -97,7 +97,7 @@ if exists(Role.Privileges) then
 	foreach Privilege in Role.Privileges do
 	(
 		if Privilege.Include then ]]+[[ else ]]-[[;
-		]]((Privilege.Expression))
+		]]((Replace(Privilege.Expression,"</textarea>","</textarea >","i") ))
 [[
 	)
 )}}</textarea>
@@ -124,9 +124,9 @@ sub-privileges (or child privileges), delimited by period (`.`) characters. You 
 {{
 RootPrivileges:=select * from Waher.Security.Users.Privilege where ParentFullId="";
 foreach Privilege in RootPrivileges do
-	]]<li class="Expandable" onclick="ExpandNode(event,this)" data-id="((Privilege.FullId))" data-expand="ExpandPrivilege.ws" 
+	]]<li class="Expandable" onclick="ExpandNode(event,this)" data-id="((HtmlAttributeEncode(Privilege.FullId) ))" data-expand="ExpandPrivilege.ws" 
 	data-collapsedimg="((HtmlAttributeEncode(MarkdownToHtml(":file_folder:") ) ))" 
-	data-expandedimg="((HtmlAttributeEncode(MarkdownToHtml(":open_file_folder:") ) ))"><span class="ItemImage">:file_folder:</span> `((Privilege.LocalId))`</li>
+	data-expandedimg="((HtmlAttributeEncode(MarkdownToHtml(":open_file_folder:") ) ))"><span class="ItemImage">:file_folder:</span> <code>((MarkdownEncode(Privilege.LocalId) ))</code></li>
 [[
 }}
 </ul>

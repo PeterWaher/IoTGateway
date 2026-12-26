@@ -71,8 +71,8 @@ existing data with the contents of the backup file. If not checked, the backup f
 <div id='Collections'>
 {{foreach CollectionName in Waher.Persistence.Database.GetCollections() do ]]
 <p>
-<input type="checkbox" name="Collection_((CollectionName))" data-collection="((CollectionName))" id="Collection_((CollectionName))"/>
-<label for="Collection_((CollectionName))" title="If checked, objects in collection ((CollectionName)) will be restored.">((CollectionName))</label>
+<input type="checkbox" name="Collection_((HtmlAttributeEncode(CollectionName) ))" data-collection="((HtmlAttributeEncode(CollectionName) ))" id="Collection_((HtmlAttributeEncode(CollectionName) ))"/>
+<label for="Collection_((HtmlAttributeEncode(CollectionName) ))" title="If checked, objects in collection ((HtmlAttributeEncode(CollectionName) )) will be restored.">((MarkdownEncode(CollectionName) ))</label>
 </p>[[}}
 </div>
 </fieldset>

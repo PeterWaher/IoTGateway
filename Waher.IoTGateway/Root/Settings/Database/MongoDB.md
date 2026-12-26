@@ -7,7 +7,7 @@ Login: /Login.md
 
 <p>
 <label for="HostName">Host Name:</label> (Leave empty if on local machine)  
-<input id="HostName" name="HostName" type="text" value="{{Settings:=Config.DatabasePluginSettings;Settings.Host}}"/>
+<input id="HostName" name="HostName" type="text" value="{{Settings:=Config.DatabasePluginSettings;HtmlAttributeEncode(Settings.Host)}}"/>
 </p>
 
 <p>
@@ -22,27 +22,27 @@ Login: /Login.md
 
 <p>
 <label for="DatabaseName">Database Name:</label>  
-<input id="DatabaseName" name="DatabaseName" type="text" required value="{{Settings.Database}}"/>
+<input id="DatabaseName" name="DatabaseName" type="text" required value="{{HtmlAttributeEncode(Settings.Database)}}"/>
 </p>
 
 <p>
 <label for="DefaultCollection">Default Collection:</label>  
-<input id="DefaultCollection" name="DefaultCollection" type="text" required value="{{Settings.DefaultCollection}}"/>
+<input id="DefaultCollection" name="DefaultCollection" type="text" required value="{{HtmlAttributeEncode(Settings.DefaultCollection)}}"/>
 </p>
 
 <p>
 <label for="UserName">User Name:</label>  
-<input id="UserName" name="UserName" type="text" value="{{Settings.UserName}}"/>
+<input id="UserName" name="UserName" type="text" value="{{HtmlAttributeEncode(Settings.UserName)}}"/>
 </p>
 
 <p>
 <label for="Password">Password:</label>  
-<input id="Password" name="Password" type="password" value="{{Settings.Password}}"/>
+<input id="Password" name="Password" type="password" value="{{HtmlAttributeEncode(Settings.Password)}}"/>
 </p>
 
 <p>
 <label for="EncryptionKey">Encryption Key:</label> (Leave empty to generate a new key)  
-<input id="EncryptionKey" name="EncryptionKey" type="text" autocomplete="off" value="{{Settings.EncryptionKey}}"/>
+<input id="EncryptionKey" name="EncryptionKey" type="text" autocomplete="off" value="{{HtmlAttributeEncode(Settings.EncryptionKey)}}"/>
 </p>
 
 </fieldset>

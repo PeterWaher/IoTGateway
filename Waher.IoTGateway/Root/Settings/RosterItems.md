@@ -104,12 +104,12 @@ PresenceLabel(Presence):=
 
 foreach Request in Requests do
 (
-	]]<tr data-bare-jid='((Jid:=Request.FromBareJID))'>
+	]]<tr data-bare-jid="((HtmlAttributeEncode(Jid:=Request.FromBareJID) ))">
 <td>((MarkdownEncode(Jid) ))</td>
 <td>:question:</td>
 <td>Request subscription</td>
 <td colspan="3"></td>
-<td><button type='button' class='posButtonSm' onclick='AcceptRequest("((Jid))");'>Accept</button> <button type='button' class='negButtonSm' onclick='DeclineRequest("((Jid))");'>Decline</button>
+<td><button type='button' class='posButtonSm' onclick="AcceptRequest('((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">Accept</button> <button type='button' class='negButtonSm' onclick="DeclineRequest('((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">Decline</button>
 </tr>
 [[
 );
@@ -123,7 +123,7 @@ foreach RosterItem in Contacts do
 		n:=Resources.Length;
 		RowSpan:=n>1 ? " rowspan='"+n+"'" : "";
 		FirstResource:=n>0?Resources[0]:null;
-		]]<tr data-bare-jid='((Jid))' data-full-jid='((exists(FirstResource)?FirstResource?.From))'>
+		]]<tr data-bare-jid="((HtmlAttributeEncode(Jid) ))" data-full-jid="((HtmlAttributeEncode(exists(FirstResource)?FirstResource?.From:"") ))">
 <td((RowSpan))>((empty(RosterItem.Name) ? MarkdownEncode(RosterItem.BareJid) : "<span title=\""+HtmlAttributeEncode(RosterItem.BareJid)+"\">"+MarkdownEncode(RosterItem.Name)+"</span>"))</td>
 <td((RowSpan))>((SubscriptionIcon(RosterItem) ))</td>
 <td((RowSpan))>((SubscriptionLabel(RosterItem) ))</td>
@@ -138,10 +138,10 @@ foreach RosterItem in Contacts do
 				First:=false;
 				]]<li></li>[[
 			);
-			]]<li class="GroupLink" onclick="OpenGroup('((CT.JsonStringEncode(GroupName).Replace("'", "\\'") ))')">((MarkdownEncode(GroupName) ))</li>[[;
+			]]<li class="GroupLink" onclick="OpenGroup('((HtmlAttributeEncode(GroupName.Replace("\\","\\\\").Replace("'","\\'") ) ))')">((MarkdownEncode(GroupName) ))</li>[[;
 		);
 		]]<li></li></ul><div class="EndOfTags"></div></div></td>
-<td((RowSpan))><button type='button' class='posButtonSm' onclick='RenameContact("((Name:=RosterItem.NameOrBareJid))","((Jid))");'>Rename</button> <button type='button' class='negButtonSm' onclick='RemoveContact("((Name))","((Jid))");'>Remove</button> <button type='button' (((x:=RosterItem.State+0)>3 ? "style='display:none'")) class='((x=1 or x=3?"negButtonSm":x=0 or x=2?"posButtonSm"))' onclick='((x=1 or x=3 ? "Unsubscribe" : x=0 or x=2 ? "Subscribe"))Contact("((Name))","((Jid))");'>((x=1 or x=3 ? "Unsubscribe" : x=0 or x=2 ? "Subscribe"))</button> <button id='GroupsButton_((System.Guid.NewGuid();))' type='button' class='posButtonSm' onclick='EditContactGroups(this,"((Jid))");'>Groups</button></td>
+<td((RowSpan))><button type='button' class='posButtonSm' onclick="RenameContact('((HtmlAttributeEncode(Str(Name:=RosterItem.NameOrBareJid).Replace("\\","\\\\").Replace("'","\\'") ) ))','((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">Rename</button> <button type='button' class='negButtonSm' onclick="RemoveContact('((HtmlAttributeEncode(Str(Name).Replace("\\","\\\\").Replace("'","\\'") ) ))','((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">Remove</button> <button type='button' (((x:=RosterItem.State+0)>3 ? "style='display:none'")) class='((x=1 or x=3?"negButtonSm":x=0 or x=2?"posButtonSm"))' onclick="((x=1 or x=3 ? "Unsubscribe" : x=0 or x=2 ? "Subscribe"))Contact('((HtmlAttributeEncode(Str(Name).Replace("\\","\\\\").Replace("'","\\'") ) ))','((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">((x=1 or x=3 ? "Unsubscribe" : x=0 or x=2 ? "Subscribe"))</button> <button id='GroupsButton_((System.Guid.NewGuid();))' type='button' class='posButtonSm' onclick="EditContactGroups(this,'((HtmlAttributeEncode(Str(Jid).Replace("\\","\\\\").Replace("'","\\'") ) ))');">Groups</button></td>
 </tr>
 [[;
 		if n>1 then
@@ -149,7 +149,7 @@ foreach RosterItem in Contacts do
 			for Index:=1 to n-1 do
 			(
 				Resource:=Resources[Index];
-				]]<tr data-bare-jid='((Jid))' data-full-jid='((Resource.From))'>
+				]]<tr data-bare-jid="((HtmlAttributeEncode(Jid) ))" data-full-jid="((HtmlAttributeEncode(Resource.From) ))">
 <td>((PresenceIcon(Resource) ))</td>
 <td>((PresenceLabel(Resource) ))</td>
 </tr>

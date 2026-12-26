@@ -41,48 +41,48 @@ more information about their approval procedure.
 
 <p>
 <label for="FirstName">First Name:</label>  
-<input id="FirstName" name="FirstName" type="text" style="max-width:20em" title="First name of person." value="{{Config.FirstName}}" {{Config.Step=0 ? "autofocus" : ""}}/>
+<input id="FirstName" name="FirstName" type="text" style="max-width:20em" title="First name of person." value="{{HtmlAttributeEncode(Config.FirstName)}}" {{Config.Step=0 ? "autofocus" : ""}}/>
 </p>
 
 <p>
 <label for="MiddleName">Middle Name:</label>  
-<input id="MiddleName" name="MiddleName" type="text" style="max-width:20em" title="Middle name of person." value="{{Config.MiddleName}}"/>
+<input id="MiddleName" name="MiddleName" type="text" style="max-width:20em" title="Middle name of person." value="{{HtmlAttributeEncode(Config.MiddleName)}}"/>
 </p>
 
 <p>
 <label for="LastName">Last Name:</label>  
-<input id="LastName" name="LastName" type="text" style="max-width:20em" title="Last name of person." value="{{Config.LastName}}"/>
+<input id="LastName" name="LastName" type="text" style="max-width:20em" title="Last name of person." value="{{HtmlAttributeEncode(Config.LastName)}}"/>
 </p>
 
 <p>
 <label for="PNr">Personal Number:</label>  
-<input id="PNr" name="PNr" type="text" style="max-width:20em" title="Number of person or organization." value="{{Config.PersonalNumber}}"/>
+<input id="PNr" name="PNr" type="text" style="max-width:20em" title="Number of person or organization." value="{{HtmlAttributeEncode(Config.PersonalNumber)}}"/>
 </p>
 
 <p>
 <label for="Address">Address:</label>  
-<input id="Address" name="Address" type="text" style="max-width:20em" title="Address." value="{{Config.Address}}"/>  
-<input id="Address2" name="Address2" type="text" style="max-width:20em" title="Address." value="{{Config.Address2}}"/>
+<input id="Address" name="Address" type="text" style="max-width:20em" title="Address." value="{{HtmlAttributeEncode(Config.Address)}}"/>  
+<input id="Address2" name="Address2" type="text" style="max-width:20em" title="Address." value="{{HtmlAttributeEncode(Config.Address2)}}"/>
 </p>
 
 <p>
 <label for="PostalCode">Postal Code (ZIP):</label>  
-<input id="PostalCode" name="PostalCode" type="text" style="max-width:20em" title="Postal code, or zip code." value="{{Config.PostalCode}}"/>
+<input id="PostalCode" name="PostalCode" type="text" style="max-width:20em" title="Postal code, or zip code." value="{{HtmlAttributeEncode(Config.PostalCode)}}"/>
 </p>
 
 <p>
 <label for="Area">Area:</label>  
-<input id="Area" name="Area" type="text" style="max-width:20em" title="Name of area." value="{{Config.Area}}"/>
+<input id="Area" name="Area" type="text" style="max-width:20em" title="Name of area." value="{{HtmlAttributeEncode(Config.Area)}}"/>
 </p>
 
 <p>
 <label for="City">City:</label>  
-<input id="City" name="City" type="text" style="max-width:20em" title="Name of city." value="{{Config.City}}"/>
+<input id="City" name="City" type="text" style="max-width:20em" title="Name of city." value="{{HtmlAttributeEncode(Config.City)}}"/>
 </p>
 
 <p>
 <label for="Region">Region:</label>  
-<input id="Region" name="Region" type="text" style="max-width:20em" title="Name of region." value="{{Config.Region}}"/>
+<input id="Region" name="Region" type="text" style="max-width:20em" title="Name of region." value="{{HtmlAttributeEncode(Config.Region)}}"/>
 </p>
 
 <p>
@@ -372,48 +372,48 @@ more information about their approval procedure.
 
 <p>
 <label for="OrgName">Organization Name:</label>  
-<input id="OrgName" name="OrgName" type="text" style="max-width:20em" title="Name of organization person belongs to." value="{{Config.OrgName}}"/>
+<input id="OrgName" name="OrgName" type="text" style="max-width:20em" title="Name of organization person belongs to." value="{{HtmlAttributeEncode(Config.OrgName)}}"/>
 </p>
 
 <p>
 <label for="OrgDepartment">Department:</label>  
-<input id="OrgDepartment" name="OrgDepartment" type="text" style="max-width:20em" title="Department person works in." value="{{Config.OrgDepartment}}"/>
+<input id="OrgDepartment" name="OrgDepartment" type="text" style="max-width:20em" title="Department person works in." value="{{HtmlAttributeEncode(Config.OrgDepartment)}}"/>
 </p>
 
 <p>
 <label for="OrgRole">Role:</label>  
-<input id="OrgRole" name="OrgRole" type="text" style="max-width:20em" title="Role person has in department." value="{{Config.OrgRole}}"/>
+<input id="OrgRole" name="OrgRole" type="text" style="max-width:20em" title="Role person has in department." value="{{HtmlAttributeEncode(Config.OrgRole)}}"/>
 </p>
 
 <p>
 <label for="OrgNumber">Organizational number:</label>  
-<input id="OrgNumber" name="OrgNumber" type="text" style="max-width:20em" title="Number of organization." value="{{Config.OrgNumber}}"/>
+<input id="OrgNumber" name="OrgNumber" type="text" style="max-width:20em" title="Number of organization." value="{{HtmlAttributeEncode(Config.OrgNumber)}}"/>
 </p>
 
 <p>
 <label for="OrgAddress">Address:</label>  
-<input id="OrgAddress" name="OrgAddress" type="text" style="max-width:20em" title="Organization Address." value="{{Config.OrgAddress}}"/>  
-<input id="OrgAddress2" name="OrgAddress2" type="text" style="max-width:20em" title="Organization Address." value="{{Config.OrgAddress2}}"/>
+<input id="OrgAddress" name="OrgAddress" type="text" style="max-width:20em" title="Organization Address." value="{{HtmlAttributeEncode(Config.OrgAddress)}}"/>  
+<input id="OrgAddress2" name="OrgAddress2" type="text" style="max-width:20em" title="Organization Address." value="{{HtmlAttributeEncode(Config.OrgAddress2)}}"/>
 </p>
 
 <p>
 <label for="OrgPostalCode">Postal Code (ZIP):</label>  
-<input id="OrgPostalCode" name="OrgPostalCode" type="text" style="max-width:20em" title="Organization Postal code, or zip code." value="{{Config.OrgPostalCode}}"/>
+<input id="OrgPostalCode" name="OrgPostalCode" type="text" style="max-width:20em" title="Organization Postal code, or zip code." value="{{HtmlAttributeEncode(Config.OrgPostalCode)}}"/>
 </p>
 
 <p>
 <label for="OrgArea">Area:</label>  
-<input id="OrgArea" name="OrgArea" type="text" style="max-width:20em" title="Name of area where organization resides." value="{{Config.OrgArea}}"/>
+<input id="OrgArea" name="OrgArea" type="text" style="max-width:20em" title="Name of area where organization resides." value="{{HtmlAttributeEncode(Config.OrgArea)}}"/>
 </p>
 
 <p>
 <label for="OrgCity">City:</label>  
-<input id="OrgCity" name="OrgCity" type="text" style="max-width:20em" title="Name of city where organization resides." value="{{Config.OrgCity}}"/>
+<input id="OrgCity" name="OrgCity" type="text" style="max-width:20em" title="Name of city where organization resides." value="{{HtmlAttributeEncode(Config.OrgCity)}}"/>
 </p>
 
 <p>
 <label for="OrgRegion">Region:</label>  
-<input id="OrgRegion" name="OrgRegion" type="text" style="max-width:20em" title="Name of region where organization resides." value="{{Config.OrgRegion}}"/>
+<input id="OrgRegion" name="OrgRegion" type="text" style="max-width:20em" title="Name of region where organization resides." value="{{HtmlAttributeEncode(Config.OrgRegion)}}"/>
 </p>
 
 <p>
@@ -435,9 +435,9 @@ more information about their approval procedure.
 <p>
 <label for="AltFieldName((Index))">Alternative Field:</label>  
 <input id="AltFieldName((Index))" name="NameAltField((Index))" type="text" style="max-width:20em" title="Alternative field name."
-	value="((AlternativeField.Key))"/>
+	value="((HtmlAttributeEncode(AlternativeField.Key) ))"/>
 <input id="AltFieldValue((Index))" name="AltFieldValue((Index))" type="text" style="max-width:20em" title="Alternative field value."
-	value="((AlternativeField.Value))"/>
+	value="((HtmlAttributeEncode(AlternativeField.Value) ))"/>
 <button type="button" class="negButtonSm" onclick="RemoveAltField('((Index))')">Remove</button>
 </p>
 [[;Index++)) else if DomainConfiguration.Instance.UseDomainName and !empty(DomainConfiguration.Instance.Domain) then (]]

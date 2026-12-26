@@ -32,7 +32,7 @@ if exists(Posted) then
 );
 
 s:=Waher.IoTGateway.DomainSettings.GetTextFileSettingAsync(Request,RobotsTxt);
-s.Replace("\r\n","\n").Replace("\r","\n").Replace("\n","\r\n")}}</textarea>
+Replace(s.Replace("\r\n","\n").Replace("\r","\n").Replace("\n","\r\n"),"</textarea>","</textarea >","i")}}</textarea>
 
 <button type="submit" class="posButton">Apply</button>
 </form>

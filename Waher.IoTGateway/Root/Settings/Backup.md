@@ -66,37 +66,37 @@ You can redirect any exported files to another folder if you want, on the local 
 Currently, backup files are stored in this folder:
 
 ```
-{{Export.GetFullExportFolderAsync()}}
+{{Str(Export.GetFullExportFolderAsync() ?? "").Replace("\r"," ").Replace("\n"," ")}}
 ```
 
 Keys are stored in this folder:
 
 ```
-{{Export.GetFullKeyExportFolderAsync()}}
+{{Str(Export.GetFullKeyExportFolderAsync() ?? "").Replace("\r"," ").Replace("\n"," ")}}
 ```
 
 You can update these folders if you want below. By leaving the fields blank, the default backup folder is used. 
 
 <label for="ExportFolder">Backup Folder:</label>  
-<input id="ExportFolder" name="ExportFolder" type="text" value="{{Export.GetExportFolderAsync()}}"/>
+<input id="ExportFolder" name="ExportFolder" type="text" value="{{HtmlAttributeEncode(Export.GetExportFolderAsync())}}"/>
 
 If you want encryption keys to be stored in a separate folder, you can provide an additional folder for these. 
 If no key folder is provided, the keys will be placed in the same folder as the corresponding backup file.
 
 <label for="KeyFolder">Key Folder:</label>  
-<input id="KeyFolder" name="KeyFolder" type="text" value="{{Export.GetExportKeyFolderAsync()}}"/>
+<input id="KeyFolder" name="KeyFolder" type="text" value="{{HtmlAttributeEncode(Export.GetExportKeyFolderAsync())}}"/>
 
 You can choose to store backup files and key files at secondary backup hosts for extra backup and resilience.
 Secondary hosts must be TAG Neurons^TM. You provide their domain names below (separate hosts using comma).
 
 <p>
 <label for="BackupHosts">Secondary Backup Host\(s):</label>  
-<input id="BackupHosts" name="BackupHosts" type="text" value="{{concat(Export.GetBackupHostsAsync(),',')}}"/>
+<input id="BackupHosts" name="BackupHosts" type="text" value="{{HtmlAttributeEncode(concat(Export.GetBackupHostsAsync(),','))}}"/>
 </p>
 
 <p>
 <label for="KeyHosts">Secondary Key Host\(s):</label>  
-<input id="KeyHosts" name="KeyHosts" type="text" value="{{concat(Export.GetKeyHostsAsync(),',')}}"/>
+<input id="KeyHosts" name="KeyHosts" type="text" value="{{HtmlAttributeEncode(concat(Export.GetKeyHostsAsync(),','))}}"/>
 </p>
 
 <p>
@@ -162,8 +162,8 @@ pressing the Abort button.
 <div id='Collections'>
 {{foreach CollectionName in Waher.Persistence.Database.GetCollections() do ]]
 <p>
-<input type="checkbox" name="Collection_((CollectionName))" data-collection="((CollectionName))" id="Collection_((CollectionName))"/>
-<label for="Collection_((CollectionName))" title="If checked, objects in collection ((CollectionName)) will be exported.">((MarkdownEncode(CollectionName) ))</label>
+<input type="checkbox" name="Collection_((HtmlAttributeEncode(CollectionName) ))" data-collection="((HtmlAttributeEncode(CollectionName) ))" id="Collection_((HtmlAttributeEncode(CollectionName) ))"/>
+<label for="Collection_((HtmlAttributeEncode(CollectionName) ))" title="If checked, objects in collection ((HtmlAttributeEncode(CollectionName) )) will be exported.">((MarkdownEncode(CollectionName) ))</label>
 </p>[[}}
 </div>
 </fieldset>
@@ -195,7 +195,7 @@ Available backup files
 | File | Size | Created |    |
 |:-----|:----:|:-------:|:--:|
 {{Files:=Export.GetExportFilesAsync();foreach File in Files do
-	]]| <a href="/((File.IsKey ? "Key" : "Export"))/((UrlEncode(File.Name).Replace(")","%29");))" target="_blank">((File.Name.Replace(")","\\)").Replace("_","\\_");))</a> | ((File.SizeStr)) | ((File.Created)) | <button class='negButtonSm' onclick='DeleteExport("((File.Name.Replace('"','\\"');))")'>Delete</button> |
+	]]| <a href="/((File.IsKey ? "Key" : "Export"))/((UrlEncode(File.Name).Replace(")","%29");))" target="_blank">((MarkdownEncode(File.Name) ))</a> | ((File.SizeStr)) | ((File.Created)) | <button class='negButtonSm' onclick="DeleteExport('((HtmlAttributeEncode(File.Name.Replace("\\","\\\\").Replace("'","\\'") ) ))')">Delete</button> |
 [[;}}
 
 </div>

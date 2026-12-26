@@ -1,4 +1,4 @@
-﻿Title: {{empty(Group) ? "Roster" : Group}}
+﻿Title: {{empty(Group) ? "Roster" : Str(Group).Replace("\r"," ").Replace("\n"," ")}}
 Description: Allows the user to configure the roster.
 Date: 2020-04-02
 Author: Peter Waher

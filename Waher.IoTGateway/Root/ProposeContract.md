@@ -37,7 +37,7 @@ You are not connected to a broker that supports smart contracts. For this reason
 		]]
 
 <fieldset>
-<legend>((Translator.GetLanguageAsync(Language)?.Name ?? Language))</legend>
+<legend>((MarkdownEncode(Translator.GetLanguageAsync(Language)?.Name ?? Language) ))</legend>
 
 Roles
 ----------
@@ -61,7 +61,7 @@ Parts Mode: **((Page.Contract.PartsMode))**
 
 		foreach Part in (Page.Contract.Parts ?? []) do
 			]]
-| `((Part.LegalId))` | ((MarkdownEncode(Part.Role) )) |[[;
+| <code>((MarkdownEncode(Part.LegalId) ))</code> | ((MarkdownEncode(Part.Role) )) |[[;
 
 		]]
 
@@ -73,7 +73,7 @@ Parameters
 
 		foreach Parameter in (Page.Contract.Parameters ?? []) do
 			]]
-| **((MarkdownEncode(Parameter.Name) ))** | ((Parameter.ObjectValue)) | ((OneRow(Parameter.ToMarkdown(Language, Page.Contract) ) )) |[[;
+| **((MarkdownEncode(Parameter.Name) ))** | ((MarkdownEncode(Parameter.ObjectValue?.ToString() ) )) | ((OneRow(Parameter.ToMarkdown(Language, Page.Contract) ) )) |[[;
 
 		]]
 

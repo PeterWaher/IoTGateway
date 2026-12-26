@@ -31,7 +31,7 @@ MarkdownEncode(Contract.ContractId)}}</code> ||
 | Role:        | {{MarkdownEncode(Page.Request.Role)}} |
 | Purpose:     | {{MarkdownEncode(Page.Request.Purpose)}} |
 | Provider:    | <code>{{MarkdownEncode(Contract.Provider)}}</code> |
-| Module:      | `{{Page.Request.Module}}` |
+| Module:      | <code>{{MarkdownEncode(Page.Request.Module)}}</code> |
 
 {{
 OneRow(s):=
@@ -155,8 +155,8 @@ Password:
 [[;
 	]]
 
-<button type="button" onclick="ContractAction('((RequestId))',((Protect?"true":"false")),true)">Sign</button>
-<button type="button" onclick="ContractAction('((RequestId))',((Protect?"true":"false")),false)">Reject</button>
+<button type="button" onclick="ContractAction('((HtmlAttributeEncode(Str(RequestId ?? "").Replace("\\","\\\\").Replace("'","\\'") ) ))',((Protect?"true":"false")),true)">Sign</button>
+<button type="button" onclick="ContractAction('((HtmlAttributeEncode(Str(RequestId ?? "").Replace("\\","\\\\").Replace("'","\\'") ) ))',((Protect?"true":"false")),false)">Reject</button>
 
 </form>[[
 )

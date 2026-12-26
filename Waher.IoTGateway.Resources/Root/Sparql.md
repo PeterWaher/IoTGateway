@@ -41,7 +41,7 @@ if empty(query) then
 SELECT [[
 )
 else
-	]]((query))[[
+	]]((Replace(query,"</textarea>","</textarea >","i") ))[[
 }}</textarea>
 
 Default Graph\(s): (Will be loaded before executing script. Can be omitted if specified in the query.)  

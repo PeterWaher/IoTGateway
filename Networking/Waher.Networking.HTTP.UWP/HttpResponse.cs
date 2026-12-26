@@ -188,7 +188,8 @@ namespace Waher.Networking.HTTP
 				if (!string.IsNullOrEmpty(value) && this.statusCode >= 200 && this.statusCode < 300)
 					this.httpRequest.Header.AssertAcceptable(value);
 
-				this.contentType = value;
+				// Line breaks are not permitted, for the same reason as in SetHeader.
+				this.contentType = value?.Replace('\r', ' ').Replace('\n', ' ').Replace('\0', ' ');
 			}
 		}
 

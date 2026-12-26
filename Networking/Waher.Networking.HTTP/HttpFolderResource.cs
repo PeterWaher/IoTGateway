@@ -45,6 +45,7 @@ namespace Waher.Networking.HTTP
 		internal const int BufferSize = 32768;
 
 		private readonly static Dictionary<string, bool> protectedContentTypes = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		private readonly static Dictionary<string, bool> userContentFolders = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 		private readonly static char[] pathSeparators = new char[] { '/', '\\' };
 		private readonly Dictionary<string, CacheRec> cacheInfo = new Dictionary<string, CacheRec>();
 		private readonly Dictionary<string, bool> definedDomains = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
@@ -149,6 +150,131 @@ namespace Waher.Networking.HTTP
 			lock (protectedContentTypes)
 			{
 				return protectedContentTypes.TryGetValue(ContentType, out bool Protected) && Protected;
+			}
+		}
+
+		/// <summary>
+		/// Adds a folder with files that come from others, for example files uploaded by users or received from other
+		/// computers. The server returns such files as they are, regardless of what resource or resource name is used to
+		/// access them. They are never processed, as the server's own pages and script are. Browsers are also told to keep
+		/// them apart from the pages of the web site. (See <see cref="SetUserContentHeaders(HttpResponse, string)"/>.)
+		/// </summary>
+		/// <param name="Folder">Folder. Files in its subfolders are included.</param>
+		public static void AddUserContentFolder(string Folder)
+		{
+			AddUserContentFolder(Folder, false);
+		}
+
+		/// <summary>
+		/// Adds a folder with files that come from others, for example files uploaded by users or received from other
+		/// computers. The server returns such files as they are, regardless of what resource or resource name is used to
+		/// access them. They are never processed, as the server's own pages and script are. Browsers are also told to keep
+		/// them apart from the pages of the web site. (See <see cref="SetUserContentHeaders(HttpResponse, string)"/>.)
+		/// </summary>
+		/// <param name="Folder">Folder.</param>
+		/// <param name="OnlySubfolders">If only files in subfolders come from others, and not the files in the folder
+		/// itself.</param>
+		public static void AddUserContentFolder(string Folder, bool OnlySubfolders)
+		{
+			Folder = Path.GetFullPath(Folder);
+			if (!Folder.EndsWith(Path.DirectorySeparatorChar))
+				Folder += Path.DirectorySeparatorChar;
+
+			lock (userContentFolders)
+			{
+				if (userContentFolders.TryGetValue(Folder, out bool Prev) && !Prev)
+					OnlySubfolders = false;
+
+				userContentFolders[Folder] = OnlySubfolders;
+			}
+		}
+
+		/// <summary>
+		/// Checks if a file comes from others, i.e. if it lies in a folder that has been added using
+		/// <see cref="AddUserContentFolder(string)"/>.
+		/// </summary>
+		/// <param name="FileName">Full path of file.</param>
+		/// <returns>If the file comes from others.</returns>
+		public static bool IsUserContent(string FileName)
+		{
+			lock (userContentFolders)
+			{
+				if (userContentFolders.Count == 0)
+					return false;
+
+				FileName = Path.GetFullPath(FileName);
+
+				foreach (KeyValuePair<string, bool> P in userContentFolders)
+				{
+					if (FileName.StartsWith(P.Key, StringComparison.OrdinalIgnoreCase) &&
+						(!P.Value || FileName.IndexOf(Path.DirectorySeparatorChar, P.Key.Length) >= 0))
+					{
+						return true;
+					}
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Sets the headers of a response containing content that comes from others. Pages, vector graphics and other
+		/// types of documents can contain JavaScript, which browsers would execute with the same rights as the JavaScript
+		/// of the web site's own pages. The headers make browsers show such content without executing JavaScript, and
+		/// without access to the web site. Pictures, sound, video, PDF files and plain text are returned without
+		/// restrictions.
+		/// </summary>
+		/// <param name="Response">HTTP Response object.</param>
+		/// <param name="ContentType">Content-Type of content.</param>
+		public static void SetUserContentHeaders(HttpResponse Response, string ContentType)
+		{
+			if (IsPassiveContent(ContentType))
+				return;
+
+			string Policy = Response.GetFirstHeader("Content-Security-Policy");
+
+			if (string.IsNullOrEmpty(Policy))
+				Policy = "sandbox";
+			else
+				Policy += ", sandbox";		// Both policies apply.
+
+			Response.SetHeader("Content-Security-Policy", Policy);
+		}
+
+		/// <summary>
+		/// Checks if a type of content never contains JavaScript that browsers execute as part of the web site. If browsers
+		/// can understand a Content-Type in more than one way, for example if it lists several types, it is not trusted.
+		/// </summary>
+		/// <param name="ContentType">Content-Type of content.</param>
+		/// <returns>If the type of content is known to be harmless.</returns>
+		private static bool IsPassiveContent(string ContentType)
+		{
+			if (string.IsNullOrEmpty(ContentType) || ContentType.IndexOf(',') >= 0)
+				return false;
+
+			int i = ContentType.IndexOf(';');
+			if (i >= 0)
+				ContentType = ContentType.Substring(0, i);
+
+			ContentType = ContentType.Trim().ToLowerInvariant();
+
+			foreach (char ch in ContentType)
+			{
+				if ((ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') && ch != '/' && ch != '-' && ch != '+' && ch != '.')
+					return false;
+			}
+
+			switch (ContentType)
+			{
+				case "text/plain":
+				case "application/octet-stream":
+				case "application/pdf":
+					return true;
+
+				default:
+					return
+						(ContentType.StartsWith("image/") || ContentType.StartsWith("audio/") || ContentType.StartsWith("video/")) &&
+						!ContentType.Contains("xml");
 			}
 		}
 
@@ -715,6 +841,9 @@ namespace Waher.Networking.HTTP
 
 			SetDefaultResponseHeaders(Response, DefaultResponseHeaders);
 
+			if (IsUserContent(FullPath))
+				SetUserContentHeaders(Response, ContentType);
+
 			Response.ContentType = ContentType;
 			Response.ContentLength = Progress.TotalLength;
 
@@ -994,9 +1123,15 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
-			if (!(this.allowTypeConversionFrom is null) &&
+			// Files from others are returned as they are. If they were converted, as the server's own files are,
+			// script in them would be executed on the server.
+
+			bool UserContent = IsUserContent(FullPath);
+
+			if (UserContent ||
+				(!(this.allowTypeConversionFrom is null) &&
 				(!this.allowTypeConversionFrom.TryGetValue(ContentType, out bool Allowed) ||
-				!Allowed))
+				!Allowed)))
 			{
 				CheckConversion = false;
 			}
@@ -1162,7 +1297,7 @@ namespace Waher.Networking.HTTP
 					Protected = false;
 			}
 
-			if (Protected)
+			if (Protected && !UserContent)
 			{
 				await Response.SendResponse(new ForbiddenException(Request, "Resource is protected."));
 				return null;
@@ -1392,6 +1527,9 @@ namespace Waher.Networking.HTTP
 
 				Progress.BlockSize = (int)Math.Min(BufferSize, i);
 				Progress.Buffer = new byte[Progress.BlockSize];
+
+				if (IsUserContent(FullPath))
+					SetUserContentHeaders(Response, ContentType);
 
 				if (FirstInterval.Next is null)
 				{

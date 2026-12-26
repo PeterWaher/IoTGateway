@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Xml;
-using Waher.Content.Xml;
+using Waher.Content;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
@@ -17,15 +19,14 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public BooleanArgument(XmlElement Xml, int Position)
 			: base(Xml, Position)
 		{
-			this.Default = Xml.HasAttribute("default") 
-				? XML.Attribute(Xml, "default", false)
-				: (bool?)null;
+			this.Default = (bool?)this.ParseAttribute(Xml, "default");
 		}
 
 		/// <summary>
 		/// Type of argument
 		/// </summary>
-		public override Type ParameterType => typeof(bool);
+		public override Type ParameterType => this.IsOptional && !this.Default.HasValue ?
+			typeof(bool?) : typeof(bool);
 
 		/// <summary>
 		/// Default value.
@@ -33,24 +34,42 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public bool? Default { get; }
 
 		/// <summary>
-		/// If argument has a default value.
-		/// </summary>
-		public override bool HasDefaultValue => this.Default.HasValue;
-
-		/// <summary>
 		/// Default value of argument.
 		/// </summary>
 		public override object? DefaultValue => this.Default;
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Tries to parse a value received from a client.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		/// <param name="Value">Value received.</param>
+		/// <param name="Parsed">Parsed value.</param>
+		/// <param name="Reason">Reason why the value could not be parsed.</param>
+		/// <returns>If the value could be parsed.</returns>
+		protected override bool TryParse(object Value, out object? Parsed,
+			[NotNullWhen(false)] out string? Reason)
 		{
-			if (Value is bool TypedValue)
-				Variables[this.Name] = TypedValue;
+			if (Value is bool b || (Value is string s && CommonTypes.TryParse(s, out b)))
+			{
+				Parsed = b;
+				Reason = null;
+				return true;
+			}
 			else
-				throw new ArgumentException("Invalid Boolean value.", this.Name);
+			{
+				Parsed = null;
+				Reason = "Expected true or false.";
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
+		/// </summary>
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
+		{
+			Schema["type"] = "boolean";
 		}
 	}
 }

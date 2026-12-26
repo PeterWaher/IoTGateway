@@ -4,17 +4,30 @@ using Waher.Networking.HTTP.JsonRpc.Methods;
 
 namespace Waher.Mcp.Models.Model
 {
+	/// <summary>
+	/// Describes the return value of a tool or prompt.
+	/// </summary>
 	internal class DynamicReturnParameterInfo : IProtectedParameterInfo
 	{
-		private readonly DynamicTool tool;
+		private readonly string name;
+		private readonly Type type;
+		private readonly IModelParameter description;
 
-		public DynamicReturnParameterInfo(DynamicTool Tool)
+		/// <summary>
+		/// Describes the return value of a tool or prompt.
+		/// </summary>
+		/// <param name="Name">Name</param>
+		/// <param name="Type">Type of return value.</param>
+		/// <param name="Description">Description of return value.</param>
+		public DynamicReturnParameterInfo(string Name, Type Type, IModelParameter Description)
 		{
-			this.tool = Tool;
+			this.name = Name;
+			this.type = Type;
+			this.description = Description;
 		}
 
-		public string Name => this.tool.Name + "Response";
-		public Type ParameterType => this.tool.ReturnType;
+		public string Name => this.name;
+		public Type ParameterType => this.type;
 		public int Position => -1;
 		public bool IsOptional => false;
 		public bool HasDefaultValue => false;
@@ -24,27 +37,22 @@ namespace Waher.Mcp.Models.Model
 
 		public KeyValuePair<bool, string>[] GetDocumentation()
 		{
-			// TODO: Return parameter documentation.
-			return Array.Empty<KeyValuePair<bool, string>>();
+			return new KeyValuePair<bool, string>[]
+			{
+				new KeyValuePair<bool, string>(true, this.description.MarkdownDescription)
+			};
 		}
 
 		public T? GetCustomAttribute<T>()
 			where T : Attribute
 		{
-			// TODO: Custom attribute
-			return default;
+			return ModelParameterAttribute.Get<T>(this.description);
 		}
 
-		/// <summary>
-		/// Gets custom attributes defined for the parameter.
-		/// </summary>
-		/// <typeparam name="T">Type of attributes to retrieve.</typeparam>
-		/// <returns>Attributes if found, empty collection if not found.</returns>
 		public IEnumerable<T> GetCustomAttributes<T>()
 			where T : Attribute
 		{
-			// TODO: Custom attributes
-			return Array.Empty<T>();
+			return ModelParameterAttribute.GetAll<T>(this.description);
 		}
 	}
 }

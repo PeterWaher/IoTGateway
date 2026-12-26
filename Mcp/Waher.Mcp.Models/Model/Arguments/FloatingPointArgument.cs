@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Xml;
-using Waher.Content.Xml;
-using Waher.Script;
+using Waher.Content;
+using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
@@ -18,23 +20,22 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public FloatingPointArgument(XmlElement Xml, int Position)
 			: base(Xml, Position)
 		{
-			this.Default = Xml.HasAttribute("default")
-				? XML.Attribute(Xml, "default", 0.0)
-				: (double?)null;
+			this.Min = (double?)this.ParseAttribute(Xml, "min");
+			this.Max = (double?)this.ParseAttribute(Xml, "max");
 
-			this.Min = Xml.HasAttribute("min")
-				? XML.Attribute(Xml, "min", 0.0)
-				: (double?)null;
+			double? Step = (double?)this.ParseAttribute(Xml, "step");
+			if (Step.HasValue && Step.Value <= 0)
+				throw new Exception("Step size of argument " + this.Name + " must be positive.");
 
-			this.Max = Xml.HasAttribute("max")
-				? XML.Attribute(Xml, "max", 0.0)
-				: (double?)null;
+			this.Step = Step;
+			this.Default = (double?)this.ParseAttribute(Xml, "default");
 		}
 
 		/// <summary>
 		/// Type of argument
 		/// </summary>
-		public override Type ParameterType => typeof(double);
+		public override Type ParameterType => this.IsOptional && !this.Default.HasValue ?
+			typeof(double?) : typeof(double);
 
 		/// <summary>
 		/// Default value.
@@ -52,9 +53,10 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public double? Max { get; }
 
 		/// <summary>
-		/// If argument has a default value.
+		/// Step size between values, counted from the minimum value, or from zero, if no 
+		/// minimum value is defined.
 		/// </summary>
-		public override bool HasDefaultValue => this.Default.HasValue;
+		public double? Step { get; }
 
 		/// <summary>
 		/// Default value of argument.
@@ -62,34 +64,84 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public override object? DefaultValue => this.Default;
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Tries to parse a value received from a client.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		/// <param name="Value">Value received.</param>
+		/// <param name="Parsed">Parsed value.</param>
+		/// <param name="Reason">Reason why the value could not be parsed.</param>
+		/// <returns>If the value could be parsed.</returns>
+		protected override bool TryParse(object Value, out object? Parsed,
+			[NotNullWhen(false)] out string? Reason)
 		{
-			if (Value is double TypedValue)
-				Variables[this.Name] = TypedValue;
-			else if (Value is float TypedValue2)
-				Variables[this.Name] = TypedValue2;
-			else if (Value is decimal TypedValue3)
-				Variables[this.Name] = TypedValue3;
-			else if (Value is sbyte Int8)
-				Variables[this.Name] = (double)Int8;
-			else if (Value is short Int16)
-				Variables[this.Name] = (double)Int16;
-			else if (Value is int Int32)
-				Variables[this.Name] = (double)Int32;
-			else if (Value is long Int64)
-				Variables[this.Name] = (double)Int64;
-			else if (Value is byte UInt8)
-				Variables[this.Name] = (double)UInt8;
-			else if (Value is ushort UInt16)
-				Variables[this.Name] = (double)UInt16;
-			else if (Value is uint UInt32)
-				Variables[this.Name] = (double)UInt32;
-			else if (Value is ulong UInt64)
-				Variables[this.Name] = (double)UInt64;
+			Parsed = null;
+
+			if (!ModelNumber.TryGetDouble(Value, out double d))
+				Reason = "Expected a number.";
+			else if (this.Min.HasValue && d < this.Min.Value)
+				Reason = "Minimum value: " + CommonTypes.Encode(this.Min.Value) + ".";
+			else if (this.Max.HasValue && d > this.Max.Value)
+				Reason = "Maximum value: " + CommonTypes.Encode(this.Max.Value) + ".";
+			else if (this.Step.HasValue && !IsMultiple(d - (this.Min ?? 0), this.Step.Value))
+			{
+				Reason = "Step size: " + CommonTypes.Encode(this.Step.Value) + ", from " +
+					CommonTypes.Encode(this.Min ?? 0) + ".";
+			}
 			else
-				throw new ArgumentException("Invalid floating-point value.", this.Name);
+			{
+				Parsed = d;
+				Reason = null;
+				return true;
+			}
+
+			return false;
+		}
+
+		private static bool IsMultiple(double Value, double Step)
+		{
+			double NrSteps = Value / Step;
+			return Math.Abs(NrSteps - Math.Round(NrSteps)) <= 1e-9 * Math.Max(1, Math.Abs(NrSteps));
+		}
+
+		/// <summary>
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
+		/// </summary>
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
+		{
+			Schema["type"] = "number";
+
+			if (this.Min.HasValue)
+				Schema["minimum"] = this.Min.Value;
+
+			if (this.Max.HasValue)
+				Schema["maximum"] = this.Max.Value;
+
+			if (this.Step.HasValue)
+			{
+				// Multiples are counted from zero in JSON schemas.
+
+				if (IsMultiple(this.Min ?? 0, this.Step.Value))
+					Schema["multipleOf"] = this.Step.Value;
+				else
+					Schema["description"] = this.GetTextDescription();
+			}
+		}
+
+		/// <summary>
+		/// Gets the rules values have to follow, as pairs of labels and values.
+		/// </summary>
+		/// <param name="Rules">Rules will be added here.</param>
+		protected override void GetRules(ChunkedList<KeyValuePair<string, string>> Rules)
+		{
+			if (this.Min.HasValue)
+				Rules.Add(new KeyValuePair<string, string>("Minimum value", CommonTypes.Encode(this.Min.Value)));
+
+			if (this.Max.HasValue)
+				Rules.Add(new KeyValuePair<string, string>("Maximum value", CommonTypes.Encode(this.Max.Value)));
+
+			if (this.Step.HasValue)
+				Rules.Add(new KeyValuePair<string, string>("Step size", CommonTypes.Encode(this.Step.Value)));
 		}
 	}
 }

@@ -1,11 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Markdown;
 using Waher.Content.Xml;
-using Waher.Events.XMPP;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
@@ -16,7 +14,7 @@ namespace Waher.Mcp.Models.Model
 	/// <summary>
 	/// Represents an MCP server prompt, defined in XML.
 	/// </summary>
-	public class DynamicPrompt : IProtectedMethodInfo
+	public class DynamicPrompt : IProtectedMethodInfo, IModelParameter
 	{
 		private readonly string fileName;
 		private readonly Input input;
@@ -35,10 +33,12 @@ namespace Waher.Mcp.Models.Model
 			ChunkedList<KeyValuePair<string, object>> MetaData = new ChunkedList<KeyValuePair<string, object>>();
 
 			this.fileName = FileName;
-			this.Name = XML.Attribute(Xml, "name");
+			this.input = new Input();
+
+			this.Name = ModelXml.GetMethodName(Xml);
 			this.Title = XML.Attribute(Xml, "title");
 			this.Description = XML.Attribute(Xml, "description");
-			this.IconsMethod = XML.Attribute(Xml, "iconsMethod");
+			this.IconsMethod = ModelXml.GetIconsMethod(Xml);
 
 			foreach (XmlNode N in Xml.ChildNodes)
 			{
@@ -48,7 +48,7 @@ namespace Waher.Mcp.Models.Model
 				switch (E.LocalName)
 				{
 					case "RequiredPrivilege":
-						RequiredPrivileges.Add(E.InnerText.Trim());
+						RequiredPrivileges.Add(ModelXml.GetPrivilege(E));
 						break;
 
 					case nameof(Input):
@@ -56,22 +56,11 @@ namespace Waher.Mcp.Models.Model
 						break;
 
 					case nameof(PromptMessage):
-						PromptMessages.Add(new PromptMessage(E));
+						PromptMessages.Add(new PromptMessage(E, this.FullName));
 						break;
 
 					case nameof(MetaData):
-						string Name = XML.Attribute(E, "name");
-						string Value = XML.Attribute(E, "value");
-						string Type = XML.Attribute(E, "type");
-
-						if (!string.IsNullOrEmpty(Type) &&
-							XmppEventReceptor.TryParse(Value, Type, out object ParsedValue))
-						{
-							MetaData.Add(new KeyValuePair<string, object>(Name, ParsedValue));
-						}
-						else
-							MetaData.Add(new KeyValuePair<string, object>(Name, Value));
-
+						MetaData.Add(ModelXml.GetMetaData(E));
 						break;
 
 					default:
@@ -79,15 +68,13 @@ namespace Waher.Mcp.Models.Model
 				}
 			}
 
-			this.input ??= new Input();
-
 			this.RequiredPrivileges = RequiredPrivileges.ToArray();
 			this.messages = PromptMessages.ToArray();
 			this.MetaData = MetaData.ToArray();
 		}
 
 		/// <summary>
-		/// Name of tool
+		/// Name of prompt
 		/// </summary>
 		public string Name { get; }
 
@@ -119,7 +106,7 @@ namespace Waher.Mcp.Models.Model
 		public string[] RequiredPrivileges { get; }
 
 		/// <summary>
-		/// Registers the tool on the MCP Server.
+		/// Registers the prompt on the MCP Server.
 		/// </summary>
 		/// <param name="McpServer">MCP Server.</param>
 		public void Register(McpServerModel McpServer)
@@ -152,7 +139,8 @@ namespace Waher.Mcp.Models.Model
 		/// <summary>
 		/// Return parameter
 		/// </summary>
-		public IProtectedParameterInfo ReturnParameter => new DynamicPromptReturnInfo(this);
+		public IProtectedParameterInfo ReturnParameter => 
+			new DynamicReturnParameterInfo(this.Name + "PromptMessages", this.ReturnType, this);
 
 		/// <summary>
 		/// Web service hosting the method.
@@ -167,14 +155,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Return value from method.</returns>
 		public async Task<object?> Execute(JsonRpcWebService WebService, object?[]? Parameters)
 		{
-			McpVariables Variables = new McpVariables(this.mcpServer!.CommonVariables,
-				Parameters);
-
-			await Variables.CheckAuthenticatedUser(this.mcpServer!);
-
-			if (!(Parameters is null))
-				this.input.SetArguments(Variables, Parameters);
-
+			McpVariables Variables = await this.mcpServer!.CreateVariables(this.input, Parameters);
 			int i, c = this.messages.Length;
 			Networking.HTTP.Mcp.Model.PromptMessage[] Result = 
 				new Networking.HTTP.Mcp.Model.PromptMessage[c];
@@ -202,16 +183,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of parameters.</returns>
 		public IProtectedParameterInfo[] GetParameters()
 		{
-			int i, c = this.input!.Count;
-			IProtectedParameterInfo[] Parameters = new IProtectedParameterInfo[c +
-				McpVariables.NrSpecialArguments];
-
-			McpVariables.SetSpecialArguments(Parameters);
-
-			for (i = 0; i < c; i++)
-				Parameters[i + McpVariables.NrSpecialArguments] = this.input.Arguments[i];
-
-			return Parameters;
+			return this.input.GetParameters();
 		}
 
 		/// <summary>
@@ -221,7 +193,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of required privileges, or null if none.</returns>
 		public string[]? GetRequiredPrivileges()
 		{
-			return this.RequiredPrivileges.Length == 0 ? null : this.RequiredPrivileges;
+			return this.RequiredPrivileges.Length > 0 ? this.RequiredPrivileges : null;
 		}
 
 		/// <summary>
@@ -232,8 +204,18 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetReturnValueDocumentation()
 		{
-			// TODO: Return value documentation
-			return Array.Empty<KeyValuePair<bool, string>>();
+			return this.ReturnParameter.GetDocumentation();
+		}
+
+		#endregion
+
+		#region IModelParameter
+
+		string IModelParameter.MarkdownDescription => MarkdownDocument.Encode(this.Description);
+
+		void IModelParameter.Annotate(Dictionary<string, object?> Schema)
+		{
+			// The title and description of the prompt describe the messages it returns.
 		}
 
 		#endregion

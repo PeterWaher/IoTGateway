@@ -1,16 +1,15 @@
-﻿using System;
+﻿using System.Collections.Generic;
 using System.Xml;
-using Waher.Script;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
 	/// <summary>
-	/// Represents an e-mail-valued input argument.
+	/// Represents a password-valued input argument.
 	/// </summary>
 	public class PasswordArgument : StringArgument
 	{
 		/// <summary>
-		/// Represents an e-mail-valued input argument.
+		/// Represents a password-valued input argument.
 		/// </summary>
 		/// <param name="Xml">XML definition</param>
 		/// <param name="Position">Argument position.</param>
@@ -20,14 +19,14 @@ namespace Waher.Mcp.Models.Model.Arguments
 		}
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
 		{
-			if (Value is string TypedValue)
-				Variables[this.Name] = TypedValue;
-			else
-				throw new ArgumentException("Invalid password value.", this.Name);
+			base.AnnotateSchema(Schema);
+			Schema["writeOnly"] = true;
 		}
 	}
 }

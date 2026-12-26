@@ -1,16 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Xml;
+using Waher.Content.Markdown;
 using Waher.Content.Xml;
-using Waher.Runtime.Collections;
-using Waher.Script;
 
 namespace Waher.Mcp.Models.Model
 {
 	/// <summary>
 	/// Represents the output of an MCP tool
 	/// </summary>
-	public class Output
+	public class Output : IModelParameter
 	{
 		private readonly OutputProperty[] outputProperties;
 
@@ -22,7 +22,6 @@ namespace Waher.Mcp.Models.Model
 			this.outputProperties = Array.Empty<OutputProperty>();
 			this.Title = string.Empty;
 			this.Description = string.Empty;
-			this.IsVoid = true;
 		}
 
 		/// <summary>
@@ -33,26 +32,13 @@ namespace Waher.Mcp.Models.Model
 		{
 			this.Title = XML.Attribute(Xml, "title");
 			this.Description = XML.Attribute(Xml, "description");
-			this.IsVoid = false;
-
-			ChunkedList<OutputProperty> Properties = new ChunkedList<OutputProperty>();
-
-			foreach (XmlNode N in Xml.ChildNodes)
-			{
-				if (!(N is XmlElement E))
-					continue;
-
-				if (E.LocalName == "Property")
-					Properties.Add(new OutputProperty(E));
-			}
-
-			this.outputProperties = Properties.ToArray();
+			this.outputProperties = OutputProperty.Parse(Xml, Xml2 => new OutputProperty(Xml2));
 		}
 
 		/// <summary>
-		/// If there is not response
+		/// If there is no response
 		/// </summary>
-		public bool IsVoid { get; }
+		public bool IsVoid => this.outputProperties.Length == 0;
 
 		/// <summary>
 		/// Title of response
@@ -65,6 +51,11 @@ namespace Waher.Mcp.Models.Model
 		public string Description { get; }
 
 		/// <summary>
+		/// Properties of the response.
+		/// </summary>
+		public OutputProperty[] Properties => this.outputProperties;
+
+		/// <summary>
 		/// Gets the properties of the output.
 		/// </summary>
 		/// <param name="Variables">Variables</param>
@@ -73,6 +64,24 @@ namespace Waher.Mcp.Models.Model
 		{
 			foreach (OutputProperty Property in this.outputProperties)
 				Property.GetProperty(Variables, Properties);
+		}
+
+		string IModelParameter.MarkdownDescription
+		{
+			get
+			{
+				StringBuilder sb = new StringBuilder();
+
+				sb.AppendLine(MarkdownDocument.Encode(this.Description));
+				OutputProperty.AppendMarkdown(sb, this.outputProperties, string.Empty);
+
+				return sb.ToString();
+			}
+		}
+
+		void IModelParameter.Annotate(Dictionary<string, object?> Schema)
+		{
+			OutputProperty.AddSchemas(Schema, this.outputProperties);
 		}
 	}
 }

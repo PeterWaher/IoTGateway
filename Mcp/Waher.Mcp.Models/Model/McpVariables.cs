@@ -17,7 +17,7 @@ namespace Waher.Mcp.Models.Model
 		/// <summary>
 		/// Number of special arguments recognized.
 		/// </summary>
-		internal const int NrSpecialArguments = 5;
+		internal const int NrSpecialArguments = 3;
 
 		/// <summary>
 		/// MCP variables used in dynamic resources.
@@ -32,18 +32,21 @@ namespace Waher.Mcp.Models.Model
 			int c = Arguments?.Length ?? 0;
 
 			if (c > 0 && Arguments![0] is IJsonRpcCall Call)
+			{
 				this.Call = Call;
+				this.User = Call.User;
 
-			if (c > 1 && Arguments![1] is HttpRequest Request)
-				this.Request = Request;
+				if (Call is HttpJsonRpcCall HttpCall)
+				{
+					this.Request = HttpCall.Request;
+					this.Response = HttpCall.Response;
+				}
+			}
 
-			if (c > 2 && Arguments![2] is HttpResponse Response)
-				this.Response = Response;
+			if (c > 1)
+				this.Id = Arguments![1];
 
-			if (c > 3 && !(Arguments![3] is null))
-				this.Id = Arguments[3]!.ToString();     // IDs can be strings or numbers.
-
-			if (c > 4 && Arguments![4] is Dictionary<string, object?> MetaData)
+			if (c > 2 && Arguments![2] is Dictionary<string, object?> MetaData)
 				this.MetaData = MetaData;
 		}
 
@@ -53,19 +56,19 @@ namespace Waher.Mcp.Models.Model
 		public IJsonRpcCall? Call { get; }
 
 		/// <summary>
-		/// HTTP Request object
+		/// HTTP Request object, if the call has been made over HTTP.
 		/// </summary>
 		public HttpRequest? Request { get; }
 
 		/// <summary>
-		/// HTTP Response object
+		/// HTTP Response object, if the call has been made over HTTP.
 		/// </summary>
 		public HttpResponse? Response { get; }
 
 		/// <summary>
-		/// JSON-RPC Id of request, if any.
+		/// JSON-RPC Id of request, if any. It can be a string or a number.
 		/// </summary>
-		public string? Id { get; }
+		public object? Id { get; }
 
 		/// <summary>
 		/// MCP Session, if any.
@@ -75,7 +78,7 @@ namespace Waher.Mcp.Models.Model
 		/// <summary>
 		/// Authenticated user, if any.
 		/// </summary>
-		public IUser? User { get; internal set; }
+		public IUser? User { get; }
 
 		/// <summary>
 		/// JSON-RPC Meta-Data of request, if any.
@@ -83,32 +86,24 @@ namespace Waher.Mcp.Models.Model
 		public Dictionary<string, object?>? MetaData { get; }
 
 		/// <summary>
-		/// Sets parameter information for special arguments. These are provided by the server when the tool or prompt is called. They
-		/// are neither shown to clients, nor can they be provided by clients.
+		/// Sets parameter information for special arguments.
 		/// </summary>
 		/// <param name="Parameters">Parameter information</param>
 		internal static void SetSpecialArguments(IProtectedParameterInfo[] Parameters)
 		{
-			Parameters[0] = new SpecialParameterInfo(typeof(IJsonRpcCall), "JsonRpcCall", 0);
-			Parameters[1] = new SpecialParameterInfo(typeof(HttpRequest), "HttpRequest", 1);
-			Parameters[2] = new SpecialParameterInfo(typeof(HttpResponse), "HttpResponse", 2);
-			Parameters[3] = new SpecialParameterInfo(typeof(object), "JsonRpcId", 3, false, true);
-			Parameters[4] = new SpecialParameterInfo(typeof(Dictionary<string, object?>), "JsonRpcMetaData", 4, true, false);
+			Parameters[0] = new SpecialParameterInfo(typeof(IJsonRpcCall), "JsonRpcCall", 0, false, false);
+			Parameters[1] = new SpecialParameterInfo(typeof(object), "JsonRpcId", 1, true, false);
+			Parameters[2] = new SpecialParameterInfo(typeof(Dictionary<string, object?>), "JsonRpcMetaData", 2, false, true);
 		}
 
 		/// <summary>
-		/// Checks authenticated user, if any, based on the current call and session.
+		/// Gets the MCP session of the call.
 		/// </summary>
 		/// <param name="McpServer">MCP Server</param>
-		internal async Task CheckAuthenticatedUser(McpServerModel McpServer)
+		internal async Task LoadSession(McpServerModel McpServer)
 		{
 			if (!(this.Call is null))
-			{
 				this.Session = await McpServer.TryGetMcpSession(this.Call);
-
-				if (!(this.Session is null))
-					this.User = await McpServer.GetAuthenticatedUser(this.Call, this.Session);
-			}
 		}
 	}
 }

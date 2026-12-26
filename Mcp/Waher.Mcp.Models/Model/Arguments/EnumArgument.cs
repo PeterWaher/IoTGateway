@@ -1,9 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Xml;
-using Waher.Content.Xml;
-using Waher.Runtime.Collections;
-using Waher.Script;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
@@ -12,7 +10,7 @@ namespace Waher.Mcp.Models.Model.Arguments
 	/// </summary>
 	public class EnumArgument : Argument
 	{
-		private readonly KeyValuePair<string, string>[] values;
+		private readonly EnumValues values;
 
 		/// <summary>
 		/// Represents an enumeration-valued input argument.
@@ -22,27 +20,8 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public EnumArgument(XmlElement Xml, int Position)
 			: base(Xml, Position)
 		{
-			this.Default = Xml.HasAttribute("default")
-				? XML.Attribute(Xml, "default")
-				: (string?)null;
-
-			ChunkedList<KeyValuePair<string, string>> Values = new ChunkedList<KeyValuePair<string, string>>();
-
-			foreach (XmlNode N in Xml.ChildNodes)
-			{
-				if (!(N is XmlElement E))
-					continue;
-
-				if (E.LocalName == "EnumValue")
-				{
-					string Value = XML.Attribute(E, "value");
-					string Title = XML.Attribute(E, "title");
-
-					Values.Add(new KeyValuePair<string, string>(Value, Title));
-				}
-			}
-
-			this.values = Values.ToArray();
+			this.values = new EnumValues(Xml);
+			this.Default = (string?)this.ParseAttribute(Xml, "default");
 		}
 
 		/// <summary>
@@ -56,33 +35,59 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public string? Default { get; }
 
 		/// <summary>
-		/// If argument has a default value.
-		/// </summary>
-		public override bool HasDefaultValue => !(this.Default is null);
-
-		/// <summary>
 		/// Default value of argument.
 		/// </summary>
 		public override object? DefaultValue => this.Default;
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Possible values (keys), together with their titles.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		public KeyValuePair<string, string>[] Values => this.values.Values;
+
+		/// <summary>
+		/// Values to choose from, or null if values are not limited to a set of values.
+		/// </summary>
+		internal override EnumValues? Options => this.values;
+
+		/// <summary>
+		/// If an empty string is a value. If not, an empty string means the argument has not 
+		/// been given a value.
+		/// </summary>
+		protected override bool EmptyStringIsValue => this.values.Contains(string.Empty);
+
+		/// <summary>
+		/// Tries to parse a value received from a client.
+		/// </summary>
+		/// <param name="Value">Value received.</param>
+		/// <param name="Parsed">Parsed value.</param>
+		/// <param name="Reason">Reason why the value could not be parsed.</param>
+		/// <returns>If the value could be parsed.</returns>
+		protected override bool TryParse(object Value, out object? Parsed,
+			[NotNullWhen(false)] out string? Reason)
 		{
-			if (Value is string s)
+			if (Value is string s && this.values.Contains(s))
 			{
-				foreach (KeyValuePair<string, string> P in this.values)
-				{
-					if (P.Key == s)
-					{
-						Variables[this.Name] = s;
-						return;
-					}
-				}
+				Parsed = s;
+				Reason = null;
+				return true;
 			}
-			
-			throw new ArgumentException("Invalid enumeration value.", this.Name);
+			else
+			{
+				Parsed = null;
+				Reason = "Possible values: " + this.values.ToString() + ".";
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
+		/// </summary>
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
+		{
+			Schema["type"] = "string";
+			Schema["oneOf"] = this.values.ToSchemas();
 		}
 	}
 }

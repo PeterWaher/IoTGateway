@@ -83,24 +83,68 @@
 			<xs:element name="MultiSelectArgument" type="MultiSelectArgument"/>
 			<xs:element name="PasswordArgument" type="PasswordArgument"/>
 			<xs:element name="StringArgument" type="StringArgument"/>
+			<xs:element name="UriArgument" type="UriArgument"/>
 		</xs:choice>
 	</xs:complexType>
 
 	<xs:complexType name="Output">
 		<xs:sequence>
-			<xs:element name="Property" minOccurs="0" maxOccurs="unbounded">
-				<xs:complexType>
-					<xs:attribute name="name" type="xs:string" use="required"/>
-					<xs:attribute name="optional" type="xs:boolean" use="optional" default="false"/>
-					<xs:attribute name="variable" type="xs:string" use="required"/>
-					<xs:attribute name="title" type="xs:string" use="required"/>
-					<xs:attribute name="description" type="xs:string" use="required"/>
-				</xs:complexType>
-			</xs:element>
+			<xs:element name="Property" type="OutputProperty" minOccurs="0" maxOccurs="unbounded"/>
 		</xs:sequence>
 		<xs:attribute name="title" type="xs:string" use="required"/>
 		<xs:attribute name="description" type="xs:string" use="required"/>
 	</xs:complexType>
+
+	<xs:complexType name="OutputProperty">
+		<xs:annotation>
+			<xs:documentation>Defines a property of the output. The value is taken from a variable set by script.</xs:documentation>
+		</xs:annotation>
+		<xs:complexContent>
+			<xs:extension base="ObjectProperty">
+				<xs:attribute name="variable" type="xs:string" use="required"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="ObjectProperty">
+		<xs:annotation>
+			<xs:documentation>Defines a property of an object. The value is taken from the property, field or key of the object, that has the same name. If the property contains properties, its value is an object, or an array of objects. Only the properties defined are returned.</xs:documentation>
+		</xs:annotation>
+		<xs:sequence>
+			<xs:element name="Property" type="ObjectProperty" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+		<xs:attribute name="name" type="xs:string" use="required"/>
+		<xs:attribute name="optional" type="xs:boolean" use="optional" default="false">
+			<xs:annotation>
+				<xs:documentation>If the property can be left out, when it has no value.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="title" type="xs:string" use="required"/>
+		<xs:attribute name="description" type="xs:string" use="required"/>
+		<xs:attribute name="type" type="OutputType" use="optional">
+			<xs:annotation>
+				<xs:documentation>Type of value, or type of the items, if the property is an array. If not defined, any type can be returned.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+		<xs:attribute name="array" type="xs:boolean" use="optional" default="false">
+			<xs:annotation>
+				<xs:documentation>If the property is an array.</xs:documentation>
+			</xs:annotation>
+		</xs:attribute>
+	</xs:complexType>
+
+	<xs:simpleType name="OutputType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="String"/>
+			<xs:enumeration value="Integer"/>
+			<xs:enumeration value="Number"/>
+			<xs:enumeration value="Boolean"/>
+			<xs:enumeration value="Date"/>
+			<xs:enumeration value="DateTime"/>
+			<xs:enumeration value="Uri"/>
+			<xs:enumeration value="Object"/>
+		</xs:restriction>
+	</xs:simpleType>
 
 	<xs:complexType name="OnExecute">
 		<xs:simpleContent>
@@ -153,16 +197,16 @@
 		<xs:complexContent>
 			<xs:extension base="Argument">
 				<xs:sequence>
-					<xs:element name="EnumValue" minOccurs="1" maxOccurs="unbounded">
-						<xs:complexType>
-							<xs:attribute name="value" type="xs:string" use="required"/>
-							<xs:attribute name="title" type="xs:string" use="required"/>
-						</xs:complexType>
-					</xs:element>
+					<xs:element name="EnumValue" type="EnumValue" minOccurs="1" maxOccurs="unbounded"/>
 				</xs:sequence>
 				<xs:attribute name="default" type="xs:string" use="optional"/>
 			</xs:extension>
 		</xs:complexContent>
+	</xs:complexType>
+
+	<xs:complexType name="EnumValue">
+		<xs:attribute name="value" type="xs:string" use="required"/>
+		<xs:attribute name="title" type="xs:string" use="required"/>
 	</xs:complexType>
 
 	<xs:complexType name="FileUploadArgument">
@@ -213,6 +257,9 @@
 	<xs:complexType name="MultiSelectArgument">
 		<xs:complexContent>
 			<xs:extension base="Argument">
+				<xs:sequence>
+					<xs:element name="EnumValue" type="EnumValue" minOccurs="0" maxOccurs="unbounded"/>
+				</xs:sequence>
 				<xs:attribute name="minItems" type="xs:nonNegativeInteger" use="optional"/>
 				<xs:attribute name="maxItems" type="xs:positiveInteger" use="optional"/>
 			</xs:extension>

@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Xml;
 using Waher.Content.Xml;
-using Waher.Script;
+using Waher.Networking.HTTP.Mcp.Model.Attributes;
+using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
@@ -46,7 +49,7 @@ namespace Waher.Mcp.Models.Model.Arguments
 		/// <summary>
 		/// Type of argument
 		/// </summary>
-		public override Type ParameterType => typeof(object);
+		public override Type ParameterType => typeof(byte[]);
 
 		/// <summary>
 		/// Internet-Content Type(s) to accept.
@@ -59,21 +62,62 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public CaptureDirection? Capture { get; }
 
 		/// <summary>
-		/// If argument has a default value.
-		/// </summary>
-		public override bool HasDefaultValue => false;
-
-		/// <summary>
 		/// Default value of argument.
 		/// </summary>
 		public override object? DefaultValue => null;
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Tries to parse a value received from a client.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		/// <param name="Value">Value received.</param>
+		/// <param name="Parsed">Parsed value.</param>
+		/// <param name="Reason">Reason why the value could not be parsed.</param>
+		/// <returns>If the value could be parsed.</returns>
+		protected override bool TryParse(object Value, out object? Parsed,
+			[NotNullWhen(false)] out string? Reason)
 		{
-			Variables[this.Name] = Value;
+			Parsed = Value as byte[];
+
+			if (Parsed is null && Value is string s)
+			{
+				try
+				{
+					Parsed = Convert.FromBase64String(s);
+				}
+				catch (FormatException)
+				{
+					Parsed = null;
+				}
+			}
+
+			Reason = Parsed is null ? "Expected a BASE64-encoded string." : null;
+			return !(Parsed is null);
+		}
+
+		/// <summary>
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
+		/// </summary>
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
+		{
+			Schema.Remove("items");
+			Schema["type"] = "string";
+			Schema["contentEncoding"] = "base64";
+			Schema["pattern"] = McpFileUploadParameterAttribute.Base64Pattern;
+			Schema["description"] = this.GetTextDescription();
+		}
+
+		/// <summary>
+		/// Gets the rules values have to follow, as pairs of labels and values.
+		/// </summary>
+		/// <param name="Rules">Rules will be added here.</param>
+		protected override void GetRules(ChunkedList<KeyValuePair<string, string>> Rules)
+		{
+			Rules.Add(new KeyValuePair<string, string>("Format", "BASE64-encoded string"));
+
+			if (!string.IsNullOrEmpty(this.Accept))
+				Rules.Add(new KeyValuePair<string, string>("Content-Type", this.Accept));
 		}
 	}
 }

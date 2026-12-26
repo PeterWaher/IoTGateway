@@ -1,7 +1,10 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Xml;
+using Waher.Events;
 using Waher.Script;
+using Waher.Script.Exceptions;
 
 namespace Waher.Mcp.Models.Model
 {
@@ -41,7 +44,8 @@ namespace Waher.Mcp.Models.Model
 		/// Contains executable script.
 		/// </summary>
 		/// <param name="Xml">XML definition.</param>
-		public OnExecute(XmlElement Xml)
+		/// <param name="Source">Source of script, used in error messages.</param>
+		public OnExecute(XmlElement Xml, string Source)
 		{
 			this.sessionVariable = XML.Attribute(Xml, "sessionVariable");
 			this.userVariable = XML.Attribute(Xml, "userVariable");
@@ -52,7 +56,7 @@ namespace Waher.Mcp.Models.Model
 			this.idVariable = XML.Attribute(Xml, "idVariable");
 
 			this.script = Xml.InnerText.Trim();
-			this.parsed = new Expression(this.script);
+			this.parsed = string.IsNullOrEmpty(this.script) ? null : new Expression(this.script, Source);
 		}
 
 		/// <summary>
@@ -117,8 +121,43 @@ namespace Waher.Mcp.Models.Model
 			if (!string.IsNullOrEmpty(this.idVariable))
 				Variables[this.idVariable] = Variables.Id;
 
-			if (!(this.parsed is null))
+			if (this.parsed is null)
+				return;
+
+			try
+			{
 				await this.parsed.EvaluateAsync(Variables);
+			}
+			catch (ScriptRuntimeErrorException)
+			{
+				throw;  // Message written by the author of the script, using error(Message).
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				// The message contains the script that failed. It is meant for the author of the 
+				// script, not for clients.
+
+				Log.Exception(ex, this.parsed.Source, Variables.User?.UserName ?? string.Empty);
+
+				throw new Exception(GetMessage(ex), ex);
+			}
+		}
+
+		/// <summary>
+		/// Gets the message of a script exception, without the script and its source.
+		/// </summary>
+		/// <param name="ex">Script exception</param>
+		/// <returns>Message</returns>
+		private static string GetMessage(ScriptRuntimeException ex)
+		{
+			string Message = ex.Message;
+			int i = Message.IndexOf(" (Source: ");
+			int j = Message.IndexOf("\r\n\r\n");
+
+			if (i < 0 || (j >= 0 && j < i))
+				i = j;
+
+			return i < 0 ? Message : Message.Substring(0, i);
 		}
 	}
 }

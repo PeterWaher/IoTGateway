@@ -1,6 +1,6 @@
 # Waher.Mcp.Models
 
-Generate MCP servers from XML models. Models define tools, prompts and resources and use Waher Script for processing.
+Generate MCP servers from XML models. Models define tools and prompts and use Waher Script for processing.
 
 ## Getting started
 
@@ -73,6 +73,100 @@ using Waher.Mcp.Models;
 
 var models = await McpModelsManager.Create(server, "Models", null);
 ```
+
+Each file defines one MCP server. Files can be added, changed and removed while the application is running: the corresponding servers are started, replaced and stopped, and connected clients are informed. Errors in model files are logged in the event log. If a changed file contains errors, the previous version of the server is kept.
+
+The IoT Gateway creates a manager when it starts. It reads model files from the `MCP\Models` folder, in the folder where the gateway stores its data.
+
+## Model files
+
+The following file defines an MCP server with a tool and a prompt:
+
+```xml
+<?xml version="1.0" encoding="utf-8" ?>
+<McpServer xmlns="http://waher.se/Schema/McpServer.xsd" resourceName="/MCP/Calendar" scopeRoot="MCP:Calendar">
+	<Name>Calendar</Name>
+	<Title>Calendar</Title>
+	<Version>1.0</Version>
+	<Description>Calculates with dates.</Description>
+	<Instructions>Use this server to calculate with dates.</Instructions>
+	<Tool name="DaysBetween" title="Days between dates" description="Calculates the number of days between two dates."
+	      canModifyEnvironment="false" canDestroyEnvironment="false" idempotent="true" openWorldAccess="false">
+		<RequiredPrivilege>OAUTH.Scope.MCP.Calendar.Tools.DaysBetween</RequiredPrivilege>
+		<Input>
+			<DateArgument name="FirstDate" title="First date" description="Date to count from."/>
+			<DateArgument name="LastDate" title="Last date" description="Date to count to."/>
+		</Input>
+		<OnExecute><![CDATA[
+			if LastDate<FirstDate then error("The last date precedes the first date.");
+
+			Days:=(LastDate-FirstDate).Days;
+			Weekday:=LastDate.DayOfWeek
+		]]></OnExecute>
+		<Output title="Result" description="Result of the calculation.">
+			<Property name="Days" variable="Days" title="Days" description="Number of days." type="Integer"/>
+			<Property name="Weekday" variable="Weekday" title="Weekday" description="Weekday of the last date." type="String"/>
+		</Output>
+	</Tool>
+	<Prompt name="PlanMeeting" title="Plan a meeting" description="Asks for a suitable day for a meeting.">
+		<Input>
+			<StringArgument name="Subject" title="Subject" description="What the meeting is about." maxLength="100"/>
+		</Input>
+		<PromptMessage role="User">
+			<OnExecute><![CDATA[
+				Type:="text";
+				Text:="Suggest a working day, at least five days from now, for a meeting about: "+Subject
+			]]></OnExecute>
+			<Output title="Message" description="Message to send to the model.">
+				<Property name="type" variable="Type" title="Type" description="Type of message."/>
+				<Property name="text" variable="Text" title="Text" description="Text of message."/>
+			</Output>
+		</PromptMessage>
+	</Prompt>
+</McpServer>
+```
+
+The [XML schema](https://github.com/PeterWaher/IoTGateway/blob/master/Mcp/Waher.Mcp.Models/Schema/McpServer.xsd) defines all elements and attributes, and the order in which the elements appear.
+
+- `resourceName` is the address of the MCP server on the web server. When opened in a browser, it shows a page describing the server, its tools and its prompts.
+- `scopeRoot` is the first part of the OAuth scopes used by the server. In the example, clients use the scopes `MCP:Calendar:Tools` and `MCP:Calendar:Prompts`. The corresponding user privileges are `OAUTH.Scope.MCP.Calendar.Tools` and `OAUTH.Scope.MCP.Calendar.Prompts`. If `scopeRoot` is empty, users only need to log in to use tools and prompts that require privileges.
+- `RequiredPrivilege` is a privilege users need, apart from the privileges of the scopes, to use the tool or prompt. Tools and prompts are only listed for users who can use them.
+- `Common` can be added as the last element. It contains script that is evaluated once, when the file is loaded. Functions and variables it defines can be used by all tools and prompts.
+
+### Arguments
+
+Arguments are checked before the script is evaluated. In script, they are available as variables with the same names.
+
+| Element | Value in script |
+|---------|-----------------|
+| `StringArgument`, `EMailArgument`, `PasswordArgument`, `EnumArgument` | String |
+| `IntegerArgument`, `FloatingPointArgument` | Number |
+| `BooleanArgument` | Boolean value |
+| `DateArgument`, `DateTimeArgument` | Date and time |
+| `MultiSelectArgument` | Array containing the selected values |
+| `UriArgument` | `System.Uri` object |
+| `FileUploadArgument` | Contents of the file, as an array of bytes. Clients send the contents BASE64-encoded. |
+
+Clients do not need to provide arguments that have a `default` value, or that are marked with `optional="true"`. Optional arguments without a default value are `null` in script, if they are not provided.
+
+Values of arguments come from clients. Use them as values only, for example in the `where` clause of a `select` statement. Do not use them to build script or SQL that is then evaluated.
+
+### Script
+
+Script in `OnExecute` calculates the result, and assigns it to variables. Use `error("Message")` to send an error message to the client. Other errors are logged in the event log, and the client receives a description without the script.
+
+Attributes of `OnExecute` make information about the call available, in variables with the given names: `userVariable`, `sessionVariable`, `callVariable`, `requestVariable`, `responseVariable`, `metaDataVariable` and `idVariable`.
+
+### Output
+
+`Property` elements define the properties of the result. Tools without them do not return a result. In a `PromptMessage`, they define the properties of the message.
+
+- `variable` is the name of the variable containing the value.
+- `type` can be `String`, `Integer`, `Number`, `Boolean`, `Date`, `DateTime`, `Uri` or `Object`. Values of type `DateTime` are returned in UTC.
+- `array="true"` means that the property contains an array of such values.
+- `optional="true"` means that the property can be left out. If other properties do not have a value, the client receives an error message.
+
+Properties of type `Object` contain `Property` elements of their own, without the `variable` attribute. Only the properties defined are returned to the client. In this way, a tool can return objects from the database, without returning all their properties.
 
 ## Documentation and feedback
 

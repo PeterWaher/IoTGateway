@@ -1,8 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Xml;
-using Waher.Content.Xml;
-using Waher.Script;
+using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Models.Model.Arguments
 {
@@ -11,6 +12,9 @@ namespace Waher.Mcp.Models.Model.Arguments
 	/// </summary>
 	public class IntegerArgument : Argument
 	{
+		// Largest integer script can represent without loss, as an ordinary number.
+		private const long MaxExactNumber = 1L << 53;
+
 		/// <summary>
 		/// Represents an Integer-valued input argument.
 		/// </summary>
@@ -19,23 +23,24 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public IntegerArgument(XmlElement Xml, int Position)
 			: base(Xml, Position)
 		{
-			this.Default = Xml.HasAttribute("default") 
-				? XML.Attribute(Xml, "default", BigInteger.Zero)
-				: (BigInteger?)null;
+			this.Min = ToInteger(this.ParseAttribute(Xml, "min"));
+			this.Max = ToInteger(this.ParseAttribute(Xml, "max"));
+			this.Default = ToInteger(this.ParseAttribute(Xml, "default"));
+		}
 
-			this.Min = Xml.HasAttribute("min")
-				? XML.Attribute(Xml, "min", BigInteger.Zero)
-				: (BigInteger?)null;
-
-			this.Max = Xml.HasAttribute("max")
-				? XML.Attribute(Xml, "max", BigInteger.Zero)
-				: (BigInteger?)null;
+		private static BigInteger? ToInteger(object? Value)
+		{
+			if (!(Value is null) && ModelNumber.TryGetInteger(Value, out BigInteger Result))
+				return Result;
+			else
+				return null;
 		}
 
 		/// <summary>
 		/// Type of argument
 		/// </summary>
-		public override Type ParameterType => typeof(BigInteger);
+		public override Type ParameterType => this.IsOptional && !this.Default.HasValue ?
+			typeof(BigInteger?) : typeof(BigInteger);
 
 		/// <summary>
 		/// Default value.
@@ -53,46 +58,80 @@ namespace Waher.Mcp.Models.Model.Arguments
 		public BigInteger? Max { get; }
 
 		/// <summary>
-		/// If argument has a default value.
-		/// </summary>
-		public override bool HasDefaultValue => this.Default.HasValue;
-
-		/// <summary>
 		/// Default value of argument.
 		/// </summary>
-		public override object? DefaultValue => this.Default;
+		public override object? DefaultValue => this.Default.HasValue ? 
+			ToScriptValue(this.Default.Value) : null;
 
 		/// <summary>
-		/// Sets the value of the argument in a set of variables.
+		/// Default value of argument, as it is shown in JSON schemas.
 		/// </summary>
-		public override void SetArgument(McpVariables Variables, object? Value)
+		protected override object? JsonDefaultValue => this.Default.HasValue ? 
+			ModelNumber.ToJson(this.Default.Value) : null;
+
+		private static object ToScriptValue(BigInteger Value)
 		{
-			if (Value is BigInteger TypedValue)
-				Variables[this.Name] = TypedValue;
-			else if (Value is sbyte Int8)
-				Variables[this.Name] = Int8;
-			else if (Value is short Int16)
-				Variables[this.Name] = Int16;
-			else if (Value is int Int32)
-				Variables[this.Name] = Int32;
-			else if (Value is long Int64)
-				Variables[this.Name] = Int64;
-			else if (Value is byte UInt8)
-				Variables[this.Name] = UInt8;
-			else if (Value is ushort UInt16)
-				Variables[this.Name] = UInt16;
-			else if (Value is uint UInt32)
-				Variables[this.Name] = UInt32;
-			else if (Value is ulong UInt64)
-				Variables[this.Name] = UInt64;
-			else if (Value is double d && (Math.Floor(d) == d))
-				Variables[this.Name] = d;
-			else if (Value is decimal d2 && (Math.Floor(d2) == d2))
-				Variables[this.Name] = d2;
-			else if (Value is float d3 && (Math.Floor(d3) == d3))
-				Variables[this.Name] = d3;
+			if (Value >= -MaxExactNumber && Value <= MaxExactNumber)
+				return (long)Value;
 			else
-				throw new ArgumentException("Invalid integer value.", this.Name);
+				return Value;
+		}
+
+		/// <summary>
+		/// Tries to parse a value received from a client.
+		/// </summary>
+		/// <param name="Value">Value received.</param>
+		/// <param name="Parsed">Parsed value.</param>
+		/// <param name="Reason">Reason why the value could not be parsed.</param>
+		/// <returns>If the value could be parsed.</returns>
+		protected override bool TryParse(object Value, out object? Parsed,
+			[NotNullWhen(false)] out string? Reason)
+		{
+			Parsed = null;
+
+			if (!ModelNumber.TryGetInteger(Value, out BigInteger i))
+				Reason = "Expected an integer.";
+			else if (this.Min.HasValue && i < this.Min.Value)
+				Reason = "Minimum value: " + this.Min.Value.ToString() + ".";
+			else if (this.Max.HasValue && i > this.Max.Value)
+				Reason = "Maximum value: " + this.Max.Value.ToString() + ".";
+			else
+			{
+				Parsed = ToScriptValue(i);
+				Reason = null;
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Annotates the JSON schema of the argument with information specific for the type 
+		/// of argument.
+		/// </summary>
+		/// <param name="Schema">Schema being built.</param>
+		protected override void AnnotateSchema(Dictionary<string, object?> Schema)
+		{
+			Schema["type"] = "integer";
+
+			if (this.Min.HasValue)
+				Schema["minimum"] = ModelNumber.ToJson(this.Min.Value);
+
+			if (this.Max.HasValue)
+				Schema["maximum"] = ModelNumber.ToJson(this.Max.Value);
+		}
+
+		/// <summary>
+		/// Gets the rules values have to follow, as pairs of labels and values.
+		/// </summary>
+		/// <param name="Rules">Rules will be added here.</param>
+		protected override void GetRules(ChunkedList<KeyValuePair<string, string>> Rules)
+		{
+			if (this.Min.HasValue)
+				Rules.Add(new KeyValuePair<string, string>("Minimum value", this.Min.Value.ToString()));
+
+			if (this.Max.HasValue)
+				Rules.Add(new KeyValuePair<string, string>("Maximum value", this.Max.Value.ToString()));
 		}
 	}
 }

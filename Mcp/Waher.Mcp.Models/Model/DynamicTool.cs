@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Xml;
-using Waher.Events.XMPP;
 using Waher.Networking.HTTP.JsonRpc;
 using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
@@ -17,9 +16,9 @@ namespace Waher.Mcp.Models.Model
 	public class DynamicTool : IProtectedMethodInfo
 	{
 		private readonly string fileName;
-		private readonly OnExecute? onExecute;
-		private readonly Input? input;
-		private readonly Output? output;
+		private readonly OnExecute onExecute;
+		private readonly Input input;
+		private readonly Output output;
 		private McpServerModel? mcpServer;
 
 		/// <summary>
@@ -33,14 +32,14 @@ namespace Waher.Mcp.Models.Model
 			ChunkedList<KeyValuePair<string, object>> MetaData = new ChunkedList<KeyValuePair<string, object>>();
 
 			this.fileName = FileName;
-			this.onExecute = null;
-			this.input = null;
-			this.output = null;
+			this.onExecute = new OnExecute();
+			this.input = new Input();
+			this.output = new Output();
 
-			this.Name = XML.Attribute(Xml, "name");
+			this.Name = ModelXml.GetMethodName(Xml);
 			this.Title = XML.Attribute(Xml, "title");
 			this.Description = XML.Attribute(Xml, "description");
-			this.IconsMethod = XML.Attribute(Xml, "iconsMethod");
+			this.IconsMethod = ModelXml.GetIconsMethod(Xml);
 			this.CanModifyEnvironment = XML.Attribute(Xml, "canModifyEnvironment", false);
 			this.CanDestroyEnvironment = XML.Attribute(Xml, "canDestroyEnvironment", false);
 			this.Idempotent = XML.Attribute(Xml, "idempotent", false);
@@ -54,7 +53,7 @@ namespace Waher.Mcp.Models.Model
 				switch (E.LocalName)
 				{
 					case "RequiredPrivilege":
-						RequiredPrivileges.Add(E.InnerText.Trim());
+						RequiredPrivileges.Add(ModelXml.GetPrivilege(E));
 						break;
 
 					case nameof(Input):
@@ -62,7 +61,7 @@ namespace Waher.Mcp.Models.Model
 						break;
 
 					case nameof(OnExecute):
-						this.onExecute = new OnExecute(E);
+						this.onExecute = new OnExecute(E, this.FullName);
 						break;
 
 					case nameof(Output):
@@ -70,28 +69,13 @@ namespace Waher.Mcp.Models.Model
 						break;
 
 					case nameof(MetaData):
-						string Name = XML.Attribute(E, "name");
-						string Value = XML.Attribute(E, "value");
-						string Type = XML.Attribute(E, "type");
-
-						if (!string.IsNullOrEmpty(Type) &&
-							XmppEventReceptor.TryParse(Value, Type, out object ParsedValue))
-						{
-							MetaData.Add(new KeyValuePair<string, object>(Name, ParsedValue));
-						}
-						else
-							MetaData.Add(new KeyValuePair<string, object>(Name, Value));
-
+						MetaData.Add(ModelXml.GetMetaData(E));
 						break;
 
 					default:
 						throw new Exception("Unrecognized element: " + E.LocalName);
 				}
 			}
-
-			this.onExecute ??= new OnExecute();
-			this.input ??= new Input();
-			this.output ??= new Output();
 
 			this.RequiredPrivileges = RequiredPrivileges.ToArray();
 			this.MetaData = MetaData.ToArray();
@@ -114,7 +98,7 @@ namespace Waher.Mcp.Models.Model
 
 		/// <summary>
 		/// Name of method that returns an Icon?, an an Icon[]? or an Icons? resource 
-		/// representing the prompt. If null or empty, the icon of the MCP server will 
+		/// representing the tool. If null or empty, the icon of the MCP server will 
 		/// be used.
 		/// </summary>
 		public string IconsMethod { get; }
@@ -190,12 +174,13 @@ namespace Waher.Mcp.Models.Model
 		/// <summary>
 		/// Type of return value.
 		/// </summary>
-		public Type ReturnType => typeof(Dictionary<string, object?>);
+		public Type ReturnType => this.output.IsVoid ? typeof(void) : typeof(Dictionary<string, object?>);
 
 		/// <summary>
 		/// Return parameter
 		/// </summary>
-		public IProtectedParameterInfo ReturnParameter => new DynamicReturnParameterInfo(this);
+		public IProtectedParameterInfo ReturnParameter => 
+			new DynamicReturnParameterInfo(this.Name + "Response", this.ReturnType, this.output);
 
 		/// <summary>
 		/// Web service hosting the method.
@@ -210,18 +195,15 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Return value from method.</returns>
 		public async Task<object?> Execute(JsonRpcWebService WebService, object?[]? Parameters)
 		{
-			McpVariables Variables = new McpVariables(this.mcpServer!.CommonVariables,
-				Parameters);
+			McpVariables Variables = await this.mcpServer!.CreateVariables(this.input, Parameters);
 
-			await Variables.CheckAuthenticatedUser(this.mcpServer!);
+			await this.onExecute.EvaluateAsync(Variables);
 
-			if (!(Parameters is null))
-				this.input!.SetArguments(Variables, Parameters);
-
-			await this.onExecute!.EvaluateAsync(Variables);
+			if (this.output.IsVoid)
+				return null;
 
 			Dictionary<string, object?> Result = new Dictionary<string, object?>();
-			this.output!.GetProperties(Variables, Result);
+			this.output.GetProperties(Variables, Result);
 
 			return Result;
 		}
@@ -232,16 +214,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of parameters.</returns>
 		public IProtectedParameterInfo[] GetParameters()
 		{
-			int i, c = this.input!.Count;
-			IProtectedParameterInfo[] Parameters = new IProtectedParameterInfo[c +
-				McpVariables.NrSpecialArguments];
-
-			McpVariables.SetSpecialArguments(Parameters);
-
-			for (i = 0; i < c; i++)
-				Parameters[i + McpVariables.NrSpecialArguments] = this.input.Arguments[i];
-
-			return Parameters;
+			return this.input.GetParameters();
 		}
 
 		/// <summary>
@@ -262,7 +235,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of required privileges, or null if none.</returns>
 		public string[]? GetRequiredPrivileges()
 		{
-			return this.RequiredPrivileges.Length == 0 ? null : this.RequiredPrivileges;
+			return this.RequiredPrivileges.Length > 0 ? this.RequiredPrivileges : null;
 		}
 
 		/// <summary>
@@ -273,8 +246,7 @@ namespace Waher.Mcp.Models.Model
 		/// <returns>Array of documentation entries.</returns>
 		public KeyValuePair<bool, string>[] GetReturnValueDocumentation()
 		{
-			// TODO: Return value documentation.
-			return Array.Empty<KeyValuePair<bool, string>>();
+			return this.ReturnParameter.GetDocumentation();
 		}
 
 		#endregion

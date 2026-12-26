@@ -168,7 +168,7 @@ namespace Waher.Layout.Layout2D.Model.Content
 
 					try
 					{
-						Result = await this.parsed.EvaluateAsync(State.Session);
+						Result = await this.Document.EvaluateScript(this.parsed, State.Session);
 					}
 					catch (ScriptReturnValueException ex)
 					{

@@ -99,7 +99,7 @@ namespace Waher.Layout.Layout2D.Model.Content.FlowingText
 
 				try
 				{
-					Result = await Parsed.Result.EvaluateAsync(State.Session);
+					Result = await this.Document.EvaluateScript(Parsed.Result, State.Session);
 				}
 				catch (ScriptReturnValueException ex)
 				{

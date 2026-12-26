@@ -65,12 +65,13 @@ namespace Waher.Layout.Layout2D.Functions
 			object Obj = Argument.AssociatedObjectValue;
 
 			if (Obj is string s)
-				return await FromLayout(s, Variables);
+				Obj = await Layout2DDocument.FromXml(s, true, Variables, this.Expression.CheckNestedAsync);
 			else if (Obj is XmlDocument XmlDoc)
-				return await FromLayout(XmlDoc, Variables);
+				Obj = await Layout2DDocument.FromXml(XmlDoc, Variables, this.Expression.CheckNestedAsync);
 			else if (Obj is XmlElement E)
-				return await FromLayout(E, Variables);
-			else if (Obj is Layout2DDocument Doc)
+				Obj = await Layout2DDocument.FromXml(E, Variables, this.Expression.CheckNestedAsync);
+
+			if (Obj is Layout2DDocument Doc)
 				return await FromLayout(Doc, Variables);
 			else
 				throw new ScriptRuntimeException("Expected an XML argument.", this);

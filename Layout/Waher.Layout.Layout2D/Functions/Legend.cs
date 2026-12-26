@@ -109,10 +109,12 @@ namespace Waher.Layout.Layout2D.Functions
 		/// <exception cref="ArgumentNullException">If any of the arrays are null.</exception>
 		/// <exception cref="ArgumentException">If the array lengths do not match.</exception>
 		/// <exception cref="ArgumentOutOfRangeException">If the number of columns is zero or negative.</exception>
-		public static Task<GraphBitmap> CreateAsync(string[] Labels, SKColor[] Colors, SKColor FgColor, int NrColumns, Variables Variables)
+		public static async Task<GraphBitmap> CreateAsync(string[] Labels, SKColor[] Colors, SKColor FgColor, int NrColumns, Variables Variables)
 		{
 			string LayoutXml = CreateLayout(Labels, Colors, FgColor, NrColumns, Variables);
-			return Layout.FromLayout(LayoutXml, Variables);
+			Layout2DDocument Doc = await Layout2DDocument.FromXml(LayoutXml, false, Variables);	// Labels are not preprocessed.
+
+			return await Layout.FromLayout(Doc, Variables);
 		}
 
 		/// <summary>
@@ -175,6 +177,9 @@ namespace Waher.Layout.Layout2D.Functions
 			for (i = 0; i < c; i++)
 			{
 				string Label = Labels[i];
+
+				if (Label.StartsWith("{") && Label.EndsWith("}"))
+					Label = "{" + Expression.ToExpressionString(Label) + "}";	// Shows the label as text, instead of evaluating it as script.
 
 				sb.AppendLine("<Cell>");
 				sb.AppendLine("<Margins left=\"1mm\" top=\"1mm\" bottom=\"1mm\" right=\"1mm\">");

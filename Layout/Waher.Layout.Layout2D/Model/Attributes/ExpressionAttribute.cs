@@ -78,12 +78,12 @@ namespace Waher.Layout.Layout2D.Model.Attributes
 		/// </returns>
 		public Task<object> EvaluateAsync(Variables Session)
 		{
-			if (!this.HasPresetValue)
+			if (!this.HasPresetValue || this.PresetValue is null)
 				return Task.FromResult<object>(null);
 
 			try
 			{
-				return this.PresetValue?.EvaluateAsync(Session) ?? Task.FromResult<object>(null);
+				return this.Document.EvaluateScript(this.PresetValue, Session);
 			}
 			catch (Exception ex)
 			{
@@ -113,7 +113,10 @@ namespace Waher.Layout.Layout2D.Model.Attributes
 				if (Node is null)
 					Result = ObjectValue.Null;
 				else
+				{
+					await this.Document.CheckScript(this.PresetValue);
 					Result = await Node.EvaluateAsync(Session);
+				}
 			}
 			catch (ScriptReturnValueException ex)
 			{

@@ -93,10 +93,20 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 
 				if (RefId.Ok &&
 					this.Document.TryGetElement(RefId.Result, out ILayoutElement Element) &&
-					Element is ISegment Segment)
+					Element is ISegment Segment &&
+					!this.measuring)    // If not, the segment refers to itself.
 				{
 					this.reference = Segment;
-					await this.reference.Measure(State, PathState);
+					this.measuring = true;
+
+					try
+					{
+						await this.reference.Measure(State, PathState);
+					}
+					finally
+					{
+						this.measuring = false;
+					}
 				}
 				else
 				{
@@ -109,6 +119,7 @@ namespace Waher.Layout.Layout2D.Model.Figures.SegmentNodes
 		}
 
 		private ISegment reference;
+		private bool measuring = false;
 
 		/// <summary>
 		/// Draws layout entities.

@@ -1,6 +1,8 @@
 ﻿using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Waher.Layout.Layout2D.Exceptions;
 using Waher.Layout.Layout2D.Model.Fonts;
 using Waher.Script;
 
@@ -32,6 +34,7 @@ namespace Waher.Layout.Layout2D.Model
 		private SKSize viewportSize;
 		private readonly float pixelsPerInch;
 		private bool logRelativeElements = false;
+		private int nestingDepth = 0;
 
 		/// <summary>
 		/// Current drawing state.
@@ -81,6 +84,31 @@ namespace Waher.Layout.Layout2D.Model
 			this.font?.Dispose();
 			this.fontRoot?.Dispose();
 			this.defaultPen?.Dispose();
+		}
+
+		/// <summary>
+		/// Called when an element is about to be measured. Makes sure elements that directly or indirectly refer to themselves do not
+		/// exhaust the stack, which would terminate the process. The maximum number of nested levels is defined by
+		/// <see cref="Expression.MaxNestingDepth"/>.
+		/// </summary>
+		/// <exception cref="LayoutException">If there are too many nested elements.</exception>
+		internal void BeginElement()
+		{
+			if (this.nestingDepth >= Expression.MaxNestingDepth)
+				throw new LayoutException("Layout elements nested too deeply. An element might refer to itself.");
+
+			// The limit is not sufficient if script in a layout creates other layouts.
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
+			this.nestingDepth++;
+		}
+
+		/// <summary>
+		/// Called when an element has been measured.
+		/// </summary>
+		internal void EndElement()
+		{
+			this.nestingDepth--;
 		}
 
 		/// <summary>

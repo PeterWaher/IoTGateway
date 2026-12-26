@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -45,7 +46,9 @@ namespace Waher.Layout.Layout2D
 		private readonly Dictionary<string, ILayoutElement> elementsById = new Dictionary<string, ILayoutElement>();
 		private readonly Dictionary<string, object> attachments = new Dictionary<string, object>(StringComparer.CurrentCultureIgnoreCase);
 		private readonly Variables session;
+		private readonly Func<Expression, Task> checkScript;
 		private ILayoutElement root;
+		private int nestingDepth = 0;
 
 		#region Construction
 
@@ -53,10 +56,12 @@ namespace Waher.Layout.Layout2D
 		/// Contains a 2D layout document.
 		/// </summary>
 		/// <param name="Session">Session variables</param>
+		/// <param name="CheckScript">Optional method that checks script before it is evaluated.</param>
 		/// <param name="Attachments">Any attachments referenced from the layout.</param>
-		private Layout2DDocument(Variables Session, params KeyValuePair<string, object>[] Attachments)
+		private Layout2DDocument(Variables Session, Func<Expression, Task> CheckScript, params KeyValuePair<string, object>[] Attachments)
 		{
 			this.session = Session;
+			this.checkScript = CheckScript;
 
 			if (!(Attachments is null))
 			{
@@ -72,14 +77,52 @@ namespace Waher.Layout.Layout2D
 			if (!elementTypes.TryGetValue(Key, out ILayoutElement E))
 				throw new LayoutSyntaxException("Layout element not recognized: " + Key);
 
+			if (this.nestingDepth >= Expression.MaxNestingDepth)
+				throw new LayoutSyntaxException("Layout elements nested too deeply.");
+
+			// The limit is not sufficient if script in a layout creates other layouts.
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			ILayoutElement Result = E.Create(this, Parent);
-			await Result.FromXml(Xml);
+
+			this.nestingDepth++;
+			try
+			{
+				await Result.FromXml(Xml);
+			}
+			finally
+			{
+				this.nestingDepth--;
+			}
 
 			EvaluationResult<string> Id = await Result.IdAttribute.TryEvaluate(this.session);
 			if (Id.Ok && !string.IsNullOrEmpty(Id.Result))
 				this.AddElementId(Id.Result, Result);
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Checks script that is about to be evaluated.
+		/// </summary>
+		/// <param name="Expression">Script expression.</param>
+		/// <exception cref="Exception">If the script is not permitted.</exception>
+		internal Task CheckScript(Expression Expression)
+		{
+			return this.checkScript?.Invoke(Expression) ?? Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Evaluates script in the layout, if the script is permitted.
+		/// </summary>
+		/// <param name="Expression">Script expression.</param>
+		/// <param name="Session">Session variables.</param>
+		/// <returns>Result of the script.</returns>
+		/// <exception cref="Exception">If the script is not permitted, or generates an exception.</exception>
+		internal async Task<object> EvaluateScript(Expression Expression, Variables Session)
+		{
+			await this.CheckScript(Expression);
+			return await Expression.EvaluateAsync(Session);
 		}
 
 		/// <summary>
@@ -190,10 +233,25 @@ namespace Waher.Layout.Layout2D
 		/// <param name="Preprocess">If embedded script should be preprocessed.</param>
 		/// <param name="Session">Session variables.</param>
 		/// <param name="Attachments">Any attachments referenced from the layout.</param>
-		public static async Task<Layout2DDocument> FromXml(string Xml, bool Preprocess, Variables Session, params KeyValuePair<string, object>[] Attachments)
+		public static Task<Layout2DDocument> FromXml(string Xml, bool Preprocess, Variables Session, params KeyValuePair<string, object>[] Attachments)
+		{
+			return FromXml(Xml, Preprocess, Session, null, Attachments);
+		}
+
+		/// <summary>
+		/// Parses a 2D layout document from its XML definition.
+		/// </summary>
+		/// <param name="Xml">XML Definition</param>
+		/// <param name="Preprocess">If embedded script should be preprocessed.</param>
+		/// <param name="Session">Session variables.</param>
+		/// <param name="CheckScript">Optional method that is called before script in the layout is evaluated. It throws an exception if
+		/// the script is not permitted. The script is then not evaluated. If no method is provided, all script is permitted.</param>
+		/// <param name="Attachments">Any attachments referenced from the layout.</param>
+		public static async Task<Layout2DDocument> FromXml(string Xml, bool Preprocess, Variables Session, Func<Expression, Task> CheckScript,
+			params KeyValuePair<string, object>[] Attachments)
 		{
 			if (Preprocess)
-				Xml = await Expression.TransformAsync(Xml, "{{", "}}", Session);
+				Xml = await Expression.TransformAsync(Xml, "{{", "}}", Session, null, CheckScript);
 
 			XmlDocument Doc;
 
@@ -206,7 +264,7 @@ namespace Waher.Layout.Layout2D
 				throw XML.AnnotateException(ex, Xml);
 			}
 
-			return await FromXml(Doc, Session, Attachments);
+			return await FromXml(Doc, Session, CheckScript, Attachments);
 		}
 
 		/// <summary>
@@ -234,6 +292,20 @@ namespace Waher.Layout.Layout2D
 		/// Parses a 2D layout document from its XML definition.
 		/// </summary>
 		/// <param name="Xml">XML Definition</param>
+		/// <param name="Session">Session variables.</param>
+		/// <param name="CheckScript">Optional method that is called before script in the layout is evaluated. It throws an exception if
+		/// the script is not permitted. The script is then not evaluated. If no method is provided, all script is permitted.</param>
+		/// <param name="Attachments">Any attachments referenced from the layout.</param>
+		public static Task<Layout2DDocument> FromXml(XmlDocument Xml, Variables Session, Func<Expression, Task> CheckScript,
+			params KeyValuePair<string, object>[] Attachments)
+		{
+			return FromXml(Xml.DocumentElement, Session, CheckScript, Attachments);
+		}
+
+		/// <summary>
+		/// Parses a 2D layout document from its XML definition.
+		/// </summary>
+		/// <param name="Xml">XML Definition</param>
 		/// <param name="Attachments">Any attachments referenced from the layout.</param>
 		public static Task<Layout2DDocument> FromXml(XmlElement Xml, params KeyValuePair<string, object>[] Attachments)
 		{
@@ -246,7 +318,21 @@ namespace Waher.Layout.Layout2D
 		/// <param name="Xml">XML Definition</param>
 		/// <param name="Session">Session variables.</param>
 		/// <param name="Attachments">Any attachments referenced from the layout.</param>
-		public static async Task<Layout2DDocument> FromXml(XmlElement Xml, Variables Session, params KeyValuePair<string, object>[] Attachments)
+		public static Task<Layout2DDocument> FromXml(XmlElement Xml, Variables Session, params KeyValuePair<string, object>[] Attachments)
+		{
+			return FromXml(Xml, Session, null, Attachments);
+		}
+
+		/// <summary>
+		/// Parses a 2D layout document from its XML definition.
+		/// </summary>
+		/// <param name="Xml">XML Definition</param>
+		/// <param name="Session">Session variables.</param>
+		/// <param name="CheckScript">Optional method that is called before script in the layout is evaluated. It throws an exception if
+		/// the script is not permitted. The script is then not evaluated. If no method is provided, all script is permitted.</param>
+		/// <param name="Attachments">Any attachments referenced from the layout.</param>
+		public static async Task<Layout2DDocument> FromXml(XmlElement Xml, Variables Session, Func<Expression, Task> CheckScript,
+			params KeyValuePair<string, object>[] Attachments)
 		{
 			if (!IsLayoutXml(Xml))
 				throw new ArgumentException("XML does not represent a 2D layout document.", nameof(Xml));
@@ -257,7 +343,7 @@ namespace Waher.Layout.Layout2D
 				{
 					Type[] LayoutElementTypes = Types.GetTypesImplementingInterface(typeof(ILayoutElement));
 					Dictionary<string, ILayoutElement> TypesPerKey = new Dictionary<string, ILayoutElement>();
-					Layout2DDocument Temp = new Layout2DDocument(new Variables());
+					Layout2DDocument Temp = new Layout2DDocument(new Variables(), null);
 
 					foreach (Type T in LayoutElementTypes)
 					{
@@ -288,7 +374,7 @@ namespace Waher.Layout.Layout2D
 				}
 			}
 
-			Layout2DDocument Result = new Layout2DDocument(Session, Attachments);
+			Layout2DDocument Result = new Layout2DDocument(Session, CheckScript, Attachments);
 			Result.root = await Result.CreateElement(Xml, null);
 
 			return Result;
@@ -671,7 +757,7 @@ namespace Waher.Layout.Layout2D
 			foreach (KeyValuePair<string, object> P in this.attachments)
 				Attachments[i++] = P;
 
-			Layout2DDocument Result = new Layout2DDocument(Session, Attachments)
+			Layout2DDocument Result = new Layout2DDocument(Session, this.checkScript, Attachments)
 			{
 				root = this.root.Copy(null),
 				Dynamic = this.Dynamic

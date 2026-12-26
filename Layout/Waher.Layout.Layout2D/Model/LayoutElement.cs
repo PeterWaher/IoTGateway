@@ -586,9 +586,17 @@ namespace Waher.Layout.Layout2D.Model
 		/// <returns>If layout contains relative sizes and dimensions should be recalculated.</returns>
 		public async Task MeasureDimensions(DrawingState State)
 		{
-			this.BeforeMeasureDimensions(State);
-			await this.DoMeasureDimensions(State);
-			await this.AfterMeasureDimensions(State);
+			State.BeginElement();
+			try
+			{
+				this.BeforeMeasureDimensions(State);
+				await this.DoMeasureDimensions(State);
+				await this.AfterMeasureDimensions(State);
+			}
+			finally
+			{
+				State.EndElement();
+			}
 		}
 
 		/// <summary>

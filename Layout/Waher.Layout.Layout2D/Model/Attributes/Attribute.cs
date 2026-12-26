@@ -224,7 +224,7 @@ namespace Waher.Layout.Layout2D.Model.Attributes
 			{
 				try
 				{
-					object Value = await this.expression.EvaluateAsync(Session);
+					object Value = await this.document.EvaluateScript(this.expression, Session);
 					if (Value is T Eval || this.TryConvert(Value, out Eval))
 					{
 						this.evaluatedValue = Eval;
@@ -267,7 +267,7 @@ namespace Waher.Layout.Layout2D.Model.Attributes
 			{
 				try
 				{
-					object Value = await Attribute.expression.EvaluateAsync(Session);
+					object Value = await Attribute.document.EvaluateScript(Attribute.expression, Session);
 					if (Value is T Eval || Attribute.TryConvert(Value, out Eval))
 					{
 						Attribute.evaluatedValue = Eval;

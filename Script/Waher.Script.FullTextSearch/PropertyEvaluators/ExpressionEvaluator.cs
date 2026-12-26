@@ -10,7 +10,6 @@ namespace Waher.Persistence.FullTextSearch.PropertyEvaluators
 	public class ExpressionEvaluator : IPropertyEvaluator
 	{
 		private Expression expression;
-		private ObjectProperties variables;
 
 		/// <summary>
 		/// Evaluates property values where properties are defined as script expressions.
@@ -37,12 +36,8 @@ namespace Waher.Persistence.FullTextSearch.PropertyEvaluators
 		/// <returns>Property value.</returns>
 		public Task<object> Evaluate(object Instance)
 		{
-			if (this.variables is null)
-				this.variables = new ObjectProperties(Instance, new Variables());
-			else
-				this.variables.Object = Instance;
-
-			return this.expression.EvaluateAsync(this.variables);
+			// Several objects can be indexed at the same time, so variables cannot be shared between evaluations.
+			return this.expression.EvaluateAsync(new ObjectProperties(Instance, new Variables()));
 		}
 	}
 }

@@ -12,7 +12,6 @@ namespace Waher.Persistence.FullTextSearch.PropertyEvaluators
 	public class LambdaEvaluator : IPropertyEvaluator
 	{
 		private LambdaDefinition lambda;
-		private ObjectProperties variables;
 
 		/// <summary>
 		/// Evaluates property values where properties are defined as script expressions.
@@ -41,12 +40,9 @@ namespace Waher.Persistence.FullTextSearch.PropertyEvaluators
 		{
 			if (!(this.lambda is null))
 			{
-				if (this.variables is null)
-					this.variables = new ObjectProperties(Instance, new Variables());
-				else
-					this.variables.Object = Instance;
-
-				IElement E = await this.lambda.EvaluateAsync(new IElement[] { Expression.Encapsulate(Instance) }, this.variables);
+				// Several objects can be indexed at the same time, so variables cannot be shared between evaluations.
+				ObjectProperties Variables = new ObjectProperties(Instance, new Variables());
+				IElement E = await this.lambda.EvaluateAsync(new IElement[] { Expression.Encapsulate(Instance) }, Variables);
 
 				return E.AssociatedObjectValue;
 			}

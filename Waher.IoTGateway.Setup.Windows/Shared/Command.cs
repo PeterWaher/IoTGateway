@@ -1,10 +1,9 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Waher.Events;
-using Waher.Networking;
 
-namespace Waher.IoTGateway.Setup.Windows
+namespace Waher.IoTGateway.Setup.Windows.Shared
 {
 	/// <summary>
 	/// Delegate for callback methods called when evaluating if a command can be executed or not.
@@ -15,7 +14,8 @@ namespace Waher.IoTGateway.Setup.Windows
 	/// <summary>
 	/// Delegate for callback methods called when a command is executed.
 	/// </summary>
-	public delegate Task ExecuteHandler();
+	/// <param name="Parameter">Parameter</param>
+	public delegate Task ExecuteHandler(object? Parameter);
 
 	/// <summary>
 	/// Defines a custom command.
@@ -24,15 +24,6 @@ namespace Waher.IoTGateway.Setup.Windows
 	{
 		private readonly CanExecuteHandler? canExecuteCallback;
 		private readonly ExecuteHandler executeCallback;
-
-		/// <summary>
-		/// Defines a custom command.
-		/// </summary>
-		/// <param name="ExecuteCallback">Method called when the command is executed.</param>
-		public Command(ExecuteHandler ExecuteCallback)
-			: this(null, ExecuteCallback)
-		{
-		}
 
 		/// <summary>
 		/// Defines a custom command.
@@ -51,55 +42,36 @@ namespace Waher.IoTGateway.Setup.Windows
 		public event EventHandler? CanExecuteChanged;
 
 		/// <summary>
-		/// Raises the <see cref="CanExecuteChanged"/> event.
+		/// Raises the <see cref="CanExecuteChanged"/> event. Must be called from the GUI thread.
 		/// </summary>
 		public void RaiseCanExecuteChanged()
 		{
-			MainWindow.Instance?.Dispatcher.BeginInvoke(() =>
-			{
-				return this.CanExecuteChanged.Raise(this, EventArgs.Empty);
-			});
+			this.CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
 		/// Defines the method that determines whether the command can execute in its current state.
 		/// </summary>
-		/// <param name="parameter">Data used by the command. If the command does not require data to be passed, this object can be set to null.</param>
+		/// <param name="parameter">Data used by the command.</param>
 		/// <returns>true if this command can be executed; otherwise, false.</returns>
 		public bool CanExecute(object? parameter)
 		{
-			if (this.canExecuteCallback is null)
-				return true;
-			else
-			{
-				try
-				{
-					return this.canExecuteCallback();
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-					return false;
-				}
-			}
+			return this.canExecuteCallback?.Invoke() ?? true;
 		}
 
 		/// <summary>
 		/// Defines the method to be called when the command is invoked.
 		/// </summary>
-		/// <param name="parameter">Data used by the command. If the command does not require data to be passed, this object can be set to null.</param>
+		/// <param name="parameter">Data used by the command.</param>
 		public async void Execute(object? parameter)
 		{
-			if (this.executeCallback is not null)
+			try
 			{
-				try
-				{
-					await this.executeCallback();
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
+				await this.executeCallback(parameter);
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
 			}
 		}
 	}

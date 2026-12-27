@@ -1,8 +1,55 @@
 ﻿<Application x:Class="Waher.IoTGateway.Setup.Windows.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:Waher.IoTGateway.Setup.Windows">
-    <Application.Resources>
-         
-    </Application.Resources>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<Application.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<ResourceDictionary Source="Shared/Theme.xaml"/>
+			</ResourceDictionary.MergedDictionaries>
+
+			<!-- Colors of the product. See Colors.xaml for a description. -->
+
+			<SolidColorBrush x:Key="ButtonBrush" Color="#C2410C"/>
+			<SolidColorBrush x:Key="ButtonHoverBrush" Color="#CC4710"/>
+			<SolidColorBrush x:Key="ButtonPressedBrush" Color="#9A3412"/>
+
+			<ResourceDictionary x:Key="Dark">
+				<SolidColorBrush x:Key="AccentBrush" Color="#FDA35A"/>
+				<LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
+					<GradientStop Offset="0" Color="#EA580C"/>
+					<GradientStop Offset="1" Color="#FDBA74"/>
+				</LinearGradientBrush>
+				<LinearGradientBrush x:Key="PanelBrush" StartPoint="0,0" EndPoint="0.5,1">
+					<GradientStop Offset="0" Color="#5A2A15"/>
+					<GradientStop Offset="0.55" Color="#35190F"/>
+					<GradientStop Offset="1" Color="#1D1010"/>
+				</LinearGradientBrush>
+				<SolidColorBrush x:Key="PanelAccentBrush" Color="#FDA35A"/>
+				<RadialGradientBrush x:Key="GlowBrush">
+					<GradientStop Offset="0" Color="#70FB923C"/>
+					<GradientStop Offset="1" Color="#00FB923C"/>
+				</RadialGradientBrush>
+			</ResourceDictionary>
+
+			<ResourceDictionary x:Key="Light">
+				<SolidColorBrush x:Key="AccentBrush" Color="#B23A09"/>
+				<LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
+					<GradientStop Offset="0" Color="#FB923C"/>
+					<GradientStop Offset="1" Color="#C2410C"/>
+				</LinearGradientBrush>
+				<LinearGradientBrush x:Key="PanelBrush" StartPoint="0,0" EndPoint="0.5,1">
+					<GradientStop Offset="0" Color="#CC4A0D"/>
+					<GradientStop Offset="0.55" Color="#B03E0C"/>
+					<GradientStop Offset="1" Color="#7F2D0B"/>
+				</LinearGradientBrush>
+				<SolidColorBrush x:Key="PanelAccentBrush" Color="#FFD9BD"/>
+				<RadialGradientBrush x:Key="GlowBrush">
+					<GradientStop Offset="0" Color="#66FFFFFF"/>
+					<GradientStop Offset="1" Color="#00FFFFFF"/>
+				</RadialGradientBrush>
+				<SolidColorBrush x:Key="WindowBorderBrush" Color="#B0430F"/>
+				<SolidColorBrush x:Key="TileBrush" Color="#FDEADC"/>
+			</ResourceDictionary>
+		</ResourceDictionary>
+	</Application.Resources>
 </Application>

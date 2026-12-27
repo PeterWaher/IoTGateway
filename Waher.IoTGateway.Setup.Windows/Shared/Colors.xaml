@@ -1,0 +1,132 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+	<!-- Colors shared by all installers, in dark mode and in light mode. ColorMode.cs selects one of them.
+
+	     The colors of the product are defined in App.xaml, in the project of each installer. App.xaml can also replace colors defined here.
+
+	     Same colors in both modes:
+
+	     ButtonBrush          Background of the main button. White text must be readable on top of it.
+	     ButtonHoverBrush     Same, when the mouse is over the button.
+	     ButtonPressedBrush   Same, when the button is pressed.
+
+	     Colors in each mode:
+
+	     AccentBrush          Links, icons and other details.
+	     ProgressBrush        Progress bar.
+	     PanelBrush           Background of the panel presenting the product. The text on top of it has colors of its own, defined below.
+	     PanelAccentBrush     Icons in the panel.
+	     GlowBrush            Light behind the emblem.
+	-->
+
+	<ResourceDictionary x:Key="Dark">
+		<LinearGradientBrush x:Key="WindowBrush" StartPoint="0,0" EndPoint="0.4,1">
+			<GradientStop Offset="0" Color="#16223A"/>
+			<GradientStop Offset="1" Color="#0D1526"/>
+		</LinearGradientBrush>
+		<SolidColorBrush x:Key="WindowBackBrush" Color="#121C30"/>
+		<SolidColorBrush x:Key="WindowBorderBrush" Color="#4A6086"/>
+		<SolidColorBrush x:Key="CaptionTextBrush" Color="#C3CFE0"/>
+		<SolidColorBrush x:Key="TextBrush" Color="#F3F7FC"/>
+		<SolidColorBrush x:Key="SecondaryTextBrush" Color="#C3CFE0"/>
+		<SolidColorBrush x:Key="MutedTextBrush" Color="#9FB0C8"/>
+		<SolidColorBrush x:Key="SuccessBrush" Color="#4ADE80"/>
+		<SolidColorBrush x:Key="WarningBrush" Color="#FBBF24"/>
+		<SolidColorBrush x:Key="ErrorBrush" Color="#FCA5A5"/>
+		<SolidColorBrush x:Key="InformationBrush" Color="#93C5FD"/>
+		<SolidColorBrush x:Key="ResultIconBrush" Color="#0D1526"/>
+
+		<SolidColorBrush x:Key="PanelTextBrush" Color="#F3F7FC"/>
+		<SolidColorBrush x:Key="PanelSecondaryTextBrush" Color="#C3CFE0"/>
+		<SolidColorBrush x:Key="PanelMutedTextBrush" Color="#9FB0C8"/>
+		<SolidColorBrush x:Key="PanelCircleBrush" Color="#16FFFFFF"/>
+
+		<SolidColorBrush x:Key="CardBrush" Color="#1B2942"/>
+		<SolidColorBrush x:Key="CardBorderBrush" Color="#2C3E5E"/>
+		<SolidColorBrush x:Key="TileBrush" Color="#263858"/>
+		<SolidColorBrush x:Key="WarningTileBrush" Color="#263858"/>
+		<SolidColorBrush x:Key="ErrorTileBrush" Color="#263858"/>
+		<SolidColorBrush x:Key="InputBrush" Color="#0E1729"/>
+		<SolidColorBrush x:Key="InputBorderBrush" Color="#5F7597"/>
+		<SolidColorBrush x:Key="ProgressTrackBrush" Color="#0E1729"/>
+		<SolidColorBrush x:Key="LogBrush" Color="#0E1729"/>
+		<SolidColorBrush x:Key="SelectionBrush" Color="#33507F"/>
+		<SolidColorBrush x:Key="FooterBrush" Color="#22000000"/>
+		<SolidColorBrush x:Key="DialogLayerBrush" Color="#A6060B16"/>
+		<SolidColorBrush x:Key="DialogBrush" Color="#1B2942"/>
+		<SolidColorBrush x:Key="DialogBorderBrush" Color="#4A6086"/>
+
+		<SolidColorBrush x:Key="SecondaryButtonBrush" Color="#2A3C5C"/>
+		<SolidColorBrush x:Key="SecondaryButtonBorderBrush" Color="#435A80"/>
+		<SolidColorBrush x:Key="SecondaryButtonHoverBrush" Color="#364C73"/>
+		<SolidColorBrush x:Key="SecondaryButtonHoverBorderBrush" Color="#5A75A3"/>
+		<SolidColorBrush x:Key="SecondaryButtonPressedBrush" Color="#22324E"/>
+		<SolidColorBrush x:Key="DangerButtonBrush" Color="#3A2136"/>
+		<SolidColorBrush x:Key="DangerButtonBorderBrush" Color="#8A3A4B"/>
+		<SolidColorBrush x:Key="DangerButtonTextBrush" Color="#FECACA"/>
+		<SolidColorBrush x:Key="HoverBrush" Color="#22FFFFFF"/>
+		<SolidColorBrush x:Key="PressedBrush" Color="#33FFFFFF"/>
+		<SolidColorBrush x:Key="ScrollThumbBrush" Color="#5A7097"/>
+		<SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#7D95BF"/>
+		<SolidColorBrush x:Key="ScrollThumbPressedBrush" Color="#9DB2D6"/>
+		<SolidColorBrush x:Key="ToolTipBrush" Color="#2A3C5C"/>
+		<SolidColorBrush x:Key="ToolTipBorderBrush" Color="#5A75A3"/>
+	</ResourceDictionary>
+
+	<!-- The window has a colored border, and its background is not white. It is easy to distinguish, also when it is shown on top of a white page. -->
+
+	<ResourceDictionary x:Key="Light">
+		<LinearGradientBrush x:Key="WindowBrush" StartPoint="0,0" EndPoint="0.4,1">
+			<GradientStop Offset="0" Color="#F1F5FB"/>
+			<GradientStop Offset="1" Color="#E0E8F3"/>
+		</LinearGradientBrush>
+		<SolidColorBrush x:Key="WindowBackBrush" Color="#EAF0F8"/>
+		<SolidColorBrush x:Key="WindowBorderBrush" Color="#5A6B84"/>
+		<SolidColorBrush x:Key="CaptionTextBrush" Color="#0F1B2D"/>
+		<SolidColorBrush x:Key="TextBrush" Color="#0F1B2D"/>
+		<SolidColorBrush x:Key="SecondaryTextBrush" Color="#36455C"/>
+		<SolidColorBrush x:Key="MutedTextBrush" Color="#50617A"/>
+		<SolidColorBrush x:Key="SuccessBrush" Color="#15803D"/>
+		<SolidColorBrush x:Key="WarningBrush" Color="#9A4504"/>
+		<SolidColorBrush x:Key="ErrorBrush" Color="#B91C1C"/>
+		<SolidColorBrush x:Key="InformationBrush" Color="#1D4ED8"/>
+		<SolidColorBrush x:Key="ResultIconBrush" Color="#FFFFFF"/>
+
+		<SolidColorBrush x:Key="PanelTextBrush" Color="#FFFFFF"/>
+		<SolidColorBrush x:Key="PanelSecondaryTextBrush" Color="#F4F7FC"/>
+		<SolidColorBrush x:Key="PanelMutedTextBrush" Color="#E9EEF7"/>
+		<SolidColorBrush x:Key="PanelCircleBrush" Color="#2EFFFFFF"/>
+
+		<SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
+		<SolidColorBrush x:Key="CardBorderBrush" Color="#C6D2E3"/>
+		<SolidColorBrush x:Key="TileBrush" Color="#E6EDF7"/>
+		<SolidColorBrush x:Key="WarningTileBrush" Color="#FDEFD6"/>
+		<SolidColorBrush x:Key="ErrorTileBrush" Color="#FDE6E6"/>
+		<SolidColorBrush x:Key="InputBrush" Color="#F7F9FD"/>
+		<SolidColorBrush x:Key="InputBorderBrush" Color="#76869F"/>
+		<SolidColorBrush x:Key="ProgressTrackBrush" Color="#DCE5F1"/>
+		<SolidColorBrush x:Key="LogBrush" Color="#FBFCFE"/>
+		<SolidColorBrush x:Key="SelectionBrush" Color="#CFE0F8"/>
+		<SolidColorBrush x:Key="FooterBrush" Color="#8CFFFFFF"/>
+		<SolidColorBrush x:Key="DialogLayerBrush" Color="#80182338"/>
+		<SolidColorBrush x:Key="DialogBrush" Color="#FFFFFF"/>
+		<SolidColorBrush x:Key="DialogBorderBrush" Color="#8C9CB5"/>
+
+		<SolidColorBrush x:Key="SecondaryButtonBrush" Color="#FFFFFF"/>
+		<SolidColorBrush x:Key="SecondaryButtonBorderBrush" Color="#8090AB"/>
+		<SolidColorBrush x:Key="SecondaryButtonHoverBrush" Color="#E8EFF9"/>
+		<SolidColorBrush x:Key="SecondaryButtonHoverBorderBrush" Color="#5F7190"/>
+		<SolidColorBrush x:Key="SecondaryButtonPressedBrush" Color="#D6E1F0"/>
+		<SolidColorBrush x:Key="DangerButtonBrush" Color="#FFF4F3"/>
+		<SolidColorBrush x:Key="DangerButtonBorderBrush" Color="#DB8A86"/>
+		<SolidColorBrush x:Key="DangerButtonTextBrush" Color="#A81D1D"/>
+		<SolidColorBrush x:Key="HoverBrush" Color="#160F1B2D"/>
+		<SolidColorBrush x:Key="PressedBrush" Color="#280F1B2D"/>
+		<SolidColorBrush x:Key="ScrollThumbBrush" Color="#8B9BB4"/>
+		<SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#6C7E9A"/>
+		<SolidColorBrush x:Key="ScrollThumbPressedBrush" Color="#516380"/>
+		<SolidColorBrush x:Key="ToolTipBrush" Color="#FFFFFF"/>
+		<SolidColorBrush x:Key="ToolTipBorderBrush" Color="#8C9CB5"/>
+	</ResourceDictionary>
+</ResourceDictionary>

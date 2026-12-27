@@ -15,6 +15,7 @@ using Waher.Content;
 using Waher.Events;
 using Waher.Events.Console;
 using Waher.Events.Files;
+using Waher.IoTGateway.Setup.Windows.Shared;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.IO;
 
@@ -35,101 +36,107 @@ namespace Waher.IoTGateway.Setup.Windows
 		/// </summary>
 		public const string AppNameDisplayable = "IoT Gateway™";
 
+		/// <summary>
+		/// Describes the product to the user.
+		/// </summary>
+		private static readonly SetupProduct product = new(AppName, AppNameDisplayable, 1837, Install, Uninstall, GetPort)
+		{
+			Tagline = "Gateway for the Internet of Things",
+			Publisher = "Waher Data AB",
+			Link = "https://waher.se/IoTGateway/Index.md"
+		};
+
 		protected override void OnStartup(StartupEventArgs e)
 		{
 			base.OnStartup(e);
 
+			if (e.Args.Length == 0)
+				new SetupWindow(product).Show();
+			else
+				this.ExecuteCommandLine(e.Args);
+		}
+
+		private void ExecuteCommandLine(string[] Args)
+		{
 			int i = 0;
-			int c = e.Args.Length;
+			int c = Args.Length;
 
 			Types.Initialize(
 				typeof(App).Assembly,
 				typeof(JSON).Assembly);
 
-			if (c == 0)
-			{
-				MainWindow MainWindow = new();
-				MainWindow.Show();
-			}
-			else
-			{
-				string? InstanceName = null;
-				string? LogName = null;
-				int? Port = null;
-				bool Error = false;
-				bool Install = false;
-				bool Uninstall = false;
+			string? InstanceName = null;
+			string? LogName = null;
+			int? Port = null;
+			bool Error = false;
+			bool Install = false;
+			bool Uninstall = false;
+			bool Help = false;
 
-				while (i < c)
+			while (i < c)
+			{
+				switch (Args[i++].ToLower())
 				{
-					switch (e.Args[i++].ToLower())
-					{
-						case "-i":
-						case "-inst":
-						case "-install":
-							if (InstanceName is null)
+					case "-i":
+					case "-inst":
+					case "-install":
+						if (InstanceName is null)
+						{
+							if (i < c)
 							{
-								if (i < c)
-								{
-									InstanceName = e.Args[i++];
-									Install = true;
-								}
-								else
-								{
-									Error = true;
-									Console.Error.WriteLine("Missing instance name.");
-								}
+								InstanceName = Args[i++];
+								Install = true;
 							}
 							else
 							{
 								Error = true;
-								Console.Error.WriteLine("Instance name already provided.");
+								Console.Error.WriteLine("Missing instance name.");
 							}
-							break;
+						}
+						else
+						{
+							Error = true;
+							Console.Error.WriteLine("Instance name already provided.");
+						}
+						break;
 
-						case "-u":
-						case "-uninst":
-						case "-uninstall":
-							if (InstanceName is null)
+					case "-u":
+					case "-uninst":
+					case "-uninstall":
+						if (InstanceName is null)
+						{
+							if (i < c)
 							{
-								if (i < c)
-								{
-									InstanceName = e.Args[i++];
-									Uninstall = true;
-								}
-								else
-								{
-									Error = true;
-									Console.Error.WriteLine("Missing instance name.");
-								}
+								InstanceName = Args[i++];
+								Uninstall = true;
 							}
 							else
 							{
 								Error = true;
-								Console.Error.WriteLine("Instance name already provided.");
+								Console.Error.WriteLine("Missing instance name.");
 							}
-							break;
+						}
+						else
+						{
+							Error = true;
+							Console.Error.WriteLine("Instance name already provided.");
+						}
+						break;
 
-						case "-p":
-						case "-port":
-							if (Port is null)
+					case "-p":
+					case "-port":
+						if (Port is null)
+						{
+							if (i < c)
 							{
-								if (i < c)
+								if (int.TryParse(Args[i++], out int j))
 								{
-									if (int.TryParse(e.Args[i++], out int j))
-									{
-										if (j > 0 && j <= 65535)
-											Port = j;
-										else
-										{
-											Error = true;
-											Console.Error.WriteLine("Invalid port number.");
-										}
-									}
+									if (j > 0 && j <= 65535)
+										Port = j;
 									else
 									{
 										Error = true;
-										Console.Error.WriteLine("Missing port number.");
+										Console.Error.WriteLine("Invalid port number.");
 									}
 								}
 								else
@@ -141,149 +148,142 @@ namespace Waher.IoTGateway.Setup.Windows
 							else
 							{
 								Error = true;
-								Console.Error.WriteLine("Port number already provided.");
+								Console.Error.WriteLine("Missing port number.");
 							}
-							break;
+						}
+						else
+						{
+							Error = true;
+							Console.Error.WriteLine("Port number already provided.");
+						}
+						break;
 
-						case "-l":
-						case "-log":
-							if (LogName is null)
-							{
-								if (i < c)
-									LogName = e.Args[i++];
-								else
-								{
-									Error = true;
-									Console.Error.WriteLine("Missing log name.");
-								}
-							}
+					case "-l":
+					case "-log":
+						if (LogName is null)
+						{
+							if (i < c)
+								LogName = Args[i++];
 							else
 							{
 								Error = true;
-								Console.Error.WriteLine("Log name already provided.");
+								Console.Error.WriteLine("Missing log name.");
 							}
-							break;
-
-						case "-?":
-						case "-h":
-						case "-help":
-							Console.Out.WriteLine("This tool installs " + AppNameDisplayable +" on your machine");
-							Console.Out.WriteLine();
-							Console.Out.WriteLine("Syntax: " + AppName + "Setup -inst INSTANCE -port PORT");
-							Console.Out.WriteLine();
-							Console.Out.WriteLine("Following switches are recognized:");
-							Console.Out.WriteLine();
-							Console.Out.WriteLine("-i INSTANCE      Defines the instance name of the new installation.");
-							Console.Out.WriteLine("-inst INSTANCE   This instance name can be empty, and must in such");
-							Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
-							Console.Out.WriteLine("-u INSTANCE      Defines the instance name to uninstall.");
-							Console.Out.WriteLine("-uninst INSTANCE This instance name can be empty, and must in such");
-							Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
-							Console.Out.WriteLine("-p PORT          Defines the port number to use for accessing content.");
-							Console.Out.WriteLine("-port PORT       Access to content is mainly done via the web interface.");
-							Console.Out.WriteLine("                 If a port number is not provided, an existing instance");
-							Console.Out.WriteLine("                 is updated or repaired.");
-							Console.Out.WriteLine("-l FILENAME      Creates a log file using the specified file name.");
-							Console.Out.WriteLine("-log FILENAME    The log file will be an XML file using a portable");
-							Console.Out.WriteLine("                 event log format.");
-							Console.Out.WriteLine("-?, -h, -help:   Shows this help.");
-							break;
-
-						default:
+						}
+						else
+						{
 							Error = true;
-							Console.Error.WriteLine("Unrecognized switch: " + e.Args[i - 1]);
-							break;
-					}
+							Console.Error.WriteLine("Log name already provided.");
+						}
+						break;
 
-					if (Error)
+					case "-?":
+					case "-h":
+					case "-help":
+						Console.Out.WriteLine("This tool installs " + AppNameDisplayable +" on your machine");
+						Console.Out.WriteLine();
+						Console.Out.WriteLine("Syntax: " + AppName + "Setup -inst INSTANCE -port PORT");
+						Console.Out.WriteLine();
+						Console.Out.WriteLine("Following switches are recognized:");
+						Console.Out.WriteLine();
+						Console.Out.WriteLine("-i INSTANCE      Defines the instance name of the new installation.");
+						Console.Out.WriteLine("-inst INSTANCE   This instance name can be empty, and must in such");
+						Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
+						Console.Out.WriteLine("-u INSTANCE      Defines the instance name to uninstall.");
+						Console.Out.WriteLine("-uninst INSTANCE This instance name can be empty, and must in such");
+						Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
+						Console.Out.WriteLine("-p PORT          Defines the port number to use for accessing content.");
+						Console.Out.WriteLine("-port PORT       Access to content is mainly done via the web interface.");
+						Console.Out.WriteLine("                 If a port number is not provided, an existing instance");
+						Console.Out.WriteLine("                 is updated or repaired.");
+						Console.Out.WriteLine("-l FILENAME      Creates a log file using the specified file name.");
+						Console.Out.WriteLine("-log FILENAME    The log file will be an XML file using a portable");
+						Console.Out.WriteLine("                 event log format.");
+						Console.Out.WriteLine("-?, -h, -help:   Shows this help.");
+						Help = true;
+						break;
+
+					default:
+						Error = true;
+						Console.Error.WriteLine("Unrecognized switch: " + Args[i - 1]);
 						break;
 				}
 
-				if (!Error)
+				if (Error)
+					break;
+			}
+
+			if (!Error)
+			{
+				if (InstanceName is null)
 				{
-					if (InstanceName is null)
+					if (!Help)
 					{
 						Error = true;
 						Console.Error.WriteLine("Missing instance name.");
 					}
-					else if (Install)
+				}
+				else if (Install)
+				{
+					try
 					{
-						try
+						bool AddConsoleLog = true;
+
+						if (!string.IsNullOrEmpty(LogName))
 						{
-							bool AddConsoleLog = true;
-
-							if (!string.IsNullOrEmpty(LogName))
-							{
-								XmlFileEventSink EventSink = new("XML File Event Sink", LogName, int.MaxValue);
-								Log.Register(EventSink);
-								AddConsoleLog = false;
-							}
-
-							if (AddConsoleLog)
-								Log.Register(new ConsoleEventSink(false, true));
-
-							if (App.Install(InstanceName, Port))
-								Error = true;
+							XmlFileEventSink EventSink = new("XML File Event Sink", LogName, int.MaxValue);
+							Log.Register(EventSink);
+							AddConsoleLog = false;
 						}
-						catch (Exception ex)
-						{
+
+						if (AddConsoleLog)
+							Log.Register(new ConsoleEventSink(false, true));
+
+						if (App.Install(InstanceName, Port))
 							Error = true;
-							Console.Error.WriteLine(ex.Message);
-						}
-						finally
-						{
-							Log.TerminateAsync().Wait();
-						}
 					}
-					else if (Uninstall)
+					catch (Exception ex)
 					{
-						try
-						{
-							bool AddConsoleLog = true;
-
-							if (!string.IsNullOrEmpty(LogName))
-							{
-								XmlFileEventSink EventSink = new("XML File Event Sink", LogName, int.MaxValue);
-								Log.Register(EventSink);
-								AddConsoleLog = false;
-							}
-
-							if (AddConsoleLog)
-								Log.Register(new ConsoleEventSink(false, true));
-
-							if (App.Uninstall(InstanceName))
-								Error = true;
-						}
-						catch (Exception ex)
-						{
-							Error = true;
-							Console.Error.WriteLine(ex.Message);
-						}
-						finally
-						{
-							Log.TerminateAsync().Wait();
-						}
+						Error = true;
+						Console.Error.WriteLine(ex.Message);
+					}
+					finally
+					{
+						Log.TerminateAsync().Wait();
 					}
 				}
+				else if (Uninstall)
+				{
+					try
+					{
+						bool AddConsoleLog = true;
 
-				this.Shutdown(Error ? 1 : 0);
-			}
-		}
+						if (!string.IsNullOrEmpty(LogName))
+						{
+							XmlFileEventSink EventSink = new("XML File Event Sink", LogName, int.MaxValue);
+							Log.Register(EventSink);
+							AddConsoleLog = false;
+						}
 
-		internal static bool IsUserAdministrator()
-		{
-			try
-			{
-				WindowsIdentity CurrentUser = WindowsIdentity.GetCurrent();
-				WindowsPrincipal CurrentPrincipal = new(CurrentUser);
+						if (AddConsoleLog)
+							Log.Register(new ConsoleEventSink(false, true));
 
-				return CurrentPrincipal.IsInRole(WindowsBuiltInRole.Administrator);
+						if (App.Uninstall(InstanceName))
+							Error = true;
+					}
+					catch (Exception ex)
+					{
+						Error = true;
+						Console.Error.WriteLine(ex.Message);
+					}
+					finally
+					{
+						Log.TerminateAsync().Wait();
+					}
+				}
 			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-				return false;
-			}
+
+			this.Shutdown(Error ? 1 : 0);
 		}
 
 		internal static int? GetPort(string AppDataFolder)
@@ -526,13 +526,13 @@ namespace Waher.IoTGateway.Setup.Windows
 				Log.Exception(ex);
 			}
 
-			Log.Informational("Stopping service.");
+			Log.Informational("Stopping service.", string.Empty, string.Empty, "InstallationStatus");
 			try
 			{
 				using ServiceController Controller = new(ServiceName);
 				Controller.Stop();
 
-				Log.Notice("Windows Service stopped...");
+				Log.Notice("Windows Service stopped...", string.Empty, string.Empty, "InstallationStatus");
 			}
 			catch (Exception ex)
 			{
@@ -562,10 +562,10 @@ namespace Waher.IoTGateway.Setup.Windows
 						Log.Informational("Attempting to kill process.",
 							new KeyValuePair<string, object>("PID", PID));
 
-						Process.Kill(false);
+						Process.Kill();
 						Task.Delay(1000).Wait();
 
-						Log.Notice("Process killed.");
+						Log.Notice("Process killed.", string.Empty, string.Empty, "InstallationStatus");
 					}
 
 					if (!Found)
@@ -592,7 +592,7 @@ namespace Waher.IoTGateway.Setup.Windows
 			if (StopService(InstanceName))
 				return true;
 
-			Log.Informational("Unregistering Windows Service...");
+			Log.Informational("Unregistering Windows Service...", string.Empty, string.Empty, "InstallationStatus");
 			try
 			{
 				string FileName = Path.Combine(InstallationFolder, "Waher.IoTGateway.Svc.exe");
@@ -627,12 +627,12 @@ namespace Waher.IoTGateway.Setup.Windows
 
 					if (ExitCode != 0)
 					{
-						Log.Error("Unable to unregister service.",
+						Log.Error("Unable to unregister service.", string.Empty, string.Empty, "InstallationStatus",
 							new KeyValuePair<string, object>("ExitCode", ExitCode));
 						return true;
 					}
 					else
-						Log.Notice("Windows Service unregistered...");
+						Log.Notice("Windows Service unregistered...", string.Empty, string.Empty, "InstallationStatus");
 				}
 				else
 				{
@@ -646,7 +646,7 @@ namespace Waher.IoTGateway.Setup.Windows
 				return true;
 			}
 
-			Log.Informational("Removing installed files for instance '" + InstanceName + "'.");
+			Log.Informational("Removing installed files.", InstanceName, string.Empty, "InstallationStatus");
 
 			try
 			{
@@ -723,7 +723,8 @@ namespace Waher.IoTGateway.Setup.Windows
 				new KeyValuePair<string, object>("ContentOnly", ContentOnly),
 				new KeyValuePair<string, object>("ServerExists", ServerExists));
 
-			using Stream f = GetManifestResourceStream(PackageName);
+			using Stream f = EmbeddedFiles.Open(PackageName)
+				?? throw new Exception("Package not found: " + PackageName);
 
 			try
 			{
@@ -743,7 +744,7 @@ namespace Waher.IoTGateway.Setup.Windows
 			string ResourceName = AppType.Namespace + "." + EmbeddedFileName;
 			Assembly Assembly = AppType.Assembly;
 			return Assembly.GetManifestResourceStream(ResourceName)
-				?? throw new Exception("Package not found: " + EmbeddedFileName);
+				?? throw new Exception("File not found: " + EmbeddedFileName);
 		}
 	}
 }

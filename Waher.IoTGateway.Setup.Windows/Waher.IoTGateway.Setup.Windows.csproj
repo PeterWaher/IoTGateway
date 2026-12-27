@@ -6,42 +6,23 @@
 		<Nullable>enable</Nullable>
 		<UseWPF>true</UseWPF>
 		<StartupObject>Waher.IoTGateway.Setup.Windows.App</StartupObject>
-		<EnableWindowsTargeting>true</EnableWindowsTargeting>
-		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+		<ApplicationIcon>Setup.ico</ApplicationIcon>
+		<AssemblyTitle>IoT Gateway™ Setup</AssemblyTitle>
+		<Product>IoT Gateway™</Product>
+		<Description>Installs the IoT Gateway™ on a Windows machine.</Description>
+		<Authors>Peter Waher</Authors>
+		<Company>Waher Data AB</Company>
+		<Copyright>Copyright © Waher Data AB 2025-2026. All rights reserved.</Copyright>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<None Remove="EventXmlToHtml.xslt" />
-		<None Remove="Gateway.config" />
-		<None Remove="IoTGateway.package" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<EmbeddedResource Include="EventXmlToHtml.xslt" />
-		<EmbeddedResource Include="Gateway.config" />
-		<EmbeddedResource Include="IoTGateway.package" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <PackageReference Include="System.IO.Pipelines" Version="10.0.13" />
-	  <PackageReference Include="System.Management" Version="10.0.16" />
-	  <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<ProjectReference Include="..\..\IoTGateway\Content\Waher.Content.Xml\Waher.Content.Xml.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Content\Waher.Content.Xsl\Waher.Content.Xsl.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Content\Waher.Content\Waher.Content.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Events\Waher.Events.Console\Waher.Events.Console.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Events\Waher.Events.Files\Waher.Events.Files.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Events\Waher.Events\Waher.Events.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Networking\Waher.Networking\Waher.Networking.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj" />
-		<ProjectReference Include="..\..\IoTGateway\Security\Waher.Security.SHA3\Waher.Security.SHA3.csproj" />
+		<SetupPackage Include="IoTGateway.package" />
 	</ItemGroup>
 
 	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
 		<Exec Command="copy &quot;$(ProjectDir)..\Utilities\Waher.Utility.Install\Program.cs&quot; &quot;$(ProjectDir)UtilityInstall.cs&quot; /Y&#xD;&#xA;xcopy &quot;$(ProjectDir)..\..\IoTGateway.package&quot; /Y /D" />
 	</Target>
+
+	<Import Project="Shared\Setup.targets" />
 
 </Project>

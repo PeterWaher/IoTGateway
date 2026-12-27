@@ -1,0 +1,24 @@
+<UserControl x:Class="Waher.IoTGateway.Setup.Windows.Shared.MessageDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<StackPanel>
+		<DockPanel>
+			<Border Name="IconTile" Style="{StaticResource Tile}" Width="44" Height="44" CornerRadius="10" VerticalAlignment="Top" Margin="0,0,18,0">
+				<TextBlock Name="Icon" Style="{StaticResource Icon}" FontSize="22"/>
+			</Border>
+			<StackPanel>
+				<TextBlock Name="Heading" Style="{StaticResource Heading}" FontSize="20"/>
+				<TextBlock Name="Message" Style="{StaticResource Body}" Margin="0,10,0,0"/>
+			</StackPanel>
+		</DockPanel>
+		<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+			<Button Name="AcceptButton" Style="{StaticResource PrimaryButton}" Click="AcceptButton_Click">
+				<StackPanel Orientation="Horizontal">
+					<Image Name="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+					<TextBlock Name="AcceptText"/>
+				</StackPanel>
+			</Button>
+			<Button Name="CancelButton" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Click="CancelButton_Click" Content="Cancel"/>
+		</StackPanel>
+	</StackPanel>
+</UserControl>

@@ -1,0 +1,227 @@
+<Project>
+
+	<!-- Settings shared by all installers. The project file of an installer defines what is specific for the product, and imports this file.
+	     Each installer consists of one single file, which contains everything: The packages to install, the .NET runtime, and the libraries
+	     the installer uses itself. Nothing else has to be installed or downloaded.
+
+	     The first time an installer is opened, Windows does not start it until antivirus software has scanned it. With the settings .NET uses
+	     normally, the window appears about 40% later. The following makes it faster:
+
+	     1. The packages are stored as resources in the executable file, instead of in the assembly. EmbeddedFiles.cs gives access to them.
+	     2. Libraries that are not needed to open the window, and the native libraries of WPF, are stored in one compressed file, next to the
+	        packages. ModuleInitializer.cs loads them when they are needed. This is also when they are scanned.
+
+	     To use another version of .NET, change the target framework in the project files. -->
+
+	<PropertyGroup>
+		<RuntimeIdentifier>win-x86</RuntimeIdentifier>
+		<SelfContained>true</SelfContained>
+		<PublishSingleFile>true</PublishSingleFile>
+		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+		<GenerateDependencyFile>false</GenerateDependencyFile>
+		<ApplicationManifest>$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>
+		<EnableWindowsTargeting>true</EnableWindowsTargeting>
+	</PropertyGroup>
+
+	<!-- Parts of WPF that are used when the window opens. Other parts are stored in the compressed file. Names that do not exist in the version of
+	     .NET that is used have no effect. If the installer can no longer be opened when a new version of .NET is used, a name may be missing:
+	     ModuleInitializer.cs cannot load an assembly from the compressed file, if it is already needed to load the class Application. -->
+
+	<ItemGroup>
+		<StartupAssembly Include="PresentationCore;PresentationFramework;PresentationFramework-SystemXml" />
+		<StartupAssembly Include="PresentationFramework.Aero2;System.Configuration.ConfigurationManager;System.IO.Packaging" />
+		<StartupAssembly Include="System.Windows.Controls.Ribbon;System.Windows.Extensions;System.Xaml;UIAutomationProvider" />
+		<StartupAssembly Include="UIAutomationTypes;WindowsBase" />
+	</ItemGroup>
+
+	<!-- Libraries of WPF that contain native code. Windows can only load them from files, so ModuleInitializer.cs extracts them. If there are
+	     other native libraries, .NET extracts them. ijwhost only exists in .NET 11.0 and later. -->
+
+	<ItemGroup>
+		<ExtractedLibrary Include="D3DCompiler_47_cor3;DirectWriteForwarder;ijwhost;PenImc_cor3;PresentationNative_cor3" />
+		<ExtractedLibrary Include="System.Printing;vcruntime140_cor3;wpfgfx_cor3" />
+	</ItemGroup>
+
+	<!-- The files in this folder are part of the IoT Gateway installer. Other installers include them as links. -->
+
+	<ItemGroup Condition="'$(MSBuildProjectDirectory)\Shared\' != '$(MSBuildThisFileDirectory)'">
+		<Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="Shared\%(Filename)%(Extension)" />
+		<Page Include="$(MSBuildThisFileDirectory)*.xaml" Link="Shared\%(Filename)%(Extension)" SubType="Designer" Generator="MSBuild:Compile" />
+	</ItemGroup>
+
+	<!-- Images of the product. -->
+
+	<ItemGroup>
+		<Resource Include="Emblem.png" />
+	</ItemGroup>
+
+	<!-- Files used by the installer itself. -->
+
+	<ItemGroup>
+		<EmbeddedResource Include="EventXmlToHtml.xslt" />
+		<EmbeddedResource Include="Gateway.config" />
+	</ItemGroup>
+
+	<!-- The files above, and the packages defined in the project file, are only embedded. -->
+
+	<ItemGroup>
+		<AvailableItemName Include="SetupPackage" />
+		<None Remove="@(EmbeddedResource);@(SetupPackage);@(Resource);Setup.ico" />
+		<UpToDateCheckInput Include="@(SetupPackage)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="System.Management" Version="10.0.16" />
+		<PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Content\Waher.Content.Xml\Waher.Content.Xml.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Content\Waher.Content.Xsl\Waher.Content.Xsl.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Content\Waher.Content\Waher.Content.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Events\Waher.Events.Console\Waher.Events.Console.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Events\Waher.Events.Files\Waher.Events.Files.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Events\Waher.Events\Waher.Events.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Runtime\Waher.Runtime.Inventory\Waher.Runtime.Inventory.csproj" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Security\Waher.Security.SHA3\Waher.Security.SHA3.csproj" />
+	</ItemGroup>
+
+	<!-- Collects the libraries that are stored in the compressed file. -->
+
+	<Target Name="CollectLibraries" AfterTargets="ResolveAssemblyReferences" DependsOnTargets="ResolveRuntimePackAssets" Condition="'$(DesignTimeBuild)' != 'true'">
+		<PropertyGroup>
+			<WpfPackage>Microsoft.WindowsDesktop.App.Runtime.$(RuntimeIdentifier)</WpfPackage>
+		</PropertyGroup>
+		<ItemGroup>
+			<WpfLibrary Include="@(RuntimePackAsset->'%(Filename)')" File="%(FullPath)" AssetType="%(RuntimePackAsset.AssetType)"
+						Condition="'%(RuntimePackAsset.NuGetPackageId)' == '$(WpfPackage)'" />
+			<BaseLibrary Include="@(RuntimePackAsset->'%(Filename)')" Condition="'%(RuntimePackAsset.NuGetPackageId)' != '$(WpfPackage)'" />
+
+			<OtherLibrary Include="@(WpfLibrary)" Exclude="@(ExtractedLibrary)" />
+			<NativeLibrary Include="@(WpfLibrary)" />
+			<NativeLibrary Remove="@(OtherLibrary)" />
+			<CompressedLibrary Include="@(NativeLibrary->'%(File)')" Folder="Native\" />
+
+			<LaterAssembly Include="@(OtherLibrary)" Exclude="@(StartupAssembly);@(BaseLibrary)" Condition="'%(OtherLibrary.AssetType)' == 'runtime'" />
+			<CompressedLibrary Include="@(LaterAssembly->'%(File)')" />
+
+			<CompressedLibrary Include="@(ReferenceCopyLocalPaths)" Exclude="@(RuntimePackAsset)"
+							   Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
+
+			<RuntimePackAsset Remove="@(CompressedLibrary)" />
+			<ReferenceCopyLocalPaths Remove="@(CompressedLibrary)" />
+		</ItemGroup>
+	</Target>
+
+	<Target Name="CompressLibraries" AfterTargets="CollectLibraries" Condition="'$(DesignTimeBuild)' != 'true'"
+			Inputs="@(CompressedLibrary);$(ProjectAssetsFile);$(MSBuildAllProjects)" Outputs="$(IntermediateOutputPath)Libraries.zip">
+		<RemoveDir Directories="$(IntermediateOutputPath)Libraries" />
+		<Copy SourceFiles="@(CompressedLibrary)" DestinationFolder="$(IntermediateOutputPath)Libraries\%(CompressedLibrary.Folder)" />
+		<ZipDirectory SourceDirectory="$(IntermediateOutputPath)Libraries" DestinationFile="$(IntermediateOutputPath)Libraries.zip" Overwrite="true" />
+	</Target>
+
+	<Target Name="PublishWithoutCompressedLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+		<ItemGroup>
+			<ResolvedFileToPublish Remove="@(CompressedLibrary)" />
+		</ItemGroup>
+	</Target>
+
+	<!-- Adds the packages and the compressed file to the executable file: The one used when the project is executed from Visual Studio, and the
+	     one that is published. -->
+
+	<Target Name="AddFiles" AfterTargets="_CreateAppHost" Inputs="$(AppHostIntermediatePath);@(SetupPackage);$(IntermediateOutputPath)Libraries.zip"
+			Outputs="$(IntermediateOutputPath)AddFiles.done">
+		<AddResources ExecutableFile="$(AppHostIntermediatePath)" Files="@(SetupPackage);$(IntermediateOutputPath)Libraries.zip" />
+		<Touch Files="$(IntermediateOutputPath)AddFiles.done" AlwaysCreate="true" />
+	</Target>
+
+	<Target Name="AddFilesToInstaller" AfterTargets="_CreateSingleFileHost" Inputs="$(SingleFileHostIntermediatePath);@(SetupPackage);$(IntermediateOutputPath)Libraries.zip"
+			Outputs="$(IntermediateOutputPath)AddFilesToInstaller.done">
+		<AddResources ExecutableFile="$(SingleFileHostIntermediatePath)" Files="@(SetupPackage);$(IntermediateOutputPath)Libraries.zip" />
+		<Touch Files="$(IntermediateOutputPath)AddFilesToInstaller.done" AlwaysCreate="true" />
+		<PropertyGroup>
+			<FilesAddedToInstaller>true</FilesAddedToInstaller>
+		</PropertyGroup>
+	</Target>
+
+	<!-- Makes sure that an installer that cannot be used is not published. -->
+
+	<Target Name="CheckInstaller" AfterTargets="Publish">
+		<Error Condition="'$(FilesAddedToInstaller)' != 'true'" Text="The packages were not added to the installer. See Setup.targets." />
+		<Exec Command="&quot;$(PublishDir)$(TargetName).exe&quot; -help" StandardOutputImportance="low" IgnoreExitCode="true">
+			<Output TaskParameter="ExitCode" PropertyName="InstallerExitCode" />
+		</Exec>
+		<Error Condition="'$(InstallerExitCode)' != '0'" Text="The installer cannot be started. See Setup.targets." />
+	</Target>
+
+	<UsingTask TaskName="AddResources" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+		<ParameterGroup>
+			<ExecutableFile ParameterType="System.String" Required="true" />
+			<Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+		</ParameterGroup>
+		<Task>
+			<Using Namespace="System.ComponentModel" />
+			<Using Namespace="System.IO" />
+			<Using Namespace="System.Runtime.InteropServices" />
+			<Code Type="Class" Language="cs">
+				<![CDATA[
+				using System;
+				using System.ComponentModel;
+				using System.IO;
+				using System.Runtime.InteropServices;
+				using Microsoft.Build.Framework;
+				using Microsoft.Build.Utilities;
+
+				/// <summary>
+				/// Stores files as resources in an executable file.
+				/// </summary>
+				public class AddResources : Task
+				{
+					private const int RT_RCDATA = 10;
+
+					[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+					private static extern IntPtr BeginUpdateResource(string FileName, bool DeleteExistingResources);
+
+					[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+					private static extern bool UpdateResource(IntPtr Update, IntPtr Type, string Name, ushort Language, byte[] Data, int Size);
+
+					[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+					private static extern bool EndUpdateResource(IntPtr Update, bool Discard);
+
+					[Required]
+					public string ExecutableFile { get; set; }
+
+					[Required]
+					public ITaskItem[] Files { get; set; }
+
+					public override bool Execute()
+					{
+						IntPtr Update = BeginUpdateResource(this.ExecutableFile, false);
+						if (Update == IntPtr.Zero)
+							return this.Failed();
+
+						foreach (ITaskItem Item in this.Files)
+						{
+							string Name = Path.GetFileName(Item.ItemSpec).ToUpperInvariant();	// Windows expects names of resources to be in upper case.
+							byte[] Data = File.ReadAllBytes(Item.GetMetadata("FullPath"));
+
+							if (!UpdateResource(Update, new IntPtr(RT_RCDATA), Name, 0, Data, Data.Length))
+								return this.Failed();
+						}
+
+						return EndUpdateResource(Update, false) || this.Failed();
+					}
+
+					private bool Failed()
+					{
+						this.Log.LogError("Unable to add files to " + this.ExecutableFile + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+						return false;
+					}
+				}
+				]]>
+			</Code>
+		</Task>
+	</UsingTask>
+
+</Project>

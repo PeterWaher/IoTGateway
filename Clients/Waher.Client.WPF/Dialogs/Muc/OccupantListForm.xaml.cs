@@ -38,6 +38,7 @@ namespace Waher.Client.WPF.Dialogs.Muc
 
 			public MucOccupant Occupant => this.occupant;
 			public string NickName => this.occupant.NickName;
+			public string Jid => this.occupant.Jid;
 			public string Affiliation => this.affiliation.ToString();
 			public string Role => this.role.ToString();
 

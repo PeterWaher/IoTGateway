@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Waher.Client.WPF.Dialogs.Muc.OccupantListForm"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Occupants" Height="350" Width="450" WindowStartupLocation="CenterOwner">
+        Title="Occupants" Height="350" Width="700" WindowStartupLocation="CenterOwner">
     <DockPanel FocusManager.FocusedElement="{Binding ElementName=OccupantsView}" Margin="8,8,8,8">
         <DockPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal">
@@ -24,6 +24,13 @@
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding NickName}"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="JID" Width="240">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Jid}" ToolTip="{Binding Jid}"/>
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>

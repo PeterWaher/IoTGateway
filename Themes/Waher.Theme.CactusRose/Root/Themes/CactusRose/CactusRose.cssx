@@ -1023,3 +1023,86 @@ abbr:hover::after
 
     /* endregion Header */
 }
+
+/* region Print */
+
+@media print
+{
+    #native-header, footer
+    {
+        display: none;    /* Fixed elements are repeated on each page, and cover text. */
+    }
+
+    html, body, section
+    {
+        background: none;
+        color: #000000;
+    }
+
+    main
+    {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+    }
+
+    section, section section, .footnotes
+    {
+        position: static;
+        margin: 0 0 1em 0;
+        padding: 0 2px;
+        border: 0;
+    }
+
+    h1, h2, h3, h4, h5, h6
+    {
+        break-after: avoid;
+    }
+    h1::before, h2::before, h3::before, h4::before, h5::before, h6::before, h7::before, h8::before, h9::before
+    {
+        display: none;    /* Room for the fixed header. Without a header, it can move the top of the page off the paper. */
+    }
+
+    tr, figure, blockquote
+    {
+        break-inside: avoid;
+    }
+    pre
+    {
+        border: 1px solid #808080;    /* The background, which shows what is code, isn't printed. */
+    }
+
+    main *, main *::before, main *::after
+    {
+        box-shadow: none !important;    /* Shadows only look like smudges on paper. */
+        text-shadow: none !important;
+    }
+
+    th, legend, button, input, input + label:before, .menuItem
+    {
+        -webkit-print-color-adjust: exact;    /* Light text needs its background. */
+        print-color-adjust: exact;
+    }
+
+    mark, .disabledButton
+    {
+        color: #000000;
+    }
+
+    th, input[type=button], input[type=submit], input[type=reset], button, .posButton, .posButtonSm, main .menuItem
+    {
+        background-color: ¤Blend(ButtonColor,"Black",0.3)¤;    /* Darker than on screen, to make light text clear. */
+    }
+
+    fieldset > legend
+    {
+        background-color: ¤Blend(HeaderColor,"Black",0.15)¤;
+    }
+
+    dt, input[type="radio"]:checked + label:before
+    {
+        color: ¤Blend(ButtonColor,"Black",0.3)¤;
+    }
+}
+
+/* endregion Print */

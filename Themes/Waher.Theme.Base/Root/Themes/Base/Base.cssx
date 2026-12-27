@@ -1278,3 +1278,18 @@ select:focus
         margin: auto;
     }
 }
+
+/* #region Print */
+
+@media print {
+    table {
+        min-width: min-content;    /* Paper can't be scrolled. The browser shrinks the page instead of cutting off wide tables. */
+    }
+
+    div.toc {
+        display: block;    /* As an inline-block, a long table of contents is cut between pages, in the middle of a line. */
+        width: fit-content;
+    }
+}
+
+/* #endregion Print */

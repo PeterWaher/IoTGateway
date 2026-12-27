@@ -291,7 +291,9 @@ namespace Waher.Security.Users
 
 			User User = await GetUser(UserName, false);
 
-			if (!(User is null))
+			if (string.IsNullOrEmpty(User?.PasswordHash))
+				User = null;	// Without a password, anyone can compute the expected hash.
+			else
 			{
 				string UserPasswordHash = Convert.ToBase64String(
 					Hashes.ComputeHMACSHA256Hash(

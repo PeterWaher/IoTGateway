@@ -8,7 +8,6 @@ using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Runtime.Collections;
 using Waher.Script;
 using Waher.Security;
-using Waher.Things.Http;
 
 namespace Waher.Networking.HTTP.JsonRpc.Methods
 {
@@ -469,19 +468,12 @@ namespace Waher.Networking.HTTP.JsonRpc.Methods
 		/// <param name="ResourceMetaDataUri">Resource Meta-data URI.</param>
 		public void UpdateAuthenticationMechanisms(string? ResourceMetaDataUri)
 		{
+			// Privileges are not made part of the authentication schemes: A user that lacks a privilege must be told access is
+			// denied (403), not to log in again (401). They are checked by IJsonRpcCall.CheckAuthentication.
+			// Reference: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#error-handling
+
 			if (this.RequiresAuthentication)
-			{
-				if (string.IsNullOrEmpty(ResourceMetaDataUri))
-				{
-					this.AuthenticationMechanisms = HttpModule.GetAuthenticationSchemes(
-						this.RequiredPrivileges);
-				}
-				else
-				{
-					this.AuthenticationMechanisms = HttpModule.GetAuthenticationSchemes(
-						new Uri(ResourceMetaDataUri), this.RequiredPrivileges);
-				}
-			}
+				this.AuthenticationMechanisms = JsonRpcWebService.GetAuthenticationSchemes(ResourceMetaDataUri);
 		}
 	}
 }

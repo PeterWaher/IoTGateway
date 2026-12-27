@@ -54,6 +54,8 @@ namespace Waher.Networking.HTTP.Test
 		private const string PublishUserName = "PublishUser";
 		private const string PublishPassword = "PublishPassword";
 		private const string LimitedPublishUserName = "LimitedPublishUser";
+		private const string AccountDomain = "@example.org";
+		private const string AccountPassword = "AccountPassword";
 
 		private const string PageHeaders = "Title: Test\r\nUserVariable: User\r\nPrivilege: Test\r\n";
 		private const string LoginScript = "AuthenticateSession(Request,\"User\");Authorize(User,\"Test\");";
@@ -1583,6 +1585,200 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual("Original contents.", this.ReadEditableFile());
 		}
 
+		/// <summary>
+		/// Users can log in using accounts that only the OAuth environment knows. The MCP servers accept them as well,
+		/// even if they were registered before the accounts became available. An account must not get access to the files
+		/// of a user with the same name.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_054_Files_Of_Account_With_Name_Of_User()
+		{
+			this.RegisterAccounts(new Account(TestUserName, this.users[TestUserName].Privileges));
+
+			await using McpConnection Connection = await Connect(FilesResource,
+				await Login(TestUserName + AccountDomain, AccountPassword, FilesToolsScope + " " + FilesResourcesScope), []);
+
+			Assert.IsEmpty(await GetResourceUris(Connection));
+
+			AssertMcpOperationSucceeded(await CallTool(Connection, "CreateTextFile", new Dictionary<string, object>()
+			{
+				{ "LocalFileName", "New.txt" },
+				{ "Content", "File of account" },
+				{ "AppendCrLf", false }
+			}));
+
+			string[] Uris = await GetResourceUris(Connection);
+			Assert.HasCount(1, Uris);
+			Assert.AreEqual("File of account", await ReadTextResource(Connection, Uris[0]));
+
+			Assert.AreEqual("File of account", File.ReadAllText(Path.Combine(this.fileStorageRoot, TestUserName + AccountDomain, "New.txt")));
+			Assert.IsFalse(File.Exists(Path.Combine(this.fileStorageRoot, TestUserName, "New.txt")));
+
+			await using McpConnection ConnectionOfUser = await this.Connect(FilesResource);
+
+			AssertToolIsAvailable(true, await ConnectionOfUser.CallAsync("tools/list", []));
+			Assert.HasCount(27, await GetResourceUris(ConnectionOfUser));
+		}
+
+		/// <summary>
+		/// Both users and accounts need privileges. If a privilege is missing, the client must be able to see the difference
+		/// from an invalid login.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_055_Missing_Privileges()
+		{
+			// Reference: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#error-handling
+
+			User User = new("NoPrivileges", TestPassword, []);
+			this.users[User.UserName] = User;
+
+			Account Account = new(User.UserName, []);
+			this.RegisterAccounts(Account);
+
+			foreach (IUserWithClaims Caller in new IUserWithClaims[] { User, Account })
+			{
+				await using McpConnection Connection = await Connect(FilesResource,
+					await Caller.CreateToken(this.jwtFactory, false), []);
+
+				AssertToolIsAvailable(false, await Connection.CallAsync("tools/list", []));
+
+				await AssertForbidden(Connection, "tools/call", new Dictionary<string, object>()
+				{
+					{ "name", "SearchFiles" },
+					{ "arguments", new Dictionary<string, object>() { { "Pattern", "*.*" } } }
+				});
+				await AssertForbidden(Connection, "resources/list", []);
+				await AssertForbidden(Connection, "resources/read", new Dictionary<string, object>()
+				{
+					{ "uri", BaseUrl + FilesResource }
+				});
+			}
+
+			Assert.AreEqual(HttpStatusCode.Unauthorized, await SendRequest("resources/list", [], null));
+		}
+
+		[TestMethod]
+		public async Task Test_056_Disabled_Accounts_Are_Rejected()
+		{
+			Account Account = new("Disabled", this.users[TestUserName].Privileges);
+			this.RegisterAccounts(Account);
+
+			await using McpConnection Connection = await Connect(FilesResource,
+				await Login("Disabled", AccountPassword, FilesToolsScope), []);
+
+			AssertToolIsAvailable(true, await Connection.CallAsync("tools/list", []));
+
+			Account.Enabled = false;
+
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("tools/list", []);
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Response.StatusCode, Response.Body);
+		}
+
+		[TestMethod]
+		public async Task Test_057_OAuth_User_Source()
+		{
+			OAuthUserSource Source = OAuthUserSource.Instance;
+
+			Assert.AreSame(this.users[TestUserName], await Source.TryGetUser(TestUserName));
+			Assert.IsNull(await Source.TryGetUser("Alice"));
+
+			Account Alice = new("Alice", ["P1"]);
+			Account Namesake = new(TestUserName, ["P1"]);
+			this.RegisterAccounts(Alice, Namesake);
+
+			OAuthUser User = (OAuthUser)await Source.TryGetUser("Alice" + AccountDomain);
+
+			Assert.AreSame(Alice, User.User);
+			Assert.AreEqual("Alice" + AccountDomain, User.UserName);
+			Assert.AreEqual("Alice" + AccountDomain, User.FederatedUserName);
+			Assert.AreEqual("Alice", User.FriendlyName);
+			Assert.AreEqual(AccountPassword, User.PasswordHash);
+			Assert.AreEqual(string.Empty, User.PasswordHashType);
+			Assert.IsTrue(User.HasPrivilege("P1"));
+			Assert.IsFalse(User.HasPrivilege("P2"));
+
+			// Tokens of accounts contain the address of the account. If a token contains the name of a user that has been
+			// removed, it does not belong to the account with the same name.
+
+			Assert.IsNull(await Source.TryGetUser("Alice"));
+
+			Assert.AreSame(this.users[TestUserName], await Source.TryGetUser(TestUserName));
+			Assert.AreSame(Namesake, ((OAuthUser)await Source.TryGetUser(TestUserName + AccountDomain)).User);
+			Assert.IsNull(await Source.TryGetUser("Bob" + AccountDomain));
+
+			Alice.Enabled = false;
+			Assert.IsNull(await Source.TryGetUser("Alice" + AccountDomain));
+
+			this.environment.Register((IUserSource)null);
+			Assert.IsNull(await Source.TryGetUser(TestUserName + AccountDomain));
+			Assert.AreSame(this.users[TestUserName], await Source.TryGetUser(TestUserName));
+		}
+
+		/// <summary>
+		/// Accounts can only be used with access tokens. Passwords sent directly to the server are only checked for users.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_058_Accounts_Need_Access_Tokens()
+		{
+			this.RegisterAccounts(new Account("Alice", this.users[TestUserName].Privileges));
+
+			AuthenticationHeaderValue Bearer = new("Bearer", await Login("Alice", AccountPassword, FilesToolsScope));
+
+			// The login is checked first. If it is accepted, the request is refused because there is no session.
+
+			Assert.AreEqual(HttpStatusCode.BadRequest, await SendRequest("resources/list", [], Bearer));
+			Assert.AreEqual(HttpStatusCode.BadRequest, await SendRequest("resources/list", [], Basic(TestUserName, TestPassword)));
+			Assert.AreEqual(HttpStatusCode.Unauthorized, await SendRequest("resources/list", [], Basic("Alice", AccountPassword)));
+			Assert.AreEqual(HttpStatusCode.Unauthorized, await SendRequest("resources/list", [],
+				Basic("Alice" + AccountDomain, AccountPassword)));
+		}
+
+		private static AuthenticationHeaderValue Basic(string UserName, string Password)
+		{
+			return new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.Latin1.GetBytes(UserName + ":" + Password)));
+		}
+
+		private static async Task<HttpStatusCode> SendRequest(string Method, Dictionary<string, object> Parameters,
+			AuthenticationHeaderValue Authorization)
+		{
+			using HttpClient Client = new();
+			using HttpRequestMessage Request = new(HttpMethod.Post, BaseUrl + FilesResource)
+			{
+				Content = new StringContent(JSON.Encode(new Dictionary<string, object>()
+				{
+					{ "jsonrpc", "2.0" },
+					{ "id", 1 },
+					{ "method", Method },
+					{ "params", Parameters }
+				}, false), Encoding.UTF8, "application/json")
+			};
+
+			Request.Headers.Authorization = Authorization;
+			Request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+			Request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+
+			using HttpResponseMessage Response = await Client.SendAsync(Request);
+
+			return Response.StatusCode;
+		}
+
+		private static async Task AssertForbidden(McpConnection Connection, string Method, Dictionary<string, object> Parameters)
+		{
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync(Method, Parameters);
+			Assert.AreEqual(HttpStatusCode.Forbidden, Response.StatusCode, Method + ": " + Response.Body);
+		}
+
+		private void RegisterAccounts(params Account[] Accounts)
+		{
+			this.environment.Register(new UsersAndAccounts(this, Accounts));
+		}
+
+		private static void AssertToolIsAvailable(bool Expected, Dictionary<string, object> ToolsListResult)
+		{
+			object[] Tools = RequiredArray(ToolsListResult, "tools");
+			Assert.AreEqual(Expected, Array.Exists(Tools, (Tool) => Required<string>(Tool, "name") == "SearchFiles"));
+		}
+
 		private Task<McpConnection> ConnectToInputServer()
 		{
 			this.server.Register(new TestInputMcpServer(InputResource, this.xmlSnifferSet));
@@ -1735,6 +1931,44 @@ namespace Waher.Networking.HTTP.Test
 			{
 				return Privilege != "Script." + typeof(Script.Functions.Strings.Evaluate).FullName &&
 					Privilege != "Script." + typeof(Script.Functions.Analytic.Exp).FullName;
+			}
+		}
+
+		/// <summary>
+		/// Account, whose name can be the same as the name of a user.
+		/// </summary>
+		private sealed class Account(string UserName, string[] Privileges) : IUserWithClaims
+		{
+			private readonly User user = new(UserName + AccountDomain, AccountPassword, Privileges);
+
+			public bool Enabled { get; set; } = true;
+			public string UserName { get; } = UserName;
+			public string FederatedUserName => this.user.UserName;
+			public string FriendlyName => this.UserName;
+			public string PasswordHash => this.user.PasswordHash;
+			public string PasswordHashType => this.user.PasswordHashType;
+			public bool HasPrivilege(string Privilege) => this.user.HasPrivilege(Privilege);
+
+			public Task<IEnumerable<KeyValuePair<string, object>>> CreateClaims(bool Encrypted)
+			{
+				return this.Enabled ? this.user.CreateClaims(Encrypted) : Task.FromResult<IEnumerable<KeyValuePair<string, object>>>(null);
+			}
+
+			public Task<string> CreateToken(JwtFactory Factory, bool Encrypted, params KeyValuePair<string, object>[] AdditionalClaims)
+			{
+				return this.Enabled ? this.user.CreateToken(Factory, Encrypted, AdditionalClaims) : Task.FromResult<string>(null);
+			}
+		}
+
+		/// <summary>
+		/// User source containing both users and accounts. Accounts are found using their names, or addresses.
+		/// </summary>
+		private sealed class UsersAndAccounts(IUserSource Users, Account[] Accounts) : IUserSource
+		{
+			public async Task<IUser> TryGetUser(string UserName)
+			{
+				return await Users.TryGetUser(UserName) ??
+					Array.Find(Accounts, (Account) => Account.UserName == UserName || Account.FederatedUserName == UserName);
 			}
 		}
 

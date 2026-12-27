@@ -268,16 +268,36 @@ namespace Waher.Networking.HTTP.JsonRpc
 			foreach (JsonRpcMethodInfo MethodInfo in Methods)
 				this.AddAuthenticationMechanisms(MethodInfo);
 
-			if (this.HasMetaDataResource)
-			{
-				string ResourceMetaData = this.metaDataResource!.GetResourceMetaDataUri(
-					this.hasDomain, this.domain, this.ResourceName);
+			this.authenticationSchemes = GetAuthenticationSchemes(!this.HasMetaDataResource ? null :
+				this.metaDataResource!.GetResourceMetaDataUri(this.hasDomain, this.domain, this.ResourceName));
+		}
 
-				this.authenticationSchemes = HttpModule.GetAuthenticationSchemes(
-					new Uri(ResourceMetaData));
+		/// <summary>
+		/// Gets the authentication schemes available to authenticate users.
+		///
+		/// Access tokens are accepted for all users that can log in using OAuth, also if they are not available in the default
+		/// user data source. The other schemes only accept users in the default user data source.
+		/// </summary>
+		/// <param name="ResourceMetaDataUri">Optional URI pointing to resource meta-data the client can read to understand
+		/// how it can authenticate itself to gain access.</param>
+		/// <returns>Array of authentication schemes.</returns>
+		internal static HttpAuthenticationScheme[] GetAuthenticationSchemes(string? ResourceMetaDataUri)
+		{
+			HttpAuthenticationScheme[] Schemes = string.IsNullOrEmpty(ResourceMetaDataUri) ?
+				HttpModule.GetAuthenticationSchemes() :
+				HttpModule.GetAuthenticationSchemes(new Uri(ResourceMetaDataUri));
+			int i, c = Schemes.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				if (Schemes[i] is JwtAuthentication Jwt)
+				{
+					Schemes[i] = new JwtAuthentication(Jwt.RequireEncryption, Jwt.MinStrength, Jwt.Realm,
+						OAuthUserSource.Instance, Jwt.Factory, Jwt.ResourceMetaData);
+				}
 			}
-			else
-				this.authenticationSchemes = HttpModule.GetAuthenticationSchemes();
+
+			return Schemes;
 		}
 
 		/// <summary>

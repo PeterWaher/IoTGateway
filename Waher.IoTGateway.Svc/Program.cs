@@ -312,16 +312,7 @@ namespace Waher.IoTGateway.Svc
 					case PlatformID.Win32Windows:
 					case PlatformID.Win32NT:
 					case PlatformID.WinCE:
-						try
-						{
-							Log.Register(new EventFilter("Windows Event Log Filter",
-								new Waher.Events.WindowsEventLog.WindowsEventLog("IoTGateway" + instanceName),
-								EventType.Notice));
-						}
-						catch (Exception ex)
-						{
-							Log.Exception(ex);
-						}
+						RegisterWindowsEventLog();
 						break;
 
 					default:
@@ -424,6 +415,23 @@ namespace Waher.IoTGateway.Svc
 			finally
 			{
 				ConsoleOut.Flush(true);
+			}
+		}
+
+		/// <summary>
+		/// Registers an event sink that logs important events to the Windows Event Log.
+		/// </summary>
+		internal static void RegisterWindowsEventLog()
+		{
+			try
+			{
+				Log.Register(new EventFilter("Windows Event Log Filter",
+					new Waher.Events.WindowsEventLog.WindowsEventLog("IoTGateway" + instanceName),
+					EventType.Notice));
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
 			}
 		}
 

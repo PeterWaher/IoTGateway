@@ -99,6 +99,7 @@ namespace Waher.Networking.HTTP
 		private long nrBytesTx = 0;
 		private long nrCalls = 0;
 #if !WINDOWS_UWP
+		private readonly object portsSynch = new object();
 		private int[] httpsPorts;
 		private int? upgradePort = null;
 #endif
@@ -296,10 +297,11 @@ namespace Waher.Networking.HTTP
 		{
 			try
 			{
+#if WINDOWS_UWP
 				int[] HttpPorts = this.httpPorts;
 				this.httpPorts = Array.Empty<int>();
+				this.failedPorts.Clear();
 
-#if WINDOWS_UWP
 				LinkedList<KeyValuePair<StreamSocketListener, Guid>> Listeners = this.listeners;
 				this.listeners = new LinkedList<KeyValuePair<StreamSocketListener, Guid>>();
 
@@ -317,25 +319,36 @@ namespace Waher.Networking.HTTP
 
 				await this.AddHttpPorts(HttpPorts, Listeners);
 #else
-				int[] HttpsPorts = this.httpsPorts;
-				this.httpsPorts = Array.Empty<int>();
-				LinkedList<KeyValuePair<TcpListener, bool>> Listeners = this.listeners;
-				this.listeners = new LinkedList<KeyValuePair<TcpListener, bool>>();
-
-				foreach (KeyValuePair<TcpListener, bool> P in Listeners)
+				lock (this.portsSynch)  // Changes can overlap, for instance when the computer wakes up from sleep.
 				{
-					try
-					{
-						P.Key.Stop();
-					}
-					catch (Exception ex)
-					{
-						Log.Exception(ex);
-					}
-				}
+					if (this.disposed)
+						return;
 
-				this.AddHttpPorts(HttpPorts, Listeners);
-				this.AddHttpsPorts(HttpsPorts, Listeners);
+					int[] HttpPorts = this.httpPorts;
+					this.httpPorts = Array.Empty<int>();
+
+					int[] HttpsPorts = this.httpsPorts;
+					this.httpsPorts = Array.Empty<int>();
+
+					LinkedList<KeyValuePair<TcpListener, bool>> Listeners = this.listeners;
+					this.listeners = new LinkedList<KeyValuePair<TcpListener, bool>>();
+					this.failedPorts.Clear();
+
+					foreach (KeyValuePair<TcpListener, bool> P in Listeners)
+					{
+						try
+						{
+							P.Key.Stop();
+						}
+						catch (Exception ex)
+						{
+							Log.Exception(ex);
+						}
+					}
+
+					this.AddHttpPorts(HttpPorts, Listeners);
+					this.AddHttpsPorts(HttpsPorts, Listeners);
+				}
 #endif
 				await this.OnNetworkChanged.Raise(this, EventArgs.Empty);
 			}
@@ -399,7 +412,10 @@ namespace Waher.Networking.HTTP
 		/// <param name="HttpPorts">HTTP ports</param>33
 		public void AddHttpPorts(params int[] HttpPorts)
 		{
-			this.AddHttpPorts(HttpPorts, null);
+			lock (this.portsSynch)
+			{
+				this.AddHttpPorts(HttpPorts, null);
+			}
 		}
 #endif
 
@@ -518,6 +534,11 @@ namespace Waher.Networking.HTTP
 
 										this.listeners.AddLast(new KeyValuePair<TcpListener, bool>(Listener, false));
 									}
+									catch (SocketException ex) when (this.adaptToNetworkChanges &&
+										ex.SocketErrorCode == SocketError.AddressNotAvailable)
+									{
+										// Address cannot be used yet, or any more. Ports are reopened when it becomes available.
+									}
 									catch (SocketException)
 									{
 										this.failedPorts[HttpPort] = true;
@@ -561,7 +582,10 @@ namespace Waher.Networking.HTTP
 		/// <param name="HttpsPorts">HTTP ports</param>
 		public void AddHttpsPorts(params int[] HttpsPorts)
 		{
-			this.AddHttpsPorts(HttpsPorts, null);
+			lock (this.portsSynch)
+			{
+				this.AddHttpsPorts(HttpsPorts, null);
+			}
 		}
 
 		private void AddHttpsPorts(int[] HttpsPorts, LinkedList<KeyValuePair<TcpListener, bool>> Listeners)
@@ -622,6 +646,11 @@ namespace Waher.Networking.HTTP
 										Task T = this.ListenForIncomingConnections(Listener, true, HttpsPort, ClientCertificates, TrustCertificates);
 
 										this.listeners.AddLast(new KeyValuePair<TcpListener, bool>(Listener, true));
+									}
+									catch (SocketException ex) when (this.adaptToNetworkChanges &&
+										ex.SocketErrorCode == SocketError.AddressNotAvailable)
+									{
+										// Address cannot be used yet, or any more. Ports are reopened when it becomes available.
 									}
 									catch (SocketException)
 									{
@@ -705,8 +734,13 @@ namespace Waher.Networking.HTTP
 					}
 				}
 #else
-				LinkedList<KeyValuePair<TcpListener, bool>> Listeners = this.listeners;
-				this.listeners = null;
+				LinkedList<KeyValuePair<TcpListener, bool>> Listeners;
+
+				lock (this.portsSynch)
+				{
+					Listeners = this.listeners;
+					this.listeners = null;
+				}
 
 				foreach (KeyValuePair<TcpListener, bool> Listener in Listeners)
 				{
@@ -829,12 +863,15 @@ namespace Waher.Networking.HTTP
 					}
 				}
 #else
-				if (!(this.listeners is null))
+				lock (this.portsSynch)
 				{
-					foreach (KeyValuePair<TcpListener, bool> P in this.listeners)
+					if (!(this.listeners is null))
 					{
-						if (P.Key.LocalEndpoint is IPEndPoint Endpoint)
-							Addresses[Endpoint.Address] = true;
+						foreach (KeyValuePair<TcpListener, bool> P in this.listeners)
+						{
+							if (P.Key.LocalEndpoint is IPEndPoint Endpoint)
+								Addresses[Endpoint.Address] = true;
+						}
 					}
 				}
 #endif
@@ -887,9 +924,9 @@ namespace Waher.Networking.HTTP
 		{
 			SortedDictionary<int, bool> Open = new SortedDictionary<int, bool>();
 
+#if WINDOWS_UWP
 			if (!(this.listeners is null))
 			{
-#if WINDOWS_UWP
 				foreach (KeyValuePair<StreamSocketListener, Guid> Listener in this.listeners)
 				{
 					if (Http)
@@ -898,20 +935,26 @@ namespace Waher.Networking.HTTP
 							Open[i] = true;
 					}
 				}
+			}
 #else
-				IPEndPoint IPEndPoint;
-
-				foreach (KeyValuePair<TcpListener, bool> Listener in this.listeners)
+			lock (this.portsSynch)
+			{
+				if (!(this.listeners is null))
 				{
-					if ((Listener.Value && Https) || ((!Listener.Value) && Http))
+					IPEndPoint IPEndPoint;
+
+					foreach (KeyValuePair<TcpListener, bool> Listener in this.listeners)
 					{
-						IPEndPoint = Listener.Key.LocalEndpoint as IPEndPoint;
-						if (!(IPEndPoint is null) && !this.failedPorts.ContainsKey(IPEndPoint.Port))
-							Open[IPEndPoint.Port] = true;
+						if ((Listener.Value && Https) || ((!Listener.Value) && Http))
+						{
+							IPEndPoint = Listener.Key.LocalEndpoint as IPEndPoint;
+							if (!(IPEndPoint is null) && !this.failedPorts.ContainsKey(IPEndPoint.Port))
+								Open[IPEndPoint.Port] = true;
+						}
 					}
 				}
-#endif
 			}
+#endif
 
 			int[] Result = new int[Open.Count];
 			Open.Keys.CopyTo(Result, 0);
@@ -933,25 +976,28 @@ namespace Waher.Networking.HTTP
 				int? Result = null;
 				int Port;
 
-				if (!(this.listeners is null))
+				lock (this.portsSynch)
 				{
-					IPEndPoint IPEndPoint;
-
-					foreach (KeyValuePair<TcpListener, bool> Listener in this.listeners)
+					if (!(this.listeners is null))
 					{
-						if (Listener.Value)
+						IPEndPoint IPEndPoint;
+
+						foreach (KeyValuePair<TcpListener, bool> Listener in this.listeners)
 						{
-							IPEndPoint = Listener.Key.LocalEndpoint as IPEndPoint;
-							if (!(IPEndPoint is null) && !this.failedPorts.ContainsKey(Port = IPEndPoint.Port))
+							if (Listener.Value)
 							{
-								if (Port == DefaultHttpsPort || !Result.HasValue)
-									Result = Port;
+								IPEndPoint = Listener.Key.LocalEndpoint as IPEndPoint;
+								if (!(IPEndPoint is null) && !this.failedPorts.ContainsKey(Port = IPEndPoint.Port))
+								{
+									if (Port == DefaultHttpsPort || !Result.HasValue)
+										Result = Port;
+								}
 							}
 						}
 					}
-				}
 
-				this.upgradePort = Result;
+					this.upgradePort = Result;
+				}
 
 				return Result;
 			}
@@ -1222,6 +1268,8 @@ namespace Waher.Networking.HTTP
 		{
 			try
 			{
+				await Task.Yield(); // Connections must not be processed by the thread opening the ports.
+
 				while (!this.disposed && !NetworkingModule.Stopping)
 				{
 					try
@@ -1239,17 +1287,20 @@ namespace Waher.Networking.HTTP
 						}
 						catch (InvalidOperationException)
 						{
-							LinkedListNode<KeyValuePair<TcpListener, bool>> Node = this.listeners?.First;
-
-							while (!(Node is null))
+							lock (this.portsSynch)
 							{
-								if (Node.Value.Key == Listener)
-								{
-									this.listeners.Remove(Node);
-									break;
-								}
+								LinkedListNode<KeyValuePair<TcpListener, bool>> Node = this.listeners?.First;
 
-								Node = Node.Next;
+								while (!(Node is null))
+								{
+									if (Node.Value.Key == Listener)
+									{
+										this.listeners.Remove(Node);
+										break;
+									}
+
+									Node = Node.Next;
+								}
 							}
 
 							return;
@@ -1293,17 +1344,20 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception ex)
 					{
-						if (this.disposed || this.listeners is null)
-							break;
-
 						bool Found = false;
 
-						foreach (KeyValuePair<TcpListener, bool> P in this.listeners)
+						lock (this.portsSynch)
 						{
-							if (P.Key == Listener)
-							{
-								Found = true;
+							if (this.disposed || this.listeners is null)
 								break;
+
+							foreach (KeyValuePair<TcpListener, bool> P in this.listeners)
+							{
+								if (P.Key == Listener)
+								{
+									Found = true;
+									break;
+								}
 							}
 						}
 

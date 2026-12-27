@@ -328,6 +328,9 @@ namespace Waher.IoTGateway
 			try
 			{
 				stopped = false;
+				NetworkingModule.PrepareStart();
+				ports.Clear();
+
 				consoleOutput = ConsoleOutput;
 				loopbackIntefaceAvailable = LoopbackIntefaceAvailable;
 
@@ -1221,7 +1224,7 @@ namespace Waher.IoTGateway
 							new KeyValuePair<string, object>("RunsInContainer", RunsInContainer));
 					}
 
-					webServer = new HttpServer(GetConfigPorts("HTTP"), null, null)
+					webServer = new HttpServer(GetConfigPorts("HTTP"), null, null, true)
 					{
 						ResourceOverride = "/Starting.md",
 						ResourceOverrideFilter = "(?<!Login)[.]md(\\?[.]*)?$",
@@ -1406,7 +1409,7 @@ namespace Waher.IoTGateway
 							ClientCertificates, TrustClientCertificates, PortSpecificMTlsSettings, true);
 					}
 					else
-						webServer = new HttpServer(GetConfigPorts("HTTP"), null, null);
+						webServer = new HttpServer(GetConfigPorts("HTTP"), null, null, true);
 
 					webServer.Register("/Starting.md", StartingMd);
 					webServer.ResourceOverride = "/Starting.md";
@@ -1894,9 +1897,10 @@ namespace Waher.IoTGateway
 				if (HasDomain)
 					Types.SetModuleParameter("Domain", Domain.Value);
 
+				concentratorServer.SensorServer.AssignAuthority += SensorServer_AssignAuthority;
+
 				if (FirstStart)
 				{
-					concentratorServer.SensorServer.AssignAuthority += SensorServer_AssignAuthority;
 					MeteringTopology.OnNewMomentaryValues += NewMomentaryValues;
 					ProvisionedMeteringNode.QrCodeUrlRequested += ProvisionedMeteringNode_QrCodeUrlRequested;
 				}

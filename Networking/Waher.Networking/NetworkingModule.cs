@@ -20,8 +20,19 @@ namespace Waher.Networking
 		/// </summary>
 		public Task Start()
 		{
+			PrepareStart();
 			running = true;
+
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Permits communication, also if the module has been stopped earlier in the same process. Must be called before clients
+		/// and servers are created, if they are created before the modules are started.
+		/// </summary>
+		public static void PrepareStart()
+		{
+			stopping = false;
 		}
 
 		/// <summary>

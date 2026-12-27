@@ -26,7 +26,6 @@ namespace Waher.IoTGateway.Svc
 	/// </summary>
 	public class GatewayService : ServiceBase
 	{
-		private bool autoPaused = false;
 		private bool starting = false;
 
 		/// <summary>
@@ -51,6 +50,11 @@ namespace Waher.IoTGateway.Svc
 
 		/// <inheritdoc/>
 		protected override void OnStart(string[] args)
+		{
+			this.StartGateway();
+		}
+
+		private void StartGateway()
 		{
 			try
 			{
@@ -150,45 +154,8 @@ namespace Waher.IoTGateway.Svc
 		/// <inheritdoc/>
 		protected override void OnContinue()
 		{
-			try
-			{
-				bool Started;
-
-				if (this.starting)
-					Started = false;
-				else
-				{
-					using PendingTimer Timer = new(this);
-
-					Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
-
-					Gateway.GetDatabaseProvider += Program.GetDatabase;
-					Gateway.RegistrationSuccessful += Program.RegistrationSuccessful;
-					Gateway.OnTerminate += this.TerminateService;
-
-					this.starting = true;
-					try
-					{
-						Started = Gateway.Start(false, true, Program.InstanceName).Result;
-					}
-					finally
-					{
-						this.starting = false;
-					}
-				}
-
-				if (!Started)
-				{
-					Log.Alert("Gateway being started in another process.");
-					ThreadPool.QueueUserWorkItem(_ => this.Stop());
-					return;
-				}
-			}
-			catch (Exception ex)
-			{
-				this.ExitCode = 1;
-				Log.Alert(ex);
-			}
+			Program.RegisterWindowsEventLog();  // All event sinks were removed when the service was paused.
+			this.StartGateway();
 		}
 
 		/// <inheritdoc/>
@@ -207,27 +174,19 @@ namespace Waher.IoTGateway.Svc
 
 					case PowerBroadcastStatus.ResumeAutomatic:
 					case PowerBroadcastStatus.ResumeCritical:
-					case PowerBroadcastStatus.ResumeSuspend:
-						if (this.autoPaused)
-						{
-							this.autoPaused = false;
-
-							if (this.starting)
-								Log.Warning("Gateway is in the process of starting, called from another source.");
-							else
-							{
-								Log.Notice("Resuming service.");
-								this.OnContinue();
-							}
-						}
+						Log.Notice("Computer has woken up. Service continues.");
 						break;
 
 					case PowerBroadcastStatus.Suspend:
-						this.autoPaused = true;
-						Log.Notice("Suspending service.");
-						this.OnStop();
+						// The gateway is not stopped. It continues where it was when the computer wakes up, the same way as
+						// after modern standby, which services are not informed about. Clients and servers discover
+						// themselves if connections were lost, or if the network has changed.
+
+						Log.Notice("Computer is going to sleep.");
+						Flush();
 						break;
 
+					case PowerBroadcastStatus.ResumeSuspend:        // Follows ResumeAutomatic, when a user is present.
 					case PowerBroadcastStatus.QuerySuspendFailed:
 					default:
 						break;

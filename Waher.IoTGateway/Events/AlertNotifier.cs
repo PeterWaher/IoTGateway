@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Content.Emoji;
 using Waher.Content.Markdown;
@@ -13,6 +14,9 @@ namespace Waher.IoTGateway.Events
 	/// </summary>
 	public class AlertNotifier : EventSink
 	{
+		// Beginning of control characters, as encoded by Log.EncodeControlCharacters. In Markdown, they would be HTML elements, and not visible.
+		private static readonly Regex encodedControlCharacter = new Regex(@"<(?=(NUL|SOH|STX|ETX|EOT|ENQ|ACK|BEL|BS|VT|FF|SO|SI|DLE|DC[1-4]|NAK|SYN|ETB|CAN|EM|SUB|ESC|FS|GS|RS|US|DEL|U\+[0-9A-F]{4})>)", RegexOptions.Compiled);
+
 		/// <summary>
 		/// Event sink that forwards events as notification messages to administrators.
 		/// </summary>
@@ -37,7 +41,7 @@ namespace Waher.IoTGateway.Events
 				Markdown.AppendLine();
 			}
 
-			Markdown.AppendLine(Event.Message);
+			Markdown.AppendLine(encodedControlCharacter.Replace(Event.Message, "\\<"));
 
 			Markdown.AppendLine();
 			Markdown.AppendLine("| Information ||");

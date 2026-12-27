@@ -278,7 +278,23 @@ namespace Waher.Persistence.FullTextSearch
 		}
 
 		/// <summary>
-		/// Reindexes the full-text-search index for a database collection.
+		/// If a reindexation is underway, or is waiting to start. Searches may give incomplete results until it is completed.
+		/// </summary>
+		public static bool ReindexationOngoing => FullTextSearchModule.ReindexationOngoing;
+
+		internal static Task RaiseReindexationOngoingChanged(object Sender, ReindexationEventArgs e)
+		{
+			return ReindexationOngoingChanged.Raise(Sender, e);
+		}
+
+		/// <summary>
+		/// Event raised when <see cref="ReindexationOngoing"/> has changed.
+		/// </summary>
+		public static event EventHandlerAsync<ReindexationEventArgs> ReindexationOngoingChanged;
+
+		/// <summary>
+		/// Reindexes the full-text-search index for a database collection. Objects can be searched for, added, updated and deleted at the same
+		/// time. If interrupted, all collections are reindexed the next time the module is started.
 		/// </summary>
 		/// <param name="IndexCollectionName">Index Collection</param>
 		/// <returns>Number of objects reindexed.</returns>
@@ -288,7 +304,10 @@ namespace Waher.Persistence.FullTextSearch
 		}
 
 		/// <summary>
-		/// Reindexes all full-text-search collections available, including collections of indexed files.
+		/// Reindexes all full-text-search collections available, including collections of indexed files. Objects can be searched for, added,
+		/// updated and deleted at the same time. If interrupted, all collections are reindexed the next time the module is started.
+		/// 
+		/// The event <see cref="ObjectRemovedFromIndex"/> is not raised for the objects in the indices, when they are cleared.
 		/// </summary>
 		/// <returns>Number of objects reindexed.</returns>
 		public static Task<long> ReindexCollections()

@@ -52,7 +52,23 @@ var keywords = Search.ParseKeywords("temperature sensor");
 
 ## Reindexing
 
-The first time the module starts with a new major or minor version of the library, it reindexes all collections before the start completes. This may take some time. An event is logged when it is done. Collections are not reindexed if only the release number has changed, for example from 1.3.4 to 1.3.5. Call `Search.ReindexCollections` to reindex all collections at any other time, or `Search.ReindexCollection` to reindex the collections of a specific index.
+The first time the module starts with a new major or minor version of the library, it reindexes all collections. Collections are not reindexed if only the release number has changed, for example from 1.3.4 to 1.3.5. Call `Search.ReindexCollections` to reindex all collections at any other time, or `Search.ReindexCollection` to reindex the collections of a specific index.
+
+Reindexing may take some time. It is done in the background, and does not delay the start of the module. Objects can be searched for, added, updated and deleted at the same time, as indices are only locked for short periods of time. Searches may give incomplete results until the reindexation is completed. Events are logged when the reindexation of a new version starts and ends. If a reindexation is interrupted, for instance if the module is stopped, all collections are reindexed the next time the module starts.
+
+`Search.ReindexationOngoing` shows if a reindexation is underway. The event `Search.ReindexationOngoingChanged` is raised when it starts and when it ends:
+
+```csharp
+Search.ReindexationOngoingChanged += (Sender, e) =>
+{
+	if (e.Ongoing)
+		Console.Out.WriteLine("Searches may give incomplete results.");
+	else if (e.Completed)
+		Console.Out.WriteLine("Reindexation completed.");
+
+	return Task.CompletedTask;
+};
+```
 
 ## Documentation and feedback
 

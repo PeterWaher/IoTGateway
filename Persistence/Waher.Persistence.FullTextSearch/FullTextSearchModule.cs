@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Events;
@@ -30,11 +30,20 @@ namespace Waher.Persistence.FullTextSearch
 	[ModuleDependency(typeof(DatabaseModule))]
 	public class FullTextSearchModule : IModule
 	{
-		// Indices are updated one at a time: updateSynchObj is locked before synchObj, and is kept locked while an index is being rebuilt.
-		// Searches only lock synchObj, and can be made while an index is being rebuilt.
+		// Locks are taken in the following order:
+		//
+		// reindexSynchObj: Locked while indices are being rebuilt. Only one reindexation is made at a time.
+		// updateSynchObj: Locked while an index is being updated, and while indices are being cleared.
+		// synchObj: Protects the information below, and the contents of indices. Reindexations only lock it for short periods of time.
+		//
+		// Searches only lock synchObj, and do not have to wait for the others.
 
+		private static readonly MultiReadSingleWriteObject reindexSynchObj = new MultiReadSingleWriteObject(typeof(FullTextSearchModule), false);
 		private static readonly MultiReadSingleWriteObject updateSynchObj = new MultiReadSingleWriteObject(typeof(FullTextSearchModule), false);
 		private static readonly MultiReadSingleWriteObject synchObj = new MultiReadSingleWriteObject(typeof(FullTextSearchModule), false);
+		private static readonly LinkedList<ReindexationEventArgs> reindexationEvents = new LinkedList<ReindexationEventArgs>();
+		private static readonly Version currentVersion = typeof(FullTextSearchModule).Assembly.GetName().Version;
+		private static readonly string versionKey = typeof(FullTextSearchModule).FullName;
 		private static Cache<string, QueryRecord> queryCache;
 		private static Dictionary<string, bool> stopWords = new Dictionary<string, bool>();
 		private static IPersistentDictionary collectionInformation;
@@ -43,6 +52,15 @@ namespace Waher.Persistence.FullTextSearch
 		private static Dictionary<Type, TypeInformation> types;
 		private static FullTextSearchModule instance = null;
 		private static Reindexation reindexation = null;
+		private static int nrReindexations = 0;
+		private static bool allReindexationsCompleted = true;
+		private static bool raisingReindexationEvents = false;
+		private static bool completeExceptWaiting = false;      // If only indices waiting to be rebuilt are incomplete.
+
+		private const string ReferenceCollection = "FullTextSearchObjects";
+		private const string FileCollection = "FullTextSearchFiles";
+		private const string CounterPrefix = " C(";
+		private const int DeleteSize = 25;      // Number of references to delete at a time.
 
 		/// <summary>
 		/// Full-text search module, controlling the life-cycle of the full-text-search engine.
@@ -75,47 +93,67 @@ namespace Waher.Persistence.FullTextSearch
 		}
 
 		/// <summary>
-		/// Reindexes all collections, if they were last reindexed by another major or minor version of the library.
+		/// Starts to reindex all collections in the background, if they were last reindexed by another major or minor version of the library,
+		/// or if the last reindexation was not completed.
+		///
 		/// Collections are not reindexed if only the release number has changed. Changes that require existing indices to be rebuilt
 		/// must therefore be released with a new major or minor version number.
 		/// </summary>
 		private async Task CheckVersion()
 		{
-			string Key = typeof(FullTextSearchModule).FullName;
-
 			try
 			{
-				Version CurrentVersion = typeof(FullTextSearchModule).Assembly.GetName().Version;
-				string Version = CurrentVersion.ToString();
-				string PreviousVersion = await RuntimeSettings.GetAsync(Key, string.Empty);
+				string PreviousVersion = await RuntimeSettings.GetAsync(versionKey, string.Empty);
 
-				if (System.Version.TryParse(PreviousVersion, out Version Previous) &&
-					Previous.Major == CurrentVersion.Major &&
-					Previous.Minor == CurrentVersion.Minor)
-				{
+				if (IsCurrentVersion(PreviousVersion))
 					return;
-				}
 
-				Log.Informational("Reindexing all full-text-search collections, as the major or minor version of the library has changed. This may take some time.", Key,
-					new KeyValuePair<string, object>("Version", Version),
-					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion));
+				BeginReindexation();    // Others can see that a reindexation is underway, as soon as the module has been started.
 
-				long NrObjects = await ReindexCollections();
-
-				if (instance != this)
-					return;     // Module has been stopped. Collections will be reindexed the next time it is started.
-
-				Log.Notice("All full-text-search collections have been reindexed.", Key,
-					new KeyValuePair<string, object>("Version", Version),
-					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion),
-					new KeyValuePair<string, object>("NrObjects", NrObjects));
-
-				await RuntimeSettings.SetAsync(Key, Version);
+				_ = Task.Run(() => this.ReindexInBackground(PreviousVersion));
 			}
 			catch (Exception ex)
 			{
-				if (instance == this)
-					Log.Exception(ex, Key);
+				Log.Exception(ex, versionKey);
+			}
+		}
+
+		/// <summary>
+		/// Checks if a version is the current version of the library, not considering its release number.
+		/// </summary>
+		/// <param name="Version">String representation of version.</param>
+		/// <returns>If the major and minor version numbers are the same.</returns>
+		private static bool IsCurrentVersion(string Version)
+		{
+			return System.Version.TryParse(Version, out Version Parsed) &&
+				Parsed.Major == currentVersion.Major &&
+				Parsed.Minor == currentVersion.Minor;
+		}
+
+		/// <summary>
+		/// Reindexes all collections. <see cref="BeginReindexation"/> must have been called.
+		/// </summary>
+		/// <param name="PreviousVersion">Version of the library that last reindexed all collections.</param>
+		private async Task ReindexInBackground(string PreviousVersion)
+		{
+			try
+			{
+				Log.Informational("Reindexing all full-text-search collections. This may take some time. Searches may give incomplete results until it is completed.",
+					versionKey,
+					new KeyValuePair<string, object>("Version", currentVersion.ToString()),
+					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion));
+
+				long NrObjects = await ReindexRegistered(null);
+
+				Log.Notice("All full-text-search collections have been reindexed.", versionKey,
+					new KeyValuePair<string, object>("Version", currentVersion.ToString()),
+					new KeyValuePair<string, object>("PreviousVersion", PreviousVersion),
+					new KeyValuePair<string, object>("NrObjects", NrObjects));
+			}
+			catch (Exception ex)
+			{
+				if (instance == this)   // If the module has been stopped, collections are reindexed the next time it is started.
+					Log.Exception(ex, versionKey);
 			}
 		}
 
@@ -133,6 +171,7 @@ namespace Waher.Persistence.FullTextSearch
 
 			// TODO: Wait for current objects to be finished.
 
+			await updateSynchObj.BeginWrite();
 			await synchObj.BeginWrite();
 			try
 			{
@@ -158,25 +197,41 @@ namespace Waher.Persistence.FullTextSearch
 				types = null;
 
 				reindexation = null;
+				completeExceptWaiting = false;
 			}
 			finally
 			{
 				instance = null;
-				await synchObj.EndWrite();
+				await EndUpdate();
 			}
+
+			// An ongoing reindexation ends as soon as it notices that the module has been stopped. If it is waiting for something else, it will
+			// end later, without changing anything.
+
+			if (await reindexSynchObj.TryBeginWrite(2000))
+				await reindexSynchObj.EndWrite();
 		}
 
 		private void Database_ObjectInserted(object Sender, ObjectEventArgs e)
 		{
-			Task.Run(() => this.ObjectInserted(e));
+			if (!(e.Object is ObjectReference))     // References to indexed objects are not indexed.
+				Task.Run(() => this.ObjectInserted(e));
 		}
 
 		private async Task ObjectInserted(ObjectEventArgs e)
 		{
 			try
 			{
-				ObjectReference Ref = await CreateReference(e.Object);
-				if (Ref is null || Ref.Tokens.Length == 0)
+				Tuple<CollectionInformation, TypeInformation, GenericObject> P = await Prepare(e.Object);
+				if (P is null)
+					return;
+
+				ObjectReference Ref = await CreateReference(e.Object, P);
+				if (Ref is null)
+					return;
+
+				Ref.Tokens = await GetTokens(e.Object, P);
+				if (Ref.Tokens.Length == 0)
 					return;
 
 				if (!await BeginUpdate())
@@ -184,8 +239,14 @@ namespace Waher.Persistence.FullTextSearch
 
 				try
 				{
-					if (!await AddObjectLocked(Ref))
+					reindexation?.ObjectChangedLocked(Ref.Collection, Ref.ObjectInstanceId);
+
+					// The object has already been added to its index, if the collection was reindexed after the object was inserted.
+
+					if (!(await FindReference(Ref.Collection, Ref.ObjectInstanceId) is null))
 						return;
+
+					await AddObjectLocked(Ref);
 				}
 				finally
 				{
@@ -204,7 +265,6 @@ namespace Waher.Persistence.FullTextSearch
 
 		/// <summary>
 		/// Waits for access to update indices. If given, <see cref="EndUpdate"/> must be called when done.
-		/// If an index is being rebuilt, access is given when it is complete.
 		/// </summary>
 		/// <returns>If access was given. Access is not given if the module has been stopped.</returns>
 		private static async Task<bool> BeginUpdate()
@@ -230,63 +290,68 @@ namespace Waher.Persistence.FullTextSearch
 		}
 
 		/// <summary>
-		/// Creates a reference to an object, without adding it to an index.
+		/// Creates a reference to an object, without tokens, and without adding it to an index.
 		/// </summary>
 		/// <param name="Object">Object</param>
+		/// <param name="Preparation">Information about the object, from <see cref="Prepare"/>.</param>
 		/// <returns>Reference to object, or null if the object is not to be indexed.</returns>
-		private static async Task<ObjectReference> CreateReference(object Object)
+		private static async Task<ObjectReference> CreateReference(object Object,
+			Tuple<CollectionInformation, TypeInformation, GenericObject> Preparation)
 		{
-			Tuple<CollectionInformation, TypeInformation, GenericObject> P = await Prepare(Object);
-			if (P is null)
-				return null;
-
 			object ObjectId = await Database.TryGetObjectId(Object);
 			if (ObjectId is null)
 				return null;
 
-			CollectionInformation CollectionInfo = P.Item1;
-			TypeInformation TypeInfo = P.Item2;
-			GenericObject GenObj = P.Item3;
-			TokenCount[] Tokens;
+			CollectionInformation CollectionInfo = Preparation.Item1;
 			string IndexName;
 
-			if (GenObj is null)
-			{
-				IndexName = TypeInfo.GetIndexCollection(Object);
-				Tokens = await TypeInfo.Tokenize(Object, CollectionInfo.Properties);
-			}
+			if (Preparation.Item3 is null)
+				IndexName = Preparation.Item2.GetIndexCollection(Object);
 			else
-			{
 				IndexName = CollectionInfo.IndexCollectionName;
-				Tokens = await Tokenize(GenObj, CollectionInfo.Properties);
-			}
+
+			if (string.IsNullOrEmpty(IndexName))
+				return null;
 
 			return new ObjectReference()
 			{
 				IndexCollection = IndexName,
 				Collection = CollectionInfo.CollectionName,
 				ObjectInstanceId = ObjectId,
-				Tokens = Tokens ?? Array.Empty<TokenCount>(),
 				Indexed = DateTime.UtcNow
 			};
 		}
 
 		/// <summary>
-		/// Adds an object to its index, if it is not already there. It can be, if the index was rebuilt after the object was inserted.
+		/// Gets the tokens in an object.
+		/// </summary>
+		/// <param name="Object">Object</param>
+		/// <param name="Preparation">Information about the object, from <see cref="Prepare"/>.</param>
+		/// <returns>Tokens</returns>
+		private static async Task<TokenCount[]> GetTokens(object Object,
+			Tuple<CollectionInformation, TypeInformation, GenericObject> Preparation)
+		{
+			PropertyDefinition[] Properties = Preparation.Item1.Properties;
+			TokenCount[] Tokens;
+
+			if (Preparation.Item3 is null)
+				Tokens = await Preparation.Item2.Tokenize(Object, Properties);
+			else
+				Tokens = await Tokenize(Preparation.Item3, Properties);
+
+			return Tokens ?? Array.Empty<TokenCount>();
+		}
+
+		/// <summary>
+		/// Adds an object to its index. The object must not have been added already.
 		/// </summary>
 		/// <param name="Ref">Reference to object.</param>
-		/// <returns>If the object was added.</returns>
-		private static async Task<bool> AddObjectLocked(ObjectReference Ref)
+		private static async Task AddObjectLocked(ObjectReference Ref)
 		{
-			if (!(await FindReference(Ref.Collection, Ref.ObjectInstanceId) is null))
-				return false;
-
 			Ref.Index = await GetNextIndexNrLocked(Ref.IndexCollection);
 
 			await AddTokensToIndexLocked(Ref);
 			await Database.Insert(Ref);
-
-			return true;
 		}
 
 		/// <summary>
@@ -323,27 +388,70 @@ namespace Waher.Persistence.FullTextSearch
 
 			foreach (TokenCount Token in Ref.Tokens)
 			{
-				KeyValuePair<bool, object> P = await Index.TryGetValueAsync(Token.Token);
+				TokenReferences References = await GetNewestBlockLocked(Index, Ref.IndexCollection, Token.Token) ?? CreateBlock();
 
-				if (!P.Key || !(P.Value is TokenReferences References))
-					References = CreateBlock();
-				else if (References.ObjectReferences.Length >= TokenReferences.MaxReferences)
-				{
-					// Indices made by earlier versions can contain blocks that have not been accounted for. They must not be overwritten.
-
-					do
-					{
-						References.LastBlock++;
-					}
-					while (await Index.ContainsKeyAsync(Token.Token + " " + References.LastBlock.ToString()));
-
-					await SaveBlockLocked(Index, Ref.IndexCollection, Token.Token + " " + References.LastBlock.ToString(), MoveReferences(References));
-				}
-
+				await MakeRoomLocked(Index, Ref.IndexCollection, Token.Token, References, 1);
 				AddReference(References, Ref, Token, TP);
 
 				await SaveBlockLocked(Index, Ref.IndexCollection, Token.Token, References);
 			}
+		}
+
+		/// <summary>
+		/// Gets the newest block of references to objects containing a token. During a reindexation, it can be newer than the one in the database.
+		/// </summary>
+		/// <param name="Index">Index</param>
+		/// <param name="IndexCollection">Name of index.</param>
+		/// <param name="Token">Token</param>
+		/// <returns>Newest block, or null if there are no references.</returns>
+		private static async Task<TokenReferences> GetNewestBlockLocked(IPersistentDictionary Index, string IndexCollection, string Token)
+		{
+			if (!(reindexation is null))
+			{
+				TokenReferences Block = await reindexation.TryGetBlockLocked(IndexCollection, Token);
+				if (!(Block is null))
+					return Block;
+			}
+
+			// The database can treat tokens as equal, even if they contain different characters. If so, it returns the block, but says that the
+			// token was not found. As saving a block replaces the one the database returns, such tokens must share the same blocks.
+
+			KeyValuePair<bool, object> P = await Index.TryGetValueAsync(Token);
+
+			return P.Value as TokenReferences;
+		}
+
+		/// <summary>
+		/// Makes room for references in the newest block of a token. If there is no room, the references in it are moved to a block of their own.
+		/// </summary>
+		/// <param name="Index">Index</param>
+		/// <param name="IndexCollection">Name of index.</param>
+		/// <param name="Token">Token</param>
+		/// <param name="NewestBlock">Newest block of the token. It must be saved afterwards.</param>
+		/// <param name="NrReferences">Number of references to make room for.</param>
+		/// <returns>If references were moved.</returns>
+		private static async Task<bool> MakeRoomLocked(IPersistentDictionary Index, string IndexCollection, string Token,
+			TokenReferences NewestBlock, int NrReferences)
+		{
+			int c = NewestBlock.ObjectReferences.Length;
+
+			if (c == 0 || c + NrReferences <= TokenReferences.MaxReferences)
+				return false;
+
+			string Key;
+
+			// Indices made by earlier versions can contain blocks that have not been accounted for. They must not be overwritten.
+
+			do
+			{
+				NewestBlock.LastBlock++;
+				Key = Token + " " + NewestBlock.LastBlock.ToString();
+			}
+			while (await Index.ContainsKeyAsync(Key));
+
+			await SaveBlockLocked(Index, IndexCollection, Key, MoveReferences(NewestBlock));
+
+			return true;
 		}
 
 		/// <summary>
@@ -439,14 +547,14 @@ namespace Waher.Persistence.FullTextSearch
 			if (collectionInformation is null)
 				throw new ObjectDisposedException(nameof(FullTextSearchModule));
 
-			KeyValuePair<bool, object> P = await collectionInformation.TryGetValueAsync(" C(" + IndexedCollection + ")");
+			KeyValuePair<bool, object> P = await collectionInformation.TryGetValueAsync(CounterPrefix + IndexedCollection + ")");
 
 			return P.Key && P.Value is ulong Nr ? Nr : 0;
 		}
 
 		private static Task SetLastIndexNrLocked(string IndexedCollection, ulong Nr)
 		{
-			return collectionInformation.AddAsync(" C(" + IndexedCollection + ")", Nr, true);
+			return collectionInformation.AddAsync(CounterPrefix + IndexedCollection + ")", Nr, true);
 		}
 
 		private static Task<CollectionInformation> GetCollectionInfoLocked(string CollectionName, bool CreateIfNotExists)
@@ -1238,7 +1346,8 @@ namespace Waher.Persistence.FullTextSearch
 
 		private void Database_ObjectDeleted(object Sender, ObjectEventArgs e)
 		{
-			Task.Run(() => this.ObjectDeleted(e));
+			if (!(e.Object is ObjectReference))
+				Task.Run(() => this.ObjectDeleted(e));
 		}
 
 		private async Task ObjectDeleted(ObjectEventArgs e)
@@ -1260,6 +1369,8 @@ namespace Waher.Persistence.FullTextSearch
 
 				try
 				{
+					reindexation?.ObjectChangedLocked(P.Item1.CollectionName, ObjectId);
+
 					Ref = await FindReference(P.Item1.CollectionName, ObjectId);
 					if (Ref is null)
 						return;
@@ -1291,14 +1402,14 @@ namespace Waher.Persistence.FullTextSearch
 				string Key = Token.Token + " " + Token.Block.ToString();
 				KeyValuePair<bool, object> P = await Index.TryGetValueAsync(Key);
 
-				if (!P.Key)
+				if (!(P.Value is TokenReferences References))
 				{
-					Key = Token.Token;	// Newest block.
-					P = await Index.TryGetValueAsync(Key);
-				}
+					Key = Token.Token;
+					References = await GetNewestBlockLocked(Index, Ref.IndexCollection, Key);
 
-				if (!P.Key || !(P.Value is TokenReferences References))
-					continue;
+					if (References is null)
+						continue;
+				}
 
 				int i = Array.IndexOf(References.ObjectReferences, Ref.Index);
 				if (i < 0)
@@ -1334,13 +1445,14 @@ namespace Waher.Persistence.FullTextSearch
 				References.Counts = NewCounts;
 				References.Timestamps = NewTimestamps;
 
-				await Index.AddAsync(Key, References, true);
+				await SaveBlockLocked(Index, Ref.IndexCollection, Key, References);
 			}
 		}
 
 		private void Database_ObjectUpdated(object Sender, ObjectEventArgs e)
 		{
-			Task.Run(() => ProcessObjectUpdate(e.Object));
+			if (!(e.Object is ObjectReference))
+				Task.Run(() => ProcessObjectUpdate(e.Object));
 		}
 
 		/// <summary>
@@ -1359,16 +1471,8 @@ namespace Waher.Persistence.FullTextSearch
 				if (ObjectId is null)
 					return;
 
-				CollectionInformation CollectionInfo = P.Item1;
-				TypeInformation TypeInfo = P.Item2;
-				GenericObject GenObj = P.Item3;
-				TokenCount[] Tokens;
-
-				if (GenObj is null)
-					Tokens = await TypeInfo.Tokenize(Object, CollectionInfo.Properties);
-				else
-					Tokens = await Tokenize(GenObj, CollectionInfo.Properties) ?? Array.Empty<TokenCount>();
-
+				string CollectionName = P.Item1.CollectionName;
+				TokenCount[] Tokens = await GetTokens(Object, P);
 				ObjectReference Ref;
 				bool Added = false;
 
@@ -1377,45 +1481,32 @@ namespace Waher.Persistence.FullTextSearch
 
 				try
 				{
+					reindexation?.ObjectChangedLocked(CollectionName, ObjectId);
+
 					// Loaded in the lock, as the index might not have been updated yet, if the object was recently updated.
 
-					Ref = await FindReference(CollectionInfo.CollectionName, ObjectId);
+					Ref = await FindReference(CollectionName, ObjectId);
 
 					if (AreSame(Tokens, Ref?.Tokens))
 						return;
 
 					if (Ref is null)
 					{
-						if (Tokens.Length == 0)
+						Ref = await CreateReference(Object, P);
+						if (Ref is null)
 							return;
 
-						string IndexName;
-
-						if (GenObj is null)
-							IndexName = TypeInfo.GetIndexCollection(Object);
-						else
-							IndexName = CollectionInfo.IndexCollectionName;
-
-						ulong Index = await GetNextIndexNrLocked(IndexName);
-
-						Ref = new ObjectReference()
-						{
-							IndexCollection = IndexName,
-							Collection = CollectionInfo.CollectionName,
-							ObjectInstanceId = ObjectId,
-							Index = Index,
-							Tokens = Tokens,
-							Indexed = DateTime.UtcNow
-						};
-
-						await AddTokensToIndexLocked(Ref);
-						await Database.Insert(Ref);
+						Ref.Tokens = Tokens;
+						await AddObjectLocked(Ref);
 
 						Added = true;
 					}
 					else
 					{
 						await RemoveTokensFromIndexLocked(Ref);
+
+						if (reindexation?.IsObsoleteLocked(Ref) ?? false)
+							Ref.Index = await GetNextIndexNrLocked(Ref.IndexCollection);    // References with earlier numbers are being deleted.
 
 						Ref.Tokens = Tokens;
 						await AddTokensToIndexLocked(Ref);
@@ -1428,7 +1519,7 @@ namespace Waher.Persistence.FullTextSearch
 					await EndUpdate();
 				}
 
-				queryCache.Clear();
+				queryCache?.Clear();
 
 				if (Added)
 					await Search.RaiseObjectAddedToIndex(instance, new ObjectReferenceEventArgs(Ref));
@@ -1464,21 +1555,24 @@ namespace Waher.Persistence.FullTextSearch
 		{
 			try
 			{
-				IEnumerable<ObjectReference> ObjectsDeleted;
+				if (e.Collection == ReferenceCollection)
+					return;     // Cleared when all indices are being rebuilt.
 
-				if (reindexation?.Includes(e.Collection) ?? false)
+				await synchObj.BeginWrite();
+				try
 				{
-					// References to objects that existed before the collection was cleared can still be added to the index being rebuilt.
-
-					if (!await BeginUpdate())
-						return;
-
-					await EndUpdate();
+					reindexation?.CollectionClearedLocked(e.Collection);
 				}
+				finally
+				{
+					await synchObj.EndWrite();
+				}
+
+				IEnumerable<ObjectReference> ObjectsDeleted;
 
 				do
 				{
-					ObjectsDeleted = await Database.FindDelete<ObjectReference>(0, 1000,
+					ObjectsDeleted = await Database.FindDelete<ObjectReference>(0, DeleteSize,
 						new FilterFieldEqualTo("Collection", e.Collection));
 
 					foreach (ObjectReference Ref in ObjectsDeleted)
@@ -1495,7 +1589,7 @@ namespace Waher.Persistence.FullTextSearch
 							await EndUpdate();
 						}
 
-						queryCache.Clear();
+						queryCache?.Clear();
 
 						await Search.RaiseObjectRemovedFromIndex(this, new ObjectReferenceEventArgs(Ref));
 					}
@@ -1508,335 +1602,939 @@ namespace Waher.Persistence.FullTextSearch
 			}
 		}
 
-		/// <summary>
-		/// Reindexes the full-text-search index for a database collection.
-		/// </summary>
-		/// <param name="IndexCollectionName">Index Collection</param>
-		/// <returns>Number of objects reindexed.</returns>
-		public static async Task<long> ReindexCollection(string IndexCollectionName)
+		private static bool IsEmpty(IEnumerable<object> Objects)
 		{
-			await updateSynchObj.BeginWrite();
-			try
-			{
-				Reindexation Reindexation;
-				string[] Collections;
-
-				await synchObj.BeginWrite();
-				try
-				{
-					IPersistentDictionary Index = await GetIndexLocked(IndexCollectionName, true);
-					await Index.ClearAsync();
-
-					Collections = await GetCollectionNamesLocked(IndexCollectionName);
-					Reindexation = new Reindexation(IndexCollectionName, Collections, Index, await GetLastIndexNrLocked(IndexCollectionName));
-					reindexation = Reindexation;
-				}
-				finally
-				{
-					await synchObj.EndWrite();
-				}
-
-				queryCache?.Clear();
-
-				IEnumerable<ObjectReference> ObjectsDeleted;
-
-				do
-				{
-					ObjectsDeleted = await Database.FindDelete<ObjectReference>(0, 1000,
-						new FilterFieldEqualTo("IndexCollection", IndexCollectionName));
-
-					foreach (ObjectReference Ref in ObjectsDeleted)
-						await Search.RaiseObjectRemovedFromIndex(instance, new ObjectReferenceEventArgs(Ref));
-				}
-				while (!IsEmpty(ObjectsDeleted));
-
-				await Database.Iterate(Reindexation, Collections);
-
-				// The index of a file is defined by the reference to the file, not by the collection of references.
-
-				foreach (FileReference Reference in await Database.Find<FileReference>(
-					new FilterFieldEqualTo("IndexCollection", IndexCollectionName)))
-				{
-					await Reindexation.ProcessObject(Reference);
-				}
-
-				await Reindexation.Save();
-
-				return Reindexation.NrObjectsProcessed;
-			}
-			finally
-			{
-				reindexation = null;
-				await updateSynchObj.EndWrite();
-			}
-		}
-
-		/// <summary>
-		/// Reindexes all full-text-search collections available, including collections of indexed files.
-		/// </summary>
-		/// <returns>Number of objects reindexed.</returns>
-		public static async Task<long> ReindexCollections()
-		{
-			Dictionary<string, bool> IndexCollectionNames = new Dictionary<string, bool>();
-			long NrObjects = 0;
-
-			foreach (string IndexCollectionName in (await GetCollectionNames()).Keys)
-				IndexCollectionNames[IndexCollectionName] = true;
-
-			foreach (FileReference Reference in await Database.Find<FileReference>())
-			{
-				if (!string.IsNullOrEmpty(Reference.IndexCollection))
-					IndexCollectionNames[Reference.IndexCollection] = true;
-			}
-
-			foreach (string IndexCollectionName in IndexCollectionNames.Keys)
-				NrObjects += await ReindexCollection(IndexCollectionName);
-
-			return NrObjects;
-		}
-
-		private static bool IsEmpty(IEnumerable<ObjectReference> Objects)
-		{
-			foreach (ObjectReference _ in Objects)
+			foreach (object _ in Objects)
 				return false;
 
 			return true;
 		}
 
 		/// <summary>
-		/// Rebuilds an index that has been cleared. The index is built in memory, and each block of references is saved once,
-		/// instead of being loaded and saved every time an object is added to it.
+		/// If a reindexation is underway, or is waiting to start.
 		/// </summary>
-		private class Reindexation : IDatabaseIteration<object>
+		internal static bool ReindexationOngoing
 		{
-			private const int MaxReferences = 250000;   // Number of references to keep in memory, before they are saved.
-			private const int MaxWords = 1000000;       // Number of words in objects to keep in memory, before they are saved.
-			private const int ChunkSize = 100;          // Number of items to save before letting searches through.
-
-			private readonly ChunkedList<ObjectReference> objects = new ChunkedList<ObjectReference>();
-			private readonly Dictionary<string, TokenReferences> blocks = new Dictionary<string, TokenReferences>();
-			private readonly IPersistentDictionary index;
-			private readonly string indexCollection;
-			private readonly string[] collections;
-			private Exception exception = null;
-			private ulong lastIndexNr;
-			private int nrReferences = 0;
-			private int nrWords = 0;
-			private bool isEmpty = true;
-
-			public Reindexation(string IndexCollection, string[] Collections, IPersistentDictionary Index, ulong LastIndexNr)
+			get
 			{
-				this.indexCollection = IndexCollection;
-				this.collections = Collections;
-				this.index = Index;
-				this.lastIndexNr = LastIndexNr;
-			}
-
-			public long NrObjectsProcessed { get; private set; }
-
-			/// <summary>
-			/// If a collection is included in the index being built.
-			/// </summary>
-			/// <param name="CollectionName">Name of collection.</param>
-			/// <returns>If the collection is included.</returns>
-			public bool Includes(string CollectionName) => Array.IndexOf(this.collections, CollectionName) >= 0;
-
-			public Task StartDatabase() => Task.CompletedTask;
-			public Task EndDatabase() => Task.CompletedTask;
-			public Task StartCollection(string CollectionName) => Task.CompletedTask;
-			public Task EndCollection() => Task.CompletedTask;
-			public Task IncompatibleObject(object ObjectId) => Task.CompletedTask;
-
-			/// <summary>
-			/// Adds an object to the index being built.
-			/// </summary>
-			/// <param name="Object">Object to index.</param>
-			public async Task ProcessObject(object Object)
-			{
-				ObjectReference Ref;
-
-				this.CheckStatus();
-				this.NrObjectsProcessed++;
-
-				try
+				lock (reindexationEvents)
 				{
-					Ref = await CreateReference(Object);
-					if (Ref is null || Ref.Tokens.Length == 0)
-						return;
-
-					if (Ref.IndexCollection != this.indexCollection)
-					{
-						await this.AddToOtherIndex(Ref);
-						return;
-					}
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-					return;
-				}
-
-				try
-				{
-					Ref.Index = ++this.lastIndexNr;
-					this.objects.Add(Ref);
-					this.nrReferences += Ref.Tokens.Length;
-
-					foreach (TokenCount Token in Ref.Tokens)
-					{
-						if (!this.blocks.TryGetValue(Token.Token, out TokenReferences References))
-						{
-							References = this.isEmpty ? CreateBlock() : await this.LoadNewestBlock(Token.Token);
-							this.blocks[Token.Token] = References;
-						}
-
-						if (References.ObjectReferences.Length >= TokenReferences.MaxReferences)
-						{
-							References.LastBlock++;
-							this.blocks[Token.Token + " " + References.LastBlock.ToString()] = MoveReferences(References);
-						}
-
-						AddReference(References, Ref, Token, Ref.Indexed);
-						this.nrWords += Token.DocIndex.Length;
-					}
-
-					if (this.nrReferences >= MaxReferences || this.nrWords >= MaxWords)
-						await this.Save();
-				}
-				catch (Exception ex)
-				{
-					this.exception = ex;    // Iterations continue with the next collection, if an exception is thrown.
-					throw;
+					return nrReindexations > 0;
 				}
 			}
+		}
 
-			private async Task<TokenReferences> LoadNewestBlock(string Token)
+		/// <summary>
+		/// Registers a reindexation. <see cref="EndReindexation"/> must be called when it has ended. Others are informed when
+		/// <see cref="RaiseReindexationEvents"/> is called.
+		/// </summary>
+		private static void BeginReindexation()
+		{
+			lock (reindexationEvents)
 			{
-				await synchObj.BeginRead();
+				if (++nrReindexations == 1)
+				{
+					allReindexationsCompleted = true;
+					reindexationEvents.AddLast(new ReindexationEventArgs(true, false));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Registers the end of a reindexation. Others are informed when <see cref="RaiseReindexationEvents"/> is called.
+		/// </summary>
+		/// <param name="Completed">If the reindexation was completed.</param>
+		private static void EndReindexation(bool Completed)
+		{
+			lock (reindexationEvents)
+			{
+				if (!Completed)
+					allReindexationsCompleted = false;
+
+				if (--nrReindexations == 0)
+					reindexationEvents.AddLast(new ReindexationEventArgs(false, allReindexationsCompleted));
+			}
+		}
+
+		/// <summary>
+		/// Raises events that have not been raised yet, one at a time, in the order they occurred. Must not be called when anything is locked.
+		/// </summary>
+		private static async Task RaiseReindexationEvents()
+		{
+			lock (reindexationEvents)
+			{
+				if (raisingReindexationEvents)
+					return;     // Whoever is raising events will also raise the new ones.
+
+				raisingReindexationEvents = true;
+			}
+
+			while (true)
+			{
+				ReindexationEventArgs e;
+
+				lock (reindexationEvents)
+				{
+					if (reindexationEvents.First is null)
+					{
+						raisingReindexationEvents = false;
+						return;
+					}
+
+					e = reindexationEvents.First.Value;
+					reindexationEvents.RemoveFirst();
+				}
+
+				await Search.RaiseReindexationOngoingChanged(instance, e);
+			}
+		}
+
+		/// <summary>
+		/// Reindexes the full-text-search index for a database collection.
+		/// </summary>
+		/// <param name="IndexCollectionName">Index Collection</param>
+		/// <returns>Number of objects reindexed.</returns>
+		public static Task<long> ReindexCollection(string IndexCollectionName)
+		{
+			if (string.IsNullOrEmpty(IndexCollectionName))
+				throw new ArgumentException("Empty index.", nameof(IndexCollectionName));
+
+			return Reindex(IndexCollectionName);
+		}
+
+		/// <summary>
+		/// Reindexes all full-text-search collections available, including collections of indexed files.
+		/// </summary>
+		/// <returns>Number of objects reindexed.</returns>
+		public static Task<long> ReindexCollections()
+		{
+			return Reindex(null);
+		}
+
+		private static Task<long> Reindex(string IndexCollection)
+		{
+			BeginReindexation();
+			return ReindexRegistered(IndexCollection);
+		}
+
+		/// <summary>
+		/// Rebuilds one or all indices, when reindexations already underway have ended. <see cref="BeginReindexation"/> must have been called.
+		/// </summary>
+		/// <param name="IndexCollection">Name of index to rebuild, or null if all indices are to be rebuilt.</param>
+		/// <returns>Number of objects reindexed.</returns>
+		private static async Task<long> ReindexRegistered(string IndexCollection)
+		{
+			bool Completed = false;
+
+			try
+			{
+				await RaiseReindexationEvents();
+
+				await reindexSynchObj.BeginWrite();
 				try
 				{
-					this.CheckStatus();
+					Reindexation Reindexation = new Reindexation(IndexCollection);
+					long NrObjects = await Reindexation.Run();
 
-					KeyValuePair<bool, object> P = await this.index.TryGetValueAsync(Token);
+					Completed = true;
 
-					return P.Key && P.Value is TokenReferences References ? References : CreateBlock();
+					return NrObjects;
 				}
 				finally
 				{
-					await synchObj.EndRead();
+					await reindexSynchObj.EndWrite();
+				}
+			}
+			finally
+			{
+				EndReindexation(Completed);
+				await RaiseReindexationEvents();
+			}
+		}
+
+		/// <summary>
+		/// Rebuilds one or all indices, while others can search for, add, update and delete objects.
+		///
+		/// A few objects are read at a time, and their tokens are found without locking anything. Indices are only locked for short periods of
+		/// time, when objects are added to them.
+		///
+		/// The newest block of each token is kept in memory until many objects have been added, instead of being loaded and saved every time an
+		/// object is added to it. Until it has been saved, others must use the block in memory. See <see cref="GetNewestBlockLocked"/>.
+		/// </summary>
+		private class Reindexation
+		{
+			private const int PageSize = 25;             // Number of objects to read at a time.
+			private const int MaxLockTime = 250;         // Milliseconds indices are locked, before letting others through.
+			private const int MaxTokensPerInsert = 5000; // Number of tokens in objects added, before saving references to the objects.
+			private const int MaxReferences = 250000;    // Number of references to keep in memory, before they are saved.
+			private const int MaxWords = 1000000;        // Number of words in objects to keep in memory, before they are saved.
+
+			private readonly Dictionary<string, IndexInMemory> indices = new Dictionary<string, IndexInMemory>();
+			private readonly HashSet<Tuple<string, object>> changedObjects = new HashSet<Tuple<string, object>>();
+			private readonly HashSet<string> clearedCollections = new HashSet<string>();
+			private readonly ChunkedList<ObjectReference> objects = new ChunkedList<ObjectReference>();
+			private readonly Stopwatch lockTime = new Stopwatch();
+			private readonly string indexCollection;
+			private ulong lastObsoleteIndexNr = 0;
+			private long nrObjects = 0;
+			private long pageNr = 0;
+			private int nrReferences = 0;
+			private int nrWords = 0;
+			private bool wasComplete = false;
+
+			/// <summary>
+			/// Rebuilds one or all indices, while others can search for, add, update and delete objects.
+			/// </summary>
+			/// <param name="IndexCollection">Name of index to rebuild, or null if all indices are to be rebuilt.</param>
+			public Reindexation(string IndexCollection)
+			{
+				this.indexCollection = IndexCollection;
+			}
+
+			private class IndexInMemory
+			{
+				public string Name;
+				public IPersistentDictionary Index;
+
+				// Compares tokens in the same way as the database, as tokens that are treated as equal share the same blocks.
+
+				public readonly Dictionary<string, BlockInMemory> Blocks = new Dictionary<string, BlockInMemory>(StringComparer.CurrentCulture);
+			}
+
+			private class BlockInMemory
+			{
+				public string Token;
+				public TokenReferences References;
+				public long PageNr = 0;
+				public int NrExpected = 0;      // Number of objects in the page, containing the token.
+			}
+
+			/// <summary>
+			/// Rebuilds the indices.
+			/// </summary>
+			/// <returns>Number of objects reindexed.</returns>
+			public async Task<long> Run()
+			{
+				try
+				{
+					ChunkedList<string> Failed = new ChunkedList<string>();
+
+					foreach (string CollectionName in await this.ClearIndices())
+					{
+						try
+						{
+							await this.ProcessCollection(CollectionName);
+						}
+						catch (Exception ex)
+						{
+							this.CheckStatus();
+
+							Log.Exception(ex, CollectionName);  // Other collections can still be reindexed.
+							Failed.Add(CollectionName);
+						}
+					}
+
+					await this.Save();
+
+					if (Failed.HasFirstItem)
+						throw new Exception("Unable to reindex all objects in the following collections: " + string.Join(", ", Failed.ToArray()));
+
+					await this.SetComplete();
+
+					return this.nrObjects;
+				}
+				finally
+				{
+					await synchObj.BeginWrite();
+					try
+					{
+						if (reindexation == this)
+							reindexation = null;
+					}
+					finally
+					{
+						await synchObj.EndWrite();
+					}
 				}
 			}
 
 			/// <summary>
-			/// Objects can specify another index than the one configured for their collection. That index has not been cleared.
+			/// Clears the indices, and deletes the references to objects in them.
+			/// </summary>
+			/// <returns>Names of collections that can contain objects belonging to the indices.</returns>
+			private async Task<string[]> ClearIndices()
+			{
+				HashSet<string> Collections = new HashSet<string>();
+				string[] Result = null;
+
+				await updateSynchObj.BeginWrite();      // Updates have to wait, but searches can be made.
+				try
+				{
+					ChunkedList<IPersistentDictionary> Indices = new ChunkedList<IPersistentDictionary>();
+
+					await synchObj.BeginWrite();
+					try
+					{
+						if (instance is null)
+							throw new ObjectDisposedException(nameof(FullTextSearchModule));    // Module has been stopped.
+
+						reindexation = this;
+
+						await this.SetIncomplete();
+
+						if (this.indexCollection is null)
+						{
+							foreach (string IndexName in await GetIndexNamesLocked())
+								Indices.Add(await GetIndexLocked(IndexName, true));
+						}
+						else
+						{
+							Indices.Add(await GetIndexLocked(this.indexCollection, true));
+							this.lastObsoleteIndexNr = await GetLastIndexNrLocked(this.indexCollection);
+						}
+					}
+					finally
+					{
+						await synchObj.EndWrite();
+					}
+
+					foreach (IPersistentDictionary Index in Indices)
+						await Index.ClearAsync();
+
+					if (this.indexCollection is null)
+						await Database.Clear(ReferenceCollection);
+				}
+				finally
+				{
+					await updateSynchObj.EndWrite();
+				}
+
+				queryCache?.Clear();
+
+				if (!(this.indexCollection is null))
+					await this.DeleteObsoleteReferences(Collections);
+
+				await this.CallLocked(async () => Result = await this.GetCollectionsLocked(Collections));
+
+				return Result;
+			}
+
+			/// <summary>
+			/// Gets the names of all indices.
+			/// </summary>
+			/// <returns>Names of indices.</returns>
+			private static async Task<IEnumerable<string>> GetIndexNamesLocked()
+			{
+				HashSet<string> Result = new HashSet<string>();
+
+				foreach (object Obj in await collectionInformation.GetValuesAsync())
+				{
+					if (Obj is CollectionInformation Info && Info.IndexForFullTextSearch && !string.IsNullOrEmpty(Info.IndexCollectionName))
+						Result.Add(Info.IndexCollectionName);
+				}
+
+				// Objects can define what index they belong to. Such indices have counters, but might not be mentioned above.
+
+				foreach (string Key in await collectionInformation.GetKeysAsync())
+				{
+					if (Key.StartsWith(CounterPrefix, StringComparison.Ordinal) && Key.EndsWith(")", StringComparison.Ordinal))
+					{
+						string IndexName = Key.Substring(CounterPrefix.Length, Key.Length - CounterPrefix.Length - 1);
+
+						if (!string.IsNullOrEmpty(IndexName))
+							Result.Add(IndexName);
+					}
+				}
+
+				return Result;
+			}
+
+			/// <summary>
+			/// Deletes the references that existed when the index was cleared. As others can add objects to the index at the same time, references
+			/// with higher numbers must be kept.
+			/// </summary>
+			/// <param name="Collections">Will receive the names of the collections containing the objects.</param>
+			private async Task DeleteObsoleteReferences(HashSet<string> Collections)
+			{
+				IEnumerable<ObjectReference> ObjectsDeleted = null;
+
+				do
+				{
+					await this.CallLocked(async () =>
+					{
+						ObjectsDeleted = await Database.FindDelete<ObjectReference>(0, DeleteSize, new FilterAnd(
+							new FilterFieldEqualTo("IndexCollection", this.indexCollection),
+							new FilterFieldLesserOrEqualTo("Index", this.lastObsoleteIndexNr)));
+					});
+
+					foreach (ObjectReference Ref in ObjectsDeleted)
+					{
+						Collections.Add(Ref.Collection);
+						await Search.RaiseObjectRemovedFromIndex(instance, new ObjectReferenceEventArgs(Ref));
+					}
+				}
+				while (!IsEmpty(ObjectsDeleted));
+			}
+
+			/// <summary>
+			/// If a reference existed when the index it belongs to was cleared. Such references are deleted.
 			/// </summary>
 			/// <param name="Ref">Reference to object.</param>
-			private async Task AddToOtherIndex(ObjectReference Ref)
+			/// <returns>If the reference is obsolete.</returns>
+			public bool IsObsoleteLocked(ObjectReference Ref)
 			{
+				return Ref.IndexCollection == this.indexCollection && Ref.Index <= this.lastObsoleteIndexNr;
+			}
+
+			/// <summary>
+			/// Gets the names of collections that can contain objects belonging to the indices.
+			/// </summary>
+			/// <param name="Collections">Collections known to contain such objects.</param>
+			/// <returns>Names of collections.</returns>
+			private async Task<string[]> GetCollectionsLocked(HashSet<string> Collections)
+			{
+				foreach (object Obj in await collectionInformation.GetValuesAsync())
+				{
+					// If the name of the index is empty, objects define what index they belong to.
+
+					if (Obj is CollectionInformation Info &&
+						Info.IndexForFullTextSearch &&
+						(this.indexCollection is null ||
+						string.IsNullOrEmpty(Info.IndexCollectionName) ||
+						Info.IndexCollectionName == this.indexCollection))
+					{
+						Collections.Add(Info.CollectionName);
+					}
+				}
+
+				ChunkedList<string> Result = new ChunkedList<string>();
+
+				foreach (string CollectionName in Collections)
+				{
+					if (CollectionName != FileCollection)
+						Result.Add(CollectionName);
+				}
+
+				Result.Add(FileCollection);
+
+				return Result.ToArray();
+			}
+
+			/// <summary>
+			/// Adds the objects in a collection to their indices.
+			/// </summary>
+			/// <param name="CollectionName">Name of collection.</param>
+			private async Task ProcessCollection(string CollectionName)
+			{
+				if (CollectionName == FileCollection)
+				{
+					await this.ProcessFiles();
+					return;
+				}
+
+				await this.CallLocked(this.ForgetChangesLocked);
+
+				IPage<object> Page = await Database.FindFirst(CollectionName, PageSize);
+				IEnumerable<object> Objects = Page.Items;
+				int NrRead = 0;
+
+				while (true)
+				{
+					object LastObject = null;
+
+					foreach (object Object in Objects)
+					{
+						LastObject = Object;
+						NrRead++;
+					}
+
+					if (LastObject is null)
+						return;
+
+					await this.ProcessObjects(Objects);
+					await this.CallLocked(this.ForgetChangesLocked);
+
+					// Objects without Object IDs are not indexed, but can be stored together with objects that are. It is not possible to get the
+					// page following such an object.
+
+					if (!(Page is null) && await Database.TryGetObjectId(LastObject) is null)
+						Page = null;
+
+					if (Page is null)
+						Objects = await Database.Find(CollectionName, NrRead, PageSize);
+					else
+					{
+						Page = await Database.FindNext(Page);
+						Objects = Page.Items;
+					}
+				}
+			}
+
+			/// <summary>
+			/// Adds files to their indices. References to files are stored without type names, so the type must be provided when reading them.
+			/// </summary>
+			private async Task ProcessFiles()
+			{
+				await this.CallLocked(this.ForgetChangesLocked);
+
+				IPage<FileReference> Page = await Database.FindFirst<FileReference>(PageSize);
+
+				while (!IsEmpty(Page.Items))
+				{
+					ChunkedList<FileReference> Files = new ChunkedList<FileReference>();
+
+					foreach (FileReference File in Page.Items)
+					{
+						if (this.indexCollection is null || File.IndexCollection == this.indexCollection)
+							Files.Add(File);
+					}
+
+					await this.ProcessObjects(Files);
+					await this.CallLocked(this.ForgetChangesLocked);
+
+					Page = await Database.FindNext(Page);
+				}
+			}
+
+			/// <summary>
+			/// Adds objects to their indices.
+			/// </summary>
+			/// <param name="Objects">Objects</param>
+			private async Task ProcessObjects(IEnumerable<object> Objects)
+			{
+				ChunkedList<ObjectReference> References = new ChunkedList<ObjectReference>();
+
+				foreach (object Object in Objects)
+				{
+					this.CheckStatus();
+
+					Tuple<CollectionInformation, TypeInformation, GenericObject> P = await this.TryGet(() => Prepare(Object));
+					if (P is null)
+						continue;
+
+					ObjectReference Ref = await this.TryGet(() => CreateReference(Object, P));
+					if (Ref is null || !await this.IsToBeAdded(Ref))
+						continue;
+
+					Ref.Tokens = await this.TryGet(() => GetTokens(Object, P));
+					if (Ref.Tokens is null || Ref.Tokens.Length == 0)
+						continue;
+
+					References.Add(Ref);
+
+					this.nrReferences += Ref.Tokens.Length;
+
+					foreach (TokenCount Token in Ref.Tokens)
+						this.nrWords += Token.DocIndex.Length;
+
+					if (this.nrReferences >= MaxReferences || this.nrWords >= MaxWords)
+					{
+						await this.CallLocked(() => this.AddObjectsLocked(References));
+						References.Clear();
+
+						await this.Save();
+					}
+				}
+
+				if (References.HasFirstItem)
+					await this.CallLocked(() => this.AddObjectsLocked(References));
+			}
+
+			/// <summary>
+			/// Tries to get something from an object. If an object cannot be processed, it does not affect other objects.
+			/// </summary>
+			/// <typeparam name="T">Type of result.</typeparam>
+			/// <param name="Method">Method to call.</param>
+			/// <returns>Result of method, or null if the object cannot be processed.</returns>
+			private async Task<T> TryGet<T>(Func<Task<T>> Method)
+				where T : class
+			{
+				try
+				{
+					return await Method();
+				}
+				catch (Exception ex)
+				{
+					this.CheckStatus();
+					Log.Exception(ex);
+
+					return null;
+				}
+			}
+
+			/// <summary>
+			/// Checks if an object is to be added to its index. Others might already have added it, or it might belong to an index that is not
+			/// being rebuilt.
+			/// </summary>
+			/// <param name="Ref">Reference to object.</param>
+			/// <returns>If the object is to be added.</returns>
+			private async Task<bool> IsToBeAdded(ObjectReference Ref)
+			{
+				bool Add = await FindReference(Ref.Collection, Ref.ObjectInstanceId) is null;
+
+				if (Add || this.indexCollection is null || Ref.IndexCollection == this.indexCollection)
+					this.nrObjects++;
+
+				return Add;
+			}
+
+			/// <summary>
+			/// Adds objects to their indices.
+			/// </summary>
+			/// <param name="References">References to objects.</param>
+			private async Task AddObjectsLocked(ChunkedList<ObjectReference> References)
+			{
+				await this.PrepareBlocksLocked(References);
+				await ReserveIndexNrsLocked(References);
+
+				ChunkedList<ObjectReference> Added = new ChunkedList<ObjectReference>();
+				int NrTokens = 0;
+
+				foreach (ObjectReference Ref in References)
+				{
+					if (this.IsChangedLocked(Ref))
+						continue;   // Others have processed the object, after it was read.
+
+					IndexInMemory Index = await this.GetIndexInMemoryLocked(Ref.IndexCollection);
+
+					foreach (TokenCount Token in Ref.Tokens)
+					{
+						BlockInMemory Block = await this.GetBlockLocked(Index, Token.Token);
+
+						await this.MakeRoomLocked(Index, Block, 1);
+						AddReference(Block.References, Ref, Token, Ref.Indexed);
+					}
+
+					Added.Add(Ref);
+					NrTokens += Ref.Tokens.Length;
+
+					if (NrTokens >= MaxTokensPerInsert || this.lockTime.ElapsedMilliseconds >= MaxLockTime)
+					{
+						// References must be available to others, before they are let through.
+
+						await this.InsertLocked(Added);
+						Added.Clear();
+						NrTokens = 0;
+
+						await this.LetOthersThrough();
+					}
+				}
+
+				await this.InsertLocked(Added);
+			}
+
+			/// <summary>
+			/// Loads the blocks that objects will be added to, and makes room for the objects in them. This is what takes time, and others can be
+			/// let through at any time while it is being done.
+			/// </summary>
+			/// <param name="References">References to objects.</param>
+			private async Task PrepareBlocksLocked(ChunkedList<ObjectReference> References)
+			{
+				this.pageNr++;
+
+				foreach (ObjectReference Ref in References)
+				{
+					IndexInMemory Index = await this.GetIndexInMemoryLocked(Ref.IndexCollection);
+
+					foreach (TokenCount Token in Ref.Tokens)
+					{
+						BlockInMemory Block = await this.GetBlockLocked(Index, Token.Token);
+
+						if (Block.PageNr != this.pageNr)
+						{
+							Block.PageNr = this.pageNr;
+							Block.NrExpected = 0;
+						}
+
+						await this.MakeRoomLocked(Index, Block, ++Block.NrExpected);
+						await this.LetOthersThrough();
+					}
+				}
+			}
+
+			/// <summary>
+			/// Reserves index numbers for objects, as others can add objects to the same indices, before all objects have been added.
+			/// </summary>
+			/// <param name="References">References to objects.</param>
+			private static async Task ReserveIndexNrsLocked(ChunkedList<ObjectReference> References)
+			{
+				Dictionary<string, ulong> LastIndexNrs = new Dictionary<string, ulong>();
+
+				foreach (ObjectReference Ref in References)
+				{
+					if (!LastIndexNrs.TryGetValue(Ref.IndexCollection, out ulong LastIndexNr))
+						LastIndexNr = await GetLastIndexNrLocked(Ref.IndexCollection);
+
+					Ref.Index = ++LastIndexNr;
+					LastIndexNrs[Ref.IndexCollection] = LastIndexNr;
+				}
+
+				foreach (KeyValuePair<string, ulong> P in LastIndexNrs)
+					await SetLastIndexNrLocked(P.Key, P.Value);
+			}
+
+			private async Task InsertLocked(ChunkedList<ObjectReference> References)
+			{
+				if (!References.HasFirstItem)
+					return;
+
+				await Database.Insert(References.ToArray());
+
+				foreach (ObjectReference Ref in References)
+					this.objects.Add(Ref);
+			}
+
+			private async Task<IndexInMemory> GetIndexInMemoryLocked(string IndexCollection)
+			{
+				if (!this.indices.TryGetValue(IndexCollection, out IndexInMemory Result))
+				{
+					Result = new IndexInMemory()
+					{
+						Name = IndexCollection,
+						Index = await GetIndexLocked(IndexCollection, true)
+					};
+
+					this.indices[IndexCollection] = Result;
+				}
+
+				return Result;
+			}
+
+			/// <summary>
+			/// Gets the newest block of a token. It is kept in memory until <see cref="Save"/> is called.
+			/// </summary>
+			/// <param name="Index">Index</param>
+			/// <param name="Token">Token</param>
+			/// <returns>Newest block.</returns>
+			private async Task<BlockInMemory> GetBlockLocked(IndexInMemory Index, string Token)
+			{
+				if (!Index.Blocks.TryGetValue(Token, out BlockInMemory Block) || Block.Token != Token)
+				{
+					Block = new BlockInMemory()
+					{
+						Token = Token,
+						References = await GetNewestBlockLocked(Index.Index, Index.Name, Token) ?? CreateBlock()
+					};
+
+					Index.Blocks[Token] = Block;
+				}
+
+				return Block;
+			}
+
+			/// <summary>
+			/// Tries to get the newest block of a token, if it is kept in memory. If it is changed, it must also be saved.
+			/// </summary>
+			/// <param name="IndexCollection">Name of index.</param>
+			/// <param name="Token">Token</param>
+			/// <returns>Newest block, or null if the one in the database is the newest.</returns>
+			public async Task<TokenReferences> TryGetBlockLocked(string IndexCollection, string Token)
+			{
+				if (!this.indices.TryGetValue(IndexCollection, out IndexInMemory Index) ||
+					!Index.Blocks.TryGetValue(Token, out BlockInMemory Block))
+				{
+					return null;
+				}
+
+				if (Block.Token == Token)
+					return Block.References;
+
+				// The tokens contain different characters, but share the same blocks. The block will be loaded again, using the other token.
+
+				await this.SaveBlockLocked(Index, Block);
+				Index.Blocks.Remove(Token);
+
+				return null;
+			}
+
+			private Task SaveBlockLocked(IndexInMemory Index, BlockInMemory Block)
+			{
+				return FullTextSearchModule.SaveBlockLocked(Index.Index, Index.Name, Block.Token, Block.References);
+			}
+
+			private async Task MakeRoomLocked(IndexInMemory Index, BlockInMemory Block, int NrReferences)
+			{
+				if (await FullTextSearchModule.MakeRoomLocked(Index.Index, Index.Name, Block.Token, Block.References, NrReferences))
+					await this.SaveBlockLocked(Index, Block);   // Searches would otherwise find the references in both blocks.
+			}
+
+			/// <summary>
+			/// Saves the blocks that are kept in memory.
+			/// </summary>
+			private async Task Save()
+			{
+				foreach (IndexInMemory Index in this.indices.Values)
+				{
+					string[] Tokens = null;
+
+					await this.CallLocked(() =>
+					{
+						Tokens = new string[Index.Blocks.Count];
+						Index.Blocks.Keys.CopyTo(Tokens, 0);
+
+						return Task.CompletedTask;
+					});
+
+					Array.Sort(Tokens, StringComparer.CurrentCulture);
+
+					await this.CallLocked(() => this.SaveBlocksLocked(Index, Tokens));
+				}
+
+				queryCache?.Clear();
+
+				foreach (ObjectReference Ref in this.objects)
+					await Search.RaiseObjectAddedToIndex(instance, new ObjectReferenceEventArgs(Ref));
+
+				this.objects.Clear();
+				this.nrReferences = 0;
+				this.nrWords = 0;
+			}
+
+			private async Task SaveBlocksLocked(IndexInMemory Index, string[] Tokens)
+			{
+				int i;
+
+				// Tokens are saved in descending order, as the object database compares new keys with existing keys from the beginning of each
+				// block. If the index is empty, the position of each key is then found immediately.
+
+				for (i = Tokens.Length - 1; i >= 0; i--)
+				{
+					if (Index.Blocks.TryGetValue(Tokens[i], out BlockInMemory Block))
+					{
+						await this.SaveBlockLocked(Index, Block);
+						Index.Blocks.Remove(Tokens[i]);
+
+						await this.LetOthersThrough();
+					}
+				}
+			}
+
+			/// <summary>
+			/// Registers that indices are incomplete. All indices are rebuilt the next time the module is started, unless <see cref="SetComplete"/>
+			/// is called.
+			/// </summary>
+			private async Task SetIncomplete()
+			{
+				bool IsComplete = IsCurrentVersion(await RuntimeSettings.GetAsync(versionKey, string.Empty));
+
+				this.wasComplete = IsComplete || completeExceptWaiting;
+				completeExceptWaiting = false;
+
+				if (IsComplete)
+					await RuntimeSettings.SetAsync(versionKey, string.Empty);
+			}
+
+			/// <summary>
+			/// Registers that indices are complete. If only one index has been rebuilt, others can still be incomplete. This also applies to
+			/// indices waiting to be rebuilt, in case the module is stopped before they have been.
+			/// </summary>
+			private async Task SetComplete()
+			{
+				bool Waiting;
+
 				await synchObj.BeginWrite();
 				try
 				{
 					this.CheckStatus();
 
-					if (!await AddObjectLocked(Ref))
+					if (!this.wasComplete && !(this.indexCollection is null))
 						return;
+
+					lock (reindexationEvents)
+					{
+						Waiting = nrReindexations > 1;
+					}
+
+					if (Waiting)
+						completeExceptWaiting = true;
+					else
+						await RuntimeSettings.SetAsync(versionKey, currentVersion.ToString());
 				}
 				finally
 				{
 					await synchObj.EndWrite();
 				}
-
-				queryCache?.Clear();
-
-				await Search.RaiseObjectAddedToIndex(instance, new ObjectReferenceEventArgs(Ref));
 			}
 
 			/// <summary>
-			/// Saves the part of the index that has been built in memory.
+			/// Registers that others have processed an object that has been added, updated or deleted. If the object was read before that, it must
+			/// not be added to its index.
 			/// </summary>
-			public async Task Save()
+			/// <param name="CollectionName">Name of collection.</param>
+			/// <param name="ObjectId">Object ID</param>
+			public void ObjectChangedLocked(string CollectionName, object ObjectId)
 			{
-				this.CheckStatus();
-
-				ObjectReference[] Objects = this.objects.ToArray();
-				string[] Keys = new string[this.blocks.Count];
-				int i, j, c;
-
-				// Objects are saved first, so that all references in the index refer to existing objects.
-
-				for (i = 0, c = Objects.Length; i < c; i += j)
-				{
-					ObjectReference[] Chunk = new ObjectReference[j = Math.Min(c - i, ChunkSize)];
-					Array.Copy(Objects, i, Chunk, 0, j);
-
-					await synchObj.BeginWrite();
-					try
-					{
-						this.CheckStatus();
-
-						await SetLastIndexNrLocked(this.indexCollection, this.lastIndexNr);
-						await Database.Insert(Chunk);
-					}
-					finally
-					{
-						await synchObj.EndWrite();
-					}
-				}
-
-				// Keys are added in descending order, as the object database compares new keys with existing keys from the beginning
-				// of each block. If the index is empty, the position of each key is then found immediately.
-
-				this.blocks.Keys.CopyTo(Keys, 0);
-				Array.Sort(Keys, StringComparer.CurrentCulture);
-
-				for (i = Keys.Length; i > 0; i = c)
-				{
-					c = Math.Max(i - ChunkSize, 0);
-
-					await synchObj.BeginWrite();
-					try
-					{
-						this.CheckStatus();
-
-						for (j = i - 1; j >= c; j--)
-							await SaveBlockLocked(this.index, this.indexCollection, Keys[j], this.blocks[Keys[j]]);
-					}
-					finally
-					{
-						await synchObj.EndWrite();
-					}
-				}
-
-				this.objects.Clear();
-				this.blocks.Clear();
-				this.nrReferences = 0;
-				this.nrWords = 0;
-				this.isEmpty = false;
-
-				queryCache?.Clear();
-
-				foreach (ObjectReference Ref in Objects)
-					await Search.RaiseObjectAddedToIndex(instance, new ObjectReferenceEventArgs(Ref));
+				this.changedObjects.Add(new Tuple<string, object>(CollectionName, ObjectId));
 			}
 
 			/// <summary>
-			/// Throws an exception if the index can no longer be built.
+			/// Registers that a collection has been cleared.
+			/// </summary>
+			/// <param name="CollectionName">Name of collection.</param>
+			public void CollectionClearedLocked(string CollectionName)
+			{
+				this.clearedCollections.Add(CollectionName);
+			}
+
+			private bool IsChangedLocked(ObjectReference Ref)
+			{
+				return this.clearedCollections.Contains(Ref.Collection) ||
+					this.changedObjects.Contains(new Tuple<string, object>(Ref.Collection, Ref.ObjectInstanceId));
+			}
+
+			/// <summary>
+			/// Forgets changes. Must be called before objects are read, as the objects will include the changes.
+			/// </summary>
+			private Task ForgetChangesLocked()
+			{
+				this.changedObjects.Clear();
+				this.clearedCollections.Clear();
+
+				return Task.CompletedTask;
+			}
+
+			/// <summary>
+			/// Calls a method while indices are locked.
+			/// </summary>
+			/// <param name="Method">Method to call. If it takes time, it must call <see cref="LetOthersThrough"/> regularly.</param>
+			private async Task CallLocked(Func<Task> Method)
+			{
+				await synchObj.BeginWrite();
+				try
+				{
+					this.CheckStatus();
+					this.lockTime.Restart();
+
+					await Method();
+				}
+				finally
+				{
+					await synchObj.EndWrite();
+				}
+			}
+
+			/// <summary>
+			/// Lets others use the indices, if they have been locked for some time.
+			/// </summary>
+			private async Task LetOthersThrough()
+			{
+				if (this.lockTime.ElapsedMilliseconds < MaxLockTime)
+					return;
+
+				await synchObj.EndWrite();
+				await synchObj.BeginWrite();
+
+				this.CheckStatus();
+				this.lockTime.Restart();
+			}
+
+			/// <summary>
+			/// Throws an exception if the module has been stopped.
 			/// </summary>
 			private void CheckStatus()
 			{
-				if (!(this.exception is null))
-					ExceptionDispatchInfo.Capture(this.exception).Throw();
-
 				if (reindexation != this)
-					throw new ObjectDisposedException(nameof(FullTextSearchModule));    // Module has been stopped.
-			}
-
-			public Task ReportException(Exception Exception)
-			{
-				if (this.exception is null && reindexation == this)
-					Log.Exception(Exception);
-
-				return Task.CompletedTask;
+					throw new ObjectDisposedException(nameof(FullTextSearchModule));
 			}
 		}
 

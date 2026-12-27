@@ -33,6 +33,9 @@ namespace Waher.Persistence.FullTextSearch.Test
 			Log.Register(new ConsoleEventSink());
 
 			await Types.StartAllModules(10000);
+
+			while (Search.ReindexationOngoing)      // The first time a new version of the library is started.
+				await Task.Delay(10);
 		}
 
 		[AssemblyCleanup]

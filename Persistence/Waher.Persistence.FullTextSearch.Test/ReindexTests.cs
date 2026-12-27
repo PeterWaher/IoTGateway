@@ -19,6 +19,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 		private const int NrFiles = 25;
 		private const int NrFilesWithKilroy = 10;
 
+		private static readonly TimeSpan timeout = TimeSpan.FromSeconds(60);
 		private static readonly string key = typeof(FullTextSearchModule).FullName!;
 		private static readonly Version version = typeof(FullTextSearchModule).Assembly.GetName().Version!;
 		private static int nrSearches = 0;
@@ -146,7 +147,8 @@ namespace Waher.Persistence.FullTextSearch.Test
 		}
 
 		/// <summary>
-		/// Collections are reindexed again the next time the module is started, if it is stopped before all collections have been reindexed.
+		/// The module is started without waiting for collections to be reindexed. They are reindexed again the next time the module is started,
+		/// if it is stopped before all collections have been reindexed.
 		/// </summary>
 		/// <param name="LastIndex">If the module is stopped while the last index is being processed.</param>
 		[TestMethod]
@@ -155,8 +157,6 @@ namespace Waher.Persistence.FullTextSearch.Test
 		public async Task Test_04_Stop_WhileReindexing(bool LastIndex)
 		{
 			FullTextSearchModule Module = GetModule();
-			TaskCompletionSource Reindexing = new(TaskCreationOptions.RunContinuationsAsynchronously);
-			TaskCompletionSource Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			if (LastIndex)
 				await Database.Clear("FullTextSearchFiles");    // Files are processed last.
@@ -164,31 +164,220 @@ namespace Waher.Persistence.FullTextSearch.Test
 			await SetVersion("1.0.0.0");
 			await Module.Stop();
 
-			ReindexTokenizer.BeforeTokenize = (_) =>
-			{
-				Reindexing.TrySetResult();
-				return Stopped.Task;
-			};
-
+			using ReindexPause Pause = new();
 			try
 			{
-				Task Start = Module.Start();
-
-				await Reindexing.Task.WaitAsync(TimeSpan.FromSeconds(60));
+				await Module.Start().WaitAsync(timeout);
+				await Pause.Paused;
 				await Module.Stop();
-				Stopped.SetResult();
-				await Start.WaitAsync(TimeSpan.FromSeconds(60));
+
+				Pause.Resume();
+				await WaitUntilReindexed();
 
 				Assert.AreEqual("1.0.0.0", await RuntimeSettings.GetAsync(key, string.Empty));
 			}
 			finally
 			{
-				ReindexTokenizer.BeforeTokenize = null;
-				Stopped.TrySetResult();
+				Pause.Dispose();
 				await Module.Start();
 			}
 
+			await WaitUntilReindexed();
 			await AssertFound(NrObjects, LastIndex ? 0 : NrFilesWithKilroy);
+			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
+		}
+
+		/// <summary>
+		/// Others can see that a reindexation is underway, as soon as the module has been started, and are informed when it ends.
+		/// </summary>
+		/// <param name="Stopped">If the module is stopped while the collections are being reindexed.</param>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_05_ReindexationOngoing(bool Stopped)
+		{
+			FullTextSearchModule Module = GetModule();
+
+			await SetVersion("1.0.0.0");
+			await Module.Stop();
+			Assert.IsFalse(Search.ReindexationOngoing);
+
+			using OngoingEvents Events = new();
+			using ReindexPause Pause = new();
+			try
+			{
+				await Module.Start();
+				Assert.IsTrue(Search.ReindexationOngoing);
+
+				await Pause.Paused;
+				Assert.IsTrue(Search.ReindexationOngoing);
+				await Events.AssertEqual("Started");
+
+				if (Stopped)
+					await Module.Stop();
+
+				Pause.Resume();
+				await Events.AssertEqual("Started", Stopped ? "Interrupted" : "Completed");
+				Assert.IsFalse(Search.ReindexationOngoing);
+			}
+			finally
+			{
+				Pause.Dispose();
+
+				if (Stopped)
+					await Module.Start();
+			}
+
+			await WaitUntilReindexed();
+			await AssertObjectsFound();
+		}
+
+		/// <summary>
+		/// Reindexations requested while another one is underway are made afterwards. Others are only informed once.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_06_SeveralReindexations()
+		{
+			using OngoingEvents Events = new();
+			using ReindexPause Pause = new();
+
+			Task<long> Reindexation1 = Search.ReindexCollection(ObjectIndex);
+			await Pause.Paused;
+
+			Task<long> Reindexation2 = Search.ReindexCollections();
+			Task<long> Reindexation3 = Search.ReindexCollection(ObjectIndex);
+
+			await Task.Delay(100);
+			Assert.IsFalse(Reindexation2.IsCompleted);
+			Assert.IsFalse(Reindexation3.IsCompleted);
+
+			Pause.Resume();
+
+			Assert.AreEqual(NrObjects, await Reindexation1.WaitAsync(timeout));
+			Assert.IsTrue(await Reindexation2.WaitAsync(timeout) >= NrObjects);
+			Assert.AreEqual(NrObjects, await Reindexation3.WaitAsync(timeout));
+
+			await Events.AssertEqual("Started", "Completed");
+			await AssertObjectsFound();
+			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
+		}
+
+		/// <summary>
+		/// If a requested reindexation is interrupted, all collections are reindexed the next time the module is started.
+		/// </summary>
+		/// <param name="AllIndices">If reindexation of all indices is requested.</param>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_07_Interrupted(bool AllIndices)
+		{
+			FullTextSearchModule Module = GetModule();
+
+			using ReindexPause Pause = new();
+			try
+			{
+				Task<long> Reindexation = AllIndices ? Search.ReindexCollections() : Search.ReindexCollection(ObjectIndex);
+
+				await Pause.Paused;
+				await Module.Stop();
+
+				Pause.Resume();
+				await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => Reindexation.WaitAsync(timeout));
+
+				Assert.AreEqual(string.Empty, await RuntimeSettings.GetAsync(key, "Not found"));
+			}
+			finally
+			{
+				Pause.Dispose();
+				await Module.Start();
+			}
+
+			await WaitUntilReindexed();
+			await AssertObjectsFound();
+			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
+		}
+
+		/// <summary>
+		/// If another version of the library is waiting for all collections to be reindexed, this is not forgotten when one index is reindexed.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_08_OneIndexIsNotEnough()
+		{
+			await SetVersion("1.0.0.0");
+			try
+			{
+				Assert.AreEqual(NrObjects, await Search.ReindexCollection(ObjectIndex));
+				Assert.AreEqual("1.0.0.0", await RuntimeSettings.GetAsync(key, string.Empty));
+			}
+			finally
+			{
+				await SetVersion(version.ToString());
+			}
+		}
+
+		/// <summary>
+		/// If the module is stopped when a reindexation has been completed, but another one is waiting, all collections are reindexed the next
+		/// time the module is started.
+		/// </summary>
+		/// <param name="Stopped">If the module is stopped before the last reindexation.</param>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_09_StoppedBetweenReindexations(bool Stopped)
+		{
+			FullTextSearchModule Module = GetModule();
+			TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			TaskCompletionSource Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			async Task OngoingChanged(object Sender, ReindexationEventArgs e)
+			{
+				if (e.Ongoing)
+				{
+					Started.TrySetResult();
+					await Continue.Task;
+				}
+			}
+
+			Search.ReindexationOngoingChanged += OngoingChanged;
+			try
+			{
+				// The first reindexation has to wait while others are being informed. The second does not.
+
+				Task<long> Waiting = Search.ReindexCollection(ObjectIndex);
+				await Started.Task.WaitAsync(timeout);
+
+				Assert.AreEqual(NrObjects, await Search.ReindexCollection(ObjectIndex).WaitAsync(timeout));
+				Assert.AreEqual(string.Empty, await RuntimeSettings.GetAsync(key, "Not found"));
+				Assert.IsTrue(Search.ReindexationOngoing);
+				Assert.IsFalse(Waiting.IsCompleted);
+
+				if (Stopped)
+					await Module.Stop();
+
+				Continue.TrySetResult();
+
+				if (Stopped)
+				{
+					await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => Waiting.WaitAsync(timeout));
+					Assert.AreEqual(string.Empty, await RuntimeSettings.GetAsync(key, "Not found"));
+				}
+				else
+				{
+					Assert.AreEqual(NrObjects, await Waiting.WaitAsync(timeout));
+					Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
+				}
+			}
+			finally
+			{
+				Continue.TrySetResult();
+				Search.ReindexationOngoingChanged -= OngoingChanged;
+
+				if (Stopped)
+					await Module.Start();
+			}
+
+			await WaitUntilReindexed();
+			await AssertObjectsFound();
 			Assert.AreEqual(version.ToString(), await RuntimeSettings.GetAsync(key, string.Empty));
 		}
 
@@ -217,12 +406,74 @@ namespace Waher.Persistence.FullTextSearch.Test
 			Assert.AreEqual(ExpectedFiles, (await Find<FileReference>(FileIndex, "Kilroy")).Length);
 		}
 
+		private static async Task AssertObjectsFound()
+		{
+			Assert.AreEqual(NrObjects, (await Find<ReindexTestClass>(ObjectIndex, "reindexed")).Length);
+		}
+
+		private static async Task WaitUntilReindexed()
+		{
+			DateTime Limit = DateTime.UtcNow.Add(timeout);
+
+			while (Search.ReindexationOngoing)
+			{
+				Assert.IsTrue(DateTime.UtcNow < Limit, "Reindexation has not ended.");
+				await Task.Delay(10);
+			}
+		}
+
 		private static Task<T[]> Find<T>(string Index, string Query)
 			where T : class
 		{
 			Query += " search" + (++nrSearches).ToString();     // An optional word not found avoids cached results.
 
 			return Search.FullTextSearch<T>(Index, 0, int.MaxValue, FullTextSearchOrder.Relevance, Search.ParseKeywords(Query));
+		}
+
+		/// <summary>
+		/// Receives events raised when a reindexation starts or ends.
+		/// </summary>
+		private class OngoingEvents : IDisposable
+		{
+			private readonly List<string> events = [];
+
+			public OngoingEvents()
+			{
+				Search.ReindexationOngoingChanged += this.OngoingChanged;
+			}
+
+			public void Dispose()
+			{
+				Search.ReindexationOngoingChanged -= this.OngoingChanged;
+			}
+
+			private async Task OngoingChanged(object Sender, ReindexationEventArgs e)
+			{
+				await Task.Yield();
+
+				lock (this.events)
+				{
+					this.events.Add(e.Ongoing ? "Started" : e.Completed ? "Completed" : "Interrupted");
+				}
+			}
+
+			public async Task AssertEqual(params string[] Expected)
+			{
+				DateTime Limit = DateTime.UtcNow.Add(timeout);
+
+				while (this.ToArray().Length < Expected.Length && DateTime.UtcNow < Limit)
+					await Task.Delay(10);
+
+				CollectionAssert.AreEqual(Expected, this.ToArray());
+			}
+
+			private string[] ToArray()
+			{
+				lock (this.events)
+				{
+					return [.. this.events];
+				}
+			}
 		}
 
 		/// <summary>

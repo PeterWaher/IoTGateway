@@ -34,7 +34,7 @@
 	<Assembly fileName='Microsoft.Win32.Primitives.dll'/>
 	<Assembly fileName='Microsoft.Win32.Registry.dll'/>
 	<Assembly fileName='mscordaccore.dll'/>
-	<Assembly fileName='mscordaccore_x86_x86_8.0.23.53103.dll'/>
+	<Assembly fileName='mscordaccore_x86_x86_8.0.3426.52217.dll'/>
 	<Assembly fileName='mscordbi.dll'/>
 	<Assembly fileName='mscorlib.dll'/>
 	<Assembly fileName='mscorrc.dll'/>
@@ -112,6 +112,7 @@
 	<Assembly fileName='System.IO.FileSystem.Watcher.dll'/>
 	<Assembly fileName='System.IO.IsolatedStorage.dll'/>
 	<Assembly fileName='System.IO.MemoryMappedFiles.dll'/>
+	<Assembly fileName='System.IO.Pipelines.dll'/>
 	<Assembly fileName='System.IO.Pipes.AccessControl.dll'/>
 	<Assembly fileName='System.IO.Pipes.dll'/>
 	<Assembly fileName='System.IO.UnmanagedMemoryStream.dll'/>
@@ -205,6 +206,7 @@
 	<Assembly fileName='System.Threading.Channels.dll'/>
 	<Assembly fileName='System.Threading.dll'/>
 	<Assembly fileName='System.Threading.Overlapped.dll'/>
+	<Assembly fileName='System.Threading.RateLimiting.dll'/>
 	<Assembly fileName='System.Threading.Tasks.Dataflow.dll'/>
 	<Assembly fileName='System.Threading.Tasks.dll'/>
 	<Assembly fileName='System.Threading.Tasks.Extensions.dll'/>

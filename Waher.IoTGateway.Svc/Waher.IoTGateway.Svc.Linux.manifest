@@ -109,6 +109,7 @@
 	<Assembly fileName='System.IO.FileSystem.Watcher.dll'/>
 	<Assembly fileName='System.IO.IsolatedStorage.dll'/>
 	<Assembly fileName='System.IO.MemoryMappedFiles.dll'/>
+	<Assembly fileName='System.IO.Pipelines.dll'/>
 	<Assembly fileName='System.IO.Pipes.AccessControl.dll'/>
 	<Assembly fileName='System.IO.Pipes.dll'/>
 	<Assembly fileName='System.IO.UnmanagedMemoryStream.dll'/>
@@ -202,6 +203,7 @@
 	<Assembly fileName='System.Threading.Channels.dll'/>
 	<Assembly fileName='System.Threading.dll'/>
 	<Assembly fileName='System.Threading.Overlapped.dll'/>
+	<Assembly fileName='System.Threading.RateLimiting.dll'/>
 	<Assembly fileName='System.Threading.Tasks.Dataflow.dll'/>
 	<Assembly fileName='System.Threading.Tasks.dll'/>
 	<Assembly fileName='System.Threading.Tasks.Extensions.dll'/>

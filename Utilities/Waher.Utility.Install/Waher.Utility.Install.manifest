@@ -14,7 +14,7 @@
 	<Assembly fileName="Microsoft.Win32.Primitives.dll"/>
 	<Assembly fileName="Microsoft.Win32.Registry.dll"/>
 	<Assembly fileName="mscordaccore.dll"/>
-	<Assembly fileName="mscordaccore_x86_x86_8.0.23.53103.dll"/>
+	<Assembly fileName="mscordaccore_x86_x86_8.0.3426.52217.dll"/>
 	<Assembly fileName="mscordbi.dll"/>
 	<Assembly fileName="mscorlib.dll"/>
 	<Assembly fileName="mscorrc.dll"/>

@@ -11,8 +11,9 @@ Neuron: {{
 
 if exists(from) and !empty(from) then
 (
-	if len(from)>256 || !Waher.IoTGateway.LocalContent.IsLocal(from,true) then
+	if len(from)>256 || !Waher.IoTGateway.LocalContent.IsLocal(Str(from),true) then
 	(
+		Destroy(from);
 		Waher.Security.LoginMonitor.LoginAuditor.Fail("Invalid from parameter.","",Request.RemoteEndPoint,"HTTP",Request.Header.ResourcePart);
 		BadRequest("Invalid from parameter.");
 	)

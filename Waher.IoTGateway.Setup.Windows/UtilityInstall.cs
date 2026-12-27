@@ -1315,11 +1315,15 @@ namespace Waher.Utility.Install
 			throw new IOException("Unable to file file " + FromFileName + " to " + ToFileName);
 		}
 
+		/// <summary>
+		/// How content files are copied. The values are also types of records in package files, where
+		/// 1, 2, 5 and 6 have other meanings.
+		/// </summary>
 		private enum CopyOptions
 		{
 			IfNewer = 3,
 			Always = 4,
-			IfNotExists = 6
+			IfNotExists = 7
 		}
 
 		private static void CopyContent(string SourceFolder, string AppFolder, string DataFolder, XmlElement Parent,
@@ -1774,6 +1778,22 @@ namespace Waher.Utility.Install
 			return Result;
 		}
 
+		/// <summary>
+		/// Reads the relative name of a file or folder. Packages created on Windows have backslashes between
+		/// folder names. On other systems, a backslash would be part of the name.
+		/// </summary>
+		/// <param name="Input">Package contents.</param>
+		/// <returns>Name, with folders separated the way the operating system expects.</returns>
+		private static string ReadFileName(Stream Input)
+		{
+			string Name = Encoding.UTF8.GetString(ReadBin(Input));
+
+			if (Path.DirectorySeparatorChar != '\\')
+				Name = Name.Replace('\\', Path.DirectorySeparatorChar);
+
+			return Name;
+		}
+
 		private static ulong ReadVarLenUInt(Stream Input)
 		{
 			ulong Len = 0;
@@ -2036,7 +2056,7 @@ namespace Waher.Utility.Install
 					if (b == 6) // External application
 					{
 						string SpecialFolderName = Encoding.UTF8.GetString(ReadBin(Decompressed));
-						string FolderName = Encoding.UTF8.GetString(ReadBin(Decompressed));
+						string FolderName = ReadFileName(Decompressed);
 
 						SpecialFolder SpecialFolder = Enum.Parse<SpecialFolder>(SpecialFolderName);
 						ExternalFolder = Path.Combine(Environment.GetFolderPath(SpecialFolder), FolderName);
@@ -2063,7 +2083,7 @@ namespace Waher.Utility.Install
 					}
 					else
 					{
-						string RelativeName = Encoding.UTF8.GetString(ReadBin(Decompressed));
+						string RelativeName = ReadFileName(Decompressed);
 						FileAttributes Attr = (FileAttributes)ReadVarLenUInt(Decompressed);
 						DateTime CreationTimeUtc = new((long)ReadVarLenUInt(Decompressed));
 						DateTime LastAccessTimeUtc = new((long)ReadVarLenUInt(Decompressed));
@@ -2090,6 +2110,9 @@ namespace Waher.Utility.Install
 										Log.Informational("Assembly file: " + FileName, string.Empty, string.Empty, "FileCopy");
 
 									CopyFile(Decompressed, FileName, Program.CopyOptions.Always, Bytes, Attr, CreationTimeUtc, LastAccessTimeUtc, LastWriteTimeUtc, Buffer);
+
+									if (b == 1)
+										MakeExecutable(FileName);
 
 									if (b == 2)
 									{
@@ -2177,7 +2200,7 @@ namespace Waher.Utility.Install
 
 							case 3: // Content file (copy if newer)
 							case 4: // Content file (always copy)
-							case 6: // Content file (if not exists)
+							case 7: // Content file (if not exists)
 								CopyOptions CopyOptions = (CopyOptions)b;
 
 								FileName = Path.Combine(AppFolder, RelativeName);
@@ -2199,6 +2222,7 @@ namespace Waher.Utility.Install
 								Log.Informational("External file: " + FileName, string.Empty, string.Empty, "FileCopy");
 
 								CopyFile(Decompressed, FileName, CopyOptions.Always, Bytes, Attr, CreationTimeUtc, LastAccessTimeUtc, LastWriteTimeUtc, Buffer);
+								MakeExecutable(FileName);
 								break;
 
 							default:
@@ -2340,6 +2364,42 @@ namespace Waher.Utility.Install
 			throw new IOException("Unable to create file " + FileName);
 		}
 
+		/// <summary>
+		/// Gives permission to start a program on Linux, where new files cannot be executed by default. Packages
+		/// do not contain permissions.
+		/// </summary>
+		/// <param name="FileName">File name.</param>
+		private static void MakeExecutable(string FileName)
+		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+				return;
+
+			try
+			{
+				byte[] Header = new byte[4];
+
+				using (FileStream f = File.OpenRead(FileName))
+				{
+					if (f.Read(Header, 0, 4) < 4)
+						return;
+				}
+
+				if (Header[0] != 0x7f || Header[1] != 'E' || Header[2] != 'L' || Header[3] != 'F')
+					return;     // Not a program.
+
+				const UnixFileMode CanRead = UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+				UnixFileMode Mode = File.GetUnixFileMode(FileName);
+				UnixFileMode NewMode = Mode | (UnixFileMode)((int)(Mode & CanRead) >> 2);  // Everyone who can read the file.
+
+				if (NewMode != Mode)
+					File.SetUnixFileMode(FileName, NewMode);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex);
+			}
+		}
+
 		private static void SkipBytes(Stream Input, ulong Bytes, byte[] Buffer)
 		{
 			int c = Buffer.Length;
@@ -2474,7 +2534,7 @@ namespace Waher.Utility.Install
 					}
 					else
 					{
-						string RelativeName = Encoding.UTF8.GetString(ReadBin(Decompressed));
+						string RelativeName = ReadFileName(Decompressed);
 						ReadVarLenUInt(Decompressed);
 						ReadVarLenUInt(Decompressed);
 						ReadVarLenUInt(Decompressed);
@@ -2551,6 +2611,7 @@ namespace Waher.Utility.Install
 							case 3: // Content file (copy if newer)
 							case 4: // Content file (always copy)
 							case 5: // External file
+							case 7: // Content file (if not exists)
 								break;
 
 							default:

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Events;
 using Waher.Networking.HTTP.Authentication;
+using Waher.Networking.HTTP.OAuth.Clients;
 using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.IO;
@@ -20,7 +21,7 @@ namespace Waher.Networking.HTTP.OAuth
 	/// OAUTH token resource, as defined in RFC 6749.
 	/// https://datatracker.ietf.org/doc/html/rfc6749
 	/// </summary>
-	public class OAuthTokenResource : OAuthResource, IHttpGetMethod, IHttpPostMethod
+	public class OAuthTokenResource : OAuthResource, IHttpPostMethod
 	{
 		/// <summary>
 		/// Default token resource path: /oauth/token
@@ -51,25 +52,24 @@ namespace Waher.Networking.HTTP.OAuth
 			Environment.Register(this);
 		}
 
-		/// <summary>
-		/// If the GET method is allowed.
-		/// </summary>
-		public bool AllowsGET => true;
 
 		/// <summary>
 		/// If the POST method is allowed.
 		/// </summary>
 		public bool AllowsPOST => true;
 
-		internal async Task<string> GenerateTokenCode(IUserWithClaims User, bool Encrypted,
-			string CodeChallenge, string CodeChallengeMethod, string RedirectUri,
-			string Scope)
+		internal async Task<string?> GenerateTokenCode(IUserWithClaims User, bool Encrypted,
+			string ClientId, string CodeChallenge, string CodeChallengeMethod,
+			string RedirectUri, string Scope)
 		{
-			string Token = await this.CreateToken(User, Encrypted, Scope);
+			string? Token = await this.CreateToken(User, Encrypted, Scope);
+			if (string.IsNullOrEmpty(Token))
+				return null;
+
 			string Code = this.GenerateRandomCode();
 
-			codes[Code] = new TokenRef(Token, User, CodeChallenge, CodeChallengeMethod,
-				RedirectUri, 3600, Scope);
+			codes[Code] = new TokenRef(Token, User, ClientId, CodeChallenge,
+				CodeChallengeMethod, RedirectUri, 3600, Scope);
 
 			return Code;
 		}
@@ -96,11 +96,13 @@ namespace Waher.Networking.HTTP.OAuth
 
 		private class TokenRef
 		{
-			public TokenRef(string Token, IUserWithClaims User, string CodeChallenge,
-				string CodeChallengeMethod, string RedirectUri, int ExpiresIn, string Scope)
+			public TokenRef(string Token, IUserWithClaims User, string ClientId,
+				string CodeChallenge, string CodeChallengeMethod, string RedirectUri,
+				int ExpiresIn, string Scope)
 			{
 				this.Token = Token;
 				this.User = User;
+				this.ClientId = ClientId;
 				this.CodeChallenge = CodeChallenge;
 				this.CodeChallengeMethod = CodeChallengeMethod;
 				this.RedirectUri = RedirectUri;
@@ -109,6 +111,7 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 
 			public string Token;
+			public string ClientId;
 			public string CodeChallenge;
 			public string CodeChallengeMethod;
 			public string RedirectUri;
@@ -123,7 +126,7 @@ namespace Waher.Networking.HTTP.OAuth
 					case "plain":
 						if (CodeVerifier != this.CodeChallenge)
 						{
-							await Forbidden(Response, "invalid_grant",
+							await BadRequest(Response, "invalid_grant",
 								"Invalid code_verifier.");
 							return false;
 						}
@@ -135,7 +138,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 						if (ExpectedCodeChallenge != this.CodeChallenge)
 						{
-							await Forbidden(Response, "invalid_grant",
+							await BadRequest(Response, "invalid_grant",
 								"Invalid code_verifier.");
 							return false;
 						}
@@ -151,53 +154,6 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 		}
 
-		/// <summary>
-		/// Executes the POST method on the resource.
-		/// </summary>
-		/// <param name="Request">HTTP Request</param>
-		/// <param name="Response">HTTP Response</param>
-		/// <exception cref="HttpException">If an error occurred when processing the method.</exception>
-		public async Task GET(HttpRequest Request, HttpResponse Response)
-		{
-			if (OAuthAuthorizeResource.HasDuplicateQueryParameters(Request))
-			{
-				await BadRequest(Response, "invalid_request",
-					"Duplicate query parameters.");
-				return;
-			}
-
-			if (!Request.Header.TryGetQueryParameter("code", out string Code))
-			{
-				await BadRequest(Response, "invalid_request", "Missing code.");
-				return;
-			}
-
-			if (!codes.TryGetValue(Code, out TokenRef Ref))
-			{
-				await Forbidden(Response, "invalid_grant", "Invalid code.");
-				return;
-			}
-
-			if (!string.IsNullOrEmpty(Ref.CodeChallenge))
-			{
-				if (!Request.Header.TryGetQueryParameter("code_verifier", out string CodeVerifier))
-				{
-					await BadRequest(Response, "invalid_request", "Missing code_verifier.");
-					return;
-				}
-
-				if (!await Ref.Check(CodeVerifier, Response))
-					return;
-			}
-
-			codes.Remove(Code);
-
-			Response.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
-			Response.SetHeader("Pragma", "no-cache");
-
-			await Response.Return(this.TokenResponse(Ref.Token, null, Ref.ExpiresIn,
-				Ref.Scope, this.JwtFactory.Issuer, true, Ref.User, Request));
-		}
 
 		/// <summary>
 		/// Executes the POST method on the resource.
@@ -236,7 +192,7 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 
 			string ClientId;
-			string Token;
+			string? Token;
 			IUserWithClaims User;
 			TokenFamily? TokenFamily = null;
 			bool IssueRefreshToken = true;
@@ -252,7 +208,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 					if (!codes.TryGetValue(Code, out TokenRef Ref))
 					{
-						await Forbidden(Response, "invalid_grant", "Invalid code.");
+						await BadRequest(Response, "invalid_grant", "Invalid code.");
 						return;
 					}
 
@@ -268,17 +224,20 @@ namespace Waher.Networking.HTTP.OAuth
 						return;
 					}
 
-					if (ClientId != Ref.User.UserName)
+					if (ClientId != Ref.ClientId)
 					{
-						await Forbidden(Response, "access_denied", "Access denied");
+						await BadRequest(Response, "invalid_grant", "Code was issued to another client.");
 						return;
 					}
 
 					if (Ref.RedirectUri != RedirectUri)
 					{
-						await Forbidden(Response, "access_denied", "Access denied");
+						await BadRequest(Response, "invalid_grant", "Code was issued for another redirect_uri.");
 						return;
 					}
+
+					if (!await this.CheckClientAuthentication(ClientId, Form, Request, Response))
+						return;
 
 					if (!string.IsNullOrEmpty(Ref.CodeChallenge))
 					{
@@ -290,6 +249,12 @@ namespace Waher.Networking.HTTP.OAuth
 
 						if (!await Ref.Check(CodeVerifier, Response))
 							return;
+					}
+					else if (Form.TryGetValue("code_verifier", out string UnexpectedVerifier) &&
+						!string.IsNullOrEmpty(UnexpectedVerifier))	// RFC 9700, §2.1.1
+					{
+						await BadRequest(Response, "invalid_grant", "Code was issued without code_challenge.");
+						return;
 					}
 
 					codes.Remove(Code);
@@ -303,6 +268,7 @@ namespace Waher.Networking.HTTP.OAuth
 					string ClientSecret = string.Empty;
 					string InvalidGrantCode;
 					bool HasCredentials;
+					bool IsAuthenticated = false;
 
 					if (GrantType == "password")
 					{
@@ -330,99 +296,47 @@ namespace Waher.Networking.HTTP.OAuth
 								return;
 							}
 
-							if (!(Request.User is IUserWithClaims UserWithClaims))
-							{
-								await Response.SendResponse(ForbiddenException.AccessDenied(
-									this.ResourceName, Request.RemoteEndPoint));
-								return;
-							}
-
-							User = UserWithClaims;
-							Token = await this.CreateToken(UserWithClaims, Request.Encrypted, Scope);
-							break;
+							ClientId = Request.User.UserName;
+							HasCredentials = true;
+							IsAuthenticated = true;
 						}
 					}
 
-					if (HasCredentials)
-					{
-						if (!Request.Encrypted && (Request.Server.OpenHttpsPorts?.Length ?? 0) > 0)
-						{
-							await Forbidden(Response, "invalid_request",
-								"Request must be performed over an encrypted connection.");
-							return;
-						}
-
-						if (Request.Encrypted && Request.CipherStrength < 128)
-						{
-							await Forbidden(Response, "invalid_request",
-								"Cipher strength too weak.");
-							return;
-						}
-
-						this.InitAuthentication();
-
-						LoginResult? LoginResult = await DoLogin(ClientId, ClientSecret,
-							this.Users!, Request, this.Realm ?? string.Empty);
-
-						if (LoginResult is null)
-						{
-							await Forbidden(Response, InvalidGrantCode,
-								"User cannot authenticate via this interface.");
-							return;
-						}
-
-						switch (LoginResult.Type)
-						{
-							case LoginResultType.Success:
-								Request.User = LoginResult.User;
-								break;
-
-							case LoginResultType.InvalidCredentials:
-							default:
-								await Forbidden(Response, InvalidGrantCode,
-									"Invalid client_id or client_secret.");
-								return;
-
-							case LoginResultType.NoPassword:
-								await Forbidden(Response, InvalidGrantCode,
-									"No or empty client_secret.");
-								return;
-
-							case LoginResultType.TemporarilyBlocked:
-								await Forbidden(Response, InvalidGrantCode,
-									"Temporarily blocked. Try again after: " +
-									LoginResult.Next?.ToString());
-								return;
-
-							case LoginResultType.PermanentlyBlocked:
-								await Forbidden(Response, InvalidGrantCode,
-									"Permanently blocked.");
-								return;
-						}
-
-						if (!(Request.User is IUserWithClaims UserWithClaims))
-						{
-							await Response.SendResponse(ForbiddenException.AccessDenied(
-								this.ResourceName, Request.RemoteEndPoint));
-							return;
-						}
-
-						User = UserWithClaims;
-						Token = await this.CreateToken(UserWithClaims, Request.Encrypted, Scope);
-					}
-					else
+					if (!HasCredentials)
 					{
 						await BadRequest(Response, "invalid_request",
 							"Missing credentials.");
 						return;
 					}
 
+					if (!IsAuthenticated)
+					{
+						IUser? LoggedInUser = await this.Login(ClientId, ClientSecret,
+							InvalidGrantCode, Request, Response);
+
+						if (LoggedInUser is null)
+							return;
+
+						Request.User = LoggedInUser;
+					}
+
+					if (!(Request.User is IUserWithClaims UserWithClaims))
+					{
+						await Response.SendResponse(ForbiddenException.AccessDenied(
+							this.ResourceName, Request.RemoteEndPoint));
+						return;
+					}
+
+					User = UserWithClaims;
+
 					if (!HasScopePrivileges(Scope, User, out string? MissingPrivilege))
 					{
-						await Forbidden(Response, "access_denied",
+						await BadRequest(Response, "invalid_scope",
 							"User lacks privilege: " + MissingPrivilege);
 						return;
 					}
+
+					Token = await this.CreateToken(User, Request.Encrypted, Scope);
 					break;
 
 				case "refresh_token":
@@ -456,7 +370,7 @@ namespace Waher.Networking.HTTP.OAuth
 							usedRefreshTokens.Remove(RefreshToken);
 						}
 
-						await Forbidden(Response, "access_denied",
+						await BadRequest(Response, "invalid_grant",
 							"Invalid refresh_token.");
 						return;
 					}
@@ -469,9 +383,13 @@ namespace Waher.Networking.HTTP.OAuth
 
 					if (!TokenFamily.CanUseRefreshToken(ClientId, Request))
 					{
-						await Forbidden(Response, "access_denied", "Access denied");
+						await BadRequest(Response, "invalid_grant",
+							"Refresh token cannot be used by this client.");
 						return;
 					}
+
+					if (!await this.CheckClientAuthentication(ClientId, Form, Request, Response))
+						return;
 
 					if (string.IsNullOrEmpty(Scope))
 						Scope = (TokenFamily.Scopes?.Length ?? 0) == 0 ? string.Empty : string.Join(' ', TokenFamily.Scopes);
@@ -483,13 +401,11 @@ namespace Waher.Networking.HTTP.OAuth
 						{
 							if (Array.IndexOf(TokenFamily.Scopes, Scope2) < 0)
 							{
-								await Forbidden(Response, "invalid_scope",
+								await BadRequest(Response, "invalid_scope",
 									"Not permitted to escalate scope.");
 								return;
 							}
 						}
-
-						TokenFamily.Scopes = NewScopes;
 					}
 
 					refreshTokens.Remove(RefreshToken);
@@ -522,13 +438,13 @@ namespace Waher.Networking.HTTP.OAuth
 					if (!this.Environment.DeviceAuthorizationResource.TryGetDeviceReference(
 						DeviceCode, out OAuthDeviceAuthorizationResource.DeviceRef? DeviceReference))
 					{
-						await Forbidden(Response, "expired_token", "Invalid device_code, or token has expired.");
+						await BadRequest(Response, "expired_token", "Invalid device_code, or token has expired.");
 						return;
 					}
 
 					if (ClientId != DeviceReference.Device.UserName)
 					{
-						await Forbidden(Response, "access_denied", "Invalid client_id.");
+						await BadRequest(Response, "invalid_grant", "Device code was issued to another client.");
 						return;
 					}
 
@@ -552,19 +468,19 @@ namespace Waher.Networking.HTTP.OAuth
 
 					if (!DeviceReference.Result.Value)
 					{
-						await Forbidden(Response, "access_denied", "Access has been denied by owner.");
-						return;
-					}
-
-					if (!HasScopePrivileges(Scope, DeviceReference.Owner, out MissingPrivilege))
-					{
-						await Forbidden(Response, "access_denied",
-							"Owner lacks privilege: " + MissingPrivilege);
+						await BadRequest(Response, "access_denied", "Access has been denied by owner.");
 						return;
 					}
 
 					User = DeviceReference.Device;
 					Scope = DeviceReference.Scope;
+
+					if (!HasScopePrivileges(Scope, DeviceReference.Owner, out MissingPrivilege))
+					{
+						await BadRequest(Response, "access_denied",
+							"Owner lacks privilege: " + MissingPrivilege);
+						return;
+					}
 
 					Token = await this.CreateToken(User, Request.Encrypted, Scope);
 
@@ -577,12 +493,125 @@ namespace Waher.Networking.HTTP.OAuth
 					return;
 			}
 
+			if (string.IsNullOrEmpty(Token))
+			{
+				await BadRequest(Response,
+					GrantType == "client_credentials" ? "unauthorized_client" : "invalid_grant",
+					"Unable to create an access token. The account might not be enabled.");
+				return;
+			}
+
 			Response.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
 			Response.SetHeader("Pragma", "no-cache");
 
 			await Response.Return(this.TokenResponse(Token, null, 3600,
-				Scope, this.JwtFactory.Issuer, IssueRefreshToken, User,
+				Scope, this.JwtFactory.Issuer, IssueRefreshToken, User, ClientId,
 				Request, TokenFamily));
+		}
+
+		/// <summary>
+		/// Checks that a client that has been registered with a secret, has authenticated itself,
+		/// in accordance with RFC 6749, §3.2.1. If not, an error is returned to the client.
+		/// </summary>
+		/// <param name="ClientId">Client ID</param>
+		/// <param name="Form">Form in request.</param>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Response">HTTP Response</param>
+		/// <returns>If the request can be processed.</returns>
+		private async Task<bool> CheckClientAuthentication(string ClientId,
+			Dictionary<string, string> Form, HttpRequest Request, HttpResponse Response)
+		{
+			OAuthClientInformation? Client = await TryGetClient(ClientId);
+
+			if (Client is null || Client.TokenEndpointAuthMethod == PublicClientAuthMethod)
+				return true;
+
+			if (!(Request.User is null))	// Credentials in header have already been checked.
+			{
+				if (Request.User.UserName == ClientId)
+					return true;
+
+				await BadRequest(Response, "invalid_request",
+					"client_id does not correspond to the authenticated client.");
+				return false;
+			}
+
+			if (!Form.TryGetValue("client_secret", out string ClientSecret))
+			{
+				await BadRequest(Response, "invalid_client", "Client must authenticate itself.");
+				return false;
+			}
+
+			return !(await this.Login(ClientId, ClientSecret, "invalid_client",
+				Request, Response) is null);
+		}
+
+		/// <summary>
+		/// Checks credentials in a request. If they cannot be used, an error is returned to
+		/// the client.
+		/// </summary>
+		/// <param name="UserName">User name.</param>
+		/// <param name="Password">Password.</param>
+		/// <param name="InvalidCode">Error code to return, if the credentials are not valid.</param>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Response">HTTP Response</param>
+		/// <returns>User, if the credentials are valid, null otherwise.</returns>
+		private async Task<IUser?> Login(string UserName, string Password, string InvalidCode,
+			HttpRequest Request, HttpResponse Response)
+		{
+			if (!Request.Encrypted && (Request.Server.OpenHttpsPorts?.Length ?? 0) > 0)
+			{
+				await BadRequest(Response, "invalid_request",
+					"Request must be performed over an encrypted connection.");
+				return null;
+			}
+
+			if (Request.Encrypted && Request.CipherStrength < 128)
+			{
+				await BadRequest(Response, "invalid_request",
+					"Cipher strength too weak.");
+				return null;
+			}
+
+			this.InitAuthentication();
+
+			LoginResult? LoginResult = await DoLogin(UserName, Password,
+				this.Users!, Request, this.Realm ?? string.Empty);
+
+			if (LoginResult is null)
+			{
+				await BadRequest(Response, InvalidCode,
+					"User cannot authenticate via this interface.");
+				return null;
+			}
+
+			switch (LoginResult.Type)
+			{
+				case LoginResultType.Success:
+					return LoginResult.User;
+
+				case LoginResultType.InvalidCredentials:
+				default:
+					await BadRequest(Response, InvalidCode,
+						"Invalid client_id or client_secret.");
+					return null;
+
+				case LoginResultType.NoPassword:
+					await BadRequest(Response, InvalidCode,
+						"No or empty client_secret.");
+					return null;
+
+				case LoginResultType.TemporarilyBlocked:
+					await BadRequest(Response, InvalidCode,
+						"Temporarily blocked. Try again after: " +
+						LoginResult.Next?.ToString());
+					return null;
+
+				case LoginResultType.PermanentlyBlocked:
+					await BadRequest(Response, InvalidCode,
+						"Permanently blocked.");
+					return null;
+			}
 		}
 
 		private static bool TryGetClientId(HttpRequest Request, Dictionary<string, string> Form,
@@ -609,13 +638,13 @@ namespace Waher.Networking.HTTP.OAuth
 			return false;
 		}
 
-		private async Task<string> CreateToken(IUserWithClaims User, bool Encrypted,
+		private async Task<string?> CreateToken(IUserWithClaims User, bool Encrypted,
 			string Scope)
 		{
 			return await CreateToken(User, Encrypted, this.JwtFactory, Scope);
 		}
 
-		internal static async Task<string> CreateToken(IUserWithClaims User, bool Encrypted,
+		internal static async Task<string?> CreateToken(IUserWithClaims User, bool Encrypted,
 			JwtFactory JwtFactory, string Scope)
 		{
 			if (string.IsNullOrEmpty(Scope))
@@ -651,14 +680,7 @@ namespace Waher.Networking.HTTP.OAuth
 				return new LoginResult(User);
 			}
 
-			string PasswordHash = BasicAuthentication.ComputePasswordHash(UserName,
-				Realm, Password, User.PasswordHashType, out byte? HashBytes);
-
-			string ExpectedHash = User.PasswordHash;
-			if (HashBytes.HasValue)
-				ExpectedHash = DigestAuthentication.EnsureHex(ExpectedHash, HashBytes.Value);
-
-			if (PasswordHash == ExpectedHash)
+			if (IsPassword(User, UserName, Password, Realm))
 			{
 				LoginAuditor.Success("Login successful.", UserName, Request.RemoteEndPoint, 
 					"HTTP", Request.Header.ResourcePart);
@@ -674,18 +696,41 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 		}
 
+		/// <summary>
+		/// Checks if a password is the password of a user.
+		/// </summary>
+		/// <param name="User">User</param>
+		/// <param name="UserName">User name, as provided in the request.</param>
+		/// <param name="Password">Password to check.</param>
+		/// <param name="Realm">Realm</param>
+		/// <returns>If the password is the password of the user.</returns>
+		internal static bool IsPassword(IUser User, string UserName, string Password, string Realm)
+		{
+			string? PasswordHash = BasicAuthentication.ComputePasswordHash(UserName,
+				Realm, Password, User.PasswordHashType, out byte? HashBytes);
+
+			if (PasswordHash is null)
+				return false;
+
+			string ExpectedHash = User.PasswordHash;
+			if (HashBytes.HasValue)
+				ExpectedHash = DigestAuthentication.EnsureHex(ExpectedHash, HashBytes.Value);
+
+			return PasswordHash == ExpectedHash;
+		}
+
 		internal Dictionary<string, object> TokenResponse(string Token,
 			string? State, int ExpiresIn, string Scope, string? Issuer,
 			bool IssueRefreshToken, IUserWithClaims User, HttpRequest Request)
 		{
 			return this.TokenResponse(Token, State, ExpiresIn, Scope, Issuer,
-				IssueRefreshToken, User, Request, null);
+				IssueRefreshToken, User, User.UserName, Request, null);
 		}
 
 		private Dictionary<string, object> TokenResponse(string Token,
 			string? State, int ExpiresIn, string Scope, string? Issuer,
-			bool IssueRefreshToken, IUserWithClaims User, HttpRequest Request,
-			TokenFamily? TokenFamily)
+			bool IssueRefreshToken, IUserWithClaims User, string ClientId,
+			HttpRequest Request, TokenFamily? TokenFamily)
 		{
 			Dictionary<string, object> Result = new Dictionary<string, object>()
 			{
@@ -713,8 +758,8 @@ namespace Waher.Networking.HTTP.OAuth
 			if (IssueRefreshToken)
 			{
 				if (TokenFamily is null)
-					TokenFamily = new TokenFamily(Token, Scopes, User, Request);
-				else if (!TokenFamily.CanUseRefreshToken(User.UserName, Request))
+					TokenFamily = new TokenFamily(Token, Scopes, User, ClientId, Request);
+				else if (!TokenFamily.CanUseRefreshToken(ClientId, Request))
 					throw new ForbiddenException();
 				else
 					TokenFamily.Add(Token);
@@ -734,16 +779,18 @@ namespace Waher.Networking.HTTP.OAuth
 
 			public IEnumerable<string> Tokens => this.tokens;
 			public IUserWithClaims User { get; }
+			public string ClientId { get; }
 			public HttpRequest FirstRequest { get; }
-			public string[] Scopes { get; set; }
+			public string[] Scopes { get; }
 			public bool HasRemoteCertificate { get; }
 			public string RemoteEndpoint { get; }
 			public string RemoteCertificateSerialNumber { get; }
 
 			public TokenFamily(string Token, string[] Scopes, IUserWithClaims User,
-				HttpRequest FirstRequest)
+				string ClientId, HttpRequest FirstRequest)
 			{
 				this.User = User;
+				this.ClientId = ClientId;
 				this.tokens = new ChunkedList<string>() { Token };
 				this.FirstRequest = FirstRequest;
 				this.Scopes = Scopes;
@@ -758,7 +805,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 			public bool CanUseRefreshToken(string ClientId, HttpRequest Request)
 			{
-				if (ClientId != this.User.UserName)
+				if (ClientId != this.ClientId)
 					return false;
 
 				if (this.HasRemoteCertificate)

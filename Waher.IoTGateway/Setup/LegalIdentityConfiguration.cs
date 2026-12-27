@@ -524,13 +524,19 @@ namespace Waher.IoTGateway.Setup
 				Gateway.ContractsClient.PetitionedContractResponseReceived += this.ContractsClient_PetitionedContractResponseReceived;
 
 				Gateway.ContractsClient.SetAllowedSources(approvedContractClientSources);
-				ExternalCredential.SetAllowedSources(approvedOtpSources);
+
+				if (!approvedOtpSourcesSet)
+				{
+					ExternalCredential.SetAllowedSources(approvedOtpSources);   // Can only be set once in a process.
+					approvedOtpSourcesSet = true;
+				}
 
 				if (Gateway.XmppClient.State == XmppState.Connected)
 					await this.GetLegalIdentities(null);
 			}
 		}
 
+		private static bool approvedOtpSourcesSet = false;
 		private bool handlersAdded = false;
 		private ContractsClient prevClient = null;
 

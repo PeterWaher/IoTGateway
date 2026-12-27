@@ -10,6 +10,8 @@ namespace Waher.Mcp.Xmpp
 	/// </summary>
 	public class XmppMcpServerModule : IModule
 	{
+		private static bool approvedSourcesSet = false;
+
 		/// <summary>
 		/// Service module for the XMPP MCP Server service.
 		/// </summary>
@@ -22,7 +24,12 @@ namespace Waher.Mcp.Xmpp
 		/// </summary>
 		public Task Start()
 		{
-			ClientCredentials.SetAllowedSources(approvedSources);
+			if (!approvedSourcesSet)
+			{
+				ClientCredentials.SetAllowedSources(approvedSources);   // Can only be set once in a process.
+				approvedSourcesSet = true;
+			}
+
 			return Task.CompletedTask;
 		}
 

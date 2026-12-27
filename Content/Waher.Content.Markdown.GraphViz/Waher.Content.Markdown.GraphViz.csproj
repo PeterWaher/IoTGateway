@@ -18,9 +18,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>Markdown GraphViz</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>4.2.8</AssemblyVersion>
-    <FileVersion>4.2.8</FileVersion>
-    <Version>4.2.8</Version>
+    <AssemblyVersion>4.2.9</AssemblyVersion>
+    <FileVersion>4.2.9</FileVersion>
+    <Version>4.2.9</Version>
   </PropertyGroup>
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

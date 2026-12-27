@@ -260,16 +260,14 @@ namespace Waher.Content.Markdown.Layout2D
 		internal static async Task<GraphInfo> GetFileName(string Language, string Xml, Variables Session,
 			Func<Expression, Task> CheckScript, SKEncodedImageFormat ImageFormat, int Quality, string FileExtension)
 		{
-			GraphInfo Result = new GraphInfo();
+			GraphInfo Result = new GraphInfo()
+			{
+				Title = GetTitle(Language)
+			};
 			int i = Language.IndexOf(':');
 
 			if (i > 0)
-			{
-				Result.Title = Language.Substring(i + 1).Trim();
 				Language = Language.Substring(0, i).TrimEnd();
-			}
-			else
-				Result.Title = string.Empty;
 
 			string GraphBgColor = GetColor(Graph.GraphBgColorVariableName, Session);
 			string GraphFgColor = GetColor(Graph.GraphFgColorVariableName, Session);
@@ -311,6 +309,17 @@ namespace Waher.Content.Markdown.Layout2D
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Gets the title of a diagram.
+		/// </summary>
+		/// <param name="Language">Language of the code block, optionally followed by a colon and a title.</param>
+		/// <returns>Title, or an empty string if the diagram does not have one.</returns>
+		private static string GetTitle(string Language)
+		{
+			int i = Language.IndexOf(':');
+			return i > 0 ? Language.Substring(i + 1).Trim() : string.Empty;
 		}
 
 		private static string GetColor(string VariableName, Variables Variables)
@@ -362,15 +371,16 @@ namespace Waher.Content.Markdown.Layout2D
 		/// <param name="Indent">Code block indentation.</param>
 		/// <param name="Document">Markdown document containing element.</param>
 		/// <returns>If renderer was able to generate output.</returns>
-		public async Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
+		public Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetFileName(Language, Rows, Document.Settings, DefaultFormat, DefaultQuality, DefaultFileExtension);
-			if (Info?.FileName is null || !Info.Converted)
-				return false;
+			if (!Layout2DDocument.IsLayoutXml(XML.ParseXml(MarkdownDocument.AppendRows(Rows))))
+				return Task.FromResult(false);
 
-			Renderer.Output.AppendLine(Info.Title);
+			// Only the title is included in plain text. The layout does not need to be drawn.
 
-			return true;
+			Renderer.Output.AppendLine(GetTitle(Language));
+
+			return Task.FromResult(true);
 		}
 
 		/// <summary>

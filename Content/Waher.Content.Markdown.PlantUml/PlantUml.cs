@@ -638,14 +638,9 @@ namespace Waher.Content.Markdown.PlantUml
 			GraphInfo Result = new GraphInfo()
 			{
 				BaseFileName = Path.Combine(PlantUmlFolder, FileName),
-				PlantUmlFolder = PlantUmlFolder
+				PlantUmlFolder = PlantUmlFolder,
+				Title = GetTitle(Language)
 			};
-			int i = Language.IndexOf(':');
-
-			if (i > 0)
-				Result.Title = Language.Substring(i + 1).Trim();
-			else
-				Result.Title = string.Empty;
 
 			Result.TxtFileName = Result.BaseFileName + ".txt";
 			if (!File.Exists(Result.TxtFileName))
@@ -672,6 +667,17 @@ namespace Waher.Content.Markdown.PlantUml
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Gets the title of a diagram.
+		/// </summary>
+		/// <param name="Language">Language of the code block, optionally followed by a colon and a title.</param>
+		/// <returns>Title, or an empty string if the diagram does not have one.</returns>
+		private static string GetTitle(string Language)
+		{
+			int i = Language.IndexOf(':');
+			return i > 0 ? Language.Substring(i + 1).Trim() : string.Empty;
 		}
 
 		internal static Task<GraphInfo> GetGraphInfo(string Language, string[] Rows, ResultType Type, bool GenerateIfNotExists)
@@ -717,15 +723,13 @@ namespace Waher.Content.Markdown.PlantUml
 		/// <param name="Indent">Code block indentation.</param>
 		/// <param name="Document">Markdown document containing element.</param>
 		/// <returns>If renderer was able to generate output.</returns>
-		public async Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
+		public Task<bool> RenderText(TextRenderer Renderer, string[] Rows, string Language, int Indent, MarkdownDocument Document)
 		{
-			GraphInfo Info = await GetGraphInfo(Language, Rows, ResultType.Svg, true);
-			if (Info is null)
-				return false;
+			// Only the title is included in plain text. The diagram does not need to be generated.
 
-			Renderer.Output.AppendLine(Info.Title);
+			Renderer.Output.AppendLine(GetTitle(Language));
 
-			return true;
+			return Task.FromResult(true);
 		}
 
 		/// <summary>

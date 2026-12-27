@@ -50,31 +50,31 @@ namespace Waher.Events.Files
 			if (!string.IsNullOrEmpty(Event.EventId))
 			{
 				Xml.Append("' id='");
-				Xml.Append(Event.EventId);
+				Xml.Append(XML.Encode(Event.EventId));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Object))
 			{
 				Xml.Append("' object='");
-				Xml.Append(Event.Object);
+				Xml.Append(XML.Encode(Event.Object));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Actor))
 			{
 				Xml.Append("' actor='");
-				Xml.Append(Event.Actor);
+				Xml.Append(XML.Encode(Event.Actor));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Module))
 			{
 				Xml.Append("' module='");
-				Xml.Append(Event.Module);
+				Xml.Append(XML.Encode(Event.Module));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Facility))
 			{
 				Xml.Append("' facility='");
-				Xml.Append(Event.Facility);
+				Xml.Append(XML.Encode(Event.Facility));
 			}
 
 			Xml.Append("'><Message>");

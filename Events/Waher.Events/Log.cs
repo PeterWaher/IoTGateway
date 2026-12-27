@@ -211,6 +211,75 @@ namespace Waher.Events
 			}
 		}
 
+		private static readonly string[] controlCharacterNames = new string[]
+		{
+			"NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS", "HT", "LF", "VT", "FF", "CR", "SO", "SI",
+			"DLE", "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB", "CAN", "EM", "SUB", "ESC", "FS", "GS", "RS", "US"
+		};
+
+		/// <summary>
+		/// Encodes control characters in a string, so that they can be read, and so that the string can be included in XML. Each one is
+		/// replaced by its ASCII name between &lt; and &gt;, for example &lt;NUL&gt;, or if it has none, by its code, for example
+		/// &lt;U+0085&gt;. Other characters not permitted in XML are also replaced by their codes. Tabs, carriage returns and line feeds
+		/// are not changed.
+		/// </summary>
+		/// <param name="Text">String</param>
+		/// <returns>String, with control characters encoded.</returns>
+		public static string EncodeControlCharacters(string Text)
+		{
+			if (string.IsNullOrEmpty(Text))
+				return Text;
+
+			StringBuilder Result = null;
+			int Start = 0;
+			int i, c = Text.Length;
+			string Name;
+			char ch;
+
+			for (i = 0; i < c; i++)
+			{
+				ch = Text[i];
+
+				if (ch < ' ')
+				{
+					if (ch == '\t' || ch == '\r' || ch == '\n')
+						continue;
+
+					Name = controlCharacterNames[ch];
+				}
+				else if (ch < '\x7f')
+					continue;
+				else if (ch == '\x7f')
+					Name = "DEL";
+				else if (char.IsHighSurrogate(ch) && i + 1 < c && char.IsLowSurrogate(Text[i + 1]))
+				{
+					i++;
+					continue;
+				}
+				else if (char.IsControl(ch) || char.IsSurrogate(ch) || ch >= '\ufffe')
+					Name = "U+" + ((int)ch).ToString("X4");
+				else
+					continue;
+
+				if (Result is null)
+					Result = new StringBuilder();
+
+				Result.Append(Text, Start, i - Start);
+				Result.Append('<');
+				Result.Append(Name);
+				Result.Append('>');
+
+				Start = i + 1;
+			}
+
+			if (Result is null)
+				return Text;
+
+			Result.Append(Text, Start, c - Start);
+
+			return Result.ToString();
+		}
+
 		#region Debug
 
 		/// <summary>

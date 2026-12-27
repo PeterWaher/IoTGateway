@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text;
 using System.Xml;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.Queue;
@@ -134,6 +135,58 @@ namespace Waher.Events.Socket.Test
 
 			Assert.IsNotNull(Doc);
 			Assert.IsNotNull("<hello><world>Kilroy was here.</world></hello>", Doc.OuterXml);
+		}
+
+		/// <summary>
+		/// Control characters are not permitted in XML. They are encoded when the event is created. Encoded characters contain &lt;,
+		/// which must be encoded in the attributes used for the object, the actor, etc.
+		/// </summary>
+		[TestMethod]
+		[DataRow(1)]
+		[DataRow(2)]
+		[DataRow(3)]
+		public async Task Test_03_ControlCharacters(int Constructor)
+		{
+			KeyValuePair<string, object>[] Tags =
+			[
+				new KeyValuePair<string, object>("Key\u0001", "Value\u0002"),
+				new KeyValuePair<string, object>("Object", new StringBuilder("Value\u0003")),
+				new KeyValuePair<string, object>("Integer", 123)
+			];
+
+			Event Event = Constructor switch
+			{
+				1 => new Event(DateTime.UtcNow, EventType.Alert, "Row 1\u0004\r\nRow 2", "Obj\u0005", "Actor\u0006", "Id\u0007",
+					EventLevel.Medium, "Facility\b", "Module\v", "Trace\f", Tags),
+				2 => new Event(EventType.Alert, "Row 1\u0004\r\nRow 2", "Obj\u0005", "Actor\u0006", "Id\u0007",
+					EventLevel.Medium, "Facility\b", "Module\v", "Trace\f", Tags),
+				_ => new Event(EventType.Alert, new Exception("Row 1\u0004\r\nRow 2"), "Obj\u0005", "Actor\u0006", "Id\u0007",
+					EventLevel.Medium, "Facility\b", "Module\v", Tags)
+			};
+
+			Log.Event(Event);
+
+			Assert.IsNotNull(eventsReceived);
+			Event Event2 = await eventsReceived.Wait().WaitAsync(TimeSpan.FromSeconds(10));
+
+			Assert.AreEqual("Row 1<EOT>\r\nRow 2", Event2.Message);
+			Assert.AreEqual("Obj<ENQ>", Event2.Object);
+			Assert.AreEqual("Actor<ACK>", Event2.Actor);
+			Assert.AreEqual("Id<BEL>", Event2.EventId);
+			Assert.AreEqual("Facility<BS>", Event2.Facility);
+			Assert.AreEqual("Module<VT>", Event2.Module);
+
+			if (Constructor < 3)
+				Assert.AreEqual("Trace<FF>", Event2.StackTrace);
+
+			Assert.HasCount(3, Event2.Tags);
+			Assert.AreEqual("Key<SOH>", Event2.Tags[0].Key);
+			Assert.AreEqual("Value<STX>", Event2.Tags[0].Value);
+			Assert.AreEqual("Value<ETX>", Event2.Tags[1].Value);
+			Assert.AreEqual(123, Event2.Tags[2].Value);
+
+			Assert.AreEqual("Key\u0001", Tags[0].Key, "The array of the caller must not be changed.");
+			Assert.AreEqual(123, Event.Tags[2].Value);
 		}
 	}
 }

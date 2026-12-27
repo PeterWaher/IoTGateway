@@ -80,31 +80,31 @@ namespace Waher.Events.Socket
 			if (!string.IsNullOrEmpty(Event.EventId))
 			{
 				sb.Append("' id='");
-				sb.Append(Event.EventId);
+				sb.Append(XML.Encode(Event.EventId));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Object))
 			{
 				sb.Append("' object='");
-				sb.Append(Event.Object);
+				sb.Append(XML.Encode(Event.Object));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Actor))
 			{
 				sb.Append("' actor='");
-				sb.Append(Event.Actor);
+				sb.Append(XML.Encode(Event.Actor));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Module))
 			{
 				sb.Append("' module='");
-				sb.Append(Event.Module);
+				sb.Append(XML.Encode(Event.Module));
 			}
 
 			if (!string.IsNullOrEmpty(Event.Facility))
 			{
 				sb.Append("' facility='");
-				sb.Append(Event.Facility);
+				sb.Append(XML.Encode(Event.Facility));
 			}
 
 			sb.Append("'><Message>");

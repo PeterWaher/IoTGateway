@@ -41,15 +41,15 @@ namespace Waher.Events
 		{
 			this.timestamp = Timestamp;
 			this.type = Type;
-			this.message = Message;
-			this.obj = Object;
-			this.actor = Actor;
-			this.eventId = EventId;
+			this.message = Log.EncodeControlCharacters(Message);
+			this.obj = Log.EncodeControlCharacters(Object);
+			this.actor = Log.EncodeControlCharacters(Actor);
+			this.eventId = Log.EncodeControlCharacters(EventId);
 			this.level = Level;
-			this.facility = Facility;
-			this.module = Module;
-			this.stackTrace = StackTrace;
-			this.tags = Tags;
+			this.facility = Log.EncodeControlCharacters(Facility);
+			this.module = Log.EncodeControlCharacters(Module);
+			this.stackTrace = Log.EncodeControlCharacters(StackTrace);
+			this.tags = EncodeControlCharacters(Tags);
 		}
 
 		/// <summary>
@@ -70,15 +70,15 @@ namespace Waher.Events
 		{
 			this.timestamp = DateTime.UtcNow;
 			this.type = Type;
-			this.message = Message;
-			this.obj = Object;
-			this.actor = Actor;
-			this.eventId = EventId;
+			this.message = Log.EncodeControlCharacters(Message);
+			this.obj = Log.EncodeControlCharacters(Object);
+			this.actor = Log.EncodeControlCharacters(Actor);
+			this.eventId = Log.EncodeControlCharacters(EventId);
 			this.level = Level;
-			this.facility = Facility;
-			this.module = Module;
-			this.stackTrace = StackTrace;
-			this.tags = Tags;
+			this.facility = Log.EncodeControlCharacters(Facility);
+			this.module = Log.EncodeControlCharacters(Module);
+			this.stackTrace = Log.EncodeControlCharacters(StackTrace);
+			this.tags = EncodeControlCharacters(Tags);
 		}
 
 		/// <summary>
@@ -100,15 +100,77 @@ namespace Waher.Events
 
 			this.timestamp = DateTime.UtcNow;
 			this.type = Exception is IEventType Tp && Tp.Type.HasValue ? Tp.Type.Value : Type;
-			this.message = Exception.Message;
-			this.obj = Exception is IEventObject Obj && !string.IsNullOrEmpty(s = Obj.Object) ? s : Object;
-			this.actor = Exception is IEventActor Act && !string.IsNullOrEmpty(s = Act.Actor) ? s : Actor;
-			this.eventId = Exception is IEventId EvId && !string.IsNullOrEmpty(s = EvId.EventId) ? s : string.IsNullOrEmpty(EventId) ? Exception.GetType().Name : EventId;
+			this.message = Log.EncodeControlCharacters(Exception.Message);
+			this.obj = Log.EncodeControlCharacters(Exception is IEventObject Obj && !string.IsNullOrEmpty(s = Obj.Object) ? s : Object);
+			this.actor = Log.EncodeControlCharacters(Exception is IEventActor Act && !string.IsNullOrEmpty(s = Act.Actor) ? s : Actor);
+			this.eventId = Log.EncodeControlCharacters(Exception is IEventId EvId && !string.IsNullOrEmpty(s = EvId.EventId) ? s : string.IsNullOrEmpty(EventId) ? Exception.GetType().Name : EventId);
 			this.level = Exception is IEventLevel Lvl && Lvl.Level.HasValue ? Lvl.Level.Value : Level;
-			this.facility = Exception is IEventFacility EvFa && !string.IsNullOrEmpty(s = EvFa.Facility) ? s : Facility;
-			this.module = Exception is IEventModule Mod && !string.IsNullOrEmpty(s = Mod.Module) ? s : Module;
-			this.stackTrace = Log.CleanStackTrace(Exception.StackTrace);
-			this.tags = (Tags is null || Tags.Length == 0) && Exception is IEventTags Tgs ? Tgs.Tags.Join(Tags) : Tags;
+			this.facility = Log.EncodeControlCharacters(Exception is IEventFacility EvFa && !string.IsNullOrEmpty(s = EvFa.Facility) ? s : Facility);
+			this.module = Log.EncodeControlCharacters(Exception is IEventModule Mod && !string.IsNullOrEmpty(s = Mod.Module) ? s : Module);
+			this.stackTrace = Log.EncodeControlCharacters(Log.CleanStackTrace(Exception.StackTrace));
+			this.tags = EncodeControlCharacters((Tags is null || Tags.Length == 0) && Exception is IEventTags Tgs ? Tgs.Tags.Join(Tags) : Tags);
+		}
+
+		/// <summary>
+		/// Encodes control characters in tags. The array provided by the caller is not changed.
+		/// </summary>
+		/// <param name="Tags">Tags</param>
+		/// <returns>Tags, with control characters encoded.</returns>
+		private static KeyValuePair<string, object>[] EncodeControlCharacters(KeyValuePair<string, object>[] Tags)
+		{
+			if (Tags is null)
+				return null;
+
+			KeyValuePair<string, object>[] Result = Tags;
+			int i, c = Tags.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				string Key = Tags[i].Key;
+				object Value = Tags[i].Value;
+				string Key2 = Log.EncodeControlCharacters(Key);
+				object Value2 = EncodeControlCharacters(Value);
+
+				if (!ReferenceEquals(Key, Key2) || !ReferenceEquals(Value, Value2))
+				{
+					if (ReferenceEquals(Result, Tags))
+						Result = (KeyValuePair<string, object>[])Tags.Clone();
+
+					Result[i] = new KeyValuePair<string, object>(Key2, Value2);
+				}
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Encodes control characters in the value of a tag. The value is only replaced by a string, if its string representation
+		/// contains control characters.
+		/// </summary>
+		/// <param name="Value">Value of tag.</param>
+		/// <returns>Value, with control characters encoded.</returns>
+		private static object EncodeControlCharacters(object Value)
+		{
+			switch (Convert.GetTypeCode(Value))
+			{
+				case TypeCode.String:
+				case TypeCode.Char:
+				case TypeCode.Object:
+					try
+					{
+						string s = Value.ToString();
+						string s2 = Log.EncodeControlCharacters(s);
+
+						return ReferenceEquals(s, s2) ? Value : s2;
+					}
+					catch (Exception)
+					{
+						return Value;	// Event sinks report values they cannot process.
+					}
+
+				default:
+					return Value;
+			}
 		}
 
 		/// <summary>

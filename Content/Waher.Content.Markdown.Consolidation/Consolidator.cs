@@ -90,6 +90,30 @@ namespace Waher.Content.Markdown.Consolidation
 		}
 
 		/// <summary>
+		/// Sources that have reported content.
+		/// </summary>
+		public async Task<string[]> GetReportedSources()
+		{
+			await this.synchObject.BeginRead();
+			try
+			{
+				ChunkedList<string> Result = new ChunkedList<string>();
+
+				foreach (KeyValuePair<string, SourceState> P in this.sources)
+				{
+					if (!P.Value.IsDefault)
+						Result.Add(P.Key);
+				}
+
+				return Result.ToArray();
+			}
+			finally
+			{
+				await this.synchObject.EndRead();
+			}
+		}
+
+		/// <summary>
 		/// If input should be restricted to a defined set of sources.
 		/// </summary>
 		public bool FilterSources

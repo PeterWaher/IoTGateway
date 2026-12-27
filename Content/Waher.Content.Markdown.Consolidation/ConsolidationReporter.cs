@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content.Markdown.Functions;
@@ -15,12 +16,16 @@ namespace Waher.Content.Markdown.Consolidation
 	/// graphs or diagrams. For this reason, reports are processed in the background, one at a time, always using the most recent
 	/// content. All content received while a report is being processed is included in the next report. The steps in between are
 	/// ignored. Once all sources have reported their content, only the final result remains to be generated.
+	///
+	/// If the names of the sources are provided, the reporter knows which ones it is waiting for. It can then be told when one of
+	/// them becomes unavailable, and does not wait for it.
 	/// </summary>
 	public class ConsolidationReporter
 	{
 		private readonly TaskCompletionSource<IElement> result = new TaskCompletionSource<IElement>(TaskCreationOptions.RunContinuationsAsynchronously);
 		private readonly object synchObj = new object();
 		private readonly Consolidator consolidator;
+		private readonly HashSet<string> remainingSources;
 		private readonly Expression expression;
 		private readonly Variables variables;
 		private readonly int nrSources;
@@ -39,9 +44,31 @@ namespace Waher.Content.Markdown.Consolidation
 		/// <param name="Expression">Expression being executed.</param>
 		/// <param name="Variables">Variables collection receiving the previews.</param>
 		public ConsolidationReporter(Consolidator Consolidator, int NrSources, bool Preview, Expression Expression, Variables Variables)
+			: this(Consolidator, NrSources, null, Preview, Expression, Variables)
+		{
+		}
+
+		/// <summary>
+		/// Generates a script result from the content in a consolidator, once all sources have reported their content. Until then,
+		/// the content available can be previewed.
+		/// </summary>
+		/// <param name="Consolidator">Consolidator of content.</param>
+		/// <param name="Sources">Names of the sources that are expected to report content. If there are none, there is nothing to
+		/// wait for. Use <see cref="SourceUnavailable(string)"/> if one of them becomes unavailable.</param>
+		/// <param name="Preview">If content should be previewed, as sources report it.</param>
+		/// <param name="Expression">Expression being executed.</param>
+		/// <param name="Variables">Variables collection receiving the previews.</param>
+		public ConsolidationReporter(Consolidator Consolidator, IEnumerable<string> Sources, bool Preview, Expression Expression, Variables Variables)
+			: this(Consolidator, 0, new HashSet<string>(Sources), Preview, Expression, Variables)
+		{
+		}
+
+		private ConsolidationReporter(Consolidator Consolidator, int NrSources, HashSet<string> Sources, bool Preview, Expression Expression,
+			Variables Variables)
 		{
 			this.consolidator = Consolidator;
 			this.nrSources = NrSources;
+			this.remainingSources = Sources;
 			this.preview = Preview;
 			this.expression = Expression;
 			this.variables = Variables;
@@ -60,6 +87,22 @@ namespace Waher.Content.Markdown.Consolidation
 		}
 
 		/// <summary>
+		/// Reports that a source has become unavailable. The reporter stops waiting for it. Content the source has already reported is
+		/// kept. The call has no effect if the names of the sources were not provided when the reporter was created.
+		/// </summary>
+		/// <param name="Source">Name of source.</param>
+		public void SourceUnavailable(string Source)
+		{
+			lock (this.synchObj)
+			{
+				if (this.remainingSources is null || !this.remainingSources.Remove(Source) || this.remainingSources.Count > 0)
+					return;
+			}
+
+			this.Report(true);
+		}
+
+		/// <summary>
 		/// Waits for all sources to report their content, and returns the result.
 		/// </summary>
 		/// <param name="TimeoutMilliseconds">Maximum time to wait for sources to report their content, in milliseconds. When this
@@ -67,6 +110,9 @@ namespace Waher.Content.Markdown.Consolidation
 		/// <returns>Consolidated result.</returns>
 		public async Task<IElement> WaitForResult(int TimeoutMilliseconds)
 		{
+			if (await this.HaveAllReported())	// There might be nothing to wait for.
+				this.Report(true);
+
 			using (CancellationTokenSource Cancel = new CancellationTokenSource())
 			{
 				Task Timeout = Task.Delay(TimeoutMilliseconds, Cancel.Token);
@@ -82,10 +128,28 @@ namespace Waher.Content.Markdown.Consolidation
 
 		private async Task Consolidator_AddedOrUpdated(object Sender, SourceEventArgs e)
 		{
-			if (this.nrSources > 0 && await this.consolidator.GetNrReportedSources() >= this.nrSources)
+			if (await this.HaveAllReported())
 				this.Report(true);
 			else if (this.preview)
 				this.Report(false);
+		}
+
+		/// <summary>
+		/// Checks if all sources that are expected to report content have done so.
+		/// </summary>
+		/// <returns>If all sources have reported their content.</returns>
+		private async Task<bool> HaveAllReported()
+		{
+			if (this.remainingSources is null)
+				return this.nrSources > 0 && await this.consolidator.GetNrReportedSources() >= this.nrSources;
+
+			string[] Reported = await this.consolidator.GetReportedSources();
+
+			lock (this.synchObj)
+			{
+				this.remainingSources.ExceptWith(Reported);
+				return this.remainingSources.Count == 0;
+			}
 		}
 
 		private Task Consolidator_Disposed(object Sender, EventArgs e)

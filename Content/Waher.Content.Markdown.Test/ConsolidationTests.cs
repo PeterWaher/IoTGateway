@@ -223,6 +223,90 @@ namespace Waher.Content.Markdown.Test
 			}
 		}
 
+		[TestMethod]
+		public async Task Test_11_NamedSources()
+		{
+			Consolidator Consolidator = new("Test", 12);
+			ConsolidationReporter Reporter = new(Consolidator, ["S1", "S2"], false, null, []);
+			Task<string> Result = GetResult(Reporter);
+
+			await Add(Consolidator, 2, 4);  // Sources that are not expected to report anything are included, but not counted.
+
+			await Task.Delay(100);
+			Assert.IsFalse(Result.IsCompleted);
+
+			await Add(Consolidator, 1, 1);
+
+			Assert.AreEqual("S1, S2, S3, S4", await Result);
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_12_SourceUnavailable(bool LastSourceReports)
+		{
+			Consolidator Consolidator = new("Test", 12);
+
+			for (int i = 1; i <= 3; i++)
+				await Consolidator.AddDefault("S" + i.ToString(), "N/A");
+
+			ConsolidationReporter Reporter = new(Consolidator, ["S1", "S2", "S3"], false, null, []);
+			Task<string> Result = GetResult(Reporter);
+
+			await Add(Consolidator, 1, 1);
+			Reporter.SourceUnavailable("S1");   // Has already reported its content.
+			Reporter.SourceUnavailable("S2");
+			Reporter.SourceUnavailable("S2");
+			Reporter.SourceUnavailable("S4");   // Not expected to report anything.
+
+			await Task.Delay(100);
+			Assert.IsFalse(Result.IsCompleted);
+
+			if (LastSourceReports)
+			{
+				await Add(Consolidator, 3, 3);
+				Assert.AreEqual("S1, S2: N/A, S3", await Result);
+			}
+			else
+			{
+				Reporter.SourceUnavailable("S3");
+				Assert.AreEqual("S1, S2: N/A, S3: N/A", await Result);
+			}
+		}
+
+		[TestMethod]
+		[DataRow(0)]    // No source is available.
+		[DataRow(2)]    // All sources have already reported their content.
+		public async Task Test_13_NothingToWaitFor(int NrSources)
+		{
+			Consolidator Consolidator = new("Test", 12);
+
+			await Consolidator.AddDefault("S3", "N/A");
+			await Add(Consolidator, 1, NrSources);
+
+			ConsolidationReporter Reporter = new(Consolidator, Enumerable.Range(1, NrSources).Select(i => "S" + i.ToString()), false, null, []);
+
+			Assert.AreEqual(NrSources == 0 ? "S3: N/A" : "S1, S2, S3: N/A", await GetResult(Reporter));
+		}
+
+		[TestMethod]
+		public async Task Test_14_SourceUnavailable_NamesNotKnown()
+		{
+			Consolidator Consolidator = new("Test", 12);
+			ConsolidationReporter Reporter = new(Consolidator, 2, false, null, []);
+			Task<string> Result = GetResult(Reporter);
+
+			await Add(Consolidator, 1, 1);
+			Reporter.SourceUnavailable("S2");
+
+			await Task.Delay(100);
+			Assert.IsFalse(Result.IsCompleted);
+
+			await Add(Consolidator, 2, 2);
+
+			Assert.AreEqual("S1, S2", await Result);
+		}
+
 		private static async Task Add(Consolidator Consolidator, int From, int To)
 		{
 			for (int i = From; i <= To; i++)

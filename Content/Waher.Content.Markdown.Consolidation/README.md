@@ -91,6 +91,15 @@ IElement result = await reporter.WaitForResult(60000);
 
 Call `PreviewContent` to preview the default content of the consolidator, before any source has responded.
 
+If you know the names of the sources, provide them instead of their number. The reporter then knows which sources it is waiting for. If one of them becomes unavailable, call `SourceUnavailable`, and the reporter stops waiting for it. If the list of names is empty, there is nothing to wait for, and the result is available at once.
+
+```csharp
+var reporter = new ConsolidationReporter(consolidator, new string[] { "Kitchen", "Porch" }, true, expression, variables);
+
+// If the sensor on the porch is lost, before it has reported its content:
+reporter.SourceUnavailable("Porch");
+```
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Consolidation)

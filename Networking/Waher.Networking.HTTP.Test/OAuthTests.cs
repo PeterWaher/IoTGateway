@@ -395,6 +395,8 @@ namespace Waher.Networking.HTTP.Test
 			Assert.Contains(OAuthDeviceAuthorizationResource.GrantType, Required<string[]>(ServerMetaData, "grant_types_supported"));
 			Assert.Contains("plain", Required<string[]>(ServerMetaData, "code_challenge_methods_supported"));
 			Assert.Contains("S256", Required<string[]>(ServerMetaData, "code_challenge_methods_supported"));
+			Assert.Contains("none",
+				Required<string[]>(ServerMetaData, "token_endpoint_auth_methods_supported"));
 			Assert.Contains("client_secret_basic",
 				Required<string[]>(ServerMetaData, "token_endpoint_auth_methods_supported"));
 			Assert.Contains("client_secret_post",
@@ -518,7 +520,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "code_verifier", "not-used" }
 				});
 
-			OAuthError Error = AssertOAuthError(Response, "invalid_grant", ForbiddenException.Code);
+			OAuthError Error = AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 			Assert.Contains("Invalid code", Error.Description);
 		}
 
@@ -567,7 +569,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "redirect_uri", AuthorizationCode.RedirectUri }
 				});
 
-			OAuthError Error = AssertOAuthError(Response, "invalid_grant", ForbiddenException.Code);
+			OAuthError Error = AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 			Assert.Contains("Invalid code_verifier", Error.Description);
 		}
 
@@ -593,7 +595,7 @@ namespace Waher.Networking.HTTP.Test
 				CreateAuthorizationCodeTokenRequest(AuthorizationCode, TestUserName));
 
 			Assert.IsTrue(SecondResponse.HasError);
-			OAuthError Error = AssertOAuthError(SecondResponse, ForbiddenException.Code);
+			OAuthError Error = AssertOAuthError(SecondResponse, "invalid_grant", BadRequestException.Code);
 			Assert.Contains("Invalid code", Error.Description);
 		}
 
@@ -853,7 +855,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "code_verifier", AuthorizationCode.CodeVerifier }
 				});
 
-			AssertOAuthError(Response, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -924,6 +926,7 @@ namespace Waher.Networking.HTTP.Test
 				"&password=" + Uri.EscapeDataString(TestPassword)));
 
 			Assert.IsTrue(Response.HasError);
+			Assert.AreEqual(System.Net.HttpStatusCode.MethodNotAllowed, (Response.Error as WebException)?.StatusCode);
 		}
 
 		[TestMethod]
@@ -972,7 +975,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "code_verifier", AuthorizationCode.CodeVerifier }
 				});
 
-			AssertOAuthError(Response, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1218,11 +1221,13 @@ namespace Waher.Networking.HTTP.Test
 					{ "code_verifier", CodeChallenge }
 				});
 
-			OAuthError Error = AssertOAuthError(Response, ForbiddenException.Code);
+			OAuthError Error = AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 			Assert.Contains("Invalid code_verifier", Error.Description);
 		}
 
 		[TestMethod]
+		[DataRow(LoginMethod.CodeForm)]
+		[DataRow(LoginMethod.CodePost)]
 		[DataRow(LoginMethod.CodeFormWithPkceDefault)]
 		[DataRow(LoginMethod.CodeFormWithPkcePlain)]
 		[DataRow(LoginMethod.CodeFormWithPkceS256)]
@@ -1243,7 +1248,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "code_verifier", CreatePkceCodeVerifier() }
 				});
 
-			AssertOAuthError(Response, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1438,7 +1443,7 @@ namespace Waher.Networking.HTTP.Test
 				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
 				CreateRefreshTokenRequest("invalid-refresh-token", TestUserName));
 
-			AssertOAuthError(Response, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1459,7 +1464,7 @@ namespace Waher.Networking.HTTP.Test
 				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
 				CreateRefreshTokenRequest(InitialToken.RefreshToken, "Invalid User"));
 
-			AssertOAuthError(Response, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1486,7 +1491,7 @@ namespace Waher.Networking.HTTP.Test
 				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
 				CreateRefreshTokenRequest(InitialToken.RefreshToken, TestUserName));
 
-			AssertOAuthError(ReuseResponse, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(ReuseResponse, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1554,7 +1559,7 @@ namespace Waher.Networking.HTTP.Test
 				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
 				Request);
 
-			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -1961,9 +1966,9 @@ namespace Waher.Networking.HTTP.Test
 			Dictionary<string, object> Error = await DoPost(
 				BaseUrl + OAuthTokenResource.DefaultResourcePath, null,
 				CreateDeviceTokenRequest(Device.DeviceCode, TestUserName),
-				System.Net.HttpStatusCode.Forbidden);
+				System.Net.HttpStatusCode.BadRequest);
 
-			Assert.AreEqual("access_denied", Required<string>(Error, "error"));
+			Assert.AreEqual("invalid_grant", Required<string>(Error, "error"));
 		}
 
 		[TestMethod]
@@ -1987,7 +1992,7 @@ namespace Waher.Networking.HTTP.Test
 				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
 				CreateDeviceTokenRequest("invalid-device-code", DeviceUserName));
 
-			AssertOAuthError(Response, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "expired_token", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2003,7 +2008,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "device_code", Device.DeviceCode }
 				});
 
-			AssertOAuthError(Response, BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_request", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2286,7 +2291,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "password", "Invalid Password" }
 				});
 
-			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_grant", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2301,8 +2306,7 @@ namespace Waher.Networking.HTTP.Test
 				new KeyValuePair<string, string>("Authorization", "Basic " +
 					Convert.ToBase64String(Encoding.UTF8.GetBytes(TestUserName + ":Invalid Password"))));
 
-			AssertOAuthError(Response, "invalid_client", UnauthorizedException.Code,
-				ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_client", UnauthorizedException.Code);
 		}
 
 		[TestMethod]
@@ -2426,7 +2430,7 @@ namespace Waher.Networking.HTTP.Test
 				"&redirect_uri=" + Uri.EscapeDataString(RedirectUri) +
 				ScopeParameter));
 
-			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2442,7 +2446,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "scope", "read\"write" }
 				});
 
-			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_scope", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2457,8 +2461,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "client_secret", "Invalid Password" }
 				});
 
-			AssertOAuthError(Response, "invalid_client",
-				BadRequestException.Code, UnauthorizedException.Code, ForbiddenException.Code);
+			AssertOAuthError(Response, "invalid_client", BadRequestException.Code);
 		}
 
 		[TestMethod]
@@ -2470,7 +2473,7 @@ namespace Waher.Networking.HTTP.Test
 			IDictionary<string, object> Error = await DoPost(
 				BaseUrl + OAuthTokenResource.DefaultResourcePath, null,
 				CreateDeviceTokenRequest(Device.DeviceCode, DeviceUserName),
-				System.Net.HttpStatusCode.Forbidden);
+				System.Net.HttpStatusCode.BadRequest);
 
 			Assert.AreEqual("access_denied", Required<string>(Error, "error"));
 		}
@@ -2857,23 +2860,21 @@ namespace Waher.Networking.HTTP.Test
 			await AssertHello(Token.AccessToken, Registration.ClientId);
 		}
 
+		/// <summary>
+		/// Clients must not choose their own secrets, as described in RFC 7592, §2.2.
+		/// </summary>
 		[TestMethod]
 		[DataRow(LoginMethod.ClientCredentialsBasicAuth)]
 		[DataRow(LoginMethod.ClientCredentials)]
-		public async Task Test_096_ChangeConfidentialClientPassword(LoginMethod Method)
+		public async Task Test_096_ConfidentialClientCannotChangeSecret(LoginMethod Method)
 		{
 			string TokenEndpointAuthMethod = GetTokenEdnpointAuthMethod(Method);
 			string RedirectUri = BaseUrl + CallbackResource;
 			DynamicClientRegistrationResult Registration = await RegisterConfidentialClient(
 				"Unit Test Confidential Password Client", RedirectUri,
 				TokenEndpointAuthMethod);
-			string PreviousClientSecret = Registration.ClientSecret!;
+			string ClientSecret = Registration.ClientSecret!;
 			string NewClientSecret = Guid.NewGuid().ToString();
-
-			TokenResult InitialToken = await Login(Method,
-				Registration.ClientId, PreviousClientSecret);
-
-			await AssertHello(InitialToken.AccessToken, Registration.ClientId);
 
 			Dictionary<string, object> UpdateRequest =
 				CreateConfidentialClientRegistrationRequest(
@@ -2881,6 +2882,16 @@ namespace Waher.Networking.HTTP.Test
 					TokenEndpointAuthMethod);
 			UpdateRequest["client_id"] = Registration.ClientId;
 			UpdateRequest["client_secret"] = NewClientSecret;
+
+			IDictionary<string, object> UpdateError = await DoPut(
+				Registration.RegistrationClientUri, Registration.RegistrationAccessToken,
+				UpdateRequest, System.Net.HttpStatusCode.BadRequest);
+
+			Assert.AreEqual("invalid_client_metadata", Required<string>(UpdateError, "error"));
+
+			// The request can contain the current secret.
+
+			UpdateRequest["client_secret"] = ClientSecret;
 
 			IDictionary<string, object> UpdateResponse = await DoPut(
 				Registration.RegistrationClientUri, Registration.RegistrationAccessToken,
@@ -2890,22 +2901,23 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual(Registration.ClientId, Updated.ClientId);
 			Assert.AreEqual(TokenEndpointAuthMethod, Updated.TokenEndpointAuthMethod);
 
-			TokenResult Token = await Login(Method, Registration.ClientId, NewClientSecret);
+			TokenResult Token = await Login(Method, Registration.ClientId, ClientSecret);
 
 			await AssertHello(Token.AccessToken, Registration.ClientId);
+			await AssertInvalidClient(Method, Registration.ClientId, NewClientSecret);
+		}
 
+		/// <summary>
+		/// Status codes as defined in RFC 6749, §5.2: 401 if the Authorization header is used, otherwise 400.
+		/// </summary>
+		private static async Task AssertInvalidClient(LoginMethod Method, string ClientId, string ClientSecret)
+		{
 			LoginError Error = await Assert.ThrowsAsync<LoginError>(async () =>
-				await Authorize(Method, Registration.ClientId, PreviousClientSecret,
-				string.Empty));
+				await Authorize(Method, ClientId, ClientSecret, string.Empty));
 
 			Assert.AreEqual("invalid_client", Error.ErrorCode, "Expected invalid_client error code.");
-			Assert.IsTrue(
-				Error.StatusCode == System.Net.HttpStatusCode.BadRequest ||
-				Error.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
-				Error.StatusCode == System.Net.HttpStatusCode.Forbidden);
-
-			await DoGet(Updated.RegistrationClientUri, Updated.RegistrationAccessToken,
-				System.Net.HttpStatusCode.OK);
+			Assert.AreEqual(Method == LoginMethod.ClientCredentialsBasicAuth ?
+				System.Net.HttpStatusCode.Unauthorized : System.Net.HttpStatusCode.BadRequest, Error.StatusCode);
 		}
 
 		[TestMethod]
@@ -2928,14 +2940,7 @@ namespace Waher.Networking.HTTP.Test
 			await DoGet(Registration.RegistrationClientUri,
 				Registration.RegistrationAccessToken, System.Net.HttpStatusCode.Unauthorized);
 
-			LoginError Error = await Assert.ThrowsAsync<LoginError>(async () =>
-				await Authorize(Method, Registration.ClientId, ClientSecret, string.Empty));
-
-			Assert.AreEqual("invalid_client", Error.ErrorCode, "Expected invalid_client error code.");
-			Assert.IsTrue(
-				Error.StatusCode == System.Net.HttpStatusCode.BadRequest ||
-				Error.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
-				Error.StatusCode == System.Net.HttpStatusCode.Forbidden);
+			await AssertInvalidClient(Method, Registration.ClientId, ClientSecret);
 
 			ContentResponse HelloResponse = await InternetContent.GetAsync(
 				new Uri(BaseUrl + ProtectedResource),
@@ -3514,6 +3519,365 @@ namespace Waher.Networking.HTTP.Test
 				System.Net.HttpStatusCode.BadRequest);
 
 			Assert.AreEqual(ExpectedError, Required<string>(Error, "error"));
+		}
+
+		/// <summary>
+		/// The client and the user are different. Codes and refresh tokens are bound to the client.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_123_Registered_Public_Client()
+		{
+			string RedirectUri = BaseUrl + CallbackResource;
+			DynamicClientRegistrationResult Client = await RegisterPublicClient("Client 1", RedirectUri);
+			DynamicClientRegistrationResult Client2 = await RegisterPublicClient("Client 2", RedirectUri);
+
+			AuthorizationResult Code = await AuthorizeClient(Client.ClientId, RedirectUri, TestScopeRead);
+
+			await AssertTokenError(CreateAuthorizationCodeTokenRequest(Code, TestUserName), "invalid_grant");
+			await AssertTokenError(CreateAuthorizationCodeTokenRequest(Code, Client2.ClientId), "invalid_grant");
+
+			TokenResult Token = await RequestToken(CreateAuthorizationCodeTokenRequest(Code, Client.ClientId));
+			AssertScope(TestScopeRead, Token.Scope);
+			await AssertHello(Token.AccessToken, TestUserName);
+
+			await AssertTokenError(CreateRefreshTokenRequest(Token.RefreshToken, TestUserName), "invalid_grant");
+			await AssertTokenError(CreateRefreshTokenRequest(Token.RefreshToken, Client2.ClientId), "invalid_grant");
+
+			Token = await RefreshAccessToken(Token.RefreshToken, Client.ClientId);
+			Token = await RefreshAccessToken(Token.RefreshToken, Client.ClientId);
+			await AssertHello(Token.AccessToken, TestUserName);
+		}
+
+		private static async Task<AuthorizationResult> AuthorizeClient(string ClientId, string RedirectUri, string Scope)
+		{
+			string State = Guid.NewGuid().ToString();
+			string CodeVerifier = CreatePkceCodeVerifier();
+
+			ContentResponse Page = await InternetContent.GetAsync(new Uri(
+				BaseUrl + OAuthAuthorizeResource.DefaultResourcePath +
+				"?response_type=code" +
+				"&client_id=" + Uri.EscapeDataString(ClientId) +
+				"&state=" + Uri.EscapeDataString(State) +
+				"&scope=" + Uri.EscapeDataString(Scope) +
+				"&redirect_uri=" + Uri.EscapeDataString(RedirectUri) +
+				"&code_challenge=" + Uri.EscapeDataString(CreateCodeChallenge(CodeVerifier, "S256")) +
+				"&code_challenge_method=S256"));
+
+			if (Page.HasError)
+				throw new LoginError(Page);
+
+			HtmlDocument Form = Page.Decoded as HtmlDocument;
+			Assert.IsNotNull(Form);
+
+			Dictionary<string, object> Response = await CompleteAuthorizationForm(Form,
+				new Dictionary<string, string>()
+				{
+					{ "client_id", TestUserName },
+					{ "client_secret", TestPassword }
+				});
+
+			Assert.AreEqual(State, Required<string>(Response, "state"));
+
+			return new AuthorizationResult()
+			{
+				Code = Required<string>(Response, "code"),
+				CodeVerifier = CodeVerifier,
+				RedirectUri = RedirectUri
+			};
+		}
+
+		private static async Task<TokenResult> RequestToken(Dictionary<string, string> Request,
+			params KeyValuePair<string, string>[] Headers)
+		{
+			return AssertAccessTokenResponse(await InternetContent.PostAsync(
+				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath), Request, Headers));
+		}
+
+		private static async Task AssertTokenError(Dictionary<string, string> Request, string ExpectedErrorCode,
+			params KeyValuePair<string, string>[] Headers)
+		{
+			AssertOAuthError(await InternetContent.PostAsync(
+				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath), Request, Headers),
+				ExpectedErrorCode, BadRequestException.Code);
+		}
+
+		/// <summary>
+		/// Clients having a secret must authenticate themselves, as described in RFC 6749, §3.2.1. The
+		/// secret is returned also if the client does not specify an authentication method (RFC 7591, §2).
+		/// </summary>
+		[TestMethod]
+		[DataRow("client_secret_basic")]
+		[DataRow("client_secret_post")]
+		[DataRow(null)]
+		public async Task Test_124_Registered_Confidential_Client(string AuthMethod)
+		{
+			string RedirectUri = BaseUrl + CallbackResource;
+			string ExpectedAuthMethod = AuthMethod ?? "client_secret_basic";
+			Dictionary<string, object> RegistrationRequest = CreatePublicClientRegistrationRequest(
+				"Unit Test Client", RedirectUri);
+
+			if (AuthMethod is null)
+				RegistrationRequest.Remove("token_endpoint_auth_method");
+			else
+				RegistrationRequest["token_endpoint_auth_method"] = AuthMethod;
+
+			DynamicClientRegistrationResult Client = AssertClientRegistrationResponse(
+				await DoPost(BaseUrl + OAuthRegistrationResource.DefaultResourcePath, null,
+				RegistrationRequest, System.Net.HttpStatusCode.Created),
+				null, "Unit Test Client", RedirectUri, ExpectedAuthMethod, true);
+
+			DynamicClientRegistrationResult Client2 = await RegisterConfidentialClient(
+				"Client 2", RedirectUri, "client_secret_basic");
+
+			AuthorizationResult Code = await AuthorizeClient(Client.ClientId, RedirectUri, TestScopeRead);
+			Dictionary<string, string> CodeRequest = CreateAuthorizationCodeTokenRequest(Code, Client.ClientId);
+
+			await AssertAuthenticationRequired(CodeRequest, Client2);
+			TokenResult Token = await RequestTokenAuthenticated(CodeRequest, Client, ExpectedAuthMethod);
+			await AssertHello(Token.AccessToken, TestUserName);
+
+			Dictionary<string, string> RefreshRequest = CreateRefreshTokenRequest(Token.RefreshToken, Client.ClientId);
+
+			await AssertAuthenticationRequired(RefreshRequest, Client2);
+			Token = await RequestTokenAuthenticated(RefreshRequest, Client, ExpectedAuthMethod);
+			await AssertHello(Token.AccessToken, TestUserName);
+		}
+
+		private static async Task AssertAuthenticationRequired(Dictionary<string, string> Request,
+			DynamicClientRegistrationResult OtherClient)
+		{
+			await AssertTokenError(Request, "invalid_client");
+			await AssertTokenError(new(Request) { ["client_secret"] = "Invalid secret" }, "invalid_client");
+			await AssertTokenError(new(Request) { ["client_secret"] = OtherClient.ClientSecret }, "invalid_client");
+			await AssertTokenError(Request, "invalid_request", CreateBasicAuthentication(OtherClient));
+		}
+
+		private static Task<TokenResult> RequestTokenAuthenticated(Dictionary<string, string> Request,
+			DynamicClientRegistrationResult Client, string AuthMethod)
+		{
+			if (AuthMethod == "client_secret_post")
+				return RequestToken(new(Request) { ["client_secret"] = Client.ClientSecret });
+
+			Request = new(Request);
+			Request.Remove("client_id");	// Provided in the header.
+
+			return RequestToken(Request, CreateBasicAuthentication(Client));
+		}
+
+		private static KeyValuePair<string, string> CreateBasicAuthentication(DynamicClientRegistrationResult Client)
+		{
+			return new KeyValuePair<string, string>("Authorization", "Basic " + Convert.ToBase64String(
+				Encoding.UTF8.GetBytes(Client.ClientId + ":" + Client.ClientSecret)));
+		}
+
+		[TestMethod]
+		[DataRow("token_endpoint_auth_method", "private_key_jwt")]
+		[DataRow("client_uri", "not a URI")]
+		[DataRow("logo_uri", BaseUrl + "/DoesNotExist.png")]
+		[DataRow("scope", "read\"write")]
+		[DataRow("client_id", "MyClient")]
+		public async Task Test_125_Registration_Rejects_Invalid_Metadata(string Name, string Value)
+		{
+			Dictionary<string, object> Request = CreatePublicClientRegistrationRequest("Unit Test Client",
+				BaseUrl + CallbackResource);
+			Request[Name] = Value;
+
+			Dictionary<string, object> Error = await DoPost(
+				BaseUrl + OAuthRegistrationResource.DefaultResourcePath, null, Request,
+				System.Net.HttpStatusCode.BadRequest);
+
+			Assert.AreEqual("invalid_client_metadata", Required<string>(Error, "error"));
+		}
+
+		/// <summary>
+		/// Several clients can use the same redirection URI, for instance on different computers.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_126_Login_Page_Presents_Registered_Client()
+		{
+			string RedirectUri = "http://localhost:1234/cb";
+			DynamicClientRegistrationResult Client = await RegisterPublicClient("Client 1", RedirectUri);
+
+			AssertLoginPage(await GetLoginPage(Client.ClientId, RedirectUri), "<em>Client 1</em>", string.Empty);
+			AssertLoginPage(await GetLoginPage("a", RedirectUri), "<em>Client 1</em>", "a");
+
+			DynamicClientRegistrationResult Client2 = await RegisterPublicClient("Client 2", RedirectUri);
+
+			AssertLoginPage(await GetLoginPage(Client.ClientId, RedirectUri), "<em>Client 1</em>", string.Empty);
+			AssertLoginPage(await GetLoginPage(Client2.ClientId, RedirectUri), "<em>Client 2</em>", string.Empty);
+			AssertLoginPage(await GetLoginPage("a", RedirectUri), "an <strong>unregistered</strong> remote service", "a");
+		}
+
+		private static Task<string> GetLoginPage(string ClientId, string RedirectUri)
+		{
+			return GetPage(OAuthAuthorizeResource.DefaultResourcePath + "?response_type=code&client_id=" +
+				Uri.EscapeDataString(ClientId) + "&redirect_uri=" + Uri.EscapeDataString(RedirectUri));
+		}
+
+		private static void AssertLoginPage(string Html, string Client, string UserName)
+		{
+			AssertPageContains(Html, "requested to log in by (.*) at <code>localhost:1234</code>", Client);
+			AssertPageContains(Html, "<input id='client_id'[^>]* autocomplete='username(?:' value='([^']*))?'/>", UserName);
+		}
+
+		/// <summary>
+		/// Redirection URIs of registered clients must match, as described in RFC 6749, §3.1.2.3. Clients on
+		/// the local machine can use any port, as described in RFC 8252, §7.3.
+		/// </summary>
+		[TestMethod]
+		[DataRow("https://example.org/cb", "https://example.org/cb", true)]
+		[DataRow("https://example.org/cb", "https://example.org/cb2", false)]
+		[DataRow("https://example.org/cb", "https://example.org/cb?a=1", false)]
+		[DataRow("https://example.org/cb", "https://example.org:8443/cb", false)]
+		[DataRow("https://example.org/cb", "https://other.example/cb", false)]
+		[DataRow("https://example.org/cb", "http://localhost:1234/cb", false)]
+		[DataRow("http://localhost/cb", "http://localhost:5678/cb", true)]
+		[DataRow("http://localhost:1234/cb", "http://localhost:5678/cb", true)]
+		[DataRow("http://localhost:1234/cb", "http://localhost:5678/cb2", false)]
+		[DataRow("http://localhost:1234/cb", "http://localhost:5678/cb?a=1", false)]
+		[DataRow("http://localhost:1234/cb", "http://user@localhost:5678/cb", false)]
+		[DataRow("http://localhost:1234/cb", "http://127.0.0.1:1234/cb", false)]
+		[DataRow("http://127.0.0.1:1234/cb", "http://127.0.0.1:5678/cb", true)]
+		[DataRow("http://[::1]:1234/cb", "http://[::1]:5678/cb", true)]
+		public async Task Test_127_Redirect_Uri_Of_Registered_Client(string RegisteredUri, string RequestedUri, bool Accepted)
+		{
+			DynamicClientRegistrationResult Client = await RegisterPublicClient("Unit Test Client", RegisteredUri);
+
+			await AssertRedirectUri(Client.ClientId, RequestedUri, Accepted ? null : "invalid_redirect_uri");
+		}
+
+		private static async Task AssertRedirectUri(string ClientId, string RedirectUri, string ExpectedErrorCode)
+		{
+			ContentResponse Response = await InternetContent.GetAsync(new Uri(
+				BaseUrl + OAuthAuthorizeResource.DefaultResourcePath + "?response_type=code&client_id=" +
+				Uri.EscapeDataString(ClientId) + "&redirect_uri=" + Uri.EscapeDataString(RedirectUri)));
+
+			if (ExpectedErrorCode is null)
+			{
+				Response.AssertOk();
+				Assert.IsTrue(Response.Decoded is HtmlDocument);
+			}
+			else
+				AssertOAuthError(Response, ExpectedErrorCode, BadRequestException.Code);
+		}
+
+		[TestMethod]
+		[DataRow("http://localhost:1234/cb", true)]
+		[DataRow("http://127.0.0.1:1234/cb", true)]
+		[DataRow("http://[::1]:1234/cb", true)]
+		[DataRow("http://example.org/cb", false)]
+		[DataRow("http://localhost.example.org/cb", false)]
+		[DataRow("http://localhost@example.org/cb", false)]
+		[DataRow("app:/cb", false)]
+		[DataRow("file:///c:/cb", false)]
+		public Task Test_128_Redirect_Uri_Without_Encryption(string RedirectUri, bool Accepted)
+		{
+			return AssertRedirectUri("a", RedirectUri, Accepted ? null : "invalid_request");
+		}
+
+		[TestMethod]
+		public async Task Test_129_Authorization_Without_Parameters()
+		{
+			ContentResponse Response = await InternetContent.GetAsync(new Uri(
+				BaseUrl + OAuthAuthorizeResource.DefaultResourcePath));
+
+			AssertOAuthError(Response, "invalid_request", BadRequestException.Code);
+		}
+
+		/// <summary>
+		/// New refresh tokens have the same scope as the refresh token in the request, as described in
+		/// RFC 6749, §6.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_130_Refresh_Token_Keeps_Scope()
+		{
+			TokenResult Token = await Login(LoginMethod.CodeFormWithPkceS256, TestScopeReadWrite);
+
+			Token = await RefreshAccessToken(Token.RefreshToken, TestUserName, TestScopeRead);
+			AssertScope(TestScopeRead, Token.Scope);
+			AssertJwtScope(Token.AccessToken, TestScopeRead);
+
+			Token = await RefreshAccessToken(Token.RefreshToken, TestUserName);
+			AssertScope(TestScopeReadWrite, Token.Scope);
+			AssertJwtScope(Token.AccessToken, TestScopeReadWrite);
+		}
+
+		[TestMethod]
+		public async Task Test_131_Device_Scope_Requires_Privileges_Of_Owner()
+		{
+			DeviceAuthorizationResult Device = await StartDeviceAuthorization(DeviceUserName, TestScopeOther);
+			await CompleteDeviceAuthorizationForm(Device, true, false, false, TestUserName, TestPassword);
+
+			await AssertTokenError(CreateDeviceTokenRequest(Device.DeviceCode, DeviceUserName), "access_denied");
+		}
+
+		[TestMethod]
+		[DataRow(LoginMethod.Password)]
+		[DataRow(LoginMethod.ClientCredentials)]
+		[DataRow(LoginMethod.ClientCredentialsBasicAuth)]
+		public async Task Test_132_Scope_Requires_Privileges(LoginMethod Method)
+		{
+			LoginError Error = await Assert.ThrowsAsync<LoginError>(async () => await Authorize(Method, TestScopeOther));
+
+			Assert.AreEqual("invalid_scope", Error.ErrorCode);
+			Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, Error.StatusCode);
+		}
+
+		/// <summary>
+		/// A successful response must contain an access token, as described in RFC 6749, §5.1.
+		/// </summary>
+		[TestMethod]
+		[DataRow(LoginMethod.Password, "invalid_grant")]
+		[DataRow(LoginMethod.ClientCredentials, "unauthorized_client")]
+		[DataRow(LoginMethod.ClientCredentialsBasicAuth, "unauthorized_client")]
+		[DataRow(LoginMethod.CodeFormWithPkceS256, null)]
+		public async Task Test_133_Account_Not_Enabled(LoginMethod Method, string ExpectedErrorCode)
+		{
+			this.users["Disabled"] = new DisabledUser("Disabled", TestPassword);
+
+			LoginError Error = await Assert.ThrowsAsync<LoginError>(async () =>
+				await Authorize(Method, "Disabled", TestPassword));
+
+			Assert.AreEqual(ExpectedErrorCode, Error.ErrorCode);
+
+			if (ExpectedErrorCode is null)
+				Assert.Contains("not be enabled", Error.Message);
+			else
+				Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, Error.StatusCode);
+		}
+
+		private class DisabledUser(string UserName, string Password)
+			: User(UserName, Password, []), IUserWithClaims
+		{
+			public new Task<string> CreateToken(JwtFactory Factory, bool Encrypted,
+				params KeyValuePair<string, object>[] AdditionalClaims)
+			{
+				return Task.FromResult<string>(null);
+			}
+		}
+
+		[TestMethod]
+		public async Task Test_134_Public_Client_Remains_Public()
+		{
+			DynamicClientRegistrationResult Client = await RegisterPublicClient(
+				"Unit Test Client", BaseUrl + CallbackResource);
+			Dictionary<string, object> Request = CreatePublicClientRegistrationRequest(
+				"Unit Test Client", BaseUrl + CallbackResource);
+
+			Request["client_id"] = Client.ClientId;
+			Request["token_endpoint_auth_method"] = "client_secret_basic";
+
+			IDictionary<string, object> Response = await DoPut(Client.RegistrationClientUri,
+				Client.RegistrationAccessToken, Request, System.Net.HttpStatusCode.BadRequest);
+
+			Assert.AreEqual("invalid_client_metadata", Required<string>(Response, "error"));
+
+			Request.Remove("token_endpoint_auth_method");
+
+			Response = await DoPut(Client.RegistrationClientUri,
+				Client.RegistrationAccessToken, Request, System.Net.HttpStatusCode.OK);
+
+			Assert.AreEqual("none", Required<string>(Response, "token_endpoint_auth_method"));
 		}
 
 		private static Task<IntrospectionHttpResponse> IntrospectToken(

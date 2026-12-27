@@ -18,9 +18,11 @@ using Waher.Events.Console;
 using Waher.Mcp.Events;
 using Waher.Mcp.Files;
 using Waher.Mcp.Publish;
+using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
+using Waher.Networking.HTTP.Mcp.Model.Server;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.HTTP.OAuth.Interfaces;
 using Waher.Networking.Sniffers;
@@ -42,6 +44,7 @@ namespace Waher.Networking.HTTP.Test
 		private const string EventLogResource = "/MCP/Events";
 		private const string FilesResource = "/MCP/Files";
 		private const string PublishResource = "/MCP/Publish";
+		private const string InputResource = "/MCP/Input";
 		private const string JoinedResource = "/MCP";
 		private const string ProtocolVersion = "2025-11-25";
 		private const string TestUserName = "User";
@@ -1418,6 +1421,174 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual(HttpStatusCode.NotFound, Response.StatusCode, Response.Body);
 		}
 
+		[TestMethod]
+		[Timeout(10000)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_048_Url_Elicitation_Accepted_By_Client(bool Joined)
+		{
+			// In URL mode, accepting the request means the user has agreed to open the page. The response contains no
+			// content, and the user has not completed the form yet. Reference:
+			// https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation
+
+			await using McpConnection Connection = Joined ? await this.ConnectJoined(this.accessToken) :
+				await this.Connect(FilesResource);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, true);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			Dictionary<string, object> Parameters = RequiredDictionary(Elicitation, "params");
+			string ElicitationId = Required<string>(Parameters, "elicitationId");
+			string Url = Required<string>(Parameters, "url");
+
+			await Connection.PostClientResultAsync(Required<object>(Elicitation, "id"),
+				new Dictionary<string, object>() { { "action", "accept" } });
+
+			HtmlFormResponse Form = await Connection.GetInputFormAsync(Url);
+			await Connection.PostInputFormAsync(Url, ExtractHiddenInput(Form.Body, "_p_"), true,
+				new Dictionary<string, string>() { { "FileContents", "Edited after client accepted request." } });
+
+			AssertMcpOperationSucceeded(await ToolTask);
+			Assert.AreEqual("Edited after client accepted request.", this.ReadEditableFile());
+
+			Dictionary<string, object> Complete = await Sse.WaitForMethodAsync("notifications/elicitation/complete");
+			Assert.AreEqual(ElicitationId,
+				Required<object>(RequiredDictionary(Complete, "params"), "elicitationId").ToString());
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		[DataRow("decline", "declined")]
+		[DataRow("cancel", "expected")]
+		public async Task Test_049_Url_Elicitation_Decline_And_Cancel(string Action, string ExpectedErrorText)
+		{
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, true);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			string Url = Required<string>(RequiredDictionary(Elicitation, "params"), "url");
+
+			await Connection.PostClientResultAsync(Required<object>(Elicitation, "id"),
+				new Dictionary<string, object>() { { "action", Action } });
+
+			Dictionary<string, object> Result = await ToolTask;
+			Assert.IsTrue(Required<bool>(Result, "isError"));
+			string ErrorText = GetSingleTextContent(Result);
+			Assert.IsTrue(ErrorText.Contains(ExpectedErrorText, StringComparison.OrdinalIgnoreCase), ErrorText);
+			Assert.AreEqual("Original contents.", this.ReadEditableFile());
+
+			HtmlFormResponse Form = await Connection.GetInputFormAsync(Url);
+			Assert.DoesNotContain("InputForm", Form.Body);
+		}
+
+		[TestMethod]
+		[DataRow("result")]
+		[DataRow("error")]
+		public async Task Test_050_Unknown_Client_Response(string ResponseType)
+		{
+			// 404 Not Found means the session has been terminated. Clients respond to it by creating a new session.
+			// Reference: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+
+			await using McpConnection Connection = await this.Connect(FilesResource);
+
+			JsonRpcHttpResponse Response = await Connection.PostClientResponseAsync("Unknown", ResponseType,
+				new Dictionary<string, object>()
+				{
+					{ "action", "cancel" },
+					{ "code", -1 },
+					{ "message", "Error message." }
+				});
+
+			Assert.AreEqual(HttpStatusCode.BadRequest, Response.StatusCode, Response.Body);
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		[DataRow("", "Answer: null")]
+		[DataRow("CheckedField", "CheckedField, Answer: null")]
+		[DataRow("CheckedProperty,ClearedField", "CheckedProperty, ClearedField, Answer: null")]
+		[DataRow("CheckedField,CheckedProperty,ClearedField,Answer", "CheckedField, CheckedProperty, ClearedField, Answer: true")]
+		public async Task Test_051_Checkboxes(string CheckedInForm, string Expected)
+		{
+			// Browsers only include checkboxes that are checked, when a form is submitted.
+
+			await using McpConnection Connection = await this.ConnectToInputServer();
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallTool(Connection, "Checkboxes", []);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+			string Url = Required<string>(RequiredDictionary(Elicitation, "params"), "url");
+			HtmlFormResponse Form = await Connection.GetInputFormAsync(Url);
+			Dictionary<string, string> Fields = [];
+
+			foreach (string Name in CheckedInForm.Split(',', StringSplitOptions.RemoveEmptyEntries))
+				Fields[Name] = "on";
+
+			await Connection.PostInputFormAsync(Url, ExtractHiddenInput(Form.Body, "_p_"), true, Fields);
+
+			Dictionary<string, object> Result = await ToolTask;
+			AssertMcpOperationSucceeded(Result);
+			Assert.AreEqual(Expected, GetSingleTextContent(Result));
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		public async Task Test_052_Open_Page()
+		{
+			await using McpConnection Connection = await this.ConnectToInputServer();
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			for (int i = 0; i < 2; i++)
+			{
+				AssertMcpOperationSucceeded(await CallTool(Connection, "OpenPage", []));
+
+				// The server does not know when the user has completed the interaction on a page hosted by another party.
+				// It should not notify the client that it has been completed.
+
+				Dictionary<string, object> Elicitation = await Sse.WaitForMessageAsync();
+				Assert.AreEqual("elicitation/create", Required<string>(Elicitation, "method"));
+
+				Dictionary<string, object> Parameters = RequiredDictionary(Elicitation, "params");
+				Assert.AreEqual("url", Required<string>(Parameters, "mode"));
+				Assert.AreEqual("https://example.com/Page", Required<string>(Parameters, "url"));
+				Assert.AreEqual(Required<object>(Elicitation, "id").ToString(),
+					Required<string>(Parameters, "elicitationId"));
+
+				await Connection.PostClientResultAsync(Required<object>(Elicitation, "id"),
+					new Dictionary<string, object>() { { "action", "accept" } });
+			}
+		}
+
+		[TestMethod]
+		[Timeout(10000)]
+		public async Task Test_053_Elicitation_Answered_With_Error()
+		{
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			await using SseConnection Sse = await Connection.OpenSseAsync();
+
+			Task<Dictionary<string, object>> ToolTask = CallEditFile(Connection, true);
+			Dictionary<string, object> Elicitation = await Sse.WaitForMethodAsync("elicitation/create");
+
+			await Connection.PostAcceptedClientResponseAsync(Required<object>(Elicitation, "id"), "error",
+				new Dictionary<string, object>()
+				{
+					{ "code", -32602 },
+					{ "message", "Mode not supported." }
+				});
+
+			Dictionary<string, object> Result = await ToolTask;
+			Assert.IsTrue(Required<bool>(Result, "isError"));
+			Assert.Contains("Mode not supported.", GetSingleTextContent(Result));
+			Assert.AreEqual("Original contents.", this.ReadEditableFile());
+		}
+
+		private Task<McpConnection> ConnectToInputServer()
+		{
+			this.server.Register(new TestInputMcpServer(InputResource, this.xmlSnifferSet));
+			return this.Connect(InputResource);
+		}
+
 		private Task<McpConnection> ConnectJoined(string AccessToken)
 		{
 			this.server.Register(new StdioMcpServer([this.eventLogServer, this.fileStorageServer], JoinedResource,
@@ -1950,22 +2121,32 @@ namespace Waher.Networking.HTTP.Test
 				}, IncludeSession);
 			}
 
-			public async Task PostClientResultAsync(object Id,
-				Dictionary<string, object> Result)
+			public Task<JsonRpcHttpResponse> PostClientResponseAsync(object Id, string ResponseType,
+				Dictionary<string, object> Response)
 			{
-				JsonRpcHttpResponse Response = await this.SendJsonAsync(
-					new Dictionary<string, object>()
-					{
-						{ "jsonrpc", "2.0" },
-						{ "id", Id },
-						{ "result", Result }
-					}, true);
+				return this.SendJsonAsync(new Dictionary<string, object>()
+				{
+					{ "jsonrpc", "2.0" },
+					{ "id", Id },
+					{ ResponseType, Response }
+				}, true);
+			}
 
-				Assert.IsTrue(
-					Response.StatusCode == HttpStatusCode.OK ||
-					Response.StatusCode == HttpStatusCode.Accepted,
-					"Expected client response acknowledgement (200 or 202), received " +
-					Response.StatusCode + ": " + Response.Body);
+			public Task PostClientResultAsync(object Id, Dictionary<string, object> Result)
+			{
+				return this.PostAcceptedClientResponseAsync(Id, "result", Result);
+			}
+
+			public async Task PostAcceptedClientResponseAsync(object Id, string ResponseType,
+				Dictionary<string, object> Response)
+			{
+				// If the server accepts a response, it must return 202 Accepted with no body.
+				// Reference: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+
+				JsonRpcHttpResponse Acknowledgement = await this.PostClientResponseAsync(Id, ResponseType, Response);
+
+				Assert.AreEqual(HttpStatusCode.Accepted, Acknowledgement.StatusCode, Acknowledgement.Body);
+				Assert.IsTrue(string.IsNullOrEmpty(Acknowledgement.Body), Acknowledgement.Body);
 			}
 
 			public async Task<SseConnection> OpenSseAsync()
@@ -2189,6 +2370,12 @@ namespace Waher.Networking.HTTP.Test
 				}
 			}
 
+			public async Task<Dictionary<string, object>> WaitForMessageAsync()
+			{
+				using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(15));
+				return await this.ReadJsonMessageAsync(Timeout.Token);
+			}
+
 			private async Task<Dictionary<string, object>> ReadJsonMessageAsync(
 				CancellationToken CancellationToken)
 			{
@@ -2236,6 +2423,57 @@ namespace Waher.Networking.HTTP.Test
 				}
 
 				return ValueTask.CompletedTask;
+			}
+		}
+
+		/// <summary>
+		/// Server without scopes, used to test interaction with the user.
+		/// </summary>
+		private sealed class TestInputMcpServer(string ResourceName, ISnifferSet SnifferSet)
+			: HttpMcpServerResource(ResourceName, "Input", "Input", "1.0", "Synthetic server used to test user input.",
+				[], null, string.Empty, SnifferSet)
+		{
+			private class CheckboxInput
+			{
+				[McpParameter("Checked field", "Checked when form is presented.")]
+				public bool CheckedField = true;
+
+				[McpParameter("Checked property", "Checked when form is presented.")]
+				public bool CheckedProperty { get; set; } = true;
+
+				[McpParameter("Cleared field", "Cleared when form is presented.")]
+				public bool ClearedField = false;
+
+				[McpParameter("Answer", "Without default value.")]
+				public bool? Answer = null;
+			}
+
+			[McpServerTool("Checkboxes", "Synthetic tool used to test checkboxes.", "", false, false, true, false)]
+			[return: McpParameter("Result", "Names of boxes checked.")]
+			public async Task<string> Checkboxes(IJsonRpcCall Call)
+			{
+				CheckboxInput Input = new();
+				Session Session = await this.TryGetMcpSession(Call);
+
+				if (!(await this.ElicitUserInput(Call, "Check boxes.", Input, true, Session, 5000) ?? false))
+					throw new Exception("No input.");
+
+				return (Input.CheckedField ? "CheckedField, " : string.Empty) +
+					(Input.CheckedProperty ? "CheckedProperty, " : string.Empty) +
+					(Input.ClearedField ? "ClearedField, " : string.Empty) +
+					"Answer: " + (Input.Answer.HasValue ? CommonTypes.Encode(Input.Answer.Value) : "null");
+			}
+
+			[McpServerTool("Open Page", "Synthetic tool used to test opening pages.", "", false, false, true, false)]
+			[return: McpParameter("Result", "Result of operation.")]
+			public async Task<string> OpenPage(IJsonRpcCall Call)
+			{
+				Session Session = await this.TryGetMcpSession(Call);
+
+				if (!await this.ElicitOpenUrl(Call, "Open page.", "https://example.com/Page", Session))
+					throw new Exception("Page not opened.");
+
+				return "Page opened.";
 			}
 		}
 

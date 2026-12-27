@@ -562,6 +562,8 @@ namespace Waher.Mcp.Identity
 						UserInput.Gender.Value.ToString()));
 				}
 
+				Properties.Add(new Property(PersonalInformation.JidTag, Client.Client.BareJID));
+
 				if (Error is null)
 				{
 					try

@@ -191,13 +191,14 @@ namespace Waher.Script.Operators.Membership
 					return Expression.Encapsulate(this._event);
 				else if (!(this.methods is null))
 				{
-					this.Expression?.CheckMethodReference(this.name);
-
 					int i, c = this.methods.Length;
 					MethodLambda[] Lambdas = new MethodLambda[c];
 
 					for (i = 0; i < c; i++)
+					{
+						this.Expression?.CheckMethodReference(T, this.methods[i]);
 						Lambdas[i] = new MethodLambda(Instance, this.methods[i]);
+					}
 
 					if (c == 1)
 						return Expression.Encapsulate(Lambdas[0]);
@@ -299,6 +300,8 @@ namespace Waher.Script.Operators.Membership
 			{
 				if (!MI.IsAbstract && MI.IsPublic && MI.Name == Name)
 				{
+					Node?.Expression?.CheckMethodReference(T, MI);
+
 					if (Methods is null)
 						Methods = new ChunkedList<MethodLambda>();
 
@@ -308,8 +311,6 @@ namespace Waher.Script.Operators.Membership
 
 			if (!(Methods is null))
 			{
-				Node?.Expression?.CheckMethodReference(Name);
-
 				if (Methods.Count == 1)
 					return Expression.Encapsulate(Methods[0]);
 				else

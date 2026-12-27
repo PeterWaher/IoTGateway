@@ -252,7 +252,7 @@ namespace Waher.Script.Test
 		[DataRow("sin", "sin(x1)")]
 		[DataRow("[sin][0]", "sin(x1)")]
 		[DataRow("Evaluate('sin')", "sin", "sin(x1)")]
-		[DataRow("f:=System.IO.Path.GetTempPath;f()", "x.GetTempPath()")]
+		[DataRow("f:=System.IO.Path.GetTempPath;f()")]	// Static methods are never permitted. The check is not asked.
 		[DataRow("'a'.ToUpper", "x.ToUpper()")]
 		[DataRow("['a','b'].ToUpper", "x.ToUpper()")]
 		[DataRow("'a'.('ToUpper')", "x.ToUpper()")]
@@ -604,6 +604,73 @@ namespace Waher.Script.Test
 			Assert.AreEqual(Expected, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
 		}
 
+		/// <summary>
+		/// A check only sees the name of a method, not the type it belongs to. System.IO.File.Replace has the same name as a harmless
+		/// method of strings, for instance.
+		/// </summary>
+		[TestMethod]
+		[DataRow("System.IO.Path.GetFileName('A/B')", "B")]
+		[DataRow("T:=System.IO.Path;T.GetFileName('A/B')", "B")]
+		[DataRow("[System.IO.Path,System.IO.Path].GetFileName('A/B')[1]", "B")]
+		[DataRow("F:=System.String.IsNullOrEmpty;F('')", "True")]
+		[DataRow("F:=System.IO.Path.GetTempPath;Count(F())>0", "True")]
+		[DataRow("F:=[System.String].IsNullOrEmpty[0];F('')", "True")]
+		[DataRow("F:=O.RaisePasswordChanged;F();1", "1")]
+		public async Task Test_29_StaticMethods_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null;	// Permits everything it is asked about.
+
+			await AssertNotPermitted(Exp, StaticMembers());
+		}
+
+		[TestMethod]
+		[DataRow("O.Name.ToUpper()", "NAME")]
+		[DataRow("[O.Name,'a'].ToUpper()[1]", "A")]
+		[DataRow("O.Twice(4)", "8")]
+		[DataRow("F:=O.Twice;F(4)", "8")]
+		[DataRow("D.AddDays(1)>D", "True")]
+		[DataRow("D-D.AddDays(-1)", "1.00:00:00")]
+		public async Task Test_30_MethodsOfObjects_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
+		}
+
+		/// <summary>
+		/// A reference to a method can be called. It is therefore checked as a call to the method, with its arguments.
+		/// </summary>
+		[TestMethod]
+		[DataRow("F:=O.Twice;F(4)")]
+		[DataRow("F:=[O,O].Twice;F[0](4)")]
+		public async Task Test_31_MethodReferences_Checked(string Script)
+		{
+			HashSet<string> Checked = [];
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) =>
+				{
+					Checked.Add(Nested.Script);
+					return null;
+				}
+			};
+
+			Assert.AreEqual(8.0, await Exp.EvaluateAsync(StaticMembers()));
+			Assert.HasCount(1, Checked);
+			Assert.Contains("x.Twice(x1)", Checked);
+
+			Exp.NestedScriptCheck = FindCall;
+
+			await AssertNotPermitted(Exp, StaticMembers());
+		}
+
 		private static Variables StaticMembers()
 		{
 			return new Variables()
@@ -628,6 +695,8 @@ namespace Waher.Script.Test
 			public string Name { get; set; } = "Name";
 
 			public static void RaisePasswordChanged() => PasswordChanged?.Invoke(null, EventArgs.Empty);
+
+			public int Twice(int Value) => 2 * Value;
 		}
 
 		/// <summary>

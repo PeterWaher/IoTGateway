@@ -87,7 +87,7 @@ namespace Waher.Script.Functions.Runtime
 				{
 					if (MI.IsPublic)
 					{
-						this.Expression?.CheckMethodReference(MI.Name);
+						this.Expression?.CheckMethodReference(T, MI);
 
 						Elements.Add(new StringValue(MI.Name));
 						Elements.Add(new ObjectValue(new MethodLambda(Obj, MI)));

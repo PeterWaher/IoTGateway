@@ -5562,8 +5562,9 @@ namespace Waher.Script
 		/// as well as functions and methods the expression refers to by name, without calling them directly.
 		/// It returns the first script node that is not permitted, or null if the script is permitted. Such script can also contain
 		/// script, that is checked in the same way. If a method is defined, static members only provide constant values, such as the
-		/// values of enumerations, and script in objects, such as decoded content or the nodes of exceptions, is not accessible. If no
-		/// method is defined, all script is permitted. Once a method has been defined, it can be replaced, but not removed.
+		/// values of enumerations, static methods are not available, and script in objects, such as decoded content or the nodes of
+		/// exceptions, is not accessible. If no method is defined, all script is permitted. Once a method has been defined, it can be
+		/// replaced, but not removed.
 		/// </summary>
 		public Func<Expression, ScriptNode> NestedScriptCheck
 		{
@@ -5621,26 +5622,7 @@ namespace Waher.Script
 				return;
 
 			if (Reference is ILambdaExpression Lambda)
-			{
-				StringBuilder sb = new StringBuilder();
-				int i, c = Lambda.NrArguments;
-
-				sb.Append(FunctionName);
-				sb.Append('(');
-
-				for (i = 1; i <= c; i++)
-				{
-					if (i > 1)
-						sb.Append(',');
-
-					sb.Append('x');
-					sb.Append(i.ToString());
-				}
-
-				sb.Append(')');
-
-				this.CheckNested(new Expression(sb.ToString()));
-			}
+				this.CheckNested(CreateCall(FunctionName, Lambda.NrArguments));
 			else
 			{
 				foreach (IElement E in Reference.ChildElements)
@@ -5649,15 +5631,64 @@ namespace Waher.Script
 		}
 
 		/// <summary>
-		/// Checks a method that is referred to by its name when this expression is evaluated, using <see cref="NestedScriptCheck"/>.
-		/// As the method can be called using the reference, it is checked in the same way as a direct call to a method.
+		/// Creates an expression that calls a function or a method.
 		/// </summary>
-		/// <param name="MethodName">Name of method.</param>
+		/// <param name="Name">Name of function, or operand and name of method.</param>
+		/// <param name="NrArguments">Number of arguments.</param>
+		/// <returns>Expression</returns>
+		private static Expression CreateCall(string Name, int NrArguments)
+		{
+			StringBuilder sb = new StringBuilder();
+			int i;
+
+			sb.Append(Name);
+			sb.Append('(');
+
+			for (i = 1; i <= NrArguments; i++)
+			{
+				if (i > 1)
+					sb.Append(',');
+
+				sb.Append('x');
+				sb.Append(i.ToString());
+			}
+
+			sb.Append(')');
+
+			return new Expression(sb.ToString());
+		}
+
+		/// <summary>
+		/// Checks a method that is referred to by its name when this expression is evaluated, using <see cref="NestedScriptCheck"/>.
+		/// As the method can be called using the reference, it is checked in the same way as a direct call to the method.
+		/// </summary>
+		/// <param name="Type">Type having the method.</param>
+		/// <param name="Method">Method referred to.</param>
 		/// <exception cref="UnauthorizedAccessException">If calling the method is not permitted.</exception>
-		internal void CheckMethodReference(string MethodName)
+		internal void CheckMethodReference(Type Type, MethodInfo Method)
+		{
+			if (this.nestedScriptCheck is null)
+				return;
+
+			if (Method.IsStatic)
+				this.CheckStaticMethod(Type, Method.Name);
+
+			this.CheckNested(CreateCall("x." + Method.Name, Method.GetParameters().Length));
+		}
+
+		/// <summary>
+		/// Checks a static method that is about to be called, or referred to, when this expression is evaluated. All types are
+		/// available in script, but when script is checked, only the name of a method is known, not the type it belongs to. If the
+		/// script is checked, using <see cref="NestedScriptCheck"/>, static methods are therefore not available, even if the check
+		/// permits methods with the same name.
+		/// </summary>
+		/// <param name="Type">Type having the method.</param>
+		/// <param name="MethodName">Name of method.</param>
+		/// <exception cref="UnauthorizedAccessException">If the script is checked.</exception>
+		internal void CheckStaticMethod(Type Type, string MethodName)
 		{
 			if (!(this.nestedScriptCheck is null))
-				this.CheckNested(new Expression("x." + MethodName + "()"));
+				throw new UnauthorizedAccessException("Expression not permitted: " + Type.FullName + "." + MethodName);
 		}
 
 		/// <summary>

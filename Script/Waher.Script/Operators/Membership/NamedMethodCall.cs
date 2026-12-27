@@ -96,7 +96,10 @@ namespace Waher.Script.Operators.Membership
 				Instance = Object;
 			}
 			else
+			{
+				this.Expression?.CheckStaticMethod(T, this.name);
 				Instance = null;
+			}
 
 			this.Expression?.CheckObject(Instance);
 

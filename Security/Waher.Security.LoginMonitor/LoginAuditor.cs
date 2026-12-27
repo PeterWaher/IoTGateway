@@ -278,10 +278,13 @@ namespace Waher.Security.LoginMonitor
 
 			lock (this.states)
 			{
-				if (this.states.TryGetValue(RemoteEndPoint, out RemoteEndpoint EP2) &&
-					EP2.ObjectId != EP.ObjectId)
+				if (this.states.TryGetValue(RemoteEndPoint, out RemoteEndpoint EP2))
 				{
-					ToDelete = EP;
+					// Another thread was first. Everyone must use the same object, or failures would not be counted.
+
+					if (Created && EP2.ObjectId != EP.ObjectId)
+						ToDelete = EP;
+
 					EP = EP2;
 				}
 				else
@@ -323,7 +326,11 @@ namespace Waher.Security.LoginMonitor
 				return;
 
 			EP.LastProtocol = Protocol;
-			EP.Reset(false);
+
+			lock (this.states)
+			{
+				EP.Reset(false);
+			}
 
 			await Database.Update(EP);
 		}
@@ -363,52 +370,83 @@ namespace Waher.Security.LoginMonitor
 			DateTime Timestamp, string Reason, string LastResource)
 		{
 			RemoteEndpoint EP = await this.GetStateObject(RemoteEndPoint, Protocol, true);
-			LoginInterval[] Intervals = EP.Intervals?.Intervals ?? this.defaultIntervals;
-			int NrIntervals = EP.Intervals?.NrIntervals ?? this.defaultNrIntervals;
-			int i;
 
 			if (EP.Blocked)
 				return true;
 
-			Timestamp = Timestamp.ToUniversalTime();
-
-			if (EP.LastFailed)
+			if (!this.CountFailure(EP, Timestamp.ToUniversalTime()))
 			{
-				i = 0;
-
-				while (i < NrIntervals)
-				{
-					if (EP.State[i] < Intervals[i].NrAttempts)
-					{
-						EP.State[i]++;
-						break;
-					}
-					else
-					{
-						EP.State[i] = 1;
-						EP.Timestamps[i] = Timestamp;
-
-						i++;
-						if (i >= NrIntervals)
-						{
-							await this.Block(EP, Reason, Protocol, LastResource);
-							return true;
-						}
-					}
-				}
-			}
-			else
-			{
-				for (i = 0; i < NrIntervals; i++)
-				{
-					EP.State[i] = 1;
-					EP.Timestamps[i] = Timestamp;
-				}
+				await this.Block(EP, Reason, Protocol, LastResource);
+				return true;
 			}
 
 			await Database.Update(EP);
 
 			return EP.Blocked;
+		}
+
+		/// <summary>
+		/// Counts a failed login attempt.
+		/// </summary>
+		/// <param name="EP">Remote endpoint.</param>
+		/// <param name="Timestamp">Timestamp of failure, in UTC.</param>
+		/// <returns>If the failure is within the limits (true), or if the endpoint should be blocked (false).</returns>
+		private bool CountFailure(RemoteEndpoint EP, DateTime Timestamp)
+		{
+			LoginInterval[] Intervals = EP.Intervals?.Intervals ?? this.defaultIntervals;
+			int NrIntervals = EP.Intervals?.NrIntervals ?? this.defaultNrIntervals;
+			int i;
+
+			lock (this.states)  // Failures can be reported in parallel.
+			{
+				// All failures are counted, also if the endpoint is temporarily blocked. Such a failure can begin new intervals,
+				// but must not end the block.
+
+				this.UpdateBlockedUntil(EP);
+
+				if (EP.LastFailed)
+				{
+					i = 0;
+
+					while (i < NrIntervals)
+					{
+						if (EP.State[i] < Intervals[i].NrAttempts)
+						{
+							EP.State[i]++;
+							break;
+						}
+						else
+						{
+							EP.State[i] = 1;
+							EP.Timestamps[i] = Timestamp;
+
+							i++;
+							if (i >= NrIntervals)
+								return false;
+						}
+					}
+				}
+				else
+				{
+					for (i = 0; i < NrIntervals; i++)
+					{
+						EP.State[i] = 1;
+						EP.Timestamps[i] = Timestamp;
+					}
+				}
+
+				this.UpdateBlockedUntil(EP);
+			}
+
+			return true;
+		}
+
+		private void UpdateBlockedUntil(RemoteEndpoint EP)
+		{
+			DateTime BlockedUntil = this.GetBlockedUntil(EP);
+
+			if (BlockedUntil < DateTime.MaxValue)
+				EP.BlockedUntil = BlockedUntil;
 		}
 
 		/// <summary>
@@ -481,27 +519,48 @@ namespace Waher.Security.LoginMonitor
 		/// <returns>Earliest login opportunity, in local time.</returns>
 		public DateTime? GetEarliestLoginOpportunity(RemoteEndpoint Endpoint)
 		{
+			DateTime Next;
+
+			lock (this.states)
+			{
+				Next = this.GetBlockedUntil(Endpoint);
+			}
+
+			if (Next == DateTime.MaxValue)
+				return Next;
+			else if (Next <= DateTime.UtcNow)
+				return null;
+			else
+				return Next.ToLocalTime();
+		}
+
+		/// <summary>
+		/// Gets until when a remote endpoint is blocked, given its states and timestamps.
+		/// </summary>
+		/// <param name="Endpoint">Remote endpoint.</param>
+		/// <returns>Time, in UTC. If the time has passed, the endpoint can login. <see cref="DateTime.MaxValue"/> is returned
+		/// if the endpoint has reached the last limit.</returns>
+		private DateTime GetBlockedUntil(RemoteEndpoint Endpoint)
+		{
 			int[] States = Endpoint.State;
 			DateTime[] Timestamps = Endpoint.Timestamps;
 			LoginInterval[] Intervals = Endpoint.Intervals?.Intervals ?? this.defaultIntervals;
 			int NrIntervals = Intervals.Length;
 			int i = 0;
 			int c = Math.Min(Math.Min(States.Length, Timestamps.Length), NrIntervals);
+			DateTime BlockedUntil = Endpoint.BlockedUntil.ToUniversalTime();
 
 			while (i < c && States[i] >= Intervals[i].NrAttempts)
 				i++;
 
 			if (i == 0)
-				return null;
+				return BlockedUntil;
 
 			if (i >= c)
 				return DateTime.MaxValue;
 
 			DateTime Next = Intervals[i - 1].AddIntervalTo(Timestamps[i - 1].ToUniversalTime());
-			if (Next <= DateTime.UtcNow)
-				return null;
-			else
-				return Next.ToLocalTime();
+			return Next > BlockedUntil ? Next : BlockedUntil;
 		}
 
 		private async Task Block(RemoteEndpoint EP, string Reason, string Protocol,
@@ -604,7 +663,10 @@ namespace Waher.Security.LoginMonitor
 			if (!string.IsNullOrEmpty(Protocol))
 				EP.LastProtocol = Protocol;
 
-			EP.Reset(true);
+			lock (this.states)
+			{
+				EP.Reset(true);
+			}
 
 			await Database.Update(EP);
 

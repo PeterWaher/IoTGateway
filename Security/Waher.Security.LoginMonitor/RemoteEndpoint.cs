@@ -31,6 +31,7 @@ namespace Waher.Security.LoginMonitor
 		private bool blocked = false;
 		private int[] state = null;
 		private DateTime[] timestamps = null;
+		private DateTime blockedUntil = DateTime.MinValue;
 		private DateTime created = DateTime.MinValue;
 
 		/// <summary>
@@ -106,6 +107,16 @@ namespace Waher.Security.LoginMonitor
 		{
 			get => this.timestamps;
 			set => this.timestamps = value;
+		}
+
+		/// <summary>
+		/// Until when the endpoint is temporarily blocked, in UTC. Failures reported while the endpoint is blocked can postpone
+		/// this time, but never bring it forward. If the time has passed, the endpoint is not temporarily blocked.
+		/// </summary>
+		public DateTime BlockedUntil
+		{
+			get => this.blockedUntil;
+			set => this.blockedUntil = value;
 		}
 
 		/// <summary>
@@ -226,6 +237,8 @@ namespace Waher.Security.LoginMonitor
 
 			for (i = 0, c = this.timestamps?.Length ?? 0; i < c; i++)
 				this.timestamps[i] = DateTime.MinValue;
+
+			this.blockedUntil = DateTime.MinValue;
 
 			if (Unblock)
 			{

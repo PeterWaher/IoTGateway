@@ -4132,8 +4132,8 @@ namespace Waher.IoTGateway
 
 		private static bool IsLocalCall(IPAddress Address, HttpRequest Request, bool DoLog)
 		{
-			if (Address.Equals(ipv4Local) || Address.Equals(ipv6Local))
-				return true;
+			// Web sites can make a browser on this computer call the gateway under a domain name of
+			// theirs. Local users use localhost, or the IP address.
 
 			string s = Request.Header.Host?.Value.RemovePortNumber() ?? string.Empty;
 
@@ -4147,6 +4147,19 @@ namespace Waher.IoTGateway
 					return false;
 				}
 			}
+
+			// A proxy on this computer forwards requests from others.
+
+			if (Request.Header.TryGetHeaderField("X-Forwarded-For", out HttpField ForwardedFor))
+			{
+				if (DoLog)
+					Log.Debug("Request forwarded by a proxy, for: " + ForwardedFor.Value);
+
+				return false;
+			}
+
+			if (Address.Equals(ipv4Local) || Address.Equals(ipv6Local))
+				return true;
 
 			try
 			{

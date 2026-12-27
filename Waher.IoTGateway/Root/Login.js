@@ -113,15 +113,12 @@ function SignatureReceivedBE(Empty)
 	if (LoginTimer)
 		window.clearTimeout(LoginTimer);
 
-	var s = window.location.href;
-	var i = s.indexOf("from=");
-	if (i > 0) 
-	{
-		s = s.substring(i + 5);
-		window.location.href = unescape(s);
-	}
+	var From = new URLSearchParams(window.location.search).get("from");
+
+	if (From && new URL(From, window.location.href).hostname === window.location.hostname)
+		window.location.href = From;
 	else
-		window.location.reload();
+		window.location.href = "/";
 }
 
 

@@ -45,11 +45,10 @@ if exists(Posted) then
 	if exists(Posted.Country) then
 		Item.Country:=Posted.Country;
 
+	if empty(Posted.Password) then BadRequest("Passwords must not be empty.");
+
 	if (Posted.Password!=Item.PasswordHash) then
-	(
-		if empty(Posted.Password) then BadRequest("Passwords must not be empty.");
 		Item.PasswordHash:=Base64Encode(Waher.Security.Users.Users.ComputeHash(Item.UserName,Posted.Password));
-	);
 
 	if exists(Posted.MetaData) then
 	(

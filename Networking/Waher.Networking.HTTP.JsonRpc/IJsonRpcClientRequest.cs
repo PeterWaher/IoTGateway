@@ -25,6 +25,15 @@ namespace Waher.Networking.HTTP.JsonRpc
 		object? Tag { get; set; }
 
 		/// <summary>
+		/// Checks if a result received from the client completes the request. If it does not,
+		/// for instance because the client only reports that a page has been presented to the
+		/// user, the request remains, and waits for its final result.
+		/// </summary>
+		/// <param name="Result">Result received from the client.</param>
+		/// <returns>If the result completes the request.</returns>
+		bool IsFinalResult(object? Result);
+
+		/// <summary>
 		/// Called when a result is received for the request.
 		/// </summary>
 		/// <param name="Result">Result of the request.</param>

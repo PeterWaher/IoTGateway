@@ -1759,10 +1759,8 @@ namespace Waher.Networking.HTTP.JsonRpc
 
 		private async Task SendResponse(IJsonRpcCall Call, JsonRpcServerRequest JsonRequest)
 		{
-			if (JsonRequest.StatusCode == 204)
+			if (JsonRequest.StatusCode == 202 || JsonRequest.StatusCode == 204)
 				await Call.SendResponse(JsonRequest.StatusCode, JsonRequest.StatusMessage);
-			else if (JsonRequest.IsResult)
-				await Call.SendResponse(200, "OK");
 			else
 			{
 				await Call.SendResponse(JsonRequest.StatusCode, JsonRequest.StatusMessage,

@@ -112,6 +112,15 @@ namespace Waher.Networking.HTTP.JsonRpc
 		}
 
 		/// <summary>
+		/// Reports that a response from the client has been accepted.
+		/// </summary>
+		private void SetAccepted()
+		{
+			this.StatusCode = 202;
+			this.StatusMessage = "Accepted";
+		}
+
+		/// <summary>
 		/// Disposes of the request object, and any associated dispoable response resources.
 		/// </summary>
 		public void Dispose()
@@ -152,15 +161,27 @@ namespace Waher.Networking.HTTP.JsonRpc
 					return false;
 				}
 
-				IJsonRpcClientRequest? Request = WebService.PopClientRequest(this.Id.ToString());
+				string RequestId = this.Id.ToString();
+
+				if (WebService.TryGetRequest(RequestId, out IJsonRpcClientRequest? Request) &&
+					!Request.IsFinalResult(this.Result))
+				{
+					this.SetAccepted();
+					return false;	// The request remains, and waits for its final result.
+				}
+
+				Request = WebService.PopClientRequest(RequestId);
 				if (Request is null)
 				{
+					// Note: 404 Not Found would tell MCP clients that the session has ended.
+
 					this.SetError(-32600, "Id attribute not recognized or obsolete.",
-						NotFoundException.Code, NotFoundException.StatusMessage);
+						BadRequestException.Code, BadRequestException.StatusMessage);
 					return false;
 				}
 
 				await Request.ReportResult(this.Result);
+				this.SetAccepted();
 				return false;
 			}
 			else if (this.IsError && !(this.Id is null))
@@ -169,11 +190,12 @@ namespace Waher.Networking.HTTP.JsonRpc
 				if (Request is null)
 				{
 					this.SetError(-32600, "Id attribute not recognized or obsolete.",
-						NotFoundException.Code, NotFoundException.StatusMessage);
+						BadRequestException.Code, BadRequestException.StatusMessage);
 					return false;
 				}
 
 				await Request.ReportError(this.ErrorCode, this.ErrorMessage ?? "Unable to perform request.");
+				this.SetAccepted();
 				return false;
 			}
 

@@ -100,7 +100,7 @@ namespace Waher.Security.LoginMonitor
 		}
 
 		/// <summary>
-		/// Timestamps of first attempt in each interval. Null represents no login attempts have been made, or last one successfull.
+		/// Timestamps of first attempt in each interval, in UTC. Null represents no login attempts have been made, or last one successfull.
 		/// </summary>
 		public DateTime[] Timestamps
 		{

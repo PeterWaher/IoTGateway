@@ -336,7 +336,7 @@ namespace Waher.Security.LoginMonitor
 		/// </summary>
 		/// <param name="RemoteEndPoint">String-representation of remote endpoint.</param>
 		/// <param name="Protocol">Protocol used to log in.</param>
-		/// <param name="Timestamp">Timestamp of event.</param>
+		/// <param name="Timestamp">Timestamp of event. If <see cref="DateTime.Kind"/> is not specified, local time is assumed.</param>
 		/// <param name="Reason">Reason for the failure. Will be logged with the state object, in case the remote endpoint
 		/// gets blocked.</param>
 		/// <returns>If the remote endpoint was or has been blocked as a result of the failure.</returns>
@@ -354,7 +354,7 @@ namespace Waher.Security.LoginMonitor
 		/// </summary>
 		/// <param name="RemoteEndPoint">String-representation of remote endpoint.</param>
 		/// <param name="Protocol">Protocol used to log in.</param>
-		/// <param name="Timestamp">Timestamp of event.</param>
+		/// <param name="Timestamp">Timestamp of event. If <see cref="DateTime.Kind"/> is not specified, local time is assumed.</param>
 		/// <param name="Reason">Reason for the failure. Will be logged with the state object, in case the remote endpoint
 		/// gets blocked.</param>
 		/// <param name="LastResource">Last resource where login failure was detected.</param>
@@ -369,6 +369,8 @@ namespace Waher.Security.LoginMonitor
 
 			if (EP.Blocked)
 				return true;
+
+			Timestamp = Timestamp.ToUniversalTime();
 
 			if (EP.LastFailed)
 			{
@@ -454,7 +456,7 @@ namespace Waher.Security.LoginMonitor
 		/// null = Remote endpoint can login now.
 		/// <see cref="DateTime.MaxValue"/> = Remote endpoint has been blocked and cannot login.
 		/// Other <see cref="DateTime"/> values indicate when, at the earliest, the remote endpoint
-		/// is allowed to login again.
+		/// is allowed to login again, in local time.
 		/// </returns>
 		public async Task<DateTime?> GetEarliestLoginOpportunity(string RemoteEndPoint, string Protocol)
 		{
@@ -476,7 +478,7 @@ namespace Waher.Security.LoginMonitor
 		/// Gets the earliest next login opportunity for a remote endpoint, given its states and timetamps.
 		/// </summary>
 		/// <param name="Endpoint">Remote endpoint.</param>
-		/// <returns>Earliest login opportunity.</returns>
+		/// <returns>Earliest login opportunity, in local time.</returns>
 		public DateTime? GetEarliestLoginOpportunity(RemoteEndpoint Endpoint)
 		{
 			int[] States = Endpoint.State;
@@ -495,11 +497,11 @@ namespace Waher.Security.LoginMonitor
 			if (i >= c)
 				return DateTime.MaxValue;
 
-			DateTime Next = Intervals[i - 1].AddIntervalTo(Timestamps[i - 1]);
-			if (Next <= DateTime.Now)
+			DateTime Next = Intervals[i - 1].AddIntervalTo(Timestamps[i - 1].ToUniversalTime());
+			if (Next <= DateTime.UtcNow)
 				return null;
 			else
-				return Next;
+				return Next.ToLocalTime();
 		}
 
 		private async Task Block(RemoteEndpoint EP, string Reason, string Protocol,

@@ -611,7 +611,6 @@ div.tocBody ol > li::before
     background: -moz-linear-gradient(#555, #222 10%);
     background: linear-gradient(#555, #222 10%);
 }
-}
 
 input
 {
@@ -645,7 +644,7 @@ select
     border: 2px solid ¤ButtonColor¤;
     box-shadow: 0.3em 0.3em 0.3em rgba(0,0,0,0.5);
     background-color: ¤GraphBgColor¤;
-    color:¤TextColor¤;
+    color:¤ButtonTextColor¤;
 }
 
 select:focus

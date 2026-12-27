@@ -4,6 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Networking.HTTP.Authentication;
+using Waher.Networking.HTTP.OAuth.Clients;
+using Waher.Persistence;
+using Waher.Persistence.Filters;
 using Waher.Runtime.Inventory;
 using Waher.Security;
 using Waher.Security.JWT;
@@ -19,6 +22,17 @@ namespace Waher.Networking.HTTP.OAuth
 		/// Privilege prefix for OAUTH scopes.
 		/// </summary>
 		public const string OAuthScopePrivilegePrefix = "OAUTH.Scope.";
+
+		/// <summary>
+		/// Authentication method of public clients, i.e. clients that do not have a secret,
+		/// as defined in RFC 7591.
+		/// </summary>
+		internal const string PublicClientAuthMethod = "none";
+
+		/// <summary>
+		/// Default authentication method of clients, as defined in RFC 7591.
+		/// </summary>
+		internal const string DefaultClientAuthMethod = "client_secret_basic";
 
 		private readonly OAuth2Environment environment;
 		private HttpAuthenticationScheme[]? authenticationSchemes = null;
@@ -340,6 +354,20 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 
 			return Uri.TryCreate(RedirectUri, UriKind.Absolute, out ParsedUri);
+		}
+
+		/// <summary>
+		/// Tries to get information about a registered client.
+		/// </summary>
+		/// <param name="ClientId">Client ID</param>
+		/// <returns>Information about the client, if registered, null otherwise.</returns>
+		internal static async Task<OAuthClientInformation?> TryGetClient(string ClientId)
+		{
+			if (string.IsNullOrEmpty(ClientId))
+				return null;
+
+			return await Database.FindFirstIgnoreRest<OAuthClientInformation>(
+				new FilterFieldEqualTo("ClientId", ClientId));
 		}
 
 		/// <summary>

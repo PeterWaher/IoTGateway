@@ -6,6 +6,7 @@ using Waher.Networking.HTTP.OAuth.Clients;
 using Waher.Networking.HTTP.OAuth.Interfaces;
 using Waher.Persistence;
 using Waher.Persistence.Filters;
+using Waher.Security;
 
 namespace Waher.Networking.HTTP.OAuth
 {
@@ -183,7 +184,8 @@ namespace Waher.Networking.HTTP.OAuth
 
 			OAuthRegistrationResource.ParsedRegistrationRequest? Parsed =
 				await this.Environment.RegistrationResource.ParseRegistrationRequest(
-					Request, Response, true);
+					Request, Response, true,
+					ClientInfo.TokenEndpointAuthMethod ?? DefaultClientAuthMethod);
 
 			if (Parsed is null)
 				return;
@@ -192,7 +194,27 @@ namespace Waher.Networking.HTTP.OAuth
 
 			if (RegistrationRequest.ClientId != ClientInfo.ClientId)
 			{
-				await BadRequest(Response, "invalid_request", "Invalid registration or access token.");
+				await BadRequest(Response, "invalid_client_metadata", "Missing or invalid client_id.");
+				return;
+			}
+
+			// Note: Clients must not choose their own secrets (RFC 7592, §2.2).
+
+			if (!string.IsNullOrEmpty(RegistrationRequest.ClientSecret) &&
+				!await this.IsClientSecret(ClientInfo.ClientId!, RegistrationRequest.ClientSecret))
+			{
+				await BadRequest(Response, "invalid_client_metadata",
+					"client_secret does not match the secret issued to the client.");
+				return;
+			}
+
+			// Note: A public client has not received any secret.
+
+			if (ClientInfo.TokenEndpointAuthMethod == PublicClientAuthMethod &&
+				RegistrationRequest.ConfidentialClient)
+			{
+				await BadRequest(Response, "invalid_client_metadata",
+					"A public client cannot become a confidential client. Register a new client.");
 				return;
 			}
 
@@ -244,6 +266,14 @@ namespace Waher.Networking.HTTP.OAuth
 			Response.StatusMessage = "OK";
 
 			await Response.Return(ResponseObj);
+		}
+
+		private async Task<bool> IsClientSecret(string ClientId, string ClientSecret)
+		{
+			IUser? User = this.Users is null ? null : await this.Users.TryGetUser(ClientId);
+
+			return !(User is null) && OAuthTokenResource.IsPassword(User, ClientId,
+				ClientSecret, this.Realm ?? string.Empty);
 		}
 
 		private static bool AreEqual(string[]? A1, string[]? A2)

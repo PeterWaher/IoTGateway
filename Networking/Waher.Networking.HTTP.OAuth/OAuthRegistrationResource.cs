@@ -9,7 +9,6 @@ using Waher.Content.Json;
 using Waher.Networking.HTTP.OAuth.Clients;
 using Waher.Networking.HTTP.OAuth.Interfaces;
 using Waher.Persistence;
-using Waher.Persistence.Filters;
 using Waher.Runtime.Collections;
 using Waher.Runtime.IO;
 
@@ -68,7 +67,7 @@ namespace Waher.Networking.HTTP.OAuth
 			}
 
 			ParsedRegistrationRequest? Parsed = await this.ParseRegistrationRequest(
-				Request, Response, false);
+				Request, Response, false, DefaultClientAuthMethod);
 
 			if (Parsed is null)
 				return;
@@ -138,6 +137,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 			ResponseObj["client_id"] = ClientInfo.ClientId!;
 			ResponseObj["client_id_issued_at"] = (long)ClientInfo.Created.Subtract(JSON.UnixEpoch).TotalSeconds;
+			ResponseObj["token_endpoint_auth_method"] = ClientInfo.TokenEndpointAuthMethod!;
 
 			if (this.Environment.HasManagementResource)
 			{
@@ -183,7 +183,7 @@ namespace Waher.Networking.HTTP.OAuth
 		}
 
 		internal async Task<ParsedRegistrationRequest?> ParseRegistrationRequest(HttpRequest Request,
-			HttpResponse Response, bool PermitClientCredentials)
+			HttpResponse Response, bool PermitClientCredentials, string DefaultAuthMethod)
 		{
 			ContentResponse Decoded = await Request.DecodeDataAsync();
 			if (Decoded.HasError ||
@@ -231,25 +231,6 @@ namespace Waher.Networking.HTTP.OAuth
 									await BadRequest(Response, "invalid_redirect_uri", "Invalid redirection URI.");
 									return null;
 								}
-
-								OAuthRedirectUri? UriObj = await Database.FindFirstIgnoreRest<OAuthRedirectUri>(
-									new FilterFieldEqualTo("Uri", RedirectUri));
-
-								if (!(UriObj is null))
-								{
-									if (ClientId is null &&
-										RequestObj.TryGetValue("client_id", out object Obj) &&
-										Obj is string ClientId3)
-									{
-										ClientId = ClientId3;
-									}
-
-									if (UriObj.ClientId != ClientId)
-									{
-										await BadRequest(Response, "invalid_client_metadata", "URI already registered.");
-										return null;
-									}
-								}
 							}
 						}
 						break;
@@ -274,14 +255,6 @@ namespace Waher.Networking.HTTP.OAuth
 
 					case "token_endpoint_auth_method":
 						TokenEndpointAuthMethod = P.Value?.ToString();
-
-						switch (TokenEndpointAuthMethod)
-						{
-							case "client_secret_post":
-							case "client_secret_basic":
-								ReturnClientSecret = true;
-								break;
-						}
 						break;
 
 					case "client_name":
@@ -305,14 +278,14 @@ namespace Waher.Networking.HTTP.OAuth
 					case "client_uri":
 						if (!Uri.TryCreate(P.Value?.ToString(), UriKind.Absolute, out ClientUri))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid client_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid client_uri");
 							return null;
 						}
 
 						if (!await IsValidUri(ClientUri, 
 							string.Join(", ", HtmlCodec.HtmlContentTypes)))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid client_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid client_uri");
 							return null;
 						}
 						break;
@@ -320,14 +293,14 @@ namespace Waher.Networking.HTTP.OAuth
 					case "logo_uri":
 						if (!Uri.TryCreate(P.Value?.ToString(), UriKind.Absolute, out LogoUri))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid logo_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid logo_uri");
 							return null;
 						}
 
 						if (!await IsValidUri(LogoUri,
 							string.Join(", ", ImageCodec.ImageContentTypes)))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid logo_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid logo_uri");
 							return null;
 						}
 						break;
@@ -335,14 +308,14 @@ namespace Waher.Networking.HTTP.OAuth
 					case "tos_uri":
 						if (!Uri.TryCreate(P.Value?.ToString(), UriKind.Absolute, out TosUri))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid tos_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid tos_uri");
 							return null;
 						}
 
 						if (!await IsValidUri(TosUri,
 							string.Join(", ", HtmlCodec.HtmlContentTypes)))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid tos_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid tos_uri");
 							return null;
 						}
 						break;
@@ -350,14 +323,14 @@ namespace Waher.Networking.HTTP.OAuth
 					case "policy_uri":
 						if (!Uri.TryCreate(P.Value?.ToString(), UriKind.Absolute, out PolicyUri))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid policy_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid policy_uri");
 							return null;
 						}
 
 						if (!await IsValidUri(PolicyUri,
 							string.Join(", ", HtmlCodec.HtmlContentTypes)))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid policy_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid policy_uri");
 							return null;
 						}
 						break;
@@ -365,13 +338,13 @@ namespace Waher.Networking.HTTP.OAuth
 					case "jwks_uri":
 						if (!Uri.TryCreate(P.Value?.ToString(), UriKind.Absolute, out JwksUri))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid jwks_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid jwks_uri");
 							return null;
 						}
 
 						if (!await IsValidUri(JwksUri, JsonCodec.DefaultContentType))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid jwks_uri");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid jwks_uri");
 							return null;
 						}
 						break;
@@ -380,7 +353,7 @@ namespace Waher.Networking.HTTP.OAuth
 						string Scope = P.Value?.ToString() ?? string.Empty;
 						if (!IsValidScope(Scope))
 						{
-							await BadRequest(Response, "invalid_scope", "Invalid scope parameter.");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid scope.");
 							return null;
 						}
 
@@ -392,7 +365,7 @@ namespace Waher.Networking.HTTP.OAuth
 							Jwks = Jwks2;
 						else
 						{
-							await BadRequest(Response, "invalid_request", "Invalid jwks");
+							await BadRequest(Response, "invalid_client_metadata", "Invalid jwks");
 							return null;
 						}
 						break;
@@ -400,7 +373,7 @@ namespace Waher.Networking.HTTP.OAuth
 					case "client_id":
 						if (!PermitClientCredentials || !(P.Value is string ClientId2))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid request parameter: " + P.Key);
+							await BadRequest(Response, "invalid_client_metadata", "Invalid request parameter: " + P.Key);
 							return null;
 						}
 
@@ -410,7 +383,7 @@ namespace Waher.Networking.HTTP.OAuth
 					case "client_secret":
 						if (!PermitClientCredentials || !(P.Value is string ClientSecret2))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid request parameter: " + P.Key);
+							await BadRequest(Response, "invalid_client_metadata", "Invalid request parameter: " + P.Key);
 							return null;
 						}
 
@@ -419,7 +392,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 					case "client_id_issued_at":
 					case "client_secret_expires_at":
-						await BadRequest(Response, "invalid_request", "Invalid request parameter: " + P.Key);
+						await BadRequest(Response, "invalid_client_metadata", "Invalid request parameter: " + P.Key);
 						return null;
 
 					default:
@@ -428,7 +401,7 @@ namespace Waher.Networking.HTTP.OAuth
 							!Uri.TryCreate(s, UriKind.Absolute, out Uri MetaUri) ||
 							!await IsValidUri(MetaUri, "*/*")))
 						{
-							await BadRequest(Response, "invalid_request", "Invalid URI: " + P.Key);
+							await BadRequest(Response, "invalid_client_metadata", "Invalid URI: " + P.Key);
 							return null;
 						}
 
@@ -436,6 +409,25 @@ namespace Waher.Networking.HTTP.OAuth
 						MetaData[P.Key] = P.Value;
 						break;
 				}
+			}
+
+			if (string.IsNullOrEmpty(TokenEndpointAuthMethod))
+				TokenEndpointAuthMethod = DefaultAuthMethod;
+
+			switch (TokenEndpointAuthMethod)
+			{
+				case PublicClientAuthMethod:
+					break;
+
+				case "client_secret_post":
+				case "client_secret_basic":
+					ReturnClientSecret = true;
+					break;
+
+				default:
+					await BadRequest(Response, "invalid_client_metadata",
+						"Unsupported token_endpoint_auth_method.");
+					return null;
 			}
 
 			if (!(GrantTypes is null) &&
@@ -509,7 +501,7 @@ namespace Waher.Networking.HTTP.OAuth
 				string? ClientId, string? ClientSecret)
 			{
 				this.RemoteEndPoint = RemoteEndPoint;
-				this.PublicClient = TokenEndpointAuthMethod == "none";
+				this.PublicClient = TokenEndpointAuthMethod == PublicClientAuthMethod;
 				this.ConfidentialClient = !this.PublicClient;
 				this.RedirectUris = RedirectUris;
 				this.GrantTypes = GrantTypes;

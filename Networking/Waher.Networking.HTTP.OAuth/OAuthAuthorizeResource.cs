@@ -90,11 +90,15 @@ namespace Waher.Networking.HTTP.OAuth
 				Request, Response);
 		}
 
-		internal static bool HasDuplicateQueryParameters(HttpRequest Request)
+		private static bool HasDuplicateQueryParameters(HttpRequest Request)
 		{
+			KeyValuePair<string, string>[]? QueryParameters = Request.Header.QueryParameters;
+			if (QueryParameters is null)
+				return false;
+
 			HashSet<string> Parameters = new HashSet<string>();
 
-			foreach (KeyValuePair<string, string> P in Request.Header.QueryParameters)
+			foreach (KeyValuePair<string, string> P in QueryParameters)
 			{
 				if (Parameters.Contains(P.Key))
 					return true;
@@ -140,11 +144,28 @@ namespace Waher.Networking.HTTP.OAuth
 						return;
 					}
 
-					if (!RedirectUri.StartsWith("https://") && RedirectUri2.Host != "localhost")
+					if (!RedirectUri.StartsWith("https://") && !IsLoopback(RedirectUri2))
 					{
 						await BadRequest(Response, "invalid_request",
 							"Callback URIs must use HTTPS URI scheme (unless localhost) to ensure secure communication.");
 						return;
+					}
+
+					OAuthClientInformation? Client = await TryGetClient(ClientId);
+					string UserName = ClientId;
+
+					if (Client is null)
+						ClientId = string.Empty;
+					else
+					{
+						UserName = string.Empty;
+
+						if (!IsRegistered(RedirectUri, RedirectUri2, Client))
+						{
+							await BadRequest(Response, "invalid_redirect_uri",
+								"Redirection URI not registered for the client.");
+							return;
+						}
 					}
 
 					if (!Form.TryGetValue("code_challenge", out string CodeChallenge))
@@ -166,8 +187,8 @@ namespace Waher.Networking.HTTP.OAuth
 					Response.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
 					Response.SetHeader("Pragma", "no-cache");
 
-					await Response.Return(await this.GenerateLoginForm(Response, ClientId, 
-						RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
+					await Response.Return(await this.GenerateLoginForm(Response, ClientId,
+						UserName, RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
 						string.Empty, RedirectUri));
 					return;
 
@@ -208,8 +229,15 @@ namespace Waher.Networking.HTTP.OAuth
 						Response.SetHeader("Cache-Control", "max-age=0, no-cache, no-store");
 						Response.SetHeader("Pragma", "no-cache");
 
-						string Token = await OAuthTokenResource.CreateToken(User,
+						string? Token = await OAuthTokenResource.CreateToken(User,
 							Request.Encrypted, this.JwtFactory, Scope);
+
+						if (string.IsNullOrEmpty(Token))
+						{
+							await Forbidden(Response, "access_denied",
+								"Unable to create an access token. The account might not be enabled.");
+							return;
+						}
 
 						await Response.Return(this.Environment.TokenResource.TokenResponse(Token, State,
 							3600, Scope, this.JwtFactory.Issuer, false, User, Request));
@@ -269,12 +297,102 @@ namespace Waher.Networking.HTTP.OAuth
 		}
 
 		/// <summary>
+		/// Checks if a redirection URI points to the local machine.
+		/// </summary>
+		/// <param name="RedirectUri">Redirection URI.</param>
+		/// <returns>If the URI points to the local machine.</returns>
+		private static bool IsLoopback(Uri RedirectUri)
+		{
+			return !string.IsNullOrEmpty(RedirectUri.Host) && RedirectUri.IsLoopback;
+		}
+
+		/// <summary>
+		/// Checks if a redirection URI has been registered by a client. If the URI points to the
+		/// local machine, the port number can differ from the registered one, as described in
+		/// RFC 8252, §7.3.
+		/// </summary>
+		/// <param name="RedirectUri">Redirection URI, as provided in the request.</param>
+		/// <param name="ParsedUri">Parsed redirection URI.</param>
+		/// <param name="Client">Registered client.</param>
+		/// <returns>If the URI has been registered by the client.</returns>
+		private static bool IsRegistered(string RedirectUri, Uri ParsedUri,
+			OAuthClientInformation Client)
+		{
+			if (Client.RedirectUris is null)
+				return false;
+
+			if (Array.IndexOf(Client.RedirectUris, RedirectUri) >= 0)
+				return true;
+
+			if (!IsLoopback(ParsedUri))
+				return false;
+
+			string WithoutPort = RemovePort(ParsedUri);
+
+			foreach (string RegisteredUri in Client.RedirectUris)
+			{
+				if (TryParseRedirectUri(RegisteredUri, out Uri? ParsedRegisteredUri) &&
+					RemovePort(ParsedRegisteredUri) == WithoutPort)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		private static string RemovePort(Uri Uri)
+		{
+			return Uri.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.Port,
+				UriFormat.UriEscaped);
+		}
+
+		/// <summary>
+		/// Tries to get information about the registered client that uses a redirection URI.
+		/// </summary>
+		/// <param name="RedirectUri">Redirection URI.</param>
+		/// <returns>Information about the client, if one, and only one, client has registered
+		/// the URI, null otherwise.</returns>
+		private static async Task<OAuthClientInformation?> TryGetClientFromRedirectUri(
+			string RedirectUri)
+		{
+			string? ClientId = null;
+			int i = RedirectUri.IndexOf('?');
+
+			foreach (OAuthRedirectUri RegisteredUri in await Database.Find<OAuthRedirectUri>(
+				0, 2, new FilterFieldEqualTo("Uri", i > 0 ? RedirectUri[..i] : RedirectUri)))
+			{
+				if (!(ClientId is null))
+					return null;
+
+				ClientId = RegisteredUri.ClientId;
+			}
+
+			return ClientId is null ? null : await TryGetClient(ClientId);
+		}
+
+		/// <summary>
 		/// Event raised when an implicit authentication request is received.
 		/// </summary>
 		public event EventHandlerAsync<ImplicitAuthenticationEventArgs>? ImplicitAuthenticationRequest = null;
 
-		private async Task<HtmlDocument> GenerateLoginForm(HttpResponse Response, 
-			string UserName, string From, string State, string Scope, string CodeChallenge, 
+		/// <summary>
+		/// Generates the login form.
+		/// </summary>
+		/// <param name="Response">HTTP Response</param>
+		/// <param name="ClientId">Client ID, if the client is registered. If not registered,
+		/// the string is empty.</param>
+		/// <param name="UserName">User name.</param>
+		/// <param name="From">Redirection URI.</param>
+		/// <param name="State">State, as provided by the client.</param>
+		/// <param name="Scope">Requested scope.</param>
+		/// <param name="CodeChallenge">Code challenge.</param>
+		/// <param name="CodeChallengeMethod">Code challenge method.</param>
+		/// <param name="ErrorMessage">Any error message to present.</param>
+		/// <param name="RedirectUri">Redirection URI.</param>
+		/// <returns>HTML document containing the form.</returns>
+		private async Task<HtmlDocument> GenerateLoginForm(HttpResponse Response, string ClientId,
+			string UserName, string From, string State, string Scope, string CodeChallenge,
 			string CodeChallengeMethod, string ErrorMessage, string RedirectUri)
 		{
 			StringBuilder Markdown = new StringBuilder();
@@ -315,12 +433,8 @@ namespace Waher.Networking.HTTP.OAuth
 					Origin += ":" + ParsedUri.Port.ToString();
 			}
 
-			int i = RedirectUri.IndexOf('?');
-			OAuthRedirectUri? RegisteredUri = await Database.FindFirstIgnoreRest<OAuthRedirectUri>(
-				new FilterFieldEqualTo("Uri", i > 0 ? RedirectUri[..i] : RedirectUri));
-			OAuthClientInformation? ClientInfo = RegisteredUri is null ? null :
-				await Database.FindFirstIgnoreRest<OAuthClientInformation>(
-					new FilterFieldEqualTo("ClientId", RegisteredUri.ClientId));
+			OAuthClientInformation? ClientInfo = await TryGetClient(ClientId) ??
+				await TryGetClientFromRedirectUri(RedirectUri);
 
 			if (!(ClientInfo is null))
 			{
@@ -332,6 +446,7 @@ namespace Waher.Networking.HTTP.OAuth
 				}
 
 				Markdown.AppendLine();
+				Markdown.Append("You have been requested to log in by ");
 
 				if (!string.IsNullOrWhiteSpace(ClientInfo.ClientName))
 				{
@@ -339,22 +454,32 @@ namespace Waher.Networking.HTTP.OAuth
 
 					if (PageEncoder.TryEncodeLink(ClientInfo.ClientUri, out string? ClientLink, webSchemes))
 					{
-						Markdown.Append("You have been requested to log in by [*");
+						Markdown.Append("[*");
 						Markdown.Append(ClientName);
 						Markdown.Append("*](");
 						Markdown.Append(ClientLink);
-						Markdown.Append("). ");
+						Markdown.Append(')');
 					}
 					else
 					{
-						Markdown.Append("You have been requested to log in by *");
+						Markdown.Append('*');
 						Markdown.Append(ClientName);
-						Markdown.Append("*. ");
+						Markdown.Append('*');
 					}
 				}
 				else
+					Markdown.Append("a remote service");
+
+				// Note: Clients choose their own names. The host shows where the login is sent.
+
+				if (!string.IsNullOrEmpty(Host))
 				{
+					Markdown.Append(" at <code>");
+					Markdown.Append(PageEncoder.EncodeText(Host));
+					Markdown.Append("</code>");
 				}
+
+				Markdown.Append(". ");
 			}
 			else if (!string.IsNullOrEmpty(Host))
 			{
@@ -374,6 +499,7 @@ namespace Waher.Networking.HTTP.OAuth
 			Markdown.AppendLine();
 
 			string ParametersToken = this.JwtFactory.Create(
+				new KeyValuePair<string, object>("client_id", ClientId),
 				new KeyValuePair<string, object>("redirect_uri", From),
 				new KeyValuePair<string, object>("state", State),
 				new KeyValuePair<string, object>("scope", Scope),
@@ -525,6 +651,9 @@ namespace Waher.Networking.HTTP.OAuth
 				return;
 			}
 
+			if (!Parameters.TryGetClaim("client_id", out Obj) || !(Obj is string ClientId))
+				ClientId = string.Empty;
+
 			if (!Parameters.TryGetClaim("code_challenge_method", out Obj) ||
 				!(Obj is string CodeChallengeMethod) ||
 				string.IsNullOrWhiteSpace(CodeChallengeMethod))
@@ -565,8 +694,8 @@ namespace Waher.Networking.HTTP.OAuth
 
 					if (!(LoginResult.User is IUserWithClaims UserWithClaims))
 					{
-						await Response.Return(await this.GenerateLoginForm(Response, 
-							UserName, RedirectUri, State, Scope, CodeChallenge, 
+						await Response.Return(await this.GenerateLoginForm(Response, ClientId,
+							UserName, RedirectUri, State, Scope, CodeChallenge,
 							CodeChallengeMethod, "User cannot be used with OAUTH login.",
 							RedirectUri));
 						return;
@@ -575,16 +704,27 @@ namespace Waher.Networking.HTTP.OAuth
 					if (!string.IsNullOrEmpty(Scope) &&
 						!HasScopePrivileges(Scope, LoginResult.User, out string? _))
 					{
-						await Response.Return(await this.GenerateLoginForm(Response, 
+						await Response.Return(await this.GenerateLoginForm(Response, ClientId,
 							UserName, RedirectUri, State, Scope, CodeChallenge,
 							CodeChallengeMethod, "User does not have sufficient privileges to complete the request.",
 							RedirectUri));
 						return;
 					}
 
-					string Code = await this.Environment.TokenResource.GenerateTokenCode(UserWithClaims,
-						Request.Encrypted, CodeChallenge, CodeChallengeMethod, RedirectUri,
-						Scope);
+					// Note: Clients that are not registered use the user name as Client ID.
+
+					string? Code = await this.Environment.TokenResource.GenerateTokenCode(UserWithClaims,
+						Request.Encrypted, string.IsNullOrEmpty(ClientId) ? UserWithClaims.UserName : ClientId,
+						CodeChallenge, CodeChallengeMethod, RedirectUri, Scope);
+
+					if (Code is null)
+					{
+						await Response.Return(await this.GenerateLoginForm(Response, ClientId,
+							UserName, RedirectUri, State, Scope, CodeChallenge,
+							CodeChallengeMethod, "Unable to log in. The account might not be enabled.",
+							RedirectUri));
+						return;
+					}
 
 					if (RedirectUri.Contains('?'))
 						RedirectUri += "&code=" + HttpUtility.UrlEncode(Code);
@@ -602,7 +742,7 @@ namespace Waher.Networking.HTTP.OAuth
 
 				case LoginResultType.InvalidCredentials:
 				default:
-					await Response.Return(await this.GenerateLoginForm(Response, UserName, 
+					await Response.Return(await this.GenerateLoginForm(Response, ClientId, UserName,
 						RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
 						"Invalid user name or password.", RedirectUri));
 					return;
@@ -612,14 +752,14 @@ namespace Waher.Networking.HTTP.OAuth
 					return;
 
 				case LoginResultType.TemporarilyBlocked:
-					await Response.Return(await this.GenerateLoginForm(Response, UserName, 
+					await Response.Return(await this.GenerateLoginForm(Response, ClientId, UserName,
 						RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
 						"You are temporarily blocked. Try again after: " +
 						LoginResult.Next?.ToString(), RedirectUri));
 					return;
 
 				case LoginResultType.PermanentlyBlocked:
-					await Response.Return(await this.GenerateLoginForm(Response, UserName, 
+					await Response.Return(await this.GenerateLoginForm(Response, ClientId, UserName,
 						RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
 						"You are permanently blocked.", RedirectUri));
 					return;

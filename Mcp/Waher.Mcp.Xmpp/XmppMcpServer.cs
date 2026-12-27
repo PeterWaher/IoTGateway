@@ -591,6 +591,9 @@ namespace Waher.Mcp.Xmpp
 					Client.OnError += OnError;
 					Client.OnConnectionError += OnError;
 
+					if (NewCredentials.CreateAccount)
+						Client.AllowRegistration(NewCredentials.ApiKey, NewCredentials.ApiSecret);
+
 					await Client.Connect();
 					int ConnectionResult = await Client.WaitStateAsync(30000,
 						XmppState.Connected, XmppState.Error);

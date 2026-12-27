@@ -11,6 +11,7 @@ using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Events.Console;
 using Waher.Events.Filter;
+using Waher.IoTGateway.Exceptions;
 using Waher.IoTGateway.Svc.ServiceManagement;
 using Waher.IoTGateway.Svc.ServiceManagement.Classes;
 using Waher.IoTGateway.Svc.ServiceManagement.Enumerations;
@@ -138,15 +139,7 @@ namespace Waher.IoTGateway.Svc
 				Log.TerminateAsync().Wait();
 			};
 
-			TaskScheduler.UnobservedTaskException += (Sender, e) =>
-			{
-				Exception ex = Log.UnnestException(e.Exception);
-				string StackTrace = Log.CleanStackTrace(ex.StackTrace);
-
-				Log.Alert("Unobserved Task Exception\r\n============================\r\n\r\n" + ex.Message + "\r\n\r\n```\r\n" + StackTrace + "\r\n```");
-
-				e.SetObserved();
-			};
+			UnobservedExceptionMonitor.Start();
 
 			try
 			{

@@ -816,7 +816,7 @@ namespace Waher.Utility.Install
 		{
 			bool IsWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 			StringComparison Comparison = IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-			int CurrentProcessId = Process.GetCurrentProcess().Id;
+			int CurrentProcessId = Environment.ProcessId;
 			bool? InUse = null;
 			int? Result = null;
 
@@ -2038,7 +2038,7 @@ namespace Waher.Utility.Install
 						string SpecialFolderName = Encoding.UTF8.GetString(ReadBin(Decompressed));
 						string FolderName = Encoding.UTF8.GetString(ReadBin(Decompressed));
 
-						SpecialFolder SpecialFolder = (SpecialFolder)Enum.Parse(typeof(SpecialFolder), SpecialFolderName);
+						SpecialFolder SpecialFolder = Enum.Parse<SpecialFolder>(SpecialFolderName);
 						ExternalFolder = Path.Combine(Environment.GetFolderPath(SpecialFolder), FolderName);
 
 						if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && !Directory.Exists(ExternalFolder))
@@ -2664,24 +2664,10 @@ namespace Waher.Utility.Install
 				Module, FilesPerDestinationFolder, ExcludeCategories, ref HasContentFiles);
 		}
 
-		private static string GetRelativePath(string Folder, string FileName)
-		{
-#if NETFRAMEWORK
-			// The Windows installers include this file, and are compiled for the .NET Framework. See Setup.targets.
-
-			Uri FolderUri = new(Folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar);
-			string RelativePath = FolderUri.MakeRelativeUri(new Uri(FileName)).ToString();
-
-			return Uri.UnescapeDataString(RelativePath).Replace('/', Path.DirectorySeparatorChar);
-#else
-			return Path.GetRelativePath(Folder, FileName);
-#endif
-		}
-
 		private static void PrepareCopyFile(string SourcePath, string FileName, string DestFileName,
 			string DockerFileFolder, Dictionary<string, Dictionary<string, string>> FilesPerDestinationFolder)
 		{
-			string RelativeSourcePath = GetRelativePath(DockerFileFolder, SourcePath).Replace(Path.DirectorySeparatorChar, '/');
+			string RelativeSourcePath = Path.GetRelativePath(DockerFileFolder, SourcePath).Replace(Path.DirectorySeparatorChar, '/');
 			string DestinationPath = GetFolderName(DestFileName).Replace(Path.DirectorySeparatorChar, '/');
 
 			if (!DestinationPath.EndsWith('/'))

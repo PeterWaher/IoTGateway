@@ -113,6 +113,30 @@
 								background-color:darkred;
 								color:white;
 							}
+
+							/* The colors show the type of row, and are therefore also printed. Green and red
+							   are darker than on the screen, to make the text easier to read on paper. */
+
+							@media print
+							{
+								table
+								{
+									box-shadow: none;
+									font-size: 9pt;
+									-webkit-print-color-adjust: exact;
+									print-color-adjust: exact;
+								}
+
+								th
+								{
+									background-color: #2E7D32;
+								}
+
+								.Error
+								{
+									background-color:#D80000;
+								}
+							}
 						]]>
 					</xsl:text>
 				</style>

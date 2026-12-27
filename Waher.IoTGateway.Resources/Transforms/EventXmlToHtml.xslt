@@ -33,6 +33,7 @@
 								border-width: 0;
 								border-spacing:0;
 								background-color:white;
+								color:black; /* Tags must not inherit the color of their row */
 								font-family: inherit; /* XSLT polyfills reset it to the browser default */
 							}
 					
@@ -124,6 +125,40 @@
 							{
 								background-color:black;
 								color:white;
+							}
+
+							/* The colors show the type of row, and are therefore also printed. Green and red
+							   are darker than on the screen, to make the text easier to read on paper. */
+
+							@media print
+							{
+								table
+								{
+									box-shadow: none;
+									font-size: 9pt;
+									-webkit-print-color-adjust: exact;
+									print-color-adjust: exact;
+								}
+
+								th
+								{
+									background-color: #2E7D32;
+								}
+
+								pre
+								{
+									white-space: pre-wrap;
+								}
+
+								td:nth-child(n+4), td[colspan], .TagTable td
+								{
+									overflow-wrap: anywhere; /* Otherwise, wide tables lose columns on paper */
+								}
+
+								.Error
+								{
+									background-color:#D80000;
+								}
 							}
 						]]>
 					</xsl:text>

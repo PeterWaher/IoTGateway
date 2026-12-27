@@ -39,3 +39,52 @@
     background-color: darkred;
     word-break: break-all;
 }
+
+/* The colors show the type of row, and are therefore also printed. They are marked as important,
+   because dark themes print everything in black, without backgrounds. The red color of errors is
+   darker than on the screen, to make the text easier to read on paper. */
+
+@media print
+{
+    td.rx, td.tx, td.info, td.warning, td.err, td.ex
+    {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    td.rx
+    {
+        background-color: navy !important;
+        color: white !important;
+    }
+
+    td.tx
+    {
+        background-color: white !important;
+        color: black !important;
+    }
+
+    td.info
+    {
+        background-color: darkgreen !important;
+        color: yellow !important;
+    }
+
+    td.warning
+    {
+        background-color: yellow !important;
+        color: black !important;
+    }
+
+    td.err
+    {
+        background-color: rgb(216,0,0) !important;
+        color: yellow !important;
+    }
+
+    td.ex
+    {
+        background-color: darkred !important;
+        color: yellow !important;
+    }
+}

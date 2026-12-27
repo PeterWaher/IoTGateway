@@ -59,3 +59,110 @@ pre
     background-color:¤BackgroundColor¤;
     color:¤TextColor¤;
 }
+
+/* The colors show the type of event, and are therefore also printed. They are marked as important,
+   because dark themes print everything in black, without backgrounds. The red color of errors is
+   darker than on the screen, to make the text easier to read on paper. */
+
+@media print
+{
+	td.Debug, td.Informational, td.Notice, td.Warning, td.Error, td.Critical, td.Alert, td.Emergency
+	{
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	td.Debug
+	{
+		background-color:rgba(0,0,139,0.75) !important;
+		color:white !important;
+	}
+
+	td.Informational
+	{
+		background-color:rgba(255,255,255,0.75) !important;
+		color:black !important;
+	}
+
+	td.Notice
+	{
+		background-color:rgba(255,255,224,0.75) !important;
+		color:black !important;
+	}
+
+	td.Warning
+	{
+		background-color:rgba(255,255,0,0.75) !important;
+		color:black !important;
+	}
+
+	td.Error
+	{
+		background-color:rgb(216,0,0) !important;
+		color:yellow !important;
+	}
+
+	td.Critical
+	{
+		background-color:rgba(139,0,0,0.75) !important;
+		color:white !important;
+	}
+
+	td.Alert
+	{
+		background-color:rgba(128,0,128,0.75) !important;
+		color:white !important;
+	}
+
+	td.Emergency
+	{
+		background-color:rgba(0,0,0,0.75) !important;
+		color:white !important;
+	}
+
+	/* Smaller text makes room for all columns, and words are only broken if they do not fit. */
+
+	table
+	{
+		font-size:9pt;
+	}
+
+	th, td[class], td td
+	{
+		word-break:normal;
+	}
+
+	td[class], td td
+	{
+		overflow-wrap:anywhere;
+	}
+
+	td[class]:nth-child(-n+4)
+	{
+		overflow-wrap:normal;
+	}
+
+	/* Messages, tags and stack traces need more room than the other columns. */
+
+	th:nth-child(10)
+	{
+		width:40%;
+	}
+
+	td th, td td
+	{
+		padding:0.2em 0.6em;
+	}
+
+	/* Tags and stack traces are printed in black on white. */
+
+	td table, td pre
+	{
+		background-color:white !important;
+	}
+
+	td td, td pre
+	{
+		color:black !important;
+	}
+}

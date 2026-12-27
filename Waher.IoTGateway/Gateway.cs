@@ -377,7 +377,7 @@ namespace Waher.IoTGateway
 						string s = Path.Combine(runtimeFolder, "Root");
 						if (Directory.Exists(s))
 						{
-							CopyFolder(runtimeFolder, appDataFolder, "*.config", CopyOptions.IfNewer);
+							CopyFolder(runtimeFolder, appDataFolder, "*.config", CopyOptions.IfNotExists);
 							CopyFolders(s, rootFolder, CopyOptions.IfNewer);
 							CopyFolders(Path.Combine(runtimeFolder, "Graphics"), Path.Combine(appDataFolder, "Graphics"), CopyOptions.IfNewer);
 							CopyFolders(Path.Combine(runtimeFolder, "Transforms"), Path.Combine(appDataFolder, "Transforms"), CopyOptions.IfNewer);
@@ -2500,7 +2500,7 @@ namespace Waher.IoTGateway
 								File.Copy(s, s2, true);
 								ContentOptions[s2] = CopyOptions;
 							}
-							else
+							else if (CopyOptions == CopyOptions.IfNewer)
 							{
 								DateTime TP = File.GetLastWriteTimeUtc(s);
 								DateTime TP2 = File.GetLastWriteTimeUtc(s2);

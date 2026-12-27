@@ -348,7 +348,7 @@ namespace Waher.Persistence.MongoDB
 		/// </summary>
 		public bool Remove(KeyValuePair<string, object> item)
 		{
-			FilterDefinition<BsonDocument> Filter = this.KeyFilter(item.Key) & Builders<BsonDocument>.Filter.Eq("v", this.provider.WriteDynamic(item.Value));
+			FilterDefinition<BsonDocument> Filter = this.KeyFilter(item.Key) & Builders<BsonDocument>.Filter.In("v", this.provider.GetDynamicForms(item.Value));
 			return this.entries.DeleteOne(Filter).DeletedCount != 0;
 		}
 

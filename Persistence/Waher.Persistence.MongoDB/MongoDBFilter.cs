@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Waher.Persistence.Filters;
 using Waher.Persistence.MongoDB.Serialization;
 using Waher.Persistence.Serialization;
+using Waher.Script.Abstraction.Elements;
 
 namespace Waher.Persistence.MongoDB
 {
@@ -80,10 +81,20 @@ namespace Waher.Persistence.MongoDB
 					MongoDBProvider.Compare(Field, Value);
 
 				// Both historical DateTimeOffset formats represent an instant, but have different BSON orderings.
-				if (Field.Value is DateTimeOffset || (Field.Value is DateTime && HasOffset(Serializer, Field.FieldName)))
+				// Case insensitive strings in members of type object are stored without their lower-case versions.
+				if (Field.Value is DateTimeOffset || (Field.Value is DateTime && HasOffset(Serializer, Field.FieldName)) ||
+					(Field.Value is CaseInsensitiveString && IsDynamic(Serializer, Field.FieldName)))
+				{
 					return new MongoDBFilter(builder.Empty, Matches, Matches);
+				}
+
+				FilterDefinition<BsonDocument> Query = MongoDBProvider.Convert(Field, Serializer);
+
+				// Members of type object can also contain dates with an offset. These are stored as documents.
+				if (Field.Value is DateTime && IsDynamic(Serializer, Field.FieldName))
+					return new MongoDBFilter(Query | builder.Gte<BsonValue>(Serializer.ToShortName(Field.FieldName), new BsonDocument()), Matches, Matches);
 				else
-					return new MongoDBFilter(MongoDBProvider.Convert(Field, Serializer), Matches);
+					return new MongoDBFilter(Query, Matches);
 			}
 
 			if (Filter is ICustomFilter Custom)
@@ -96,6 +107,11 @@ namespace Waher.Persistence.MongoDB
 		{
 			return Serializer.TryGetFieldType(FieldName, null, out Type Type) &&
 				(Type == typeof(DateTimeOffset) || Type == typeof(DateTimeOffset?));
+		}
+
+		private static bool IsDynamic(ObjectSerializer Serializer, string FieldName)
+		{
+			return Serializer.TryGetFieldType(FieldName, null, out Type Type) && MongoDBProvider.IsDynamic(Type);
 		}
 
 		// A sequence of ASCII literals or positive ASCII classes, with an optional greedy
@@ -196,6 +212,12 @@ namespace Waher.Persistence.MongoDB
 				{
 					return false;
 				}
+
+				// Generic objects contain values as they are stored together with their types.
+				if (Value is GenericObject Typed && Typed.TryGetFieldValue("_valueType", out _))
+					Value = Serializer.ProviderInstance.ReadDynamic(Serializer.ProviderInstance.WriteValue(Typed));
+				else if (Value is IElement Element)
+					Value = Element.AssociatedObjectValue;
 			}
 
 			return true;

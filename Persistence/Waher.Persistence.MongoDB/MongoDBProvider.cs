@@ -24,6 +24,7 @@ using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.Profiling;
+using Waher.Script.Abstraction.Elements;
 
 namespace Waher.Persistence.MongoDB
 {
@@ -995,14 +996,17 @@ namespace Waher.Persistence.MongoDB
 
 		internal static bool Compare(FilterFieldValue Field, object Value)
 		{
+			// As in MongoDB, values are also different if their types cannot be compared with each other.
+			if (Field is FilterFieldNotEqualTo)
+				return !Compare(new FilterFieldEqualTo(Field.FieldName, Field.Value), Value);
+
 			if (Value is null || Field.Value is null)
 			{
-				bool Equal = Equals(Value, Field.Value);
-				return Field is FilterFieldNotEqualTo ? !Equal : Equal &&
+				return Equals(Value, Field.Value) &&
 					(Field is FilterFieldEqualTo || Field is FilterFieldGreaterOrEqualTo || Field is FilterFieldLesserOrEqualTo);
 			}
 
-			if (Value is string or CaseInsensitiveString && Field.Value is string or CaseInsensitiveString)
+			if ((Value is string or CaseInsensitiveString && IsText(Field.Value)) || (Field.Value is string or CaseInsensitiveString && IsText(Value)))
 			{
 				string Left = Value.ToString();
 				string Right = Field.Value.ToString();
@@ -1020,9 +1024,14 @@ namespace Waher.Persistence.MongoDB
 				return Compare(Field, decimal.Compare(System.Convert.ToDecimal(Value), System.Convert.ToDecimal(Field.Value)));
 			else if (Value is byte[] Bytes && Field.Value is byte[] OtherBytes)
 				return Compare(Field, Bytes.AsSpan().SequenceCompareTo(OtherBytes));
+			else if (Value is ObjectId Id && Field.Value is ObjectId OtherId)
+				return Compare(Field, Id.CompareTo(OtherId));
 
 			return Field.Compare(Value);
 		}
+
+		// Types of values that are stored as strings in members of type object.
+		private static bool IsText(object Value) => Value is string or CaseInsensitiveString or char or Guid or TimeSpan or Enum;
 
 		private static bool IsExactNumber(object Value) => Value is sbyte or byte or short or ushort or int or uint or long or ulong or decimal;
 
@@ -1042,7 +1051,7 @@ namespace Waher.Persistence.MongoDB
 
 		internal static FilterDefinition<BsonDocument> Convert(FilterFieldValue Field, ObjectSerializer Serializer)
 		{
-			FilterDefinition<BsonDocument> Result = ConvertFilter(Field, Serializer);
+			FilterDefinition<BsonDocument> Result = IncludeTypedValues(ConvertFilter(Field, Serializer), Field, Serializer);
 			if (Serializer.TryGetDefault(Field.FieldName, out object DefaultValue))
 			{
 				string Name = Serializer.ToShortName(Field.FieldName);
@@ -1053,6 +1062,71 @@ namespace Waher.Persistence.MongoDB
 			}
 
 			return Result;
+		}
+
+		/// <summary>
+		/// If a field can contain values of any type, values can have been stored together with their types. (See <see cref="WriteDynamic"/>.)
+		/// This method makes sure a condition includes such values.
+		/// </summary>
+		/// <param name="Condition">Condition on the value itself.</param>
+		/// <param name="Filter">Filter the condition was created from.</param>
+		/// <param name="Serializer">Serializer of the objects to search.</param>
+		/// <returns>Condition to use.</returns>
+		private static FilterDefinition<BsonDocument> IncludeTypedValues(FilterDefinition<BsonDocument> Condition, FilterFieldValue Filter,
+			ObjectSerializer Serializer)
+		{
+			object Value = Filter.Value;
+			string FieldName = Serializer.ToShortName(Filter.FieldName, ref Value);
+			bool HasType = Serializer.TryGetFieldType(Filter.FieldName, null, out Type FieldType);
+
+			if (Value is null or CaseInsensitiveString || FieldName == "_id" || (HasType && !IsDynamic(FieldType)))
+				return Condition;
+
+			FilterDefinitionBuilder<BsonDocument> Builder = Builders<BsonDocument>.Filter;
+			BsonValue Stored = Serializer.ProviderInstance.WriteValue(Value);
+			BsonValue[] Forms = Serializer.ProviderInstance.GetDynamicForms(Value);
+			FilterDefinition<BsonDocument> Result;
+
+			if (Filter is FilterFieldEqualTo or FilterFieldNotEqualTo && Forms.Length > 1 && !Stored.IsNumeric)
+			{
+				// Comparing entire documents makes it possible for MongoDB to find the values using an index.
+				// Versions before 3.0.0 only stored the value.
+				Result = Builder.In(FieldName, Forms.Append(Stored));
+			}
+			else
+			{
+				// Numbers and strings are compared with values of all types. The condition that the field contains a document limits
+				// the part of an index that has to be searched.
+				Result = CreateCondition(Filter, FieldName, Stored) |
+					(Builder.Gte<BsonValue>(FieldName, new BsonDocument()) & CreateCondition(Filter, FieldName + "._value", Stored));
+			}
+
+			if (Filter is FilterFieldNotEqualTo)
+				Result = Builder.Not(Result);
+
+			// If the type of the field is not known, it can also be declared as a char or an enumeration. These are stored as numbers.
+			if (HasType || Value is not (char or Enum))
+				return Result;
+			else if (Filter is FilterFieldNotEqualTo)
+				return Condition & Result;
+			else
+				return Condition | Result;
+		}
+
+		// Creates a condition on a stored value. If selecting values that are not equal, the opposite condition is created.
+		private static FilterDefinition<BsonDocument> CreateCondition(FilterFieldValue Filter, string FieldName, BsonValue Value)
+		{
+			FilterDefinitionBuilder<BsonDocument> Builder = Builders<BsonDocument>.Filter;
+
+			return Filter switch
+			{
+				FilterFieldEqualTo or FilterFieldNotEqualTo => Builder.Eq(FieldName, Value),
+				FilterFieldGreaterThan => Builder.Gt(FieldName, Value),
+				FilterFieldGreaterOrEqualTo => Builder.Gte(FieldName, Value),
+				FilterFieldLesserThan => Builder.Lt(FieldName, Value),
+				FilterFieldLesserOrEqualTo => Builder.Lte(FieldName, Value),
+				_ => throw UnknownFilterType(Filter)
+			};
 		}
 
 		private static FilterDefinition<BsonDocument> ConvertFilter(FilterFieldValue Filter, ObjectSerializer Serializer)
@@ -3283,6 +3357,11 @@ namespace Waher.Persistence.MongoDB
 			return this.GetObjectSerializer(Type).Deserialize(Reader, Value.BsonType, true);
 		}
 
+		/// <summary>
+		/// If members of a given type can contain values of any type.
+		/// </summary>
+		internal static bool IsDynamic(Type MemberType) => MemberType == typeof(object) || MemberType == typeof(IElement);
+
 		// Preserve CLR types which BSON cannot distinguish when the declared type is object.
 		internal BsonValue WriteDynamic(object Value)
 		{
@@ -3292,7 +3371,25 @@ namespace Waher.Persistence.MongoDB
 			BsonValue Bson = this.WriteValue(Value);
 			if (Bson.IsBsonDocument && Bson.AsBsonDocument.TryGetValue("_type", out BsonValue Tag) && Tag.IsString && Tag.AsString == T.FullName)
 				return Bson;
-			return new BsonDocument { { "_valueType", T.AssemblyQualifiedName }, { "_value", Bson } };
+			// Values must be possible to find, regardless of the version of the assembly that was used when they were stored.
+			return TypedValue(T.FullName + ", " + T.Assembly.GetName().Name, Bson);
+		}
+
+		private static BsonDocument TypedValue(string TypeName, BsonValue Value) => new() { { "_valueType", TypeName }, { "_value", Value } };
+
+		/// <summary>
+		/// Gets the forms in which a value can have been stored by <see cref="WriteDynamic"/>.
+		/// </summary>
+		/// <param name="Value">Value</param>
+		/// <returns>The current form. If it contains the type of the value, it is followed by the form used by versions 3.0.0-3.0.2.</returns>
+		internal BsonValue[] GetDynamicForms(object Value)
+		{
+			BsonValue Stored = this.WriteDynamic(Value);
+
+			if (Stored is BsonDocument Doc && Doc.TryGetValue("_valueType", out _))
+				return [Stored, TypedValue(Value.GetType().AssemblyQualifiedName, Doc["_value"])];
+			else
+				return [Stored];
 		}
 
 		internal object ReadDynamic(BsonValue Value)

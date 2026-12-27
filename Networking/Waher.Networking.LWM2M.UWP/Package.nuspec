@@ -17,8 +17,8 @@
     <tags>networking communication coap core dtls lwm2m</tags>
     <dependencies>
       <dependency id="Waher.Content" version="3.6.6"/>
-      <dependency id="Waher.Events" version="1.4.8"/>
-      <dependency id="Waher.Networking.UWP" version="4.7.3"/>
+      <dependency id="Waher.Events" version="1.4.9"/>
+      <dependency id="Waher.Networking.UWP" version="4.7.4"/>
       <dependency id="Waher.Networking.CoAP.UWP" version="3.4.0"/>
       <dependency id="Waher.Persistence" version="2.2.1"/>
 			<dependency id="Waher.Runtime.Inventory" version="1.5.2"/>

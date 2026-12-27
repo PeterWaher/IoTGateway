@@ -17,9 +17,9 @@
     <RepositoryType>git</RepositoryType>
     <NeutralLanguage>en</NeutralLanguage>
     <PackageTags>logger logging logs events eventlogging eventlogs</PackageTags>
-    <AssemblyVersion>1.4.8</AssemblyVersion>
-    <FileVersion>1.4.8</FileVersion>
-    <Version>1.4.8</Version>
+    <AssemblyVersion>1.4.9</AssemblyVersion>
+    <FileVersion>1.4.9</FileVersion>
+    <Version>1.4.9</Version>
     <PackageIconUrl />
     <FileUpgradeFlags>40</FileUpgradeFlags>
     <UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Events\Waher.Events\</UpgradeBackupLocation>

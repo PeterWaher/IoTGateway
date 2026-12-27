@@ -72,6 +72,25 @@ The combined Markdown now ends with the following table:
 | `Attic` | <font class="error">Sensor not found\.</font> |
 ```
 
+## Reporting results in script
+
+`ConsolidationReporter` turns the content of a consolidator into a script result. The result is available when the expected number of sources have reported their content, when the time runs out, or when the consolidator is disposed. Until then, the content available can be previewed.
+
+Reports are generated in the background, one at a time, always from the most recent content. Sources never have to wait for a preview to be presented. Content they add in the meantime is included in the next report, so that the steps in between are ignored. This matters when content is rendered as graphs or diagrams, since presenting one can take longer than it takes for all sources to respond.
+
+Create the reporter before sources start to report their content. The `expression` and `variables` in this example are the expression being executed and its variables collection, whose `OnPreview` event receives the previews.
+
+```csharp
+var consolidator = new Consolidator("temperatures", 8);
+var reporter = new ConsolidationReporter(consolidator, 2, true, expression, variables);
+
+// Sources call consolidator.Add, in any order, and in parallel.
+
+IElement result = await reporter.WaitForResult(60000);
+```
+
+Call `PreviewContent` to preview the default content of the consolidator, before any source has responded.
+
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Content/Waher.Content.Markdown.Consolidation)

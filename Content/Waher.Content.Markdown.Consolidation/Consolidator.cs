@@ -376,7 +376,7 @@ namespace Waher.Content.Markdown.Consolidation
 		{
 			StringBuilder Markdown = new StringBuilder();
 
-			await this.synchObject.BeginRead();
+			await this.synchObject.BeginWrite();	// Assigns colors to sources and their graphs.
 			try
 			{
 				switch (this.type)
@@ -592,7 +592,7 @@ namespace Waher.Content.Markdown.Consolidation
 			}
 			finally
 			{
-				await this.synchObject.EndRead();
+				await this.synchObject.EndWrite();
 			}
 
 			return Markdown.ToString();

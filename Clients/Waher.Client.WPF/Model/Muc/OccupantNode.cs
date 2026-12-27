@@ -378,7 +378,7 @@ namespace Waher.Client.WPF.Model.Muc
 
 			if (b.HasValue && b.Value)
 			{
-				this.MucClient.Ban(this.roomId, this.domain, this.jid, Form.Reason.Text, (sender2, e2) =>
+				this.MucClient.Ban(this.roomId, this.domain, XmppClient.GetBareJID(this.jid), Form.Reason.Text, (sender2, e2) =>
 				{
 					if (e2.Ok)
 						this.Service?.NodesRemoved([this], this.Parent);

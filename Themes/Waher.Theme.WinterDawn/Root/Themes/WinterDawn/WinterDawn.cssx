@@ -978,8 +978,14 @@ fieldset > legend
 mark
 {
     background-color:¤Alpha(TagColor,32)¤;
+    color:¤TextColor¤;
     border-radius: 0.3em;
     padding: 0.1em 0.3em;
+}
+
+th mark, legend mark
+{
+    color:inherit;    /* The color of the heading shines through. */
 }
 
 abbr

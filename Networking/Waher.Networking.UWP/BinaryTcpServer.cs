@@ -55,6 +55,7 @@ namespace Waher.Networking
 		private ChunkedList<KeyValuePair<StreamSocketListener, Guid>> listeners = new ChunkedList<KeyValuePair<StreamSocketListener, Guid>>();
 #else
 		private readonly string[] alpnProtocols;
+		private readonly object listenersSynch = new object();
 		private ChunkedList<TcpListener> listeners = new ChunkedList<TcpListener>();
 		private X509Certificate serverCertificate;
 		private ClientCertificates clientCertificates = ClientCertificates.NotUsed;
@@ -69,6 +70,7 @@ namespace Waher.Networking
 		private long nrBytesRx = 0;
 		private long nrBytesTx = 0;
 		private int port;
+		private bool open = false;
 
 		/// <summary>
 		/// Creates a TCP server, waiting for incoming connections. Encryption is not
@@ -168,21 +170,31 @@ namespace Waher.Networking
 			try
 			{
 #if WINDOWS_UWP
-				ChunkedList<KeyValuePair<StreamSocketListener, Guid>> Listeners = this.listeners;
-				this.listeners = new ChunkedList<KeyValuePair<StreamSocketListener, Guid>>();
+				if (this.open)
+				{
+					ChunkedList<KeyValuePair<StreamSocketListener, Guid>> Listeners = this.listeners;
+					this.listeners = new ChunkedList<KeyValuePair<StreamSocketListener, Guid>>();
 
-				await this.Open(Listeners);
+					await this.Open(Listeners);
 
-				foreach (KeyValuePair<StreamSocketListener, Guid> P in Listeners)
-					P.Key.Dispose();
+					foreach (KeyValuePair<StreamSocketListener, Guid> P in Listeners)
+						P.Key.Dispose();
+				}
 #else
-				ChunkedList<TcpListener> Listeners = this.listeners;
-				this.listeners = new ChunkedList<TcpListener>();
+				lock (this.listenersSynch)  // Changes can overlap, for instance when the computer wakes up from sleep.
+				{
+					if (this.closed)
+						return;
 
-				await this.Open(Listeners);
+					if (this.open)
+					{
+						// The port can only be opened once per address, so listeners are stopped before new ones are started. They are
+						// not reused, since their addresses can have been unavailable for a while.
 
-				foreach (TcpListener L in Listeners)
-					L.Stop();
+						this.StopListeners();
+						this.StartListeners(null, out _, out _);
+					}
+				}
 #endif
 				await this.OnNetworkChanged.Raise(this, EventArgs.Empty);
 			}
@@ -207,6 +219,8 @@ namespace Waher.Networking
 		{
 			int NrOpened = 0;
 			int NrFailed = 0;
+
+			this.open = true;
 
 			try
 			{
@@ -275,6 +289,8 @@ namespace Waher.Networking
 		/// closed as well.</param>
 		public void Close(bool CloseConnectedClients)
 		{
+			this.open = false;
+
 			ChunkedList<KeyValuePair<StreamSocketListener, Guid>> Listeners = this.listeners;
 			this.listeners = new ChunkedList<KeyValuePair<StreamSocketListener, Guid>>();
 
@@ -299,8 +315,20 @@ namespace Waher.Networking
 		/// </summary>
 		/// <param name="Listeners">Optional list of existing listeners to reuse.</param>
 		/// <param name="NrOpened">Number of network interfaces where the port was successfully opened.</param>
-		/// <param name="NrFailed">Number of network interfaces where the port was not possible to be opened.</param>
+		/// <param name="NrFailed">Number of network interfaces where the port was not possible to be opened. Addresses that cannot be
+		/// used yet are not counted.</param>
 		public Task Open(ChunkedList<TcpListener> Listeners, out int NrOpened, out int NrFailed)
+		{
+			lock (this.listenersSynch)
+			{
+				this.open = true;
+				this.StartListeners(Listeners, out NrOpened, out NrFailed);
+			}
+
+			return Task.CompletedTask;
+		}
+
+		private void StartListeners(ChunkedList<TcpListener> Listeners, out int NrOpened, out int NrFailed)
 		{
 			NrOpened = 0;
 			NrFailed = 0;
@@ -329,7 +357,7 @@ namespace Waher.Networking
 							{
 								foreach (TcpListener L in Listeners)
 								{
-									if ((!this.tls) && L.LocalEndpoint == DesiredEndpoint)
+									if (DesiredEndpoint.Equals(L.LocalEndpoint))
 									{
 										Listener = L;
 										Listeners.Remove(L);
@@ -338,34 +366,32 @@ namespace Waher.Networking
 								}
 							}
 
-							if (Listener is null)
+							try
 							{
-								try
-								{
+								if (Listener is null)
 									Listener = new TcpListener(UnicastAddress.Address, this.port);
-									Listener.Start(this.c2s ? DefaultC2SConnectionBacklog : DefaultC2CConnectionBacklog);
-									Task T = this.ListenForIncomingConnections(Listener);
 
-									NrOpened++;
-									this.listeners.Add(Listener);
-								}
-								catch (SocketException)
-								{
-									NrFailed++;
-									Log.Error("Unable to open port for listening.",
-										new KeyValuePair<string, object>("Address", UnicastAddress.Address.ToString()),
-										new KeyValuePair<string, object>("Port", this.port));
-								}
-								catch (Exception ex)
-								{
-									NrFailed++;
-									Log.Exception(ex, UnicastAddress.Address.ToString() + ":" + this.port);
-								}
-							}
-							else
-							{
+								Listener.Start(this.c2s ? DefaultC2SConnectionBacklog : DefaultC2CConnectionBacklog);
+								Task T = this.ListenForIncomingConnections(Listener);
+
 								NrOpened++;
 								this.listeners.Add(Listener);
+							}
+							catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressNotAvailable)
+							{
+								// Address cannot be used yet, or any more. The port is reopened when it becomes available.
+							}
+							catch (SocketException)
+							{
+								NrFailed++;
+								Log.Error("Unable to open port for listening.",
+									new KeyValuePair<string, object>("Address", UnicastAddress.Address.ToString()),
+									new KeyValuePair<string, object>("Port", this.port));
+							}
+							catch (Exception ex)
+							{
+								NrFailed++;
+								Log.Exception(ex, UnicastAddress.Address.ToString() + ":" + this.port);
 							}
 						}
 					}
@@ -375,8 +401,6 @@ namespace Waher.Networking
 			{
 				Log.Exception(ex);
 			}
-
-			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -386,14 +410,23 @@ namespace Waher.Networking
 		/// closed as well.</param>
 		public void Close(bool CloseConnectedClients)
 		{
+			lock (this.listenersSynch)
+			{
+				this.open = false;
+				this.StopListeners();
+			}
+
+			if (CloseConnectedClients)
+				this.connections.Clear();
+		}
+
+		private void StopListeners()
+		{
 			ChunkedList<TcpListener> Listeners = this.listeners;
 			this.listeners = new ChunkedList<TcpListener>();
 
 			foreach (TcpListener Listener in Listeners)
 				Listener.Stop();
-
-			if (CloseConnectedClients)
-				this.connections.Clear();
 		}
 #endif
 		/// <summary>
@@ -551,6 +584,8 @@ namespace Waher.Networking
 #else
 		private async Task ListenForIncomingConnections(TcpListener Listener)
 		{
+			await Task.Yield();     // Listeners are locked when the method is called. Event handlers must not be called at that time.
+
 			try
 			{
 				while (!this.closed && !NetworkingModule.Stopping)
@@ -570,7 +605,11 @@ namespace Waher.Networking
 						}
 						catch (InvalidOperationException)
 						{
-							this.listeners?.Remove(Listener);
+							lock (this.listenersSynch)
+							{
+								this.listeners?.Remove(Listener);
+							}
+
 							return;
 						}
 
@@ -622,15 +661,11 @@ namespace Waher.Networking
 						if (this.closed || this.listeners is null)
 							break;
 
-						bool Found = false;
+						bool Found;
 
-						foreach (TcpListener L in this.listeners)
+						lock (this.listenersSynch)
 						{
-							if (L == Listener)
-							{
-								Found = true;
-								break;
-							}
+							Found = this.listeners.Contains(Listener);
 						}
 
 						if (Found)

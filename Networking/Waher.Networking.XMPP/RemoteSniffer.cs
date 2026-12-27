@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content.Xml;
+using Waher.Events;
 using Waher.Networking.Sniffers;
 using Waher.Networking.Sniffers.Model;
 
@@ -19,6 +21,7 @@ namespace Waher.Networking.XMPP
 		private readonly DateTime expires;
 		private readonly ICommunicationLayer node;
 		private readonly XmppClient client;
+		private int failureReported = 0;
 
 		/// <summary>
 		/// Class redirecting sniffer output to a remote client.
@@ -141,8 +144,49 @@ namespace Waher.Networking.XMPP
 		private Task Send(StringBuilder Xml)
 		{
 			Xml.Append("</sniff>");
-			this.client.SendMessage(MessageType.Normal, this.fullJID, Xml.ToString(), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+			_ = this.SendMessage(Xml.ToString());	// Not awaited, since a slow connection would delay the closing of the node being sniffed.
 			return Task.CompletedTask;
+		}
+
+		private async Task SendMessage(string Xml)
+		{
+			try
+			{
+				await this.client.SendMessage(QoSLevel.Unacknowledged, MessageType.Normal, this.fullJID, Xml, string.Empty, string.Empty,
+					string.Empty, string.Empty, string.Empty, this.MessageProcessed, null);
+			}
+			catch (ArgumentException)
+			{
+				this.ReportFailure("Not valid XML.");	// The exception message contains the sniffed information, which should not be logged.
+			}
+			catch (Exception ex)
+			{
+				this.ReportFailure(ex.Message);
+			}
+		}
+
+		private Task MessageProcessed(object Sender, DeliveryEventArgs e)
+		{
+			if (e.Ok)
+				Interlocked.Exchange(ref this.failureReported, 0);
+			else
+				this.ReportFailure("Not connected.");
+
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Logs a warning the first time a message cannot be sent. If the event log is being sniffed, the warning is also sent to the
+		/// remote client. If all failures were logged, one failure would generate a never-ending sequence of new failures.
+		/// </summary>
+		/// <param name="Reason">Why the message could not be sent.</param>
+		private void ReportFailure(string Reason)
+		{
+			if (Interlocked.Exchange(ref this.failureReported, 1) == 0)
+			{
+				Log.Warning("Unable to send sniffer event to remote client. New failures are not logged until an event has been sent successfully.",
+					this.id, this.fullJID, "SnifferEventNotSent", new KeyValuePair<string, object>("Reason", Reason));
+			}
 		}
 
 		/// <summary>

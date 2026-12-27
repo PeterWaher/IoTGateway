@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Networking.Sniffers;
@@ -563,36 +562,13 @@ namespace Waher.Networking
 		}
 
 		/// <summary>
-		/// Encodes control characters in a string.
+		/// Encodes control characters in a string. See <see cref="Log.EncodeControlCharacters(string)"/>.
 		/// </summary>
 		/// <param name="Text">String</param>
 		/// <returns>String, with control characters encoded.</returns>
 		public static string EncodeControlCharacters(string Text)
 		{
-			int i = Text.IndexOfAny(controlCharacters);
-			if (i < 0)
-				return Text;
-
-			StringBuilder sb = new StringBuilder();
-			int j = 0;
-
-			while (i >= 0)
-			{
-				if (i > j)
-					sb.Append(Text.Substring(j, i - j));
-
-				sb.Append(' ');
-				sb.Append(controlCharacterNames[Array.IndexOf(controlCharacters, Text[i])]);
-				sb.Append(' ');
-
-				j = i + 1;
-				i = Text.IndexOfAny(controlCharacters, j);
-			}
-
-			if (j < Text.Length)
-				sb.Append(Text.Substring(j));
-
-			return sb.ToString();
+			return Log.EncodeControlCharacters(Text);
 		}
 
 		private static readonly char[] controlCharacters = new char[]
@@ -601,14 +577,6 @@ namespace Waher.Networking
 			(char)11, (char)12, (char)14, (char)15, (char)16, (char)17, (char)18, (char)19,
 			(char)20, (char)21, (char)22, (char)23, (char)24, (char)25, (char)26, (char)27, (char)28, (char)29,
 			(char)30, (char)31
-		};
-
-		private static readonly string[] controlCharacterNames = new string[]
-		{
-			"NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS",
-			"VT", "FF", "SO", "SI", "DLE", "DC1", "DC2", "DC3",
-			"DC4", "NAK", "SYN", "ETB", "CAN", "EM", "SUB", "ESC", "FS", "GS",
-			"RS", "US"
 		};
 
 		/// <summary>

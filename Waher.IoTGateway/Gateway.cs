@@ -2549,6 +2549,9 @@ namespace Waher.IoTGateway
 						FileNames[XML.Attribute(E, "fileName")] = true;
 				}
 
+				// The manifest file lists the executable file for Windows. On Linux and macOS, it has no extension.
+				FileNames[Path.GetFileNameWithoutExtension(ManifestFileName)] = true;
+
 				string DepsFileName = Path.ChangeExtension(ManifestFileName, "deps.json");
 				if (File.Exists(DepsFileName))
 					GetRuntimeFiles(DepsFileName, FileNames, Assemblies);

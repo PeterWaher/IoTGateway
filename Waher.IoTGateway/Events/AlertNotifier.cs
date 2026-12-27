@@ -70,6 +70,9 @@ namespace Waher.IoTGateway.Events
 
 		private void AppendLabel(string Label, string Value, StringBuilder Markdown)
 		{
+			if (string.IsNullOrWhiteSpace(Value))
+				return;
+
 			bool First = true;
 
 			Markdown.Append("| ");

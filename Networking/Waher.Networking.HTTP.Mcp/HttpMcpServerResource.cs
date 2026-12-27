@@ -70,6 +70,7 @@ namespace Waher.Networking.HTTP.Mcp
 		private static readonly ObjectContent defaultObjectEncoder = new ObjectContent();
 		private static Dictionary<Type, IContentBlock> contentBlocks = GetContentBlocksFirstTime();
 		private const int PageSize = 20;
+		private const int OpenUrlResponseTimeout = 5 * 60 * 1000;
 		private readonly SortedDictionary<string, Tool> tools = new SortedDictionary<string, Tool>();
 		private readonly SortedDictionary<string, Prompt> prompts = new SortedDictionary<string, Prompt>();
 		private readonly ISnifferSet? snifferSet;
@@ -916,7 +917,10 @@ namespace Waher.Networking.HTTP.Mcp
 			Form.Remove("_r_");
 
 			if (ResponseValue)
+			{
+				AddClearedCheckboxes(ClientRequest.Tag, Form);
 				await SetProperties(ClientRequest.Tag, Form);
+			}
 
 			try
 			{
@@ -929,6 +933,33 @@ namespace Waher.Networking.HTTP.Mcp
 			finally
 			{
 				await ClientRequest.ReportResult(ResponseValue);
+			}
+		}
+
+		/// <summary>
+		/// Browsers only include checkboxes that are checked, when submitting a form. This method
+		/// adds the checkboxes that were checked when the form was presented, and that the user
+		/// has cleared.
+		/// </summary>
+		/// <param name="Object">Object containing the values presented in the form.</param>
+		/// <param name="Form">Submitted form.</param>
+		private static void AddClearedCheckboxes(object Object, Dictionary<string, object?> Form)
+		{
+			foreach (MemberInfo MI in Object.GetType().GetMembers(BindingFlags.Instance | BindingFlags.Public))
+			{
+				object? Value;
+
+				if (Form.ContainsKey(MI.Name))
+					continue;
+				else if (MI is FieldInfo FI)
+					Value = FI.GetValue(Object);
+				else if (MI is PropertyInfo PI && PI.CanWrite)
+					Value = PI.GetValue(Object);
+				else
+					continue;
+
+				if (Value is bool b && b)
+					Form[MI.Name] = false;
 			}
 		}
 
@@ -3194,6 +3225,15 @@ namespace Waher.Networking.HTTP.Mcp
 				ElicitationRequest["elicitationId"] = Request.Id;
 				ElicitationRequest["url"] = Url;
 
+				// Note: If the client accepts the request, it only means the user has agreed to open
+				// the page. The user completes the request by submitting the form on the page.
+
+				Request.FinalResultCheck = Result =>
+					!(Result is Dictionary<string, object?> ResultObj) ||
+					!ResultObj.TryGetValue("action", out object? Obj) ||
+					!(Obj is string Action) ||
+					Action != "accept";
+
 				async Task Completed(object _, EventArgs e)
 				{
 					Dictionary<string, object?> Notification = new Dictionary<string, object?>()
@@ -3253,7 +3293,7 @@ namespace Waher.Networking.HTTP.Mcp
 				{ "url", Url }
 			};
 
-			using JsonRpcClientRequest<bool?> Request = this.CreateRequest(
+			JsonRpcClientRequest<bool?> Request = this.CreateRequest(
 				Message, "elicitation/create", ElicitationRequest, Session,
 				Result =>
 				{
@@ -3276,39 +3316,25 @@ namespace Waher.Networking.HTTP.Mcp
 				},
 				Call);
 
-			HttpMcpServerResource Receiver = this.GetReceivingService(Call) as HttpMcpServerResource ?? this;
+			ElicitationRequest["elicitationId"] = Request.Id;
 
-			async Task Completed(object _, EventArgs e)
+			// Note: The server does not know when the user has completed the interaction on the
+			// page, so no notification is sent to the client about it.
+
+			async void WaitForResponse()
 			{
-				Dictionary<string, object?> Notification = new Dictionary<string, object?>()
+				try
 				{
-					{ "jsonrpc", "2.0" },
-					{ "method", "notifications/elicitation/complete" },
-					{ "params", new Dictionary<string, object?>()
-						{
-							{ "elicitationId", Request.Id }
-						}
-					}
-				};
-
-				await Receiver.SendNotification(
-					Session2 =>
-					{
-						if (Session.SessionId != Session2?.SessionId)
-							return false;
-
-						Session2.TransmitText(JSON.Encode(Notification, false));
-
-						return true;
-					},
-					Notification);
+					await Request.WaitForResultAsync(OpenUrlResponseTimeout);
+				}
+				catch (Exception)
+				{
+					// Ignore. The method does not depend on the response of the client.
+				}
 			}
 
-			Request.ResultReturned += Completed;
-			Request.ErrorReturned += Completed;
-			Request.Cancelled += Completed;
-
 			await Request.SendRequest();
+			WaitForResponse();
 
 			return true;
 		}

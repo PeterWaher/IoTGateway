@@ -13,6 +13,7 @@ namespace Waher.Networking.XMPP
 		private readonly TextTcpClient client;
 		private readonly StringBuilder fragment = new StringBuilder();
 		private readonly object synchObject = new object();
+		private readonly int nr;
 		private ITextTransportLayer transport = null;
 		private int fragmentLength = 0;
 		private int inputState = 0;
@@ -22,13 +23,30 @@ namespace Waher.Networking.XMPP
 		private bool negotiated = false;
 
 		/// <summary>
-		/// Contains the state of one connection to a broker.
+		/// Contains the state of one connection to a broker, whose number is not used.
 		/// </summary>
 		/// <param name="Client">TCP client used, or null if another transport layer is used.</param>
 		internal XmppConnection(TextTcpClient Client)
+			: this(Client, 0)
+		{
+		}
+
+		/// <summary>
+		/// Contains the state of one connection to a broker.
+		/// </summary>
+		/// <param name="Client">TCP client used, or null if another transport layer is used.</param>
+		/// <param name="Nr">Number of the connection. Each connection an XMPP client makes has a different number.</param>
+		internal XmppConnection(TextTcpClient Client, int Nr)
 		{
 			this.client = Client;
+			this.nr = Nr;
 		}
+
+		/// <summary>
+		/// Number of the connection. Each connection an XMPP client makes has a different number. It is never zero. XMPP components do not number
+		/// their connections. For them, it is zero.
+		/// </summary>
+		public int Nr => this.nr;
 
 		/// <summary>
 		/// TCP client used, or null if another transport layer is used.

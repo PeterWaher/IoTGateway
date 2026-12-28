@@ -196,12 +196,12 @@ namespace Waher.Networking.XMPP.Test
 				Assert.ThrowsExactly<XmlNestingDepthException>(() => LegalIdentity.Parse(LoadIdentity(Levels)));
 		}
 
-		private static async Task Send(NetworkStream Stream, string Xml)
+		internal static async Task Send(NetworkStream Stream, string Xml)
 		{
 			await Stream.WriteAsync(Encoding.UTF8.GetBytes(Xml));
 		}
 
-		private static async Task WaitFor(NetworkStream Stream, string Text)
+		internal static async Task WaitFor(NetworkStream Stream, string Text)
 		{
 			StringBuilder sb = new();
 			byte[] Buffer = new byte[1024];

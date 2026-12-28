@@ -42,7 +42,7 @@ namespace Waher.Networking.HTTP.Test
 			Profiler.Start();
 			Profiler.NewState("Init");
 
-			string FilePath = Path.Combine(Directory.GetCurrentDirectory(), @"..\..\..\..\..\Waher.IoTGateway.Resources\Highlight\highlight.pack.js");
+			string FilePath = Path.Combine(Directory.GetCurrentDirectory(), @"..\..\..\..\..\Waher.IoTGateway.Resources\Highlight\highlight.min.js");
 
 			Profiler.NewState("Load");
 			byte[] Data = File.ReadAllBytes(FilePath);

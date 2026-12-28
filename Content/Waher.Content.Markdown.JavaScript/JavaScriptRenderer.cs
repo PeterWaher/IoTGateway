@@ -949,7 +949,10 @@ namespace Waher.Content.Markdown.JavaScript
 			if (string.IsNullOrEmpty(Element.Language))
 				this.AppendHtml("nohighlight");
 			else
+			{
+				this.AppendHtml("language-");
 				this.AppendHtml(XML.Encode(Element.Language));
+			}
 
 			this.AppendHtml("\">");
 

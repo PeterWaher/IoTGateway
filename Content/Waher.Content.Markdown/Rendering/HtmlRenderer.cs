@@ -466,7 +466,7 @@ namespace Waher.Content.Markdown.Rendering
 			if (!HasStyle)
 				sb.AppendLine("<link rel=\"stylesheet\" href=\"/highlight/styles/default.css\">");
 
-			sb.AppendLine("<script src=\"/highlight/highlight.pack.js\"></script>");
+			sb.AppendLine("<script src=\"/highlight/highlight.min.js\"></script>");
 			sb.AppendLine("<script>hljs.initHighlightingOnLoad();</script>");
 
 			return sb.ToString();
@@ -1303,7 +1303,10 @@ namespace Waher.Content.Markdown.Rendering
 			if (string.IsNullOrEmpty(Element.Language))
 				this.Output.Append("nohighlight");
 			else
+			{
+				this.Output.Append("language-");
 				this.Output.Append(XML.Encode(Element.Language));
+			}
 
 			this.Output.Append("\">");
 

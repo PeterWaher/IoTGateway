@@ -122,7 +122,10 @@ namespace Waher.Content.Markdown.Rendering.CodeContent
 			if (string.IsNullOrEmpty(ClassName))
 				Output.Append("nohighlight");
 			else
+			{
+				Output.Append("language-");
 				Output.Append(ClassName);
+			}
 
 			Output.Append("\">");
 			Output.Append(XML.Encode(Text));

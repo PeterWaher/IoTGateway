@@ -113,7 +113,7 @@ namespace Waher.Content.Markdown.Test
 			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "highlight\\.pack\\.js"));
 			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "initHighlightingOnLoad"));
 			Assert.AreEqual(NrStyles, Regex.Count(Parts[0], "/highlight/styles/default\\.css"));
-			Assert.IsFalse(Parts[1].Contains("highlight.pack.js"));
+			Assert.IsFalse(Parts[1].Contains("highlight.min.js"));
 		}
 
 		private static string RemoveGuids(string s)

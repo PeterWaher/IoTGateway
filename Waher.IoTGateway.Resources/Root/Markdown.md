@@ -844,7 +844,7 @@ in a readable manner, without interfering with the overall structure of the docu
 
 **Note**: By default, the `default.css` highlight style is used on the page, if syntax highlighting using [highlight.js](https://highlightjs.org/)
 is available. The library is accessible through the `/Highlight` web folder. You can control the style used for highlighting, by including a
-`CSS: /Highlight/style/STYLE_NAME.css` header at the top of the page, where `STYLE_NAME` refers to the actual style to use on the page.
+`CSS: /Highlight/styles/STYLE_NAME.css` header at the top of the page, where `STYLE_NAME` refers to the actual style to use on the page.
 
 **Note 2**: If you use back-ticks, you must use the same amount of back-ticks when closing the code block, as you did when opening
 the code block.

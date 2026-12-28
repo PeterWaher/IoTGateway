@@ -18,9 +18,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>networking communication xmpp muc Multi-User Chat XEP-0045 XEP-0249 XEP-0410</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>3.1.2</AssemblyVersion>
-    <FileVersion>3.1.2</FileVersion>
-    <Version>3.1.2</Version>
+    <AssemblyVersion>3.1.3</AssemblyVersion>
+    <FileVersion>3.1.3</FileVersion>
+    <Version>3.1.3</Version>
   </PropertyGroup>
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

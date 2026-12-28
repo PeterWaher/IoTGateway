@@ -42,6 +42,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			this.seq = 0;
 			this.done = false;
 			this.tempStream = new TemporaryStream();
+			this.syncObject = new MultiReadSingleWriteObject(this);
 		}
 
 		/// <summary>
@@ -85,7 +86,14 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 
 			this.syncObject?.Dispose();
 			this.syncObject = null;
+
+			this.OnDisposed?.Invoke(this, EventArgs.Empty);
 		}
+
+		/// <summary>
+		/// Event raised when the stream has been closed or aborted, and its resources have been released.
+		/// </summary>
+		internal event EventHandler OnDisposed = null;
 
 		/// <summary>
 		/// Writes data to the stram.
@@ -107,7 +115,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			if (this.tempStream is null || this.aborted || this.done)
 				throw new IOException("Stream not open");
 
-			if (!await this.syncObject.TryBeginWrite(10000))
+			if (!await (this.syncObject?.TryBeginWrite(10000) ?? Task.FromResult(false)))
 				throw new TimeoutException();
 
 			try
@@ -120,7 +128,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			}
 			finally
 			{
-				await this.syncObject.EndWrite();
+				await (this.syncObject?.EndWrite() ?? Task.CompletedTask);
 			}
 		}
 
@@ -143,8 +151,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				int NrRead = await this.tempStream.ReadAsync(Block, 0, BlockSize);
 				if (NrRead <= 0)
 				{
-					await this.Close();
-					this.Dispose();
+					this.Dispose();		// Closing the stream would tell the recipient everything has been sent.
 
 					throw new IOException("Unable to read from temporary file.");
 				}
@@ -188,7 +195,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				return;
 			}
 
-			if (!await this.syncObject.TryBeginWrite(10000))
+			if (!await (this.syncObject?.TryBeginWrite(10000) ?? Task.FromResult(false)))
 				throw new TimeoutException();
 
 			try
@@ -208,15 +215,12 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 					this.isWriting = false;
 
 					if (this.done)
-					{
 						await this.SendClose();
-						this.Dispose();
-					}
 				}
 			}
 			finally
 			{
-				await this.syncObject.EndWrite();
+				await (this.syncObject?.EndWrite() ?? Task.CompletedTask);
 			}
 		}
 
@@ -226,8 +230,23 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 
 			await this.OnOpened.Raise(this, new OpenStreamEventArgs(e, this));
 
-			if (!this.isWriting && this.tempStream.Length - this.pos >= this.blockSize)
-				await this.WriteBlockLocked();
+			if (this.tempStream is null || this.aborted)
+				return;
+
+			if (!await (this.syncObject?.TryBeginWrite(10000) ?? Task.FromResult(false)))
+				throw new TimeoutException();
+
+			try
+			{
+				// The stream can have been closed by the sender before it was opened by the recipient.
+
+				if (!this.isWriting && (this.done || this.tempStream.Length - this.pos >= this.blockSize))
+					await this.WriteBlockLocked();
+			}
+			finally
+			{
+				await (this.syncObject?.EndWrite() ?? Task.CompletedTask);
+			}
 		}
 
 		/// <summary>
@@ -242,16 +261,24 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		{
 			this.done = true;
 
-			if (this.opened && !this.isWriting)
+			if (!(this.tempStream is null))
 			{
-				if (this.tempStream.Length > this.pos)
-					await this.WriteBlockLocked();
-				else
-					await this.SendClose();
+				if (!await (this.syncObject?.TryBeginWrite(10000) ?? Task.FromResult(false)))
+					throw new TimeoutException();
+
+				try
+				{
+					if (this.opened && !this.isWriting)
+						await this.WriteBlockLocked();	// Closes the stream, if everything has been sent.
+				}
+				finally
+				{
+					await (this.syncObject?.EndWrite() ?? Task.CompletedTask);
+				}
 			}
 		}
 
-		private Task SendClose()
+		private async Task SendClose()
 		{
 			StringBuilder Xml = new StringBuilder();
 
@@ -262,9 +289,11 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			Xml.Append("'/>");
 
 			if (!(this.e2e is null))
-				return this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, this.to, Xml.ToString(), null, null);
+				await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, this.to, Xml.ToString(), null, null);
 			else
-				return this.client.SendIqSet(this.to, Xml.ToString(), null, null);
+				await this.client.SendIqSet(this.to, Xml.ToString(), null, null);
+
+			this.Dispose();
 		}
 
 		internal Task Abort()

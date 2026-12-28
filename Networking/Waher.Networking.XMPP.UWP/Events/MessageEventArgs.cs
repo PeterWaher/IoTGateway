@@ -13,6 +13,7 @@ namespace Waher.Networking.XMPP.Events
 		private readonly KeyValuePair<string, string>[] bodies;
 		private readonly KeyValuePair<string, string>[] subjects;
 		private IEndToEndEncryption e2eEncryption = null;
+		private MessageEventArgs envelope = null;
 		private readonly XmlElement message;
 		private XmlElement content;
 		private readonly XmlElement errorElement = null;
@@ -32,6 +33,7 @@ namespace Waher.Networking.XMPP.Events
 		private readonly string subject;
         private string e2eReference = null;
         private readonly int errorCode;
+		private int connectionNr = 0;
 		private readonly bool ok;
 
 		/// <summary>
@@ -63,6 +65,8 @@ namespace Waher.Networking.XMPP.Events
 			this.ok = e?.ok ?? false;
             this.e2eEncryption = e?.e2eEncryption;
             this.e2eReference = e?.e2eReference;
+			this.envelope = e?.envelope;
+			this.connectionNr = e?.connectionNr ?? 0;
         }
 
         /// <summary>
@@ -350,5 +354,95 @@ namespace Waher.Networking.XMPP.Events
             set => this.e2eReference = value;
         }
 
-    }
+		/// <summary>
+		/// The message this message was received in, if it was encrypted, or null if it was not.
+		/// </summary>
+		public MessageEventArgs Envelope
+		{
+			get => this.envelope;
+			set => this.envelope = value;
+		}
+
+		/// <summary>
+		/// Number of the connection the message was received on. See <see cref="XmppClient.ConnectionNr"/>. Is zero, if the message was not
+		/// received as a stanza of its own, i.e. if it was encrypted, or sent using a quality of service that requires acknowledgements. Such
+		/// messages are not necessarily processed in the order they, and other stanzas, are received.
+		/// </summary>
+		public int ConnectionNr
+		{
+			get => this.connectionNr;
+			internal set => this.connectionNr = value;
+		}
+
+		/// <summary>
+		/// If the message has been delayed (XEP-0203, XEP-0091), for instance because the recipient was offline when it was sent, or because it
+		/// comes from the history of a chat room.
+		/// </summary>
+		public bool IsDelayed
+		{
+			get
+			{
+				if (this.message is null)
+					return false;
+
+				foreach (XmlNode N in this.message.ChildNodes)
+				{
+					if (N is XmlElement E &&
+						((E.LocalName == "delay" && E.NamespaceURI == XmppClient.NamespaceDelayedDelivery) ||
+						(E.LocalName == "x" && E.NamespaceURI == XmppClient.NamespaceLegacyDelayedDelivery)))
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Gets the addresses of the original senders of the message (XEP-0033). A server, a room, or anyone else that passes on a message,
+		/// can state who the original sender is. But the sender of the message can state anything too. The addresses must therefore never be
+		/// trusted, unless it is known, by other means, who the sender is. If they disagree with that, the message comes from someone else.
+		/// </summary>
+		/// <returns>Addresses of original senders, in the order they are stated. An empty string represents an original sender without an
+		/// address. If there are none, the array is empty.</returns>
+		public string[] GetOriginalSenders()
+		{
+			List<string> Result = null;
+
+			for (MessageEventArgs e = this; !(e is null); e = e.envelope)
+			{
+				// A message that has to be acknowledged is received in an IQ stanza. Addresses are then added to that stanza.
+
+				for (XmlNode Stanza = e.message; Stanza is XmlElement; Stanza = Stanza.ParentNode)
+				{
+					foreach (XmlNode N in Stanza.ChildNodes)
+					{
+						if (!(N is XmlElement Addresses) ||
+							Addresses.LocalName != "addresses" ||
+							Addresses.NamespaceURI != XmppClient.NamespaceExtendedAddressing)
+						{
+							continue;
+						}
+
+						foreach (XmlNode N2 in Addresses.ChildNodes)
+						{
+							if (N2 is XmlElement Address &&
+								Address.LocalName == "address" &&
+								Address.NamespaceURI == XmppClient.NamespaceExtendedAddressing &&
+								XML.Attribute(Address, "type") == "ofrom")
+							{
+								if (Result is null)
+									Result = new List<string>();
+
+								Result.Add(XML.Attribute(Address, "jid"));
+							}
+						}
+					}
+				}
+			}
+
+			return Result?.ToArray() ?? Array.Empty<string>();
+		}
+	}
 }

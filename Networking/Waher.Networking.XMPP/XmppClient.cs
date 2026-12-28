@@ -167,6 +167,21 @@ namespace Waher.Networking.XMPP
 		public const string NamespacePrivateXmlStorage = "jabber:iq:private";
 
 		/// <summary>
+		/// http://jabber.org/protocol/address (XEP-0033)
+		/// </summary>
+		public const string NamespaceExtendedAddressing = "http://jabber.org/protocol/address";
+
+		/// <summary>
+		/// urn:xmpp:delay (XEP-0203)
+		/// </summary>
+		public const string NamespaceDelayedDelivery = "urn:xmpp:delay";
+
+		/// <summary>
+		/// jabber:x:delay (XEP-0091)
+		/// </summary>
+		public const string NamespaceLegacyDelayedDelivery = "jabber:x:delay";
+
+		/// <summary>
 		/// http://waher.se/Schema/QL.xsd
 		/// </summary>
 		public const string NamespaceQuickLogin = "http://waher.se/Schema/QL.xsd";
@@ -223,7 +238,8 @@ namespace Waher.Networking.XMPP
 		private readonly X509Certificate clientCertificate = null;
 #endif
 		private TextTcpClient client;
-		private XmppConnection connection = new XmppConnection(null);
+		private XmppConnection connection = new XmppConnection(null, 1);
+		private int lastConnectionNr = 1;
 		private Timer secondTimer = null;
 		private DateTime nextPing = DateTime.MaxValue;
 		private readonly UTF8Encoding encoding = new UTF8Encoding(false, false);
@@ -638,7 +654,7 @@ namespace Waher.Networking.XMPP
 		/// <returns>Connection</returns>
 		private XmppConnection CreateAlternativeConnection()
 		{
-			XmppConnection Result = new XmppConnection(null);
+			XmppConnection Result = new XmppConnection(null, Interlocked.Increment(ref this.lastConnectionNr));
 
 			Result.Transport = this.alternativeTransport.Instantiate(this.alternativeTransportUri, this, new XmppBindingInterface(this, Result));
 			Result.Transport.OnTextReceived += (_, Packet) => this.AlternativeTransport_OnReceived(Result, Packet);
@@ -725,7 +741,7 @@ namespace Waher.Networking.XMPP
 					if (this.textTransportLayer is null)
 						Client = new TextTcpClient(this.encoding, true);
 
-					Connection = new XmppConnection(Client)
+					Connection = new XmppConnection(Client, Interlocked.Increment(ref this.lastConnectionNr))
 					{
 						Transport = this.textTransportLayer
 					};
@@ -1855,6 +1871,11 @@ namespace Waher.Networking.XMPP
 							Connection.InputState++;
 						else if (ch == '!')
 							Connection.InputState = 13;
+						else if (ch == '?') // Processing instructions are not permitted, and could be used to hide other stanzas.
+						{
+							await this.ToError(Connection);
+							return false;
+						}
 						else
 							Connection.InputState += 2;
 						break;
@@ -2359,14 +2380,20 @@ namespace Waher.Networking.XMPP
 							break;
 
 						case "message":
-							MessageEventArgs me = new MessageEventArgs(this, E);
+							MessageEventArgs me = new MessageEventArgs(this, E)
+							{
+								ConnectionNr = Connection.Nr
+							};
 
 							if (await this.ValidateSender(E, me.From, me.FromBareJID, null, me))
 								this.ProcessMessage(me);
 							break;
 
 						case "presence":
-							PresenceEventArgs pe = new PresenceEventArgs(this, E);
+							PresenceEventArgs pe = new PresenceEventArgs(this, E)
+							{
+								ConnectionNr = Connection.Nr
+							};
 
 							if (!this.performingQuickLogin && this.state == XmppState.SettingPresence)
 							{
@@ -2902,13 +2929,22 @@ namespace Waher.Networking.XMPP
 				string Key;
 				object State = null;
 				string Id = e.Id;
-				string FromBareJid = e.FromBareJID;
+
+				if (e.ConnectionNr != 0 && !(this.OnPresenceReceived is null))
+					await this.OnPresenceReceived.Raise(this, e, false);
 
 				if (uint.TryParse(Id, out uint SeqNr))
 				{
 					lock (this.synchObject)
 					{
-						if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec))
+						// Others choose the identities of their presence stanzas themselves. The response to a request comes from where the
+						// request was sent.
+
+						if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec) &&
+							!(Rec.PresenceCallback is null) &&
+							(string.IsNullOrEmpty(Rec.To) ||
+							string.IsNullOrEmpty(e.FromBareJID) ||
+							string.Equals(e.FromBareJID, GetBareJID(Rec.To), StringComparison.OrdinalIgnoreCase)))
 						{
 							Callback = Rec.PresenceCallback;
 							State = Rec.State;
@@ -3514,6 +3550,13 @@ namespace Waher.Networking.XMPP
 		}
 
 		/// <summary>
+		/// Event raised for each presence stanza that is received, including responses to directed presence. Event handlers are called before
+		/// the stanza is processed, in the order the stanzas are received. The next stanza is not processed until they have returned. They must
+		/// therefore not wait for something that the client has to receive.
+		/// </summary>
+		public event EventHandlerAsync<PresenceEventArgs> OnPresenceReceived = null;
+
+		/// <summary>
 		/// Event raised when a presence message has been received from a resource.
 		/// </summary>
 		public event EventHandlerAsync<PresenceEventArgs> OnPresence = null;
@@ -3878,6 +3921,11 @@ namespace Waher.Networking.XMPP
 		/// Current Stream ID
 		/// </summary>
 		public string StreamId => this.streamId;
+
+		/// <summary>
+		/// Number of the current connection. Each connection the client makes has a different number. It is never zero.
+		/// </summary>
+		public int ConnectionNr => this.connection.Nr;
 
 		/// <summary>
 		/// Bare JID

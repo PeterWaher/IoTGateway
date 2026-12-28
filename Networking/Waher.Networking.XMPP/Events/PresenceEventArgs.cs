@@ -37,6 +37,7 @@ namespace Waher.Networking.XMPP.Events
 		private bool ok;
 		private bool updateLastPresence = false;
 		private bool testing = false;
+		private int connectionNr = 0;
 		private object state = null;
 
 		internal PresenceEventArgs(XmppClient Client, XmlElement Presence)
@@ -75,6 +76,7 @@ namespace Waher.Networking.XMPP.Events
 			this.priority = e.priority;
 			this.ok = e.ok;
 			this.received = e.received;
+			this.connectionNr = e.connectionNr;
 			this.state = e.state;
 		}
 
@@ -382,6 +384,16 @@ namespace Waher.Networking.XMPP.Events
 		/// Timestamp of when the stanza was received.
 		/// </summary>
 		public DateTime Received => this.received;
+
+		/// <summary>
+		/// Number of the connection the stanza was received on. See <see cref="XmppClient.ConnectionNr"/>. Is zero, if the stanza was not
+		/// received from the network, for instance if it reports that no response has been received.
+		/// </summary>
+		public int ConnectionNr
+		{
+			get => this.connectionNr;
+			internal set => this.connectionNr = value;
+		}
 
 		/// <summary>
 		/// Version of entity capabilities of sender.

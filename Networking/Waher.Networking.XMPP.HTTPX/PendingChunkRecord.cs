@@ -51,8 +51,8 @@ namespace Waher.Networking.XMPP.HTTPX
 			{
 				Nr = Nr,
 				Last = Last,
-				ConstantBuffer = ConstantBuffer,
-				Data = Data
+				ConstantBuffer = true,
+				Data = ConstantBuffer ? Data : (byte[])Data.Clone()
 			});
 
 			return Task.FromResult(true);

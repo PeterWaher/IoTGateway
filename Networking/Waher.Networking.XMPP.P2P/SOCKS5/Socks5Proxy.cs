@@ -372,13 +372,15 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 					{
 						if (Rec.instantiateSocks5Client)
 						{
-							Rec.stream = new Socks5Client(this.host, this.port, this.jid);
+							Rec.stream = new Socks5Client(this.host, this.port, this.jid, false);
 							Rec.stream.OnStateChange += Rec.StateChanged;
 
 							lock (this.streams)
 							{
 								this.streams[Rec.streamId] = Rec.stream;
 							}
+
+							Rec.stream.Connect();
 						}
 						else
 							await this.Callback(Rec.callback, Rec.state, true, null, Rec.streamId);
@@ -456,32 +458,72 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 			await this.OnOpen.Raise(this, e2, false);
 
 			if (e2.DataCallback is null || e2.CloseCallback is null)
-				throw new NotAcceptableException("Stream not expected.", e.IQ);
+			{
+				Task _ = Task.Run(() => this.AwaitStreamExpected(e, e2, Host, Port, JID));	// Must not delay other stanzas.
+			}
+			else
+				this.AcceptStream(e, e2, Host, Port, JID);
+		}
 
+		/// <summary>
+		/// Streams can be announced in responses to requests. Such responses are processed in parallel with incoming requests. A request to
+		/// open a stream can therefore be processed before the response that announces it. If a stream is not expected, the question is
+		/// repeated for a while, before the stream is refused.
+		/// </summary>
+		private async Task AwaitStreamExpected(IqEventArgs e, ValidateStreamEventArgs e2, string Host, int Port, string JID)
+		{
+			try
+			{
+				int Delay = 10;
+				int TotalDelay = 0;
+
+				while (e2.DataCallback is null || e2.CloseCallback is null)
+				{
+					if (TotalDelay >= 5000)
+						throw new NotAcceptableException("Stream not expected.", e.IQ);
+
+					await Task.Delay(Delay);
+					TotalDelay += Delay;
+					Delay <<= 1;
+
+					await this.OnOpen.Raise(this, e2, false);
+				}
+
+				this.AcceptStream(e, e2, Host, Port, JID);
+			}
+			catch (Exception ex)
+			{
+				await e.IqError(ex);
+			}
+		}
+
+		private void AcceptStream(IqEventArgs e, ValidateStreamEventArgs e2, string Host, int Port, string JID)
+		{
 			Socks5Client Client;
 
 			lock (this.streams)
 			{
-				if (this.streams.ContainsKey(StreamId))
+				if (this.streams.ContainsKey(e2.StreamId))
 					throw new ConflictException("Stream already exists.", e.IQ);
 
-				Client = new Socks5Client(Host, Port, JID)
+				Client = new Socks5Client(Host, Port, JID, false)
 				{
 					CallbackState = e2.State
 				};
 
-				this.streams[StreamId] = Client;
+				this.streams[e2.StreamId] = Client;
 			}
 
 			Client.Tag = new Socks5QueryState()
 			{
-				streamId = StreamId,
+				streamId = e2.StreamId,
 				eventargs = e,
 				eventargs2 = e2
 			};
 
 			Client.OnDataReceived += e2.DataCallback;
 			Client.OnStateChange += this.ClientStateChanged;
+			Client.Connect();
 		}
 
 		private class Socks5QueryState

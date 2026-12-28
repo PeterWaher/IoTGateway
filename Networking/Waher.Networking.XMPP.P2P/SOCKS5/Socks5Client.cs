@@ -79,6 +79,20 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		/// <param name="JID">JID of SOCKS5 stream host.</param>
 		/// <param name="Sniffers">Optional set of sniffers.</param>
 		public Socks5Client(string Host, int Port, string JID, params ISniffer[] Sniffers)
+			: this(Host, Port, JID, true, Sniffers)
+		{
+		}
+
+		/// <summary>
+		/// Client used for SOCKS5 communication.
+		/// </summary>
+		/// <param name="Host">Host of SOCKS5 stream host.</param>
+		/// <param name="Port">Port of SOCKS5 stream host.</param>
+		/// <param name="JID">JID of SOCKS5 stream host.</param>
+		/// <param name="ConnectDirectly">If the client should connect directly (true), or if <see cref="Connect"/> will be called, once
+		/// event handlers have been registered (false).</param>
+		/// <param name="Sniffers">Optional set of sniffers.</param>
+		internal Socks5Client(string Host, int Port, string JID, bool ConnectDirectly, params ISniffer[] Sniffers)
 			: base(false, Sniffers)
 		{
 			this.host = Host;
@@ -86,10 +100,15 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 			this.jid = JID;
 
 			this.client = new BinaryTcpClient(false);
-			this.Connect();
+
+			if (ConnectDirectly)
+				this.Connect();
 		}
 
-		private async void Connect()
+		/// <summary>
+		/// Connects to the stream host.
+		/// </summary>
+		internal async void Connect()
 		{
 			try
 			{

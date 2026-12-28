@@ -228,5 +228,32 @@ namespace Waher.Networking.XMPP.HTTPX
 			return true;
 		}
 
+		/// <summary>
+		/// Reports that no more contents will be received, even though the contents is incomplete.
+		/// </summary>
+		internal static async Task Fail(string Key, string Message)
+		{
+			ChunkRecord Rec;
+
+			await chunkSynchObj.WaitAsync();
+			try
+			{
+				if (!chunkedStreams.TryGetValue(Key, out Rec))
+					return;
+
+				if (Rec is PendingChunkRecord)
+				{
+					await Rec.Fail(Message);
+					return;
+				}
+			}
+			finally
+			{
+				chunkSynchObj.Release();
+			}
+
+			await Rec.Fail(Message);	// Outside of lock. See ChunkReceived(object, MessageEventArgs).
+		}
+
 	}
 }

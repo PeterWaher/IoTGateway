@@ -683,6 +683,8 @@ namespace Waher.Networking.XMPP.HTTPX
 			bool DisposeResponse = true;
 			ClientChunkRecord Record = null;
 			PendingChunkRecord PendingRecord = null;
+			string PostedDigestBase64 = null;
+			bool PostedE2e = false;
 
 			if (e.Ok && !(E is null) && E.LocalName == "resp" && E.NamespaceURI == Namespace)
 			{
@@ -790,12 +792,10 @@ namespace Waher.Networking.XMPP.HTTPX
 										break;
 
 									case "sha256":
-										E2e = XML.Attribute((XmlElement)N2, "e2e", false);
-										string DigestBase64 = N2.InnerText;
+										PostedE2e = XML.Attribute((XmlElement)N2, "e2e", false);
+										PostedDigestBase64 = N2.InnerText;
 
 										ResponseState.HttpxResponse = new HttpxResponseEventArgs(e, Response, ResponseState.State, Version, StatusCode, StatusMessage, true, true, null);
-
-										Task _ = Task.Run(() => ResponseState.Sha256Received(this, DigestBase64, E2e));
 
 										DisposeResponse = false;
 										HasData = true;
@@ -829,8 +829,21 @@ namespace Waher.Networking.XMPP.HTTPX
 			{
 				await ResponseState.Callback.Raise(this, e2, false);
 
-				if (!(PendingRecord is null) && !(Record is null))
-					await PendingRecord.Replay(Record);
+				// The contents can arrive before the response has been processed. It must not be delivered before that, as the receiver of the
+				// contents does not know what to do with it.
+
+				if (!(Record is null))
+				{
+					if (!(PendingRecord is null))
+						await PendingRecord.Replay(Record);
+
+					await Record.Start();
+				}
+
+				if (!(PostedDigestBase64 is null))
+				{
+					Task _ = Task.Run(() => ResponseState.Sha256Received(this, PostedDigestBase64, PostedE2e));
+				}
 			}
 			finally
 			{
@@ -904,11 +917,11 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			if (e.Reason == InBandBytestreams.CloseReason.Done)
 			{
-				await HttpxChunks.Received(Key, Nr, true, ConstantBuffer, PrevData);
+				await HttpxChunks.Received(Key, Math.Max(Nr, 0), true, ConstantBuffer, PrevData);	// Nr is negative, if there is no data.
 				P[2] = null;
 			}
 			else
-				await HttpxChunks.Cancel(Key);
+				await HttpxChunks.Fail(Key, "In-band stream closed before all contents was received.");
 		}
 
 		private async Task Socks5Proxy_OnOpen(object Sender, P2P.SOCKS5.ValidateStreamEventArgs e)
@@ -939,6 +952,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			public int Nr = 0;
 			public byte[] Block;
 			public bool E2e;
+			public bool Ended = false;
 
 			public Socks5Receiver(string Key, string StreamId, string From, string To, bool E2e, string EndpointReference,
 				IE2eSymmetricCipher SymmetricCipher)
@@ -985,7 +999,7 @@ namespace Waher.Networking.XMPP.HTTPX
 
 							if (Rx.BlockSize == 0)
 							{
-								await HttpxChunks.Cancel(Rx.Key);
+								Rx.Ended = true;
 								await Rec.ChunkReceived(Rx.Nr++, true, true, Array.Empty<byte>());
 								await e.Stream.DisposeAsync();
 								return;
@@ -1028,7 +1042,12 @@ namespace Waher.Networking.XMPP.HTTPX
 #if LOG_SOCKS5_EVENTS
 								this.client.Information("Chunk " + Rx.Nr.ToString() + " received and forwarded.");
 #endif
-								await Rec.ChunkReceived(Rx.Nr++, false, false, Rx.Block);
+								if (!await Rec.ChunkReceived(Rx.Nr++, false, false, Rx.Block))
+								{
+									await e.Stream.DisposeAsync();
+									return;
+								}
+
 								Rx.State = 0;
 							}
 							break;
@@ -1050,10 +1069,9 @@ namespace Waher.Networking.XMPP.HTTPX
 			this.client.Information("SOCKS5 stream closed.");
 #endif
 			Socks5Receiver Rx = (Socks5Receiver)e.State;
-			ChunkRecord Rec = await HttpxChunks.TryGetRecord(Rx.Key, true);
 
-			if (!(Rec is null))
-				await Rec.ChunkReceived(Rx.Nr++, true, true, Array.Empty<byte>());
+			if (!Rx.Ended)
+				await HttpxChunks.Fail(Rx.Key, "SOCKS5 stream closed before all contents was received.");
 		}
 
 		/// <summary>

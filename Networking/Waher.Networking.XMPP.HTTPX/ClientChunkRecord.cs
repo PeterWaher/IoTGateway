@@ -8,6 +8,10 @@ using Waher.Security;
 
 namespace Waher.Networking.XMPP.HTTPX
 {
+	/// <summary>
+	/// Receives the contents of a response that is sent separately from the response. Contents can arrive before the response has been
+	/// processed by the one who made the request. Such contents is kept until <see cref="Start"/> is called.
+	/// </summary>
 	internal class ClientChunkRecord : ChunkRecord
 	{
 		private readonly HttpxClient client;
@@ -21,9 +25,12 @@ namespace Waher.Networking.XMPP.HTTPX
 		private readonly EventHandlerAsync<HttpxResponseDataEventArgs> dataCallback;
 		private readonly IE2eSymmetricCipher symmetricCipher;
 		private readonly SemaphoreSlim synchObj = new SemaphoreSlim(1);
-		private SortedDictionary<int, Chunk> chunks = null;
+		private Dictionary<int, Chunk> chunks = null;
 		private HttpResponse response;
+		private string failure = null;
 		private int nextChunk = 0;
+		private bool started = false;
+		private bool done = false;
 		private bool disposed = false;
 
 		internal ClientChunkRecord(HttpxClient Client, HttpxResponseEventArgs e, HttpResponse Response,
@@ -50,66 +57,44 @@ namespace Waher.Networking.XMPP.HTTPX
 		public string EndpointReference => this.endpointReference;
 		public IE2eSymmetricCipher SymmetricCipher => this.symmetricCipher;
 
-		internal override async Task<bool> ChunkReceived(int Nr, bool Last, bool ConstantBuffer, byte[] Data)
+		/// <summary>
+		/// Starts delivering contents. Is called when the response has been processed by the one who made the request.
+		/// </summary>
+		internal async Task Start()
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(ClientChunkRecord));
-
 			await this.synchObj.WaitAsync();
 			try
 			{
-				if (Nr == this.nextChunk)
+				this.started = true;
+
+				if (await this.DeliverWaitingLocked() && !(this.failure is null))
+					await this.FailLocked(this.failure);
+			}
+			finally
+			{
+				this.synchObj.Release();
+			}
+		}
+
+		internal override async Task<bool> ChunkReceived(int Nr, bool Last, bool ConstantBuffer, byte[] Data)
+		{
+			await this.synchObj.WaitAsync();
+			try
+			{
+				if (this.disposed)
+					return false;
+
+				if (this.done || Nr < this.nextChunk)
+					return true;	// Has already been received.
+
+				if (this.started && Nr == this.nextChunk)
 				{
-					if (Data.Length > 0 || Last)
-					{
-						HttpxResponseDataEventArgs e = new HttpxResponseDataEventArgs(null, ConstantBuffer, Data, this.streamId, Last, this.state);
-						if (!await this.dataCallback.Raise(this.client, e, false))
-						{
-							await this.client.CancelTransfer(this.e.From, this.streamId);
-							return false;
-						}
-					}
-
-					this.nextChunk++;
-
-					if (Last)
-						await this.DoneLocked();
-					else
-					{
-						while (!(this.chunks is null))
-						{
-							if (this.chunks.Count == 0)
-								this.chunks = null;
-							else
-							{
-								foreach (Chunk Chunk in this.chunks.Values)
-								{
-									if (Chunk.Nr == this.nextChunk)
-									{
-										HttpxResponseDataEventArgs e = new HttpxResponseDataEventArgs(null, Chunk.ConstantBuffer, Chunk.Data, this.streamId, Chunk.Last, this.state);
-										if (!await this.dataCallback.Raise(this.client, e, false))
-											return false;
-
-										this.nextChunk++;
-										this.chunks.Remove(Chunk.Nr);
-
-										if (Chunk.Last)
-											await this.DoneLocked();
-
-										break;
-									}
-									else
-										return true;
-								}
-							}
-						}
-					}
+					return await this.DeliverLocked(Nr, Last, ConstantBuffer, Data) &&
+						await this.DeliverWaitingLocked();
 				}
-				else if (Nr > this.nextChunk)
-				{
-					this.chunks ??= new SortedDictionary<int, Chunk>();
-					this.chunks[Nr] = new Chunk(Nr, Last, ConstantBuffer, Data);
-				}
+
+				this.chunks ??= new Dictionary<int, Chunk>();
+				this.chunks[Nr] = new Chunk(Nr, Last, true, ConstantBuffer ? Data : (byte[])Data.Clone());
 
 				return true;
 			}
@@ -119,8 +104,44 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 		}
 
+		private async Task<bool> DeliverLocked(int Nr, bool Last, bool ConstantBuffer, byte[] Data)
+		{
+			if (Data.Length > 0 || Last)
+			{
+				HttpxResponseDataEventArgs e = new HttpxResponseDataEventArgs(null, ConstantBuffer, Data, this.streamId, Last, this.state);
+				if (!await this.dataCallback.Raise(this.client, e, false))
+				{
+					await this.client.CancelTransfer(this.e.From, this.streamId);
+					return false;
+				}
+			}
+
+			this.nextChunk = Nr + 1;
+
+			if (Last)
+				await this.DoneLocked();
+
+			return true;
+		}
+
+		private async Task<bool> DeliverWaitingLocked()
+		{
+			while (!(this.chunks is null) && this.chunks.TryGetValue(this.nextChunk, out Chunk Chunk))
+			{
+				this.chunks.Remove(Chunk.Nr);
+
+				if (!await this.DeliverLocked(Chunk.Nr, Chunk.Last, Chunk.ConstantBuffer, Chunk.Data))
+					return false;
+			}
+
+			return true;
+		}
+
 		private async Task DoneLocked()
 		{
+			this.done = true;
+			this.chunks = null;
+
 			if (!(this.response is null))
 			{
 				try
@@ -132,35 +153,38 @@ namespace Waher.Networking.XMPP.HTTPX
 					Log.Exception(ex);
 				}
 			}
-
-			this.chunks?.Clear();
 		}
 
 		internal override async Task Fail(string Message)
 		{
-			if (this.disposed)
-				throw new ObjectDisposedException(nameof(ClientChunkRecord));
-
 			await this.synchObj.WaitAsync();
 			try
 			{
-				if (this.response is null)
-					return;
-
-				HttpxResponseDataEventArgs e = new HttpxResponseDataEventArgs(null, true, Array.Empty<byte>(), this.streamId, true, this.state);
-				await this.dataCallback.Raise(this.client, e, false);
-
-				if (!this.response.HeaderSent)
-					await this.response.SendResponse(new InternalServerErrorException(Message));
-
-				await this.client.CancelTransfer(this.e.From, this.streamId);
-
-				await this.DoneLocked();
+				if (this.started)
+					await this.FailLocked(Message);
+				else
+					this.failure ??= Message;
 			}
 			finally
 			{
 				this.synchObj.Release();
 			}
+		}
+
+		private async Task FailLocked(string Message)
+		{
+			if (this.done || this.response is null)
+				return;
+
+			HttpxResponseDataEventArgs e = new HttpxResponseDataEventArgs(null, true, Array.Empty<byte>(), this.streamId, true, false, this.state);
+			await this.dataCallback.Raise(this.client, e, false);
+
+			if (!this.response.HeaderSent)
+				await this.response.SendResponse(new InternalServerErrorException(Message));
+
+			await this.client.CancelTransfer(this.e.From, this.streamId);
+
+			await this.DoneLocked();
 		}
 
 		public override async Task DisposeAsync()
@@ -178,12 +202,11 @@ namespace Waher.Networking.XMPP.HTTPX
 						this.response = null;
 					}
 
-					this.chunks?.Clear();
 					this.chunks = null;
 				}
 				finally
 				{
-					this.synchObj.Dispose();
+					this.synchObj.Release();	// Not disposed, as there can be others waiting for it.
 				}
 			}
 		}

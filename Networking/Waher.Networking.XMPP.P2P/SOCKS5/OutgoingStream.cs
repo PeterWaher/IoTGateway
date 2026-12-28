@@ -286,11 +286,11 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 
 				try
 				{
-					if (!this.isWriting && (this.tempStream.Length - this.pos >= this.blockSize ||
-						(this.done && this.tempStream.Length > this.pos)))
-					{
+					// The stream can have been closed by the sender before it was opened. If there is nothing left to send, the recipient
+					// must be told it is closed.
+
+					if (!this.isWriting && (this.done || this.tempStream.Length - this.pos >= this.blockSize))
 						await this.WriteBlockLocked();
-					}
 				}
 				finally
 				{

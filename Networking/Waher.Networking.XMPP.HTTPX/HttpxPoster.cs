@@ -205,6 +205,13 @@ namespace Waher.Networking.XMPP.HTTPX
 
 					}, async (Sender, e) =>
 					{
+						if (!e.Ok)
+						{
+							State.Failure = new IOException("Transfer interrupted. Contents is incomplete.");
+							State.Done.TrySetResult(false);
+							return;
+						}
+
 						State.Data ??= new MemoryStream();
 
 						await State.Data.WriteAsync(e.Data, 0, e.Data.Length);
@@ -214,7 +221,7 @@ namespace Waher.Networking.XMPP.HTTPX
 					}, State);
 
 				if (!await State.Done.Task)
-					return new ContentBinaryResponse(new GenericException(new TimeoutException("Request timed out."), null, Uri.OriginalString));
+					return new ContentBinaryResponse(new GenericException(State.Failure ?? new TimeoutException("Request timed out."), null, Uri.OriginalString));
 
 				Timer.Dispose();
 				Timer = null;
@@ -252,7 +259,8 @@ namespace Waher.Networking.XMPP.HTTPX
 		{
 			public HttpResponse HttpResponse = null;
 			public MemoryStream Data = null;
-			public TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>();
+			public TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+			public Exception Failure = null;
 			public string StatusMessage = string.Empty;
 			public int StatusCode = 0;
 		}

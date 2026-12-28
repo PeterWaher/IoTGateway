@@ -400,8 +400,14 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			try
 			{
+				P2P.SOCKS5.Socks5Proxy Socks5Proxy = Socks5 ? this.socks5Proxy : null;
+				InBandBytestreams.IbbClient IbbClient = Ibb && Socks5Proxy is null ? this.ibbClient : null;
+
+				if (!(Socks5Proxy is null) && !Socks5Proxy.HasProxy)
+					Socks5Proxy = null;     // No proxy has been found. Contents is sent in messages instead, which all clients support.
+
 				Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, From, To, MaxChunkSize, PostResource,
-					Ibb ? this.ibbClient : null, Socks5 ? this.socks5Proxy : null), this.server, Request);
+					IbbClient, Socks5Proxy), this.server, Request);
 
 				await Resource.Execute(this.server, Request, Response);
 			}

@@ -72,15 +72,20 @@ namespace Waher.Networking.XMPP.HTTPX
 			this.response.Append(HttpxClient.NamespaceHeaders);
 			this.response.Append("'>");
 
-			if (Response.ContentLength.HasValue)
-				this.chunked = (Response.ContentLength.Value > this.maxChunkSize);
-			else if (ExpectContent)
-				this.chunked = true;
-			else
+			if (!ExpectContent)
 			{
-				if ((Response.StatusCode < 100 || Response.StatusCode > 199) && Response.StatusCode != 204 && Response.StatusCode != 304)
+				// No contents follows. Either there is none, for instance if a file is empty, or only the headers have been requested.
+
+				if (!Response.ContentLength.HasValue && (Response.StatusCode < 100 || Response.StatusCode > 199) &&
+					Response.StatusCode != 204 && Response.StatusCode != 304)
+				{
 					this.response.Append("<header name='Content-Length'>0</header>");
+				}
 			}
+			else if (Response.ContentLength.HasValue)
+				this.chunked = (Response.ContentLength.Value > this.maxChunkSize);
+			else
+				this.chunked = true;
 
 			foreach (KeyValuePair<string, string> P in Response.GetHeaders())
 			{

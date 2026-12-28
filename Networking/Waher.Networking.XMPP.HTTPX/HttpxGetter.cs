@@ -303,7 +303,10 @@ namespace Waher.Networking.XMPP.HTTPX
 
 						if (e.HasData)
 						{
-							State.File = new TemporaryStream();
+							if (Destination is null || e.StatusCode < 200 || e.StatusCode >= 300)
+								State.File = new TemporaryStream();
+							else
+								State.File = Destination;
 
 							if (!(e.Data is null))
 							{
@@ -322,21 +325,34 @@ namespace Waher.Networking.XMPP.HTTPX
 
 				}, async (Sender, e) =>
 				{
+					if (State.Done.Task.IsCompleted)
+						return;		// Request has already timed out.
+
+					if (!e.Ok)
+					{
+						State.Failure = new IOException("Transfer interrupted. Contents is incomplete.");
+						State.Done.TrySetResult(false);
+						return;
+					}
+
 					await (State.File?.WriteAsync(e.Data, 0, e.Data.Length) ?? Task.CompletedTask);
+
 					if (e.Last)
-						State.Done?.TrySetResult(true);
+						State.Done.TrySetResult(true);
+					else
+						Timer?.Change(TimeoutMs, Timeout.Infinite);     // The time it takes to receive all contents is not limited.
 
 				}, State, Headers2.ToArray());
 
 				if (!await State.Done.Task)
-					return new ContentStreamResponse(new GenericException(new TimeoutException("Request timed out."), null, Uri.OriginalString));
+					return new ContentStreamResponse(new GenericException(State.Failure ?? new TimeoutException("Request timed out."), null, Uri.OriginalString));
 
 				Timer.Dispose();
 				Timer = null;
 
 				if (State.StatusCode >= 200 && State.StatusCode < 300)
 				{
-					TemporaryStream Result = State.File;
+					TemporaryStream Result = State.File ?? Destination ?? new TemporaryStream();
 					State.File = null;
 
 					return new ContentStreamResponse(State.HttpResponse?.ContentType, Result);
@@ -361,7 +377,9 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 			finally
 			{
-				State.File?.Dispose();
+				if (State.File != Destination)
+					State.File?.Dispose();
+
 				State.File = null;
 
 				if (!(State.HttpResponse is null))
@@ -442,7 +460,8 @@ namespace Waher.Networking.XMPP.HTTPX
 		{
 			public HttpResponse HttpResponse = null;
 			public TemporaryStream File = null;
-			public TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>();
+			public TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+			public Exception Failure = null;
 			public string StatusMessage = string.Empty;
 			public int StatusCode = 0;
 		}

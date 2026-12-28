@@ -1,5 +1,9 @@
-﻿using System.Text;
+﻿using System;
+using System.IO;
+using System.Text;
 using System.Threading.Tasks;
+using System.Xml;
+using Waher.Content.Xml;
 
 namespace Waher.Networking.XMPP
 {
@@ -164,6 +168,127 @@ namespace Waher.Networking.XMPP
 			{
 				return this.processing ? string.Empty : this.fragment.ToString();
 			}
+		}
+
+		/// <summary>
+		/// Checks if a fragment is well-formed, apart from its use of namespaces. If so, the stream it was received on is intact, even if the
+		/// fragment itself cannot be processed.
+		/// </summary>
+		/// <param name="Fragment">XML fragment.</param>
+		/// <returns>If the fragment is well-formed.</returns>
+		public static bool IsWellFormed(string Fragment)
+		{
+			try
+			{
+				using (XmlTextReader Reader = CreateReader(Fragment))
+				{
+					while (Reader.Read())
+					{
+						// Only checks the XML.
+					}
+				}
+
+				return true;
+			}
+			catch (XmlException)
+			{
+				return false;
+			}
+		}
+
+		private static XmlTextReader CreateReader(string Fragment)
+		{
+			return new XmlTextReader(new StringReader(Fragment))
+			{
+				Namespaces = false,
+				Normalization = false,
+				DtdProcessing = DtdProcessing.Prohibit,
+				XmlResolver = null
+			};
+		}
+
+		/// <summary>
+		/// Checks if XML can be sent as a stanza, i.e. if it is exactly one element, that a recipient can read by itself. If the recipient cannot
+		/// read it, it closes the connection. If the XML contains a value provided by somebody else that has not been encoded, it could also
+		/// contain another stanza, which the recipient would believe comes from this program.
+		/// </summary>
+		/// <param name="Xml">XML of stanza. Characters that are not permitted in XML are replaced.</param>
+		/// <param name="MaxLength">Maximum number of characters a recipient accepts.</param>
+		/// <param name="Reason">Reason the XML cannot be sent. Is null, if it can.</param>
+		/// <returns>If the XML can be sent.</returns>
+		public static bool CanBeSent(ref string Xml, int MaxLength, out string Reason)
+		{
+			if (Xml.Length > MaxLength)
+			{
+				Reason = "It is too large: " + Xml.Length.ToString() + " characters.";
+				return false;
+			}
+
+			try
+			{
+				Xml = ReplaceInvalidCharacters(Xml);
+
+				// Is read inside another element, as the recipient reads it inside a stream. The nesting depth is limited.
+
+				XmlNodeList Nodes = XML.ParseXml("<x>" + Xml + "</x>", true).DocumentElement.ChildNodes;
+
+				if (Nodes.Count != 1 || !(Nodes[0] is XmlElement))
+					Reason = "It is not one element.";
+				else if (Xml.IndexOf("<?", StringComparison.Ordinal) >= 0 && ContainsProcessingInstruction(Xml))
+					Reason = "It contains a processing instruction.";
+				else
+					Reason = null;
+			}
+			catch (Exception ex)
+			{
+				Reason = ex.Message;
+			}
+
+			return Reason is null;
+		}
+
+		private static bool ContainsProcessingInstruction(string Fragment)
+		{
+			using (XmlTextReader Reader = CreateReader(Fragment))
+			{
+				while (Reader.Read())
+				{
+					if (Reader.NodeType == XmlNodeType.ProcessingInstruction || Reader.NodeType == XmlNodeType.XmlDeclaration)
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Replaces characters that are not permitted in XML with the replacement character, as done when incorrect text is encoded using UTF-8.
+		/// They cannot be read. They can come from references in received XML, as references are not checked.
+		/// </summary>
+		/// <param name="Xml">XML that can contain such characters.</param>
+		/// <returns>XML without such characters.</returns>
+		public static string ReplaceInvalidCharacters(string Xml)
+		{
+			char[] Valid = null;
+			int i, c = Xml.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				if (XmlConvert.IsXmlChar(Xml[i]))
+					continue;
+
+				if (i + 1 < c && XmlConvert.IsXmlSurrogatePair(Xml[i + 1], Xml[i]))
+					i++;
+				else
+				{
+					if (Valid is null)
+						Valid = Xml.ToCharArray();
+
+					Valid[i] = '\ufffd';
+				}
+			}
+
+			return Valid is null ? Xml : new string(Valid);
 		}
 	}
 }

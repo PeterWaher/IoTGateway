@@ -1256,7 +1256,7 @@ namespace Waher.Networking.XMPP.P2P
 				StringBuilder Xml = new StringBuilder();
 
 				Xml.Append("<iq xmlns=\"jabber:client\" id=\"");
-				Xml.Append(e.Id);
+				Xml.Append(XML.Encode(e.Id));
 				Xml.Append("\" from=\"");
 				Xml.Append(XML.Encode(e.From));
 				Xml.Append("\" to=\"");
@@ -1344,7 +1344,7 @@ namespace Waher.Networking.XMPP.P2P
 			StringBuilder Xml = new StringBuilder();
 
 			Xml.Append("<iq xmlns=\"jabber:client\" id=\"");
-			Xml.Append(e.Id);
+			Xml.Append(XML.Encode(e.Id));
 			Xml.Append("\" from=\"");
 			Xml.Append(XML.Encode(e.From));
 			Xml.Append("\" to=\"");

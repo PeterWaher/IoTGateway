@@ -284,7 +284,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			Xml.Append("<req xmlns='");
 			Xml.Append(Namespace);
 			Xml.Append("' method='");
-			Xml.Append(Method);
+			Xml.Append(XML.Encode(Method));
 			Xml.Append("' resource='");
 			Xml.Append(XML.Encode(LocalResource));
 			Xml.Append("' version='");
@@ -856,7 +856,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			Xml.Append("<cancel xmlns='");
 			Xml.Append(Namespace);
 			Xml.Append("' streamId='");
-			Xml.Append(StreamId);
+			Xml.Append(XML.Encode(StreamId));
 			Xml.Append("'/>");
 
 			if (!(this.e2e is null))

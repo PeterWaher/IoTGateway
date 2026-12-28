@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Events;
 using Waher.Runtime.Temporary;
@@ -162,7 +163,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				Xml.Append("' seq='");
 				Xml.Append(Seq.ToString());
 				Xml.Append("' sid='");
-				Xml.Append(this.streamId);
+				Xml.Append(XML.Encode(this.streamId));
 				Xml.Append("'>");
 				Xml.Append(Base64);
 				Xml.Append("</data>");
@@ -257,7 +258,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			Xml.Append("<close xmlns='");
 			Xml.Append(IbbClient.Namespace);
 			Xml.Append("' sid='");
-			Xml.Append(this.streamId);
+			Xml.Append(XML.Encode(this.streamId));
 			Xml.Append("'/>");
 
 			if (!(this.e2e is null))

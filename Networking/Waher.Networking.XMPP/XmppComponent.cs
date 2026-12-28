@@ -604,6 +604,29 @@ namespace Waher.Networking.XMPP
 		}
 
 		/// <summary>
+		/// Sends a stanza on the current connection. XML that the broker would not read as one stanza is not sent. The broker would close the
+		/// connection, or read a stanza provided by somebody else, as if it came from this component.
+		/// </summary>
+		/// <param name="Xml">XML of stanza.</param>
+		/// <param name="Callback">Method to call when the stanza has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		/// <returns>If the XML can be sent as a stanza.</returns>
+		private async Task<bool> SendStanza(string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			if (XmppConnection.CanBeSent(ref Xml, MaxFragmentSize, out string Reason))
+			{
+				await this.BeginWrite(Xml, Callback, State);
+				return true;
+			}
+
+			Log.Error("Stanza not sent. " + Reason + "\r\n\r\n" + Log.CleanStackTrace(Environment.StackTrace), this.componentSubDomain);
+
+			await Callback.Raise(this, new DeliveryEventArgs(State, false));
+
+			return false;
+		}
+
+		/// <summary>
 		/// Writes XML on the current connection. Nothing is written if its stream has not been negotiated. This happens if
 		/// the component has reconnected while a request received on an old connection was being processed. The response is
 		/// then returned if the request is sent again.
@@ -658,6 +681,9 @@ namespace Waher.Networking.XMPP
 		private async Task<bool> ParseIncoming(XmppConnection Connection, string s)
 		{
 			bool Result = true;
+
+			// Earlier versions pass on characters that are not permitted in XML as they are. The connection would be closed, as they cannot be read.
+			s = XmppConnection.ReplaceInvalidCharacters(s);
 
 			foreach (char ch in s)
 			{
@@ -1308,7 +1334,7 @@ namespace Waher.Networking.XMPP
 					}
 				}
 			}
-			catch (XmlNestingDepthException ex)
+			catch (XmlException ex) when (XmppConnection.IsWellFormed(Xml))
 			{
 				// The stream is intact. If the connection was closed, any sender could disconnect the component.
 
@@ -1962,6 +1988,23 @@ namespace Waher.Networking.XMPP
 				return this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Not connected.");
 		}
 
+		/// <summary>
+		/// Reports a request as failed, as its XML cannot be sent.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		private async Task ReportInvalidRequest(PendingRequest Request)
+		{
+			lock (this.synchObject)
+			{
+				if (!this.pendingRequestsByTimeout.Remove(Request.Timeout))
+					return;     // Already reported.
+
+				this.pendingRequestsBySeqNr.Remove(Request.SeqNr);
+			}
+
+			await this.ReportRequestFailed(Request, "modify", "bad-request", "Invalid request. It has not been sent.");
+		}
+
 		private async Task<uint> SendIq(string Id, string From, string To, string Xml, string Type, EventHandlerAsync<IqResultEventArgs> Callback, object State,
 			int RetryTimeout, int NrRetries, bool DropOff, int MaxRetryTimeout)
 		{
@@ -2011,9 +2054,9 @@ namespace Waher.Networking.XMPP
 			StringBuilder XmlOutput = new StringBuilder();
 
 			XmlOutput.Append("<iq type='");
-			XmlOutput.Append(Type);
+			XmlOutput.Append(XML.Encode(Type));
 			XmlOutput.Append("' id='");
-			XmlOutput.Append(Id);
+			XmlOutput.Append(XML.Encode(Id));   // Is provided by the sender of the request, if a response.
 
 			if (!string.IsNullOrEmpty(From))
 			{
@@ -2035,7 +2078,8 @@ namespace Waher.Networking.XMPP
 			if (!(PendingRequest is null))
 				PendingRequest.Xml = IqXml;
 
-			await this.BeginWrite(IqXml, null, null);
+			if (!await this.SendStanza(IqXml, null, null) && !(PendingRequest is null))
+				await this.ReportInvalidRequest(PendingRequest);
 
 			return SeqNr;
 		}
@@ -2245,7 +2289,7 @@ namespace Waher.Networking.XMPP
 
 				Xml.Append("</presence>");
 
-				await this.BeginWrite(Xml.ToString(), null, null);
+				await this.SendStanza(Xml.ToString(), null, null);
 			}
 		}
 
@@ -2315,7 +2359,7 @@ namespace Waher.Networking.XMPP
 			if (!(PendingRequest is null))
 				PendingRequest.Xml = PresenceXml;
 
-			await this.BeginWrite(PresenceXml, null, null);
+			await this.SendStanza(PresenceXml, null, null);
 		}
 
 		private async Task PendingPresenceRequest_Removed(object Sender, CacheItemEventArgs<string, uint> e)
@@ -2366,7 +2410,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='subscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceSubscriptionDeclined(string Id, string From, string BareJid)
@@ -2386,7 +2430,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='unsubscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceUnsubscriptionAccepted(string Id, string From, string BareJid)
@@ -2406,7 +2450,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='unsubscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceUnsubscriptionDeclined(string Id, string From, string BareJid)
@@ -2426,7 +2470,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='subscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		/// <summary>
@@ -2650,7 +2694,7 @@ namespace Waher.Networking.XMPP
 					if (this.CannotSendRequests)
 						await this.DeliveryCallback(DeliveryCallback, State, false);
 					else
-						await this.BeginWrite(MessageXml, async (Sender, e) => await this.DeliveryCallback(DeliveryCallback, State, e.Ok), State);
+						await this.SendStanza(MessageXml, async (Sender, e) => await this.DeliveryCallback(DeliveryCallback, State, e.Ok), State);
 					break;
 
 				case QoSLevel.Acknowledged:
@@ -3117,7 +3161,7 @@ namespace Waher.Networking.XMPP
 								// A retry is written only when the stream can carry it. Otherwise it is used up, and the
 								// request times out, or is reported lost when the component reconnects.
 								if (this.state == XmppState.Connected)
-									await this.BeginWrite(Request.Xml, null, null);
+									await this.SendStanza(Request.Xml, null, null);
 							}
 							else
 								await this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Timeout.");

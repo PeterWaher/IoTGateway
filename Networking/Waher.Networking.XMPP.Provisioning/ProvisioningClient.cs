@@ -946,7 +946,7 @@ namespace Waher.Networking.XMPP.Provisioning
 					else
 						Xml.Append(' ');
 
-					Xml.Append(Token);
+					Xml.Append(XML.Encode(Token));
 				}
 			}
 		}

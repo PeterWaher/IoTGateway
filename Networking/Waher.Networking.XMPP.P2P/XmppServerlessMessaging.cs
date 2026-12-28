@@ -4,6 +4,7 @@ using System.Net;
 using System.Threading.Tasks;
 using System.Text;
 using System.Xml;
+using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.Sniffers;
 using Waher.Networking.PeerToPeer;
@@ -409,7 +410,7 @@ namespace Waher.Networking.XMPP.P2P
 				if (!b)
 				{
 					Header = "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='" +
-						this.fullJid + "' to='" + FullJID + "' version='1.0'>";
+						XML.Encode(this.fullJid) + "' to='" + XML.Encode(FullJID) + "' version='1.0'>";
 
 					Result = new PeerState(null, this, FullJID, Header, "</stream:stream>", string.Empty, 1.0, Callback, State);
 					this.peersByFullJid[FullJID] = Result;

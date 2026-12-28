@@ -1546,6 +1546,23 @@ namespace Waher.Networking.XMPP
 		}
 
 		/// <summary>
+		/// Reports a request as failed, as its XML cannot be sent.
+		/// </summary>
+		/// <param name="Request">Request.</param>
+		private async Task ReportInvalidRequest(PendingRequest Request)
+		{
+			lock (this.synchObject)
+			{
+				if (!this.pendingRequestsByTimeout.Remove(Request.Timeout))
+					return;     // Already reported.
+
+				this.pendingRequestsBySeqNr.Remove(Request.SeqNr);
+			}
+
+			await this.ReportRequestFailed(Request, "modify", "bad-request", "Invalid request. It has not been sent.");
+		}
+
+		/// <summary>
 		/// Reports a request as failed to its sender, without a response from the server.
 		/// </summary>
 		/// <param name="Request">Request.</param>
@@ -1686,6 +1703,29 @@ namespace Waher.Networking.XMPP
 		}
 
 		/// <summary>
+		/// Sends a stanza on the current connection. XML that the broker would not read as one stanza is not sent. The broker would close the
+		/// connection, or read a stanza provided by somebody else, as if it came from this client.
+		/// </summary>
+		/// <param name="Xml">XML of stanza.</param>
+		/// <param name="Callback">Method to call when the stanza has been written, or could not be written.</param>
+		/// <param name="State">State object to pass on to callback method.</param>
+		/// <returns>If the XML can be sent as a stanza.</returns>
+		private async Task<bool> SendStanza(string Xml, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
+		{
+			if (XmppConnection.CanBeSent(ref Xml, MaxFragmentSize, out string Reason))
+			{
+				await this.BeginWrite(Xml, Callback, State);
+				return true;
+			}
+
+			Log.Error("Stanza not sent. " + Reason + "\r\n\r\n" + Log.CleanStackTrace(Environment.StackTrace), this.bareJid);
+
+			await Callback.Raise(this, new DeliveryEventArgs(State, false));
+
+			return false;
+		}
+
+		/// <summary>
 		/// Writes XML on the current connection. Nothing is written if its stream has not been negotiated. This happens if
 		/// the client has reconnected while a request received on an old connection was being processed. The response is then
 		/// returned if the request is sent again.
@@ -1739,6 +1779,9 @@ namespace Waher.Networking.XMPP
 		{
 			bool Result = true;
 			string Fragment;
+
+			// Earlier versions pass on characters that are not permitted in XML as they are. The connection would be closed, as they cannot be read.
+			s = XmppConnection.ReplaceInvalidCharacters(s);
 
 			foreach (char ch in s)
 			{
@@ -2620,7 +2663,7 @@ namespace Waher.Networking.XMPP
 					}
 				}
 			}
-			catch (XmlNestingDepthException ex)
+			catch (XmlException ex) when (XmppConnection.IsWellFormed(Xml))
 			{
 				// The stream is intact. If the connection was closed, any sender could disconnect the client.
 
@@ -4452,9 +4495,9 @@ namespace Waher.Networking.XMPP
 			StringBuilder XmlOutput = new StringBuilder();
 
 			XmlOutput.Append("<iq type='");
-			XmlOutput.Append(Type);
+			XmlOutput.Append(XML.Encode(Type));
 			XmlOutput.Append("' id='");
-			XmlOutput.Append(Id);
+			XmlOutput.Append(XML.Encode(Id));   // Is provided by the sender of the request, if a response.
 
 			if (this.sendFromAddress && !string.IsNullOrEmpty(this.fullJid))
 			{
@@ -4479,8 +4522,8 @@ namespace Waher.Networking.XMPP
 			// Requests made to log in are part of the negotiation of the connection they are made on.
 			if (this.IsConnectionCallback(Callback))
 				await this.BeginWrite(State as XmppConnection ?? this.connection, IqXml, DeliveryCallback, State);
-			else
-				await this.BeginWrite(IqXml, DeliveryCallback, State);
+			else if (!await this.SendStanza(IqXml, DeliveryCallback, State) && !(PendingRequest is null))
+				await this.ReportInvalidRequest(PendingRequest);
 
 			return SeqNr;
 		}
@@ -5421,7 +5464,7 @@ namespace Waher.Networking.XMPP
 				if (Callback is null)
 					Callback = this.PresenceSent;
 
-				await this.BeginWrite(Xml.ToString(), Callback, State);
+				await this.SendStanza(Xml.ToString(), Callback, State);
 			}
 		}
 
@@ -5532,7 +5575,7 @@ namespace Waher.Networking.XMPP
 				Xml.Append("</presence>");
 			}
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		/// <summary>
@@ -5563,7 +5606,7 @@ namespace Waher.Networking.XMPP
 			Xml.Append(XML.Encode(BareJid));
 			Xml.Append("' type='unsubscribe'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		/// <summary>
@@ -5590,7 +5633,7 @@ namespace Waher.Networking.XMPP
 			Xml.Append(XML.Encode(BareJid));
 			Xml.Append("' type='unsubscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceSubscriptionAccepted(string Id, string BareJid)
@@ -5628,7 +5671,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='subscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceSubscriptionDeclined(string Id, string BareJid)
@@ -5651,7 +5694,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='unsubscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceUnsubscriptionAccepted(string Id, string BareJid)
@@ -5669,7 +5712,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='unsubscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		internal Task PresenceUnsubscriptionDeclined(string Id, string BareJid)
@@ -5687,7 +5730,7 @@ namespace Waher.Networking.XMPP
 
 			Xml.Append("' type='subscribed'/>");
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		/// <summary>
@@ -5811,7 +5854,7 @@ namespace Waher.Networking.XMPP
 				Xml.Append("</presence>");
 			}
 
-			return this.BeginWrite(Xml.ToString(), null, null);
+			return this.SendStanza(Xml.ToString(), null, null);
 		}
 
 		/// <summary>
@@ -6129,7 +6172,7 @@ namespace Waher.Networking.XMPP
 				case QoSLevel.Unacknowledged:
 					// Before the login, the message would be written in the middle of the stream negotiation.
 					if (this.CanSendStanzas)
-						await this.BeginWrite(MessageXml, async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, e.Ok), State);
+						await this.SendStanza(MessageXml, async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, e.Ok), State);
 					else
 						await this.CallDeliveryCallback(DeliveryCallback, State, false);
 					break;
@@ -7721,37 +7764,10 @@ namespace Waher.Networking.XMPP
 								if (this.IsConnectionRequest(Request))
 									await this.BeginWrite(Request.State as XmppConnection ?? this.connection, Request.Xml, null, null);
 								else if (this.CanSendStanzas)
-									await this.BeginWrite(Request.Xml, null, null);
+									await this.SendStanza(Request.Xml, null, null);
 							}
 							else
-							{
-								StringBuilder Xml = new StringBuilder();
-
-								Xml.Append("<iq xmlns='");
-								Xml.Append(NamespaceClient);
-								Xml.Append("' type='error' from='");
-								Xml.Append(Request.To);
-								Xml.Append("' id='");
-								Xml.Append(Request.SeqNr.ToString());
-								Xml.Append("'><error type='wait'><recipient-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/>");
-								Xml.Append("<text xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'>Timeout.</text></error></iq>");
-
-								XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
-
-								if (!(Request.IqCallback is null))
-								{
-									IqResultEventArgs e = new IqResultEventArgs(Doc.DocumentElement, Request.SeqNr.ToString(), string.Empty, Request.To, false,
-										Request.State);
-
-									await Request.IqCallback.Raise(this, e);
-								}
-
-								if (!(Request.PresenceCallback is null))
-								{
-									PresenceEventArgs e = new PresenceEventArgs(this, Doc.DocumentElement);
-									await Request.PresenceCallback.Raise(this, e);
-								}
-							}
+								await this.ReportRequestFailed(Request, "wait", "recipient-unavailable", "Timeout.");
 						}
 						catch (Exception ex)
 						{

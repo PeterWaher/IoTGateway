@@ -160,7 +160,7 @@ namespace Waher.Networking.XMPP.Control
 		internal static Task ParameterNotFound(string Name, IqEventArgs e)
 		{
 			return e.IqError("<error type='modify'><item-not-found xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-				e.Query.NamespaceURI + "\" n=\"" + Name + "\">Parameter not found.</paramError></error>");
+				e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Parameter not found.</paramError></error>");
 		}
 
 		internal static Task NotFound(IqEventArgs e)
@@ -171,19 +171,19 @@ namespace Waher.Networking.XMPP.Control
 		internal static Task ParameterWrongType(string Name, IqEventArgs e)
 		{
 			return e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-				e.Query.NamespaceURI + "\" n=\"" + Name + "\">Invalid parameter type.</paramError></error>");
+				e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Invalid parameter type.</paramError></error>");
 		}
 
 		internal static Task ParameterSyntaxError(string Name, IqEventArgs e)
 		{
 			return e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-				e.Query.NamespaceURI + "\" n=\"" + Name + "\">Syntax error.</paramError></error>");
+				e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Syntax error.</paramError></error>");
 		}
 
 		internal static Task ParameterValueInvalid(string Name, IqEventArgs e)
 		{
 			return e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-				e.Query.NamespaceURI + "\" n=\"" + Name + "\">Value not valid.</paramError></error>");
+				e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Value not valid.</paramError></error>");
 		}
 
 		internal static Task ParameterBadRequest(IqEventArgs e)
@@ -418,14 +418,14 @@ namespace Waher.Networking.XMPP.Control
 								if (T is null)
 								{
 									await e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-										e.Query.NamespaceURI + "\" n=\"" + Name + "\">Type not found.</paramError></error>");
+										e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Type not found.</paramError></error>");
 									return;
 								}
 
 								if (!T.IsEnum)
 								{
 									await e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-										e.Query.NamespaceURI + "\" n=\"" + Name + "\">Type is not an enumeration.</paramError></error>");
+										e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Type is not an enumeration.</paramError></error>");
 									return;
 								}
 
@@ -438,7 +438,7 @@ namespace Waher.Networking.XMPP.Control
 								catch (Exception)
 								{
 									await e.IqError("<error type='modify'><bad-request xmlns=\"urn:ietf:params:xml:ns:xmpp-stanzas\"/><paramError xmlns=\"" +
-										e.Query.NamespaceURI + "\" n=\"" + Name + "\">Value not valid element of enumeration.</paramError></error>");
+										e.Query.NamespaceURI + "\" n=\"" + XML.Encode(Name) + "\">Value not valid element of enumeration.</paramError></error>");
 									return;
 								}
 

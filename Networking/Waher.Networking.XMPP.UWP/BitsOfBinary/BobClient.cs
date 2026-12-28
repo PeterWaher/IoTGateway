@@ -175,7 +175,7 @@ namespace Waher.Networking.XMPP.BitsOfBinary
 			Xml.Append("<data xmlns='");
 			Xml.Append(Namespace);
 			Xml.Append("' cid='");
-			Xml.Append(ContentId);
+			Xml.Append(XML.Encode(ContentId));
 			Xml.Append("'/>");
 
 			return this.client.SendIqGet(To, Xml.ToString(), async (Sender, e) =>

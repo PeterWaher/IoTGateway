@@ -2,6 +2,7 @@
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
+using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Events;
 using Waher.Things;
@@ -104,7 +105,7 @@ namespace Waher.Networking.XMPP.Sensor
 				Xml.Append("<unsubscribe xmlns='");
 				Xml.Append(SensorClient.NamespaceSensorEventsCurrent);
 				Xml.Append("' id='");
-				Xml.Append(this.Id);
+				Xml.Append(XML.Encode(this.Id));
 				Xml.Append("'/>");
 
 				await this.sensorClient.Client.SendIqSet(this.RemoteJID, Xml.ToString(), this.UnsubscribeResponse, null);

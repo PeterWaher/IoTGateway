@@ -347,19 +347,19 @@ namespace Waher.Networking.XMPP.Sensor
 			if (!string.IsNullOrEmpty(ServiceToken))
 			{
 				Xml.Append("' st='");
-				Xml.Append(ServiceToken);
+				Xml.Append(XML.Encode(ServiceToken));
 			}
 
 			if (!string.IsNullOrEmpty(DeviceToken))
 			{
 				Xml.Append("' dt='");
-				Xml.Append(DeviceToken);
+				Xml.Append(XML.Encode(DeviceToken));
 			}
 
 			if (!string.IsNullOrEmpty(UserToken))
 			{
 				Xml.Append("' ut='");
-				Xml.Append(UserToken);
+				Xml.Append(XML.Encode(UserToken));
 			}
 
 			Xml.Append("'>");
@@ -1243,19 +1243,19 @@ namespace Waher.Networking.XMPP.Sensor
 			if (!string.IsNullOrEmpty(ServiceToken))
 			{
 				Xml.Append("' st='");
-				Xml.Append(ServiceToken);
+				Xml.Append(XML.Encode(ServiceToken));
 			}
 
 			if (!string.IsNullOrEmpty(DeviceToken))
 			{
 				Xml.Append("' dt='");
-				Xml.Append(DeviceToken);
+				Xml.Append(XML.Encode(DeviceToken));
 			}
 
 			if (!string.IsNullOrEmpty(UserToken))
 			{
 				Xml.Append("' ut='");
-				Xml.Append(UserToken);
+				Xml.Append(XML.Encode(UserToken));
 			}
 
 			if (ImmediateReadout)

@@ -547,7 +547,7 @@ namespace Waher.Networking.XMPP.Sensor
 			Xml.Append("<resp xmlns='");
 			Xml.Append(SensorClient.NamespaceSensorDataCurrent);
 			Xml.Append("' id='");
-			Xml.Append(this.Id);
+			Xml.Append(XML.Encode(this.Id));
 
 			if (!Done)
 			{
@@ -636,7 +636,7 @@ namespace Waher.Networking.XMPP.Sensor
 			Xml.Append("<started xmlns='");
 			Xml.Append(SensorClient.NamespaceSensorDataCurrent);
 			Xml.Append("' id='");
-			Xml.Append(this.Id);
+			Xml.Append(XML.Encode(this.Id));
 			Xml.Append("'/>");
 
 			return this.sensorServer.Client.SendMessage(MessageType.Normal, this.RemoteJID, Xml.ToString(), string.Empty, string.Empty,

@@ -216,7 +216,7 @@ namespace Waher.Networking.XMPP.Test
 			}
 		}
 
-		private class TestTransport : ITextTransportLayer
+		internal class TestTransport : ITextTransportLayer
 		{
 			public event TextEventHandler OnTextSent;
 			public event TextEventHandler OnTextReceived;

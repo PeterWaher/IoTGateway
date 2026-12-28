@@ -319,7 +319,7 @@ namespace Waher.Networking.XMPP.Abuse
                 Xml.Append("<block xmlns='");
                 Xml.Append(NamespaceBlocking);
                 Xml.Append("'><item jid='");
-                Xml.Append(JID);
+                Xml.Append(XML.Encode(JID));
 
                 if (!this.supportsReporting)
                     Xml.Append("'/></block>");

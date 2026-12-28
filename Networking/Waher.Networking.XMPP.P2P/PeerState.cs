@@ -168,6 +168,9 @@ namespace Waher.Networking.XMPP.P2P
 		{
 			bool Result = true;
 
+			// Earlier versions pass on characters that are not permitted in XML as they are. The connection would be closed, as they cannot be read.
+			s = s.Replace('\ufffe', '\ufffd').Replace('\uffff', '\ufffd');
+
 			foreach (char ch in s)
 			{
 				switch (this.inputState)
@@ -681,7 +684,7 @@ namespace Waher.Networking.XMPP.P2P
 				this.state = XmppState.Authenticating;
 
 				string Header = "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='" +
-					this.parentFullJid + "' to='" + this.remoteFullJid + "' version='1.0'>";
+					XML.Encode(this.parentFullJid) + "' to='" + XML.Encode(this.remoteFullJid) + "' version='1.0'>";
 
 				string Error;
 

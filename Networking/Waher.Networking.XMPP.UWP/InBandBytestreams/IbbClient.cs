@@ -118,7 +118,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			Xml.Append("' block-size='");
 			Xml.Append(BlockSize.ToString());
 			Xml.Append("' sid='");
-			Xml.Append(StreamId);
+			Xml.Append(XML.Encode(StreamId));
 			Xml.Append("' stanza='iq'/>");
 
 			await this.client.SendIqSet(To, Xml.ToString(), async (Sender, e) =>
@@ -338,7 +338,7 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				Xml.Append("<close xmlns='");
 				Xml.Append(Namespace);
 				Xml.Append("' sid='");
-				Xml.Append(StreamId);
+				Xml.Append(XML.Encode(StreamId));
 				Xml.Append("'/>");
 
 				await this.client.SendIqSet(From, Xml.ToString(), null, null);

@@ -270,11 +270,11 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 			Xml.Append("<query xmlns=\"");
 			Xml.Append(Namespace);
 			Xml.Append("\" sid=\"");
-			Xml.Append(StreamId);
+			Xml.Append(XML.Encode(StreamId));
 			Xml.Append("\"><streamhost host=\"");
-			Xml.Append(this.host);
+			Xml.Append(XML.Encode(this.host));
 			Xml.Append("\" jid=\"");
-			Xml.Append(this.jid);
+			Xml.Append(XML.Encode(this.jid));
 			Xml.Append("\" port=\"");
 			Xml.Append(this.port.ToString());
 			Xml.Append("\"/></query>");
@@ -319,9 +319,9 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 						Xml.Append("<query xmlns=\"");
 						Xml.Append(Namespace);
 						Xml.Append("\" sid=\"");
-						Xml.Append(this.streamId);
+						Xml.Append(XML.Encode(this.streamId));
 						Xml.Append("\"><activate>");
-						Xml.Append(this.destinationJid);
+						Xml.Append(XML.Encode(this.destinationJid));
 						Xml.Append("</activate></query>");
 
 						if (!(this.proxy.e2e is null))
@@ -508,9 +508,9 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 					Xml.Append("<query xmlns=\"");
 					Xml.Append(Namespace);
 					Xml.Append("\" sid=\"");
-					Xml.Append(State.streamId);
+					Xml.Append(XML.Encode(State.streamId));
 					Xml.Append("\"><streamhost-used jid=\"");
-					Xml.Append(Client.Host);
+					Xml.Append(XML.Encode(Client.Host));
 					Xml.Append("\"/></query>");
 
 					await State.eventargs.IqResult(Xml.ToString());

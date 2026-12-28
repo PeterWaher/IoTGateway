@@ -138,8 +138,10 @@ namespace Waher.Networking.XMPP.Contracts
 		private static readonly string ContractKeySettings = typeof(ContractsClient).Namespace + ".Contracts.";
 
 		private const int CacheSchemaDays = 7;
+		private const int RememberPeerReviewDays = 365;
 
-
+		private readonly HashSet<string> otherComponents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		private readonly Dictionary<string, PeerReviewState> peerReviews = new Dictionary<string, PeerReviewState>();
 		private readonly PublicKeyRecords publicKeys = new PublicKeyRecords();
 		private readonly Dictionary<string, KeyEventArgs> matchingKeys = new Dictionary<string, KeyEventArgs>();
 		private readonly Cache<string, KeyValuePair<byte[], bool>> contentPerPid = new Cache<string, KeyValuePair<byte[], bool>>(int.MaxValue, TimeSpan.FromDays(1), TimeSpan.FromDays(1));
@@ -390,6 +392,40 @@ namespace Waher.Networking.XMPP.Contracts
 		/// Component address.
 		/// </summary>
 		public string ComponentAddress => this.componentAddress;
+
+		/// <summary>
+		/// Remembers that the client asks a component to process an identity application, so that the messages the
+		/// component sends about it later are accepted.
+		/// </summary>
+		/// <param name="ComponentAddress">Address of the component the client asks.</param>
+		private void AcceptMessagesFrom(string ComponentAddress)
+		{
+			if (!string.IsNullOrEmpty(ComponentAddress) &&
+				!string.Equals(ComponentAddress, this.componentAddress, StringComparison.OrdinalIgnoreCase))
+			{
+				lock (this.otherComponents)
+				{
+					this.otherComponents.Add(ComponentAddress);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Checks that a message comes from the legal component, or from another component the client itself has asked to
+		/// process an identity application. Anyone who knows the address of the client can send it messages.
+		/// </summary>
+		/// <param name="From">Sender of the message.</param>
+		/// <returns>If the message comes from a component the client uses for its identity applications.</returns>
+		private bool IsFromComponent(string From)
+		{
+			if (string.Equals(From, this.componentAddress, StringComparison.OrdinalIgnoreCase))
+				return true;
+
+			lock (this.otherComponents)
+			{
+				return this.otherComponents.Contains(From);
+			}
+		}
 
 		#endregion
 
@@ -2056,6 +2092,7 @@ namespace Waher.Networking.XMPP.Contracts
 			EventHandlerAsync<LegalIdentityEventArgs> Callback, object State)
 		{
 			this.AssertAllowed();
+			this.AcceptMessagesFrom(Address);
 
 			// Avoid signing inside an anonymous callback, as it may cause the
 			// callstack checks to fail.
@@ -2292,6 +2329,7 @@ namespace Waher.Networking.XMPP.Contracts
 		public Task ReadyForApproval(string Address, string LegalIdentityId, EventHandlerAsync<IqResultEventArgs> Callback, object State)
 		{
 			this.AssertAllowed();
+			this.AcceptMessagesFrom(Address);
 
 			StringBuilder Xml = new StringBuilder();
 
@@ -2346,6 +2384,12 @@ namespace Waher.Networking.XMPP.Contracts
 
 		private async Task IdentityReviewEventHandler(object Sender, MessageEventArgs e)
 		{
+			if (!this.IsFromComponent(e.From))
+			{
+				this.client.Warning("Identity review discarded: Sender is not the legal component: " + e.From + ".");
+				return;
+			}
+
 			string LegalId = XML.Attribute(e.Content, "id");
 			IdentityReviewEventArgs e2 = new IdentityReviewEventArgs(e, LegalId);
 			ParseValidationDetails(e.Content, e2);
@@ -2517,6 +2561,15 @@ namespace Waher.Networking.XMPP.Contracts
 		private async Task ClientMessageEventHandler(object Sender, MessageEventArgs e)
 		{
 			string LegalId = XML.Attribute(e.Content, "id");
+
+			if (!this.IsFromComponent(e.From) &&
+				!await this.IsFromReviewer(e.From, (Review) => Review.ApplicationId == LegalId))
+			{
+				this.client.Warning("Client message discarded: Sender is not the legal component, nor asked to review the application: " +
+					e.From + ".");
+				return;
+			}
+
 			string Code = XML.Attribute(e.Content, "code");
 			ValidationErrorType Type = XML.Attribute(e.Content, "type", ValidationErrorType.Client);
 			ClientMessageEventArgs e2 = new ClientMessageEventArgs(e, LegalId, Code, Type);
@@ -2526,7 +2579,8 @@ namespace Waher.Networking.XMPP.Contracts
 		}
 
 		/// <summary>
-		/// Event raised when a Client Message has been received.
+		/// Event raised when a Client Message has been received, either from the legal component, or from someone
+		/// the client has asked to review the application.
 		/// </summary>
 		public event EventHandlerAsync<ClientMessageEventArgs> ClientMessage;
 
@@ -7942,8 +7996,15 @@ namespace Waher.Networking.XMPP.Contracts
 				Properties, Attachments);
 		}
 
-		private async Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId,
+		private Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId,
 			string Purpose, bool PeerReview, string ContextXml, string[] Properties, string[] Attachments)
+		{
+			return this.PetitionSignatureAsync(Address, LegalId, Content, PetitionId, Purpose, PeerReview, null, ContextXml,
+				Properties, Attachments);
+		}
+
+		private async Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId,
+			string Purpose, bool PeerReview, string ApplicationId, string ContextXml, string[] Properties, string[] Attachments)
 		{
 			if (this.contentPerPid.TryGetValue(PetitionId, out KeyValuePair<byte[], bool> Rec))
 			{
@@ -7989,6 +8050,12 @@ namespace Waher.Networking.XMPP.Contracts
 				Xml.Append(ContextXml);
 
 			Xml.Append("</petitionSignature>");
+
+			// Must be done after signing, as it may otherwise cause the callstack checks to fail,
+			// and before sending the petition, as the reviewer may send messages immediately.
+
+			if (PeerReview)
+				await this.RememberPeerReview(PetitionId, LegalId, ApplicationId);
 
 			await this.client.IqSetAsync(Address, Xml.ToString());
 		}
@@ -8376,7 +8443,71 @@ namespace Waher.Networking.XMPP.Contracts
 			Identity.Serialize(Xml, true, true, true, true, true, true, true);
 			byte[] Content = Encoding.UTF8.GetBytes(Xml.ToString());
 
-			return this.PetitionSignatureAsync(Address, LegalId, Content, PetitionId, Purpose, true, null, null, null);
+			return this.PetitionSignatureAsync(Address, LegalId, Content, PetitionId, Purpose, true, Identity.Id, null, null, null);
+		}
+
+		/// <summary>
+		/// Remembers a peer review requested by the client, so that messages from the reviewer can be recognized, also
+		/// after the client has been restarted.
+		/// </summary>
+		/// <param name="PetitionId">Petition ID.</param>
+		/// <param name="ReviewerId">Legal ID of the reviewer.</param>
+		/// <param name="ApplicationId">Legal ID of the application to review.</param>
+		private async Task RememberPeerReview(string PetitionId, string ReviewerId, string ApplicationId)
+		{
+			PeerReviewState Review = new PeerReviewState()
+			{
+				BareJid = this.client.BareJID,
+				PetitionId = PetitionId,
+				ReviewerId = ReviewerId,
+				ApplicationId = ApplicationId,
+				Timestamp = DateTime.UtcNow
+			};
+
+			lock (this.peerReviews)
+			{
+				this.peerReviews[PetitionId] = Review;
+			}
+
+			await Database.FindDelete<PeerReviewState>(new FilterAnd(
+				new FilterFieldEqualTo("BareJid", Review.BareJid),
+				new FilterFieldEqualTo("PetitionId", PetitionId)));
+
+			await Database.FindDelete<PeerReviewState>(new FilterAnd(
+				new FilterFieldEqualTo("BareJid", Review.BareJid),
+				new FilterFieldLesserThan("Timestamp", Review.Timestamp.AddDays(-RememberPeerReviewDays))));
+
+			await Database.Insert(Review);
+		}
+
+		/// <summary>
+		/// Checks that a message comes from someone the client has asked to review an identity application.
+		/// </summary>
+		/// <param name="From">Sender of the message.</param>
+		/// <param name="IsAbout">Checks if the message is about a peer review.</param>
+		/// <returns>If the client has asked the sender to perform the peer review the message is about.</returns>
+		private async Task<bool> IsFromReviewer(string From, Predicate<PeerReviewState> IsAbout)
+		{
+			// Reviews requested since the client was started are not loaded from the database, as the message could then be
+			// processed after the response that follows it.
+
+			lock (this.peerReviews)
+			{
+				foreach (PeerReviewState Review in this.peerReviews.Values)
+				{
+					if (IsAbout(Review) && Review.IsOnReviewerServer(From))
+						return true;
+				}
+			}
+
+			foreach (PeerReviewState Review in await Database.Find<PeerReviewState>(
+				new FilterFieldEqualTo("BareJid", this.client.BareJID)))
+			{
+				if (IsAbout(Review) && Review.IsOnReviewerServer(From))
+					return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>
@@ -9926,18 +10057,26 @@ namespace Waher.Networking.XMPP.Contracts
 
 		#region Petition Client URL event
 
-		private Task PetitionClientUrlEventHandler(object Sender, MessageEventArgs e)
+		private async Task PetitionClientUrlEventHandler(object Sender, MessageEventArgs e)
 		{
 			string PetitionId = XML.Attribute(e.Content, "pid");
 			string Url = XML.Attribute(e.Content, "url");
 
-			return this.PetitionClientUrlReceived.Raise(this, new PetitionClientUrlEventArgs(e, PetitionId, Url));
+			if (!await this.IsFromReviewer(e.From, (Review) => Review.PetitionId == PetitionId))
+			{
+				this.client.Warning("Client URL discarded: Sender has not been asked for a peer review with petition ID " + PetitionId +
+					": " + e.From + ".");
+				return;
+			}
+
+			await this.PetitionClientUrlReceived.Raise(this, new PetitionClientUrlEventArgs(e, PetitionId, Url));
 		}
 
 		/// <summary>
 		/// Event raised when a Client URL has been sent to the client as part of a
 		/// petition process. Such an URL must be opened by the client to complete 
-		/// the petition.
+		/// the petition. The event is only raised if the client itself has petitioned the
+		/// sender for a peer review, using the same petition ID.
 		/// </summary>
 		public event EventHandlerAsync<PetitionClientUrlEventArgs> PetitionClientUrlReceived;
 

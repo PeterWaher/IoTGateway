@@ -116,6 +116,77 @@
 								background-color:red;
 								color:yellow;
 							}
+
+							/* The colors show the state of each file, and are therefore also printed. Green and
+							   red are darker than on the screen, to make the text easier to read on paper. */
+
+							wbr
+							{
+								display: none; /* Headings are only broken on paper */
+							}
+
+							@page
+							{
+								size: landscape;
+							}
+
+							@media print
+							{
+								h1
+								{
+									break-after: avoid;
+								}
+
+								table
+								{
+									box-shadow: none;
+									font-size: 7.5pt;
+									-webkit-print-color-adjust: exact;
+									print-color-adjust: exact;
+								}
+
+								tr
+								{
+									break-inside: avoid;
+								}
+
+								th
+								{
+									background-color: #2E7D32;
+								}
+
+								th, td
+								{
+									padding: 0.2em 0.35em;
+								}
+
+								/* Long headings, file names and averages are broken, to make room for all columns. */
+
+								wbr
+								{
+									display: inline;
+								}
+
+								th:first-child
+								{
+									width: 16em;
+								}
+
+								th:nth-child(n+12):nth-child(-n+15)
+								{
+									width: 5em;
+								}
+
+								td:first-child, td:nth-child(n+12):nth-child(-n+15)
+								{
+									overflow-wrap: anywhere;
+								}
+
+								.Error
+								{
+									background-color: #D80000;
+								}
+							}
 						]]>
 					</xsl:text>
 				</style>
@@ -140,17 +211,17 @@
                 <th class="Right">Used</th>
                 <th class="Right">Unused</th>
                 <th class="Right">Usage (%)</th>
-                <th class="Right">Avg(Bytes/Block)</th>
+                <th class="Right">Avg(<wbr/>Bytes/<wbr/>Block)</th>
                 <th class="Right">Avg(Obj size)</th>
-                <th class="Right">Avg(Obj/Block)</th>
-                <th class="Right">Max(Bytes/Block)</th>
+                <th class="Right">Avg(<wbr/>Obj/<wbr/>Block)</th>
+                <th class="Right">Max(<wbr/>Bytes/<wbr/>Block)</th>
                 <th class="Right">Max(Obj size)</th>
-                <th class="Right">Max(Obj/Block)</th>
-                <th class="Right">Max(Depth)</th>
-                <th class="Right">Min(Bytes/Block)</th>
+                <th class="Right">Max(<wbr/>Obj/<wbr/>Block)</th>
+                <th class="Right">Max(<wbr/>Depth)</th>
+                <th class="Right">Min(<wbr/>Bytes/<wbr/>Block)</th>
                 <th class="Right">Min(Obj size)</th>
-                <th class="Right">Min(Obj/Block)</th>
-                <th class="Right">Min(Depth)</th>
+                <th class="Right">Min(<wbr/>Obj/<wbr/>Block)</th>
+                <th class="Right">Min(<wbr/>Depth)</th>
               </tr>
             </thead>
             <tbody>

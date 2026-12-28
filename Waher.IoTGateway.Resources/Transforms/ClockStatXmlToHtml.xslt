@@ -116,6 +116,52 @@
 								background-color:red;
 								color:yellow;
 							}
+
+							/* The background of the headings is also printed. It is darker than on the screen,
+							   to make the text easier to read on paper. */
+
+							@page
+							{
+								size: landscape;
+							}
+
+							@media print
+							{
+								table
+								{
+									box-shadow: none;
+									font-size: 7.5pt;
+									-webkit-print-color-adjust: exact;
+									print-color-adjust: exact;
+								}
+
+								tr
+								{
+									break-inside: avoid;
+								}
+
+								th
+								{
+									background-color: #2E7D32;
+								}
+
+								th, td
+								{
+									padding: 0.2em 0.35em;
+								}
+
+								/* Long numbers are broken, to make room for all columns. */
+
+								td:first-child
+								{
+									white-space: nowrap;
+								}
+
+								td.Right
+								{
+									overflow-wrap: anywhere;
+								}
+							}
 						]]>
 					</xsl:text>
 				</style>

@@ -6,9 +6,11 @@ using Waher.Content.Emoji.Emoji1;
 using Waher.Content.Images;
 using Waher.Content.Markdown.Contracts;
 using Waher.Content.Markdown.Latex;
+using Waher.Content.Markdown.Web;
 using Waher.Content.Markdown.Wpf;
 using Waher.Content.Markdown.Xamarin;
 using Waher.Content.Markdown.Xml;
+using Waher.Networking.HTTP;
 using Waher.Persistence;
 using Waher.Persistence.Files;
 using Waher.Persistence.Serialization;
@@ -32,6 +34,8 @@ namespace Waher.Content.Markdown.Test
 				typeof(Expression).Assembly,
 				typeof(Graph).Assembly,
 				typeof(MarkdownDocument).Assembly,
+				typeof(MarkdownToHtmlConverter).Assembly,
+				typeof(HttpServer).Assembly,
 				typeof(CommonTypes).Assembly,
 				typeof(Database).Assembly,
 				typeof(FilesProvider).Assembly,

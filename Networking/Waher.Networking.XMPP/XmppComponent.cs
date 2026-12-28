@@ -1271,9 +1271,13 @@ namespace Waher.Networking.XMPP
 
 									if (uint.TryParse(Id, out SeqNr))
 									{
+										bool FromServer = this.IsServer(From);
+										bool Ignored = false;
+
 										lock (this.synchObject)
 										{
-											if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out Rec))
+											if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out Rec) &&
+												Rec.IsIqResponse(From, FromServer))
 											{
 												Callback = Rec.IqCallback;
 												State = Rec.State;
@@ -1285,7 +1289,14 @@ namespace Waher.Networking.XMPP
 											{
 												Callback = null;
 												State = null;
+												Ignored = !(Rec is null);
 											}
+										}
+
+										if (Ignored)
+										{
+											this.Warning("Response ignored. The request was not sent to " + From + ".");
+											break;
 										}
 
 										await Callback.Raise(this, new IqResultEventArgs(E, Id, To, From, Ok, State));
@@ -1427,41 +1438,27 @@ namespace Waher.Networking.XMPP
 		{
 			try
 			{
-				EventHandlerAsync<PresenceEventArgs> Callback;
-				object State;
-				string Id = e.Id;
+				EventHandlerAsync<PresenceEventArgs> Callback = null;
+				PendingRequest Request = null;
 				string FromBareJid = e.FromBareJID;
 
-				if (uint.TryParse(Id, out uint SeqNr) ||
-					((e.Type == PresenceType.Error || e.From.Contains("/")) && this.pendingPresenceRequests.TryGetValue(FromBareJid, out SeqNr)))
+				if (uint.TryParse(e.Id, out uint SeqNr))
+					Request = this.RemovePresenceRequest(SeqNr, FromBareJid);
+
+				if (Request is null &&
+					(e.Type == PresenceType.Error || e.From.Contains("/")) &&
+					this.pendingPresenceRequests.TryGetValue(FromBareJid, out SeqNr))
 				{
-					lock (this.synchObject)
-					{
-						if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec))
-						{
-							Callback = Rec.PresenceCallback;
-							State = Rec.State;
-
-							this.pendingRequestsBySeqNr.Remove(SeqNr);
-							this.pendingRequestsByTimeout.Remove(Rec.Timeout);
-						}
-						else
-						{
-							Callback = null;
-							State = null;
-						}
-					}
-
-					if (string.IsNullOrEmpty(Id))
-						this.pendingPresenceRequests.Remove(FromBareJid);
-					else
-					{
-						if (this.pendingPresenceRequests.TryGetValue(FromBareJid, out uint SeqNr2) && SeqNr == SeqNr2)
-							this.pendingPresenceRequests.Remove(FromBareJid);
-					}
+					Request = this.RemovePresenceRequest(SeqNr, FromBareJid);
 				}
-				else
-					Callback = null;
+
+				if (!(Request is null))
+				{
+					this.pendingPresenceRequests.Remove(new KeyValuePair<string, uint>(FromBareJid, SeqNr));
+
+					Callback = Request.PresenceCallback;
+					e.State = Request.State;
+				}
 
 				if (Callback is null)
 				{
@@ -1519,6 +1516,46 @@ namespace Waher.Networking.XMPP
 					// Ignore
 				}
 			}
+		}
+
+		/// <summary>
+		/// Removes a pending presence request, if a presence stanza can be the response to it.
+		/// </summary>
+		/// <param name="SeqNr">Sequence number of the request.</param>
+		/// <param name="FromBareJid">Bare address of the sender of the presence stanza.</param>
+		/// <returns>The request, or null if there is no such request.</returns>
+		private PendingRequest RemovePresenceRequest(uint SeqNr, string FromBareJid)
+		{
+			lock (this.synchObject)
+			{
+				if (!this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Request) || !Request.IsPresenceResponse(FromBareJid))
+					return null;
+
+				this.pendingRequestsBySeqNr.Remove(SeqNr);
+				this.pendingRequestsByTimeout.Remove(Request.Timeout);
+
+				return Request;
+			}
+		}
+
+		/// <summary>
+		/// Checks if a stanza comes from the server the component is connected to. The component is not told the domain of the server, but it is
+		/// normally a parent of the domain of the component, or of the host. When the server passes on a stanza from somebody else, it adds the
+		/// address of the sender.
+		/// </summary>
+		/// <param name="From">Address of the sender of the stanza.</param>
+		/// <returns>If the stanza comes from the server.</returns>
+		private bool IsServer(string From)
+		{
+			return string.IsNullOrEmpty(From) ||
+				IsSameOrParentDomain(From, this.componentSubDomain) ||
+				IsSameOrParentDomain(From, this.host);
+		}
+
+		private static bool IsSameOrParentDomain(string Domain, string SubDomain)
+		{
+			return string.Equals(Domain, SubDomain, StringComparison.OrdinalIgnoreCase) ||
+				SubDomain.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase);
 		}
 
 		private async void ProcessIq(Dictionary<string, EventHandlerAsync<IqEventArgs>> Handlers, IqEventArgs e)

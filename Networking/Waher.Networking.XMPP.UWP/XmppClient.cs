@@ -2394,9 +2394,13 @@ namespace Waher.Networking.XMPP
 
 									if (uint.TryParse(Id, out uint SeqNr))
 									{
+										bool FromServer = this.IsServer(From);
+										bool Ignored = false;
+
 										lock (this.synchObject)
 										{
-											if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec))
+											if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec) &&
+												Rec.IsIqResponse(From, FromServer))
 											{
 												Callback = Rec.IqCallback;
 												State = Rec.State;
@@ -2408,7 +2412,14 @@ namespace Waher.Networking.XMPP
 											{
 												Callback = null;
 												State = null;
+												Ignored = !(Rec is null);
 											}
+										}
+
+										if (Ignored)
+										{
+											this.Warning("Response ignored. The request was not sent to " + From + ".");
+											break;
 										}
 
 										// Requests can be received, and responded to, as soon as the resource has been bound, before the
@@ -2676,6 +2687,29 @@ namespace Waher.Networking.XMPP
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Checks if a stanza comes from the server the client is connected to. The server can respond from its own domain, or from the account
+		/// of the client. When it passes on a stanza from somebody else, it adds the address of the sender.
+		/// </summary>
+		/// <param name="From">Address of the sender of the stanza.</param>
+		/// <returns>If the stanza comes from the server.</returns>
+		private bool IsServer(string From)
+		{
+			// Clients created on a transport layer have no domain. They are connected directly to the recipient of their requests, which does not
+			// pass on stanzas from somebody else.
+
+			if (this.domain is null || string.IsNullOrEmpty(From) || string.Equals(From, this.domain, StringComparison.OrdinalIgnoreCase))
+				return true;
+
+			// The full address is not known until the resource has been bound, and the server can already have responded from it.
+
+			string FromBareJid = GetBareJID(From);
+
+			return string.Equals(FromBareJid, this.bareJid, StringComparison.OrdinalIgnoreCase) ||
+				(!string.IsNullOrEmpty(this.fullJid) &&
+				string.Equals(FromBareJid, GetBareJID(this.fullJid), StringComparison.OrdinalIgnoreCase));
 		}
 
 		private async Task<bool> ValidateSender(XmlElement Stanza, string From, string FromBareJid, IqEventArgs IqStanza, MessageEventArgs MessageStanza)
@@ -2980,14 +3014,8 @@ namespace Waher.Networking.XMPP
 				{
 					lock (this.synchObject)
 					{
-						// Others choose the identities of their presence stanzas themselves. The response to a request comes from where the
-						// request was sent.
-
 						if (this.pendingRequestsBySeqNr.TryGetValue(SeqNr, out PendingRequest Rec) &&
-							!(Rec.PresenceCallback is null) &&
-							(string.IsNullOrEmpty(Rec.To) ||
-							string.IsNullOrEmpty(e.FromBareJID) ||
-							string.Equals(e.FromBareJID, GetBareJID(Rec.To), StringComparison.OrdinalIgnoreCase)))
+							Rec.IsPresenceResponse(e.FromBareJID))
 						{
 							Callback = Rec.PresenceCallback;
 							State = Rec.State;

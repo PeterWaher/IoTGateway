@@ -201,7 +201,7 @@ namespace Waher.Networking.XMPP.Test
 			await Stream.WriteAsync(Encoding.UTF8.GetBytes(Xml));
 		}
 
-		internal static async Task WaitFor(NetworkStream Stream, string Text)
+		internal static async Task<string> WaitFor(NetworkStream Stream, string Text)
 		{
 			StringBuilder sb = new();
 			byte[] Buffer = new byte[1024];
@@ -214,6 +214,8 @@ namespace Waher.Networking.XMPP.Test
 
 				sb.Append(Encoding.UTF8.GetString(Buffer, 0, Nr));
 			}
+
+			return sb.ToString();
 		}
 
 		internal class TestTransport : ITextTransportLayer

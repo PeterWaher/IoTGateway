@@ -137,7 +137,8 @@
 											<xsl:text>color:black;background-color:yellow</xsl:text>
 										</xsl:when>
 										<xsl:when test="@type='Error'">
-											<xsl:text>color:yellow;background-color:red</xsl:text>
+											<!-- Yellow text needs this red or a darker one, but darker ones look like exceptions. -->
+											<xsl:text>color:yellow;background-color:#E40000</xsl:text>
 										</xsl:when>
 										<xsl:when test="@type='Exception'">
 											<xsl:text>color:yellow;background-color:darkred</xsl:text>

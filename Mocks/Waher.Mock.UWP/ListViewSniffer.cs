@@ -14,6 +14,9 @@ namespace Waher.Mock
 	/// </summary>
 	public class ListViewSniffer : SnifferBase
 	{
+		// White text needs a darker red than Colors.Red, but not much darker, or errors look like exceptions.
+		private static readonly Color errorBackgroundColor = Color.FromArgb(255, 228, 0, 0);
+
 		private readonly ListView listView;
 		private int maxItems = 1000;
 
@@ -159,7 +162,7 @@ namespace Waher.Mock
 		/// <param name="Cancel">Cancellation token.</param>
 		public override Task Process(SnifferError Event, CancellationToken Cancel)
 		{
-			return this.Add(new SniffItem(Event.Timestamp, SniffItemType.Error, Event.Text, null, Colors.White, Colors.Red));
+			return this.Add(new SniffItem(Event.Timestamp, SniffItemType.Error, Event.Text, null, Colors.White, errorBackgroundColor));
 		}
 
 		/// <summary>

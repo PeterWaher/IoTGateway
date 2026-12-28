@@ -113,12 +113,12 @@
 				
 							.Error
 							{
-								background-color:red;
+								background-color:#E40000; /* Yellow text needs this red or a darker one */
 								color:yellow;
 							}
 
-							/* The colors show the state of each file, and are therefore also printed. Green and
-							   red are darker than on the screen, to make the text easier to read on paper. */
+							/* The colors show the state of each file, and are therefore also printed. The green color
+							   is darker than on the screen, to make the text easier to read on paper. */
 
 							wbr
 							{
@@ -180,11 +180,6 @@
 								td:first-child, td:nth-child(n+12):nth-child(-n+15)
 								{
 									overflow-wrap: anywhere;
-								}
-
-								.Error
-								{
-									background-color: #D80000;
 								}
 							}
 						]]>

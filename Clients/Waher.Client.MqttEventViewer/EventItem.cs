@@ -13,6 +13,9 @@ namespace Waher.Client.MqttEventViewer
 	/// </summary>
 	public class EventItem : INotifyPropertyChanged
 	{
+		// Yellow text needs this red or a darker one, but darker ones look like critical events.
+		private static readonly Brush errorBackground = CreateBrush(228, 0, 0);
+
 		private readonly Event e;
 		private readonly string message;
 		private readonly Brush foreground;
@@ -52,22 +55,22 @@ namespace Waher.Client.MqttEventViewer
 
 				case EventType.Error:
 					this.foreground = Brushes.Yellow;
-					this.background = Brushes.Red;
+					this.background = errorBackground;
 					break;
 
 				case EventType.Critical:
-					this.foreground = Brushes.Yellow;
-					this.background = Brushes.Crimson;
+					this.foreground = Brushes.White;
+					this.background = Brushes.DarkRed;
 					break;
 
 				case EventType.Alert:
-					this.foreground = Brushes.Yellow;
-					this.background = Brushes.DarkRed;
+					this.foreground = Brushes.White;
+					this.background = Brushes.Purple;
 					break;
 
 				case EventType.Emergency:
 					this.foreground = Brushes.White;
-					this.background = Brushes.Magenta;
+					this.background = Brushes.Black;
 					break;
 
 				default:
@@ -93,6 +96,13 @@ namespace Waher.Client.MqttEventViewer
 
 				this.message = sb.ToString();
 			}
+		}
+
+		private static SolidColorBrush CreateBrush(byte R, byte G, byte B)
+		{
+			SolidColorBrush Result = new(Color.FromRgb(R, G, B));
+			Result.Freeze();	// Items are created by the thread that receives the events.
+			return Result;
 		}
 
 		protected void Raise(EventHandler h)

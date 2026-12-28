@@ -246,7 +246,7 @@ namespace Waher.Client.WPF.Controls
 
 					case SniffItemType.Error:
 						ForegroundColor = Colors.Yellow;
-						BackgroundColor = Colors.Red;
+						BackgroundColor = ColorableItem.ErrorBackgroundColor;
 						IsData = false;
 						break;
 

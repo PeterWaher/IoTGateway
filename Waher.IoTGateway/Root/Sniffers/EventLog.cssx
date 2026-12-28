@@ -28,7 +28,7 @@
 
 .Error
 {
-	background-color:rgba(255,0,0,0.75);
+	background-color:rgb(228,0,0); /* Yellow text needs this red or a darker one, but darker ones look like critical events */
 	color:yellow;
     word-break: break-all;
 }
@@ -61,8 +61,7 @@ pre
 }
 
 /* The colors show the type of event, and are therefore also printed. They are marked as important,
-   because dark themes print everything in black, without backgrounds. The red color of errors is
-   darker than on the screen, to make the text easier to read on paper. */
+   because dark themes print everything in black, without backgrounds. */
 
 @media print
 {
@@ -98,7 +97,7 @@ pre
 
 	td.Error
 	{
-		background-color:rgb(216,0,0) !important;
+		background-color:rgb(228,0,0) !important;
 		color:yellow !important;
 	}
 

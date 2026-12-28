@@ -8,6 +8,11 @@ namespace Waher.Client.WPF.Model
 	/// </summary>
 	public abstract class ColorableItem : SelectableItem
 	{
+		/// <summary>
+		/// Background color of errors. Yellow text needs this red or a darker one, but darker ones look like exceptions.
+		/// </summary>
+		public static readonly Color ErrorBackgroundColor = Color.FromRgb(228, 0, 0);
+
 		private Color foregroundColor;
 		private Color backgroundColor;
 

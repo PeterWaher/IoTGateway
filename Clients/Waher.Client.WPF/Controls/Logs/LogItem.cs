@@ -111,7 +111,7 @@ namespace Waher.Client.WPF.Controls.Logs
 				case EventType.Informational: return Colors.White;
 				case EventType.Notice: return Colors.LightYellow;
 				case EventType.Warning: return Colors.Yellow;
-				case EventType.Error: return Colors.Red;
+				case EventType.Error: return ErrorBackgroundColor;
 				case EventType.Critical: return Colors.DarkRed;
 				case EventType.Alert: return Colors.Purple;
 				case EventType.Emergency: return Colors.Black;

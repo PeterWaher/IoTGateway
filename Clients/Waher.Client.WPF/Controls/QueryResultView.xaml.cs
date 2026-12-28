@@ -18,6 +18,7 @@ using System.Xml;
 using System.Xml.Schema;
 using System.Xml.Xsl;
 using Waher.Client.WPF.Controls.Report;
+using Waher.Client.WPF.Model;
 using Waher.Client.WPF.Model.Concentrator;
 using Waher.Content.Markdown;
 using Waher.Content.Markdown.Wpf;
@@ -232,7 +233,7 @@ namespace Waher.Client.WPF.Controls
 
 				case QueryEventType.Error:
 					FgColor = Brushes.Yellow;
-					BgColor = Brushes.Red;
+					BgColor = new SolidColorBrush(ColorableItem.ErrorBackgroundColor);
 					break;
 
 				case QueryEventType.Exception:

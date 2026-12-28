@@ -105,7 +105,7 @@
 				
 							.Error
 							{
-								background-color:red;
+								background-color:#E40000; /* Yellow text needs this red or a darker one, but darker ones look like critical events */
 								color:yellow;
 							}
 				
@@ -127,8 +127,8 @@
 								color:white;
 							}
 
-							/* The colors show the type of row, and are therefore also printed. Green and red
-							   are darker than on the screen, to make the text easier to read on paper. */
+							/* The colors show the type of row, and are therefore also printed. The green color
+							   is darker than on the screen, to make the text easier to read on paper. */
 
 							@media print
 							{
@@ -153,11 +153,6 @@
 								td:nth-child(n+4), td[colspan], .TagTable td
 								{
 									overflow-wrap: anywhere; /* Otherwise, wide tables lose columns on paper */
-								}
-
-								.Error
-								{
-									background-color:#D80000;
 								}
 							}
 						]]>

@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
+using Waher.Client.WPF.Model;
 using Waher.Networking.Sniffers;
 using Waher.Networking.Sniffers.Model;
 
@@ -99,7 +100,7 @@ namespace Waher.Client.WPF.Controls.Sniffers
 
 		public override Task Process(SnifferError Event, CancellationToken Cancel)
 		{
-			this.view.Add(new SniffItem(Event.Timestamp, SniffItemType.Error, Event.Text, null, Colors.White, Colors.Red));
+			this.view.Add(new SniffItem(Event.Timestamp, SniffItemType.Error, Event.Text, null, Colors.White, ColorableItem.ErrorBackgroundColor));
 			return Task.CompletedTask;
 		}
 

@@ -51,8 +51,9 @@
 									</xsl:attribute>
 								</xsl:when>
 								<xsl:when test="name()='Error'">
+									<!-- Yellow text needs this red or a darker one, but darker ones look like exceptions. -->
 									<xsl:attribute name="style">
-										<xsl:text>color:yellow;background-color:red</xsl:text>
+										<xsl:text>color:yellow;background-color:#E40000</xsl:text>
 									</xsl:attribute>
 								</xsl:when>
 								<xsl:when test="name()='Exception'">

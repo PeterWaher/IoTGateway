@@ -17,7 +17,7 @@ namespace Waher.Client.WPF.Controls.SensorData
 		/// </summary>
 		/// <param name="Error">Error message.</param>
 		public ErrorItem(ThingError Error)
-			: base(Colors.Yellow, Colors.Red)
+			: base(Colors.Yellow, ErrorBackgroundColor)
 		{
 			this.error = Error;
 		}

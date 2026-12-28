@@ -52,6 +52,7 @@ namespace Waher.Networking.XMPP.MUC
 		/// </summary>
 		public const string FormTypeRequest = "http://jabber.org/protocol/muc#request";
 
+		private readonly Dictionary<string, OccupantAddresses> addressesByRoom = new Dictionary<string, OccupantAddresses>(StringComparer.OrdinalIgnoreCase);
 		private readonly string componentAddress;
 
 		/// <summary>
@@ -72,6 +73,7 @@ namespace Waher.Networking.XMPP.MUC
 			this.client.RegisterMessageFormHandler(FormTypeRegister, this.RegistrationRequestHandler);
 
 			this.client.OnGroupChatMessage += this.Client_OnGroupChatMessage;
+			this.client.OnPresenceReceived += this.Client_OnPresenceReceived;
 		}
 
 		/// <inheritdoc/>
@@ -84,6 +86,7 @@ namespace Waher.Networking.XMPP.MUC
 			this.client.UnregisterMessageFormHandler(FormTypeRegister, this.RegistrationRequestHandler);
 
 			this.client.OnGroupChatMessage -= this.Client_OnGroupChatMessage;
+			this.client.OnPresenceReceived -= this.Client_OnPresenceReceived;
 
 			base.Dispose();
 		}
@@ -158,9 +161,7 @@ namespace Waher.Networking.XMPP.MUC
 						case "item":
 							Affiliation = ToAffiliation(XML.Attribute(E2, "affiliation"));
 							Role = ToRole(XML.Attribute(E2, "role"));
-
-							if (E2.HasAttribute("jid"))
-								FullJid = E2.Attributes["jid"].Value;
+							FullJid = XML.Attribute(E2, "jid");     // The room adds its own item last.
 
 							foreach (XmlNode N3 in E2.ChildNodes)
 							{
@@ -169,10 +170,6 @@ namespace Waher.Networking.XMPP.MUC
 
 								switch (E3.LocalName)
 								{
-									case "actor":
-										NickName = XML.Attribute(E3, "nick", NickName);
-										break;
-
 									case "reason":
 										Reason = E3.InnerText;
 										break;
@@ -272,6 +269,143 @@ namespace Waher.Networking.XMPP.MUC
 			return true;
 		}
 
+		#region Real addresses of occupants
+
+		// The addresses are updated when presence is received, not when the events for the presence are raised, since events can be processed in
+		// another order. The address found is therefore always the address the sender of a message had when it sent the message.
+
+		private Task Client_OnPresenceReceived(object Sender, PresenceEventArgs e)
+		{
+			return this.UpdateAddresses(e.FromBareJID, Addresses => Addresses.PresenceReceived(e));
+		}
+
+		private Task UpdateAddresses(string RoomJid, Action<OccupantAddresses> Update)
+		{
+			lock (this.addressesByRoom)
+			{
+				if (!this.addressesByRoom.TryGetValue(RoomJid, out OccupantAddresses Current))
+					return Task.CompletedTask;
+
+				bool Before = Current.ReentryRequired;
+
+				for (OccupantAddresses Addresses = Current; !(Addresses is null); Addresses = Addresses.Previous)
+					Update(Addresses);
+
+				if (Before || !Current.ReentryRequired)
+					return Task.CompletedTask;
+			}
+
+			if (TryParseOccupantJid(RoomJid, false, out string RoomId, out string Domain, out string _))
+				return this.ReentryRequired.Raise(this, new RoomEventArgs(RoomId, Domain));
+			else
+				return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Event raised when the client needs to enter a room again, to know the real addresses of its occupants. This happens if the
+		/// configuration of the room changes, for instance. Until the client has entered the room again, using the same nick-name, some, or
+		/// all, of the addresses are unknown. The client does not have to leave the room first.
+		/// </summary>
+		public event EventHandlerAsync<RoomEventArgs> ReentryRequired;
+
+		/// <summary>
+		/// Checks if the client needs to enter a room again, to know the real addresses of its occupants. See <see cref="ReentryRequired"/>.
+		/// </summary>
+		/// <param name="RoomId">Room ID.</param>
+		/// <param name="Domain">Domain of service hosting the room.</param>
+		/// <returns>If the client needs to enter the room again.</returns>
+		public bool IsReentryRequired(string RoomId, string Domain)
+		{
+			lock (this.addressesByRoom)
+			{
+				return this.addressesByRoom.TryGetValue(RoomId + "@" + Domain, out OccupantAddresses Addresses) && Addresses.ReentryRequired;
+			}
+		}
+
+		/// <summary>
+		/// Called when the client asks to enter a room. The room announces all occupants before it accepts a new one. Until it has done so, nothing
+		/// is known about them. If the client has been in the room before, others can have got the nick-names that were used then.
+		/// </summary>
+		/// <param name="RoomJid">JID of room.</param>
+		/// <param name="NickName">Nick-name the client wants to use in the room.</param>
+		/// <returns>Object that keeps track of the addresses.</returns>
+		private OccupantAddresses EnteringRoom(string RoomJid, string NickName)
+		{
+			lock (this.addressesByRoom)
+			{
+				if (!this.addressesByRoom.TryGetValue(RoomJid, out OccupantAddresses Current))
+					Current = null;
+
+				OccupantAddresses Result = new OccupantAddresses(NickName, Current);
+				this.addressesByRoom[RoomJid] = Result;
+
+				return Result;
+			}
+		}
+
+		/// <summary>
+		/// Called when the room has responded to a request to enter it, or if no response has been received.
+		/// </summary>
+		/// <param name="RoomJid">JID of room.</param>
+		/// <param name="Addresses">Object created when the client asked to enter the room.</param>
+		/// <param name="e">Response.</param>
+		private void EnteringRoomResponse(string RoomJid, OccupantAddresses Addresses, PresenceEventArgs e)
+		{
+			lock (this.addressesByRoom)
+			{
+				if (!this.addressesByRoom.TryGetValue(RoomJid, out OccupantAddresses Current) || Current != Addresses)
+					return;     // The client has left the room, or asked to enter it again.
+
+				if (e.Ok)
+					Addresses.Entered();
+				else if (e.ConnectionNr != 0 && !(Addresses.Previous is null))
+					this.addressesByRoom[RoomJid] = Addresses.Previous;     // The room does not accept a new entry, but might not have removed the client.
+			}
+		}
+
+		/// <summary>
+		/// Gets the real address of an occupant of a room.
+		/// </summary>
+		/// <param name="RoomId">Room ID.</param>
+		/// <param name="Domain">Domain of service hosting the room.</param>
+		/// <param name="NickName">Nick-name of the occupant.</param>
+		/// <returns>Real address, as announced by the room since the client entered it. If the occupant has several connections, it is a Bare JID.
+		/// If the address is not known, for instance because the room does not show it to the client, the empty string is returned.</returns>
+		public string GetRealJid(string RoomId, string Domain, string NickName)
+		{
+			lock (this.addressesByRoom)
+			{
+				if (this.addressesByRoom.TryGetValue(RoomId + "@" + Domain, out OccupantAddresses Addresses))
+					return Addresses.GetRealJid(NickName, this.client.ConnectionNr);
+				else
+					return string.Empty;
+			}
+		}
+
+		/// <summary>
+		/// Gets the real address of the occupant who sent a message.
+		/// </summary>
+		/// <param name="e">Message</param>
+		/// <param name="NickName">Nick-name of the occupant.</param>
+		/// <returns>See <see cref="RoomOccupantMessageEventArgs.RealJid"/>.</returns>
+		private string GetRealJid(MessageEventArgs e, string NickName)
+		{
+			if (!e.Ok || e.ConnectionNr == 0 || e.IsDelayed)
+				return string.Empty;
+
+			string[] OriginalSenders = e.GetOriginalSenders();
+
+			lock (this.addressesByRoom)
+			{
+				if (this.addressesByRoom.TryGetValue(e.FromBareJID, out OccupantAddresses Addresses))
+					return Addresses.GetRealJid(NickName, e.ConnectionNr, OriginalSenders);
+				else
+					return string.Empty;
+			}
+		}
+
+		#endregion
+
 		#region Enter Room
 
 		/// <summary>
@@ -314,9 +448,14 @@ namespace Waher.Networking.XMPP.MUC
 				Xml.Append("</password></x>");
 			}
 
-			return this.client.SendDirectedPresence(string.Empty, RoomId + "@" + Domain + "/" + NickName,
+			string RoomJid = RoomId + "@" + Domain;
+			OccupantAddresses Addresses = this.EnteringRoom(RoomJid, NickName);
+
+			return this.client.SendDirectedPresence(string.Empty, RoomJid + "/" + NickName,
 				Xml.ToString(), (Sender, e) =>
 				{
+					this.EnteringRoomResponse(RoomJid, Addresses, e);
+
 					if (!TryParseUserPresence(e, out UserPresenceEventArgs e2))
 					{
 						e2 = new UserPresenceEventArgs(e, RoomId, Domain, NickName,
@@ -378,6 +517,11 @@ namespace Waher.Networking.XMPP.MUC
 		public Task LeaveRoom(string RoomId, string Domain, string NickName,
 			EventHandlerAsync<UserPresenceEventArgs> Callback, object State)
 		{
+			lock (this.addressesByRoom)
+			{
+				this.addressesByRoom.Remove(RoomId + "@" + Domain);
+			}
+
 			return this.client.SendDirectedPresence("unavailable", RoomId + "@" + Domain + "/" + NickName,
 				string.Empty, (Sender, e) =>
 				{
@@ -799,7 +943,7 @@ namespace Waher.Networking.XMPP.MUC
 			}
 			else
 			{
-				RoomOccupantMessageEventArgs e2 = new RoomOccupantMessageEventArgs(e, RoomId, Domain, NickName);
+				RoomOccupantMessageEventArgs e2 = new RoomOccupantMessageEventArgs(e, RoomId, Domain, NickName, this.GetRealJid(e, NickName));
 
 				if (string.IsNullOrEmpty(e.Body) && !string.IsNullOrEmpty(e.Subject))
 					await this.RoomSubject.Raise(this, e2);
@@ -1080,9 +1224,14 @@ namespace Waher.Networking.XMPP.MUC
 					await this.RoomDeclinedInvitationReceived.Raise(this, new RoomDeclinedMessageEventArgs(e, RoomId, Domain,
 						DeclinedFrom, Reason));
 				}
+				else if (e.ConnectionNr != 0 && OccupantAddresses.IsConfigurationChange(e.Message))
+					await this.UpdateAddresses(e.FromBareJID, Addresses => Addresses.ConfigurationChanged());
 			}
 			else
-				await this.PrivateMessageReceived.Raise(this, new RoomOccupantMessageEventArgs(e, RoomId, Domain, NickName));
+			{
+				await this.PrivateMessageReceived.Raise(this,
+					new RoomOccupantMessageEventArgs(e, RoomId, Domain, NickName, this.GetRealJid(e, NickName)));
+			}
 		}
 
 		/// <summary>

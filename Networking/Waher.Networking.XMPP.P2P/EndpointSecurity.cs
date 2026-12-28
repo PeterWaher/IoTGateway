@@ -1197,7 +1197,8 @@ namespace Waher.Networking.XMPP.P2P
 				To = e.To,
 				Id = e.Id,
 				E2eEncryption = this,
-				E2eReference = EndpointReference
+				E2eReference = EndpointReference,
+				Envelope = e
 			};
 
 			Client.ProcessMessage(e2);

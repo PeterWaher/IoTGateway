@@ -129,6 +129,7 @@
     <Compile Include="Events\DirectInvitationMessageEventArgs.cs" />
     <Compile Include="Events\OccupantListEventArgs.cs" />
     <Compile Include="Events\RoomDeclinedMessageEventArgs.cs" />
+    <Compile Include="Events\RoomEventArgs.cs" />
     <Compile Include="Events\RoomInformationEventArgs.cs" />
     <Compile Include="Events\RoomInvitationMessageEventArgs.cs" />
     <Compile Include="Events\RoomMessageEventArgs.cs" />
@@ -139,6 +140,7 @@
     <Compile Include="MucOccupantConfiguration.cs" />
     <Compile Include="MucStatus.cs" />
     <Compile Include="MultiUserChatClient.cs" />
+    <Compile Include="OccupantAddresses.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Properties\Waher.Networking.XMPP.MUC.UWP.rd.xml" />
   </ItemGroup>

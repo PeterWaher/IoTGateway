@@ -62,7 +62,7 @@ namespace Waher.Mock
 			switch (Event.Type)
 			{
 				case EventType.Debug:
-					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.Indigo));
+					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.DarkBlue));
 					break;
 
 				case EventType.Informational:
@@ -70,7 +70,7 @@ namespace Waher.Mock
 					break;
 
 				case EventType.Notice:
-					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.Black, Colors.LemonChiffon));
+					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.Black, Colors.LightYellow));
 					break;
 
 				case EventType.Warning:
@@ -78,15 +78,15 @@ namespace Waher.Mock
 					break;
 
 				case EventType.Error:
-					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.IndianRed));
+					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.Yellow, ColorableItem.ErrorBackgroundColor));
 					break;
 
 				case EventType.Critical:
-					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.Crimson));
+					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.DarkRed));
 					break;
 
 				case EventType.Alert:
-					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.Maroon));
+					this.Add(new SniffItem(Event.Timestamp, SniffItemType.Information, Event.Message, null, Colors.White, Colors.Purple));
 					break;
 
 				case EventType.Emergency:

@@ -7,6 +7,15 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d" Unloaded="Page_Unloaded">
 
+	<Page.Resources>
+		<!-- Lets the color of an event fill the row, except to the left, where the selection is shown -->
+		<Style x:Key="ColoredRow" TargetType="ListViewItem">
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="VerticalContentAlignment" Value="Stretch"/>
+			<Setter Property="Padding" Value="4,0,0,0"/>
+		</Style>
+	</Page.Resources>
+
 	<Pivot Title="GPIO/XMPP bridge" >
 		<PivotItem Header="Values">
 			<Grid Name="GpioGrid">
@@ -24,32 +33,32 @@
 			</Grid>
 		</PivotItem>
 		<PivotItem Header="Events">
-			<ListView Name="EventsListView">
+			<ListView Name="EventsListView" ItemContainerStyle="{StaticResource ColoredRow}">
 				<ListView.ItemTemplate>
 					<DataTemplate>
-						<Grid>
+						<Grid Background="{Binding BackgroundColorString}" Padding="8,0,12,0">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="100"/>
 								<ColumnDefinition Width="*"/>
 							</Grid.ColumnDefinitions>
-							<TextBlock Text="{Binding Time}" Grid.Column="0" />
-							<TextBlock Text="{Binding Message}" Grid.Column="1" />
+							<TextBlock Text="{Binding Time}" Foreground="{Binding ForegroundColorString}" VerticalAlignment="Center" Grid.Column="0" />
+							<TextBlock Text="{Binding Message}" Foreground="{Binding ForegroundColorString}" VerticalAlignment="Center" Grid.Column="1" />
 						</Grid>
 					</DataTemplate>
 				</ListView.ItemTemplate>
 			</ListView>
 		</PivotItem>
 		<PivotItem Header="Sniffer">
-			<ListView Name="SnifferListView">
+			<ListView Name="SnifferListView" ItemContainerStyle="{StaticResource ColoredRow}">
 				<ListView.ItemTemplate>
 					<DataTemplate>
-						<Grid>
+						<Grid Background="{Binding BackgroundColorString}" Padding="8,0,12,0">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="100"/>
 								<ColumnDefinition Width="*"/>
 							</Grid.ColumnDefinitions>
-							<TextBlock Text="{Binding Time}" Grid.Column="0" />
-							<TextBlock Text="{Binding Message}" Grid.Column="1" />
+							<TextBlock Text="{Binding Time}" Foreground="{Binding ForegroundColorString}" VerticalAlignment="Center" Grid.Column="0" />
+							<TextBlock Text="{Binding Message}" Foreground="{Binding ForegroundColorString}" VerticalAlignment="Center" Grid.Column="1" />
 						</Grid>
 					</DataTemplate>
 				</ListView.ItemTemplate>

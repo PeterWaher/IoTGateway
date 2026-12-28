@@ -8,6 +8,11 @@ namespace Waher.Mock
 	/// </summary>
 	public abstract class ColorableItem : SelectableItem
 	{
+		/// <summary>
+		/// Background color of errors. White and yellow text need this red or a darker one, but darker ones look like exceptions.
+		/// </summary>
+		internal static readonly Color ErrorBackgroundColor = Color.FromArgb(255, 228, 0, 0);
+
 		private Color foregroundColor;
 		private Color backgroundColor;
 

@@ -27,7 +27,7 @@ namespace Waher.Runtime.Console.Worker
 		/// </summary>
 		protected override Task DoWrite()
 		{
-			this.writer(System.Console.Error);
+			this.writer(this.GetWriter(System.Console.Error));
 			return Task.CompletedTask;
 		}
 	}

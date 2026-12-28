@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
@@ -13,6 +14,8 @@ namespace Waher.Runtime.Console.Worker
 	{
 		private readonly ConsoleColor? foregroundColor;
 		private readonly ConsoleColor? backgroundColor;
+		private ConsoleColor originalBackgroundColor;
+		private ConsoleRowWriter rowWriter = null;
 
 		/// <summary>
 		/// Abstract base class for custom writers
@@ -36,6 +39,8 @@ namespace Waher.Runtime.Console.Worker
 				ConsoleColor FgBak = System.Console.ForegroundColor;
 				ConsoleColor BgBak = System.Console.BackgroundColor;
 
+				this.originalBackgroundColor = BgBak;
+
 				if (this.foregroundColor.HasValue)
 					System.Console.ForegroundColor = this.foregroundColor.Value;
 
@@ -43,6 +48,7 @@ namespace Waher.Runtime.Console.Worker
 					System.Console.BackgroundColor = this.backgroundColor.Value;
 
 				await this.DoWrite();
+				this.rowWriter?.WriteLastRows();
 
 				System.Console.ForegroundColor = FgBak;
 				System.Console.BackgroundColor = BgBak;
@@ -58,5 +64,20 @@ namespace Waher.Runtime.Console.Worker
 		/// </summary>
 		protected abstract Task DoWrite();
 
+		/// <summary>
+		/// Gets the text writer to use for custom writing. If a background color is used, the writer fills the rows of the text
+		/// with it, to the right edge of the console. Empty rows at the end of the text are not filled.
+		/// </summary>
+		/// <param name="Output">Console output.</param>
+		/// <returns>Text writer.</returns>
+		protected TextWriter GetWriter(TextWriter Output)
+		{
+			if (!this.backgroundColor.HasValue || !ConsoleOut.HasConsole)
+				return Output;
+
+			this.rowWriter = new ConsoleRowWriter(Output, this.backgroundColor.Value, this.originalBackgroundColor);
+
+			return this.rowWriter;
+		}
 	}
 }

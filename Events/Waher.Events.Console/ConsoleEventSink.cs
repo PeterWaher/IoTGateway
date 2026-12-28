@@ -54,7 +54,6 @@ namespace Waher.Events.Console
 			ConsoleColor? BackgroundColor;
 			int Width = 80;
 			StringBuilder sb = new StringBuilder();
-			bool WriteLine = true;
 			int i;
 
 			if (this.consoleWidthWorks && ConsoleOut.HasConsole)
@@ -62,9 +61,8 @@ namespace Waher.Events.Console
 				try
 				{
 					Width = ConsoleOut.WindowWidth;
-					WriteLine = Width > 0;
 
-					if (!WriteLine)
+					if (Width <= 0)
 						Width = 80;
 				}
 				catch (Exception)
@@ -101,24 +99,30 @@ namespace Waher.Events.Console
 					break;
 
 				case EventType.Critical:
-					ForegroundColor = ConsoleColor.Yellow;
-					BackgroundColor = ConsoleColor.Red;
+					ForegroundColor = ConsoleColor.White;
+					BackgroundColor = ConsoleColor.DarkRed;    // As exceptions in sniffers. Red would look like an error.
 
 					if (this.beep)
 						ConsoleOut.Beep();
 					break;
 
 				case EventType.Alert:
-					ForegroundColor = ConsoleColor.Yellow;
-					BackgroundColor = ConsoleColor.DarkRed;
+					ForegroundColor = ConsoleColor.White;
+
+					// In older PowerShell windows, DarkMagenta is the background color of the window itself.
+
+					if (ConsoleOut.BackgroundColor == ConsoleColor.DarkMagenta)
+						BackgroundColor = ConsoleColor.Magenta;
+					else
+						BackgroundColor = ConsoleColor.DarkMagenta;
 
 					if (this.beep)
 						ConsoleOut.Beep();
 					break;
 
 				case EventType.Emergency:
-					ForegroundColor = ConsoleColor.White;
-					BackgroundColor = ConsoleColor.Magenta;
+					ForegroundColor = ConsoleColor.DarkRed;     // Magenta is too close to the color of alerts.
+					BackgroundColor = ConsoleColor.White;
 
 					if (this.beep)
 						ConsoleOut.Beep();
@@ -157,45 +161,29 @@ namespace Waher.Events.Console
 			else
 				sb.Append(Event.Message);
 
-			if (WriteLine)
-				sb.AppendLine();
-			else
-			{
-				i = sb.ToString().Length % Width;
-				if (i > 0)
-					sb.Append(new string(' ', Width - i));
-			}
+			sb.AppendLine();
 
 			if (this.includeStackTraces && !string.IsNullOrEmpty(Event.StackTrace))
-			{
-				sb.Append(Event.StackTrace);
+				sb.AppendLine(Event.StackTrace);
 
-				if (WriteLine)
-					sb.AppendLine();
-				else
-				{
-					i = sb.ToString().Length % Width;
-					if (i > 0)
-						sb.Append(new string(' ', Width - i));
-				}
-			}
+			int RowStart = sb.Length;
 
 			sb.Append("  ");
 
-			this.AddTag(sb, Width, "Timestamp", Event.Timestamp.ToString(), true, WriteLine);
-			this.AddTag(sb, Width, "Level", Event.Level.ToString(), false, WriteLine);
+			this.AddTag(sb, ref RowStart, Width, "Timestamp", Event.Timestamp.ToString(), true);
+			this.AddTag(sb, ref RowStart, Width, "Level", Event.Level.ToString(), false);
 
 			if (!string.IsNullOrEmpty(Event.Object))
-				this.AddTag(sb, Width, "Object", Event.Object, false, WriteLine);
+				this.AddTag(sb, ref RowStart, Width, "Object", Event.Object, false);
 
 			if (!string.IsNullOrEmpty(Event.Actor))
-				this.AddTag(sb, Width, "Actor", Event.Actor, false, WriteLine);
+				this.AddTag(sb, ref RowStart, Width, "Actor", Event.Actor, false);
 
 			if (!string.IsNullOrEmpty(Event.Facility))
-				this.AddTag(sb, Width, "Facility", Event.Facility, false, WriteLine);
+				this.AddTag(sb, ref RowStart, Width, "Facility", Event.Facility, false);
 
 			if (!string.IsNullOrEmpty(Event.Module))
-				this.AddTag(sb, Width, "Module", Event.Module, false, WriteLine);
+				this.AddTag(sb, ref RowStart, Width, "Module", Event.Module, false);
 
 			if (!(Event.Tags is null) && Event.Tags.Length > 0)
 			{
@@ -216,21 +204,14 @@ namespace Waher.Events.Console
 							sb2.Append(Item.ToString());
 						}
 
-						this.AddTag(sb, Width, P.Key, sb2.ToString(), false, WriteLine);
+						this.AddTag(sb, ref RowStart, Width, P.Key, sb2.ToString(), false);
 					}
 					else
-						this.AddTag(sb, Width, P.Key, P.Value, false, WriteLine);
+						this.AddTag(sb, ref RowStart, Width, P.Key, P.Value, false);
 				}
 			}
 
-			if (WriteLine)
-				sb.AppendLine();
-			else
-			{
-				i = sb.ToString().Length % Width;
-				if (i > 0)
-					sb.Append(new string(' ', Width - i));
-			}
+			sb.AppendLine();
 
 			ConsoleOut.Write((Output) =>
 			{
@@ -240,32 +221,23 @@ namespace Waher.Events.Console
 			return Task.CompletedTask;
 		}
 
-		private void AddTag(StringBuilder sb, int Width, string Key, object Value, bool First, bool WriteLine)
+		private void AddTag(StringBuilder sb, ref int RowStart, int Width, string Key, object Value, bool First)
 		{
 			string ValueStr = Value is null ? string.Empty : Value.ToString();
 
-			if (Width > 0)
+			int i = (sb.Length - RowStart) % Width;
+
+			if (i + Key.Length + 1 + ValueStr.Length + (First ? 0 : 2) > Width)
 			{
-				int i = sb.ToString().Length % Width;
+				sb.AppendLine();
+				RowStart = sb.Length;
+				sb.Append("  ");
 
-				if (i + Key.Length + 1 + ValueStr.Length + (First ? 0 : 2) > Width)
-				{
-					if (WriteLine)
-					{
-						sb.AppendLine();
-						sb.Append("  ");
-					}
-					else
-						sb.Append(new string(' ', Width - i + 3));
-
-					First = true;
-				}
+				First = true;
 			}
 
 			if (!First)
 				sb.Append(", ");
-			else if (Width <= 0)
-				sb.Append(' ');
 
 			sb.Append(Key);
 			sb.Append('=');

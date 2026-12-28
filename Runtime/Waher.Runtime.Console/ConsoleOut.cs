@@ -143,7 +143,7 @@ namespace Waher.Runtime.Console
 		/// </summary>
 		/// <param name="Writer">Callback method that will perform the actual writing.</param>
 		/// <param name="ForegroundColor">Optional Foreground Color to use.</param>
-		/// <param name="BackgroundColor">Optional Background Color to use.</param>
+		/// <param name="BackgroundColor">Optional Background Color to use. It fills the rows to the right edge of the console.</param>
 		public static void Write(CustomWriter Writer, ConsoleColor? ForegroundColor, ConsoleColor? BackgroundColor)
 		{
 			ConsoleWorker.Forward(new ConsoleOutCustomWriter(Writer, ForegroundColor, BackgroundColor));
@@ -363,7 +363,7 @@ namespace Waher.Runtime.Console
 		/// </summary>
 		/// <param name="Writer">Callback method that will perform the actual writing.</param>
 		/// <param name="ForegroundColor">Optional Foreground Color to use.</param>
-		/// <param name="BackgroundColor">Optional Background Color to use.</param>
+		/// <param name="BackgroundColor">Optional Background Color to use. It fills the rows to the right edge of the console.</param>
 		public static async Task WriteAsync(CustomAsyncWriter Writer, ConsoleColor? ForegroundColor, ConsoleColor? BackgroundColor)
 		{
 			WorkItem Item = new ConsoleOutCustomAsyncWriter(Writer, ForegroundColor, BackgroundColor);

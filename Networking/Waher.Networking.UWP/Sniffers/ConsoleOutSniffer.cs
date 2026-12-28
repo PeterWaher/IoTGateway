@@ -12,10 +12,8 @@ namespace Waher.Networking.Sniffers
 	/// </summary>
 	public class ConsoleOutSniffer : SnifferBase
 	{
-		private const int TabWidth = 8;
 		private readonly BinaryPresentationMethod binaryPresentationMethod;
 		private readonly LineEnding lineEndingMethod;
-		private bool consoleWidthWorks = true;
 		private bool includeTimestamp = false;
 
 		/// <summary>
@@ -180,58 +178,13 @@ namespace Waher.Networking.Sniffers
 				if (this.includeTimestamp)
 					s = Timestamp.ToString("T") + ": " + s;
 
-				if (this.lineEndingMethod == LineEnding.PadWithSpaces)
+				if (this.lineEndingMethod == LineEnding.PadWithSpaces && ConsoleOut.HasConsole)
 				{
-					int i, w;
-
-					if (this.consoleWidthWorks && ConsoleOut.HasConsole)
+					foreach (string Row in s.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n'))
 					{
-						try
-						{
-							w = ConsoleOut.WindowWidth;
-
-							foreach (string Row in s.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n'))
-							{
-								s = Row;
-
-								if (s.IndexOf('\t') >= 0)
-								{
-									StringBuilder sb = new StringBuilder();
-									string[] Parts = s.Split('\t');
-									bool First = true;
-
-									foreach (string Part in Parts)
-									{
-										if (First)
-											First = false;
-										else
-										{
-											i = ConsoleOut.CursorLeft % TabWidth;
-											sb.Append(new string(' ', TabWidth - i));
-										}
-
-										sb.Append(Part);
-									}
-
-									s = sb.ToString();
-								}
-
-								i = s.Length % w;
-
-								if (i > 0)
-									s += new string(' ', w - i);
-
-								Output.Write(s);
-							}
-						}
-						catch (Exception)
-						{
-							this.consoleWidthWorks = false;
-							Output.WriteLine(s);
-						}
+						if (!string.IsNullOrEmpty(Row))
+							Output.WriteLine(Row);
 					}
-					else
-						Output.WriteLine(s);
 				}
 				else
 					Output.WriteLine(s);

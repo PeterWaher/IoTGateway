@@ -293,6 +293,11 @@ namespace Waher.Networking.XMPP.P2P
 							this.inputState++;
 						else if (ch == '!')
 							this.inputState = 13;
+						else if (ch == '?') // Processing instructions are not permitted, and could be used to hide other stanzas.
+						{
+							await this.ToError();
+							return false;
+						}
 						else
 							this.inputState += 2;
 						break;

@@ -1,10 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics.SymbolStore;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using System.Transactions;
 using Waher.Content.Emoji;
 using Waher.Content.Html;
 using Waher.Content.Markdown.Rendering;
@@ -153,6 +151,7 @@ namespace Waher.Content.Markdown.Web
 			KeyValuePair<string, bool>[] MetaValues;
 			MarkdownDocument Doc;
 			bool CheckHeader = true;
+			bool HeaderIsDynamic = false;
 
 			if (!string.IsNullOrEmpty(bareJid))
 			{
@@ -174,6 +173,7 @@ namespace Waher.Content.Markdown.Web
 					{
 						Header = H.Key;
 						Markdown = Header + Markdown.Substring(HeaderEnd.Value);
+						HeaderIsDynamic = true;
 					}
 
 					Doc = await MarkdownDocument.CreateAsync(Header, Settings, State.FromFileName, 
@@ -312,6 +312,9 @@ namespace Waher.Content.Markdown.Web
 
 			Doc = await MarkdownDocument.CreateAsync(Markdown, Settings, State.FromFileName,
 				State.LocalResourceName, State.URL, CheckHeader, typeof(HttpException));
+
+			if (HeaderIsDynamic && !Doc.IsDynamic)
+				Doc.SetToDynamic();
 
 			if (Doc.TryGetMetaData("AudioControls", out MetaValues))
 			{

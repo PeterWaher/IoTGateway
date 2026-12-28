@@ -6270,6 +6270,14 @@ namespace Waher.Content.Markdown
 		public bool IsDynamic => this.isDynamic || (this.master?.isDynamic ?? false);
 
 		/// <summary>
+		/// Declares the Markdown document a dynamic document.
+		/// </summary>
+		public void SetToDynamic()
+		{
+			this.isDynamic = true;
+		}
+
+		/// <summary>
 		/// Property can be used to tag document with client-specific information.
 		/// </summary>
 		public object Tag

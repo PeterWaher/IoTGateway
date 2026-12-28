@@ -45,6 +45,16 @@ namespace Waher.Content.Markdown
 	public delegate Task AsyncMarkdownProcessing(object State);
 
 	/// <summary>
+	/// Delegate for document authorization methods. The method is called when the header of a document has been processed, and before
+	/// its body is processed.
+	/// </summary>
+	/// <param name="Document">Document to be authorized. It contains the meta-data in the header, but no elements. If the document is
+	/// included in another document, <see cref="MarkdownDocument.Master"/> refers to the document including it.</param>
+	/// <returns>If the body can be processed. If not, script in the body is not executed, and the document will not contain any
+	/// elements.</returns>
+	public delegate Task<bool> AuthorizeDocument(MarkdownDocument Document);
+
+	/// <summary>
 	/// Contains a markdown document. This markdown document class supports original markdown, as well as several markdown extensions.
 	/// See the markdown reference documentation provided with the library for more information.
 	/// </summary>
@@ -68,6 +78,8 @@ namespace Waher.Content.Markdown
 
 		internal static readonly Regex endOfHeader = new Regex(@"\n\s*\n", RegexOptions.Multiline | RegexOptions.Compiled);
 		internal static readonly Regex scriptHeader = new Regex(@"^(?'Tag'(([Ss][Cc][Rr][Ii][Pp][Tt])|([Ii][Nn][Ii][Tt]))):\s*(?'ScriptFile'[^\r\n]*)", RegexOptions.Multiline | RegexOptions.Compiled);
+		private static readonly Regex emptyRows = new Regex(@"(?>\r\n?|\n)[\x00-\x20\xA0]*[\r\n]", RegexOptions.Compiled);
+		private static readonly Regex startOfMetaData = new Regex(@"^(?>[\x00-\x20\xA0]*)(?>[\p{L}\s-[\r\n]]*):", RegexOptions.Compiled);
 
 		private readonly ChunkedList<KeyValuePair<AsyncMarkdownProcessing, object>> asyncTasks = new ChunkedList<KeyValuePair<AsyncMarkdownProcessing, object>>();
 		private readonly Dictionary<string, Multimedia> references = new Dictionary<string, Multimedia>();
@@ -88,6 +100,7 @@ namespace Waher.Content.Markdown
 		private MarkdownDocument master = null;
 		private MarkdownDocument detail = null;
 		private readonly MarkdownSettings settings;
+		private readonly AuthorizeDocument authorizeDocument;
 		private int lastFootnote = 0;
 		private int nestingDepth = 0;
 		private bool syntaxHighlighting = false;
@@ -107,7 +120,7 @@ namespace Waher.Content.Markdown
 			params Type[] TransparentExceptionTypes)
 		{
 			return CreateAsync(MarkdownText, new MarkdownSettings(), string.Empty, string.Empty,
-				string.Empty, true, TransparentExceptionTypes);
+				string.Empty, TransparentExceptionTypes);
 		}
 
 		/// <summary>
@@ -120,8 +133,8 @@ namespace Waher.Content.Markdown
 		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
 			params Type[] TransparentExceptionTypes)
 		{
-			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty, 
-				true, TransparentExceptionTypes);
+			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty,
+				TransparentExceptionTypes);
 		}
 
 		/// <summary>
@@ -138,8 +151,8 @@ namespace Waher.Content.Markdown
 		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
 			string FileName, string ResourceName, string URL, params Type[] TransparentExceptionTypes)
 		{
-			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty,
-				true, TransparentExceptionTypes);
+			return CreateAsync(MarkdownText, Settings, FileName, ResourceName, URL,
+				null, null, TransparentExceptionTypes);
 		}
 
 		/// <summary>
@@ -147,28 +160,66 @@ namespace Waher.Content.Markdown
 		/// </summary>
 		/// <param name="MarkdownText">Markdown text.</param>
 		/// <param name="Settings">Parser settings.</param>
-		/// <param name="FileName">If the content is coming from a file, this parameter contains the name of that file. 
+		/// <param name="FileName">If the content is coming from a file, this parameter contains the name of that file.
 		/// Otherwise, the parameter is the empty string.</param>
 		/// <param name="ResourceName">Local resource name of file, if accessed from a web server.</param>
 		/// <param name="URL">Full URL of resource hosting the content, if accessed from a web server.</param>
-		/// <param name="CheckHeader">If header should be checked.</param>
+		/// <param name="AuthorizeDocument">Method called to authorize access to the document, when its header has been processed, and
+		/// before its body is processed. It is also called for the master document, and for documents included in the document.</param>
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
-		public static async Task<MarkdownDocument> CreateAsync(string MarkdownText, 
-			MarkdownSettings Settings, string FileName, string ResourceName, string URL,
-			bool CheckHeader, params Type[] TransparentExceptionTypes)
+		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
+			string FileName, string ResourceName, string URL, AuthorizeDocument AuthorizeDocument,
+			params Type[] TransparentExceptionTypes)
 		{
-			bool IsDynamic = false;
+			return CreateAsync(MarkdownText, Settings, FileName, ResourceName, URL,
+				null, AuthorizeDocument, TransparentExceptionTypes);
+		}
 
-			if (!(Settings.Variables is null))
+		/// <summary>
+		/// Creates a document that is included in another document. Access to it is authorized in the same way as access to the
+		/// document including it.
+		/// </summary>
+		/// <param name="MarkdownText">Markdown text.</param>
+		/// <param name="FileName">Name of the file containing the document.</param>
+		/// <param name="URL">Full URL of resource hosting the content, if accessed from a web server.</param>
+		/// <param name="IncludedIn">Document including the document.</param>
+		internal static Task<MarkdownDocument> CreateAsync(string MarkdownText, string FileName, string URL,
+			MarkdownDocument IncludedIn)
+		{
+			return CreateAsync(MarkdownText, IncludedIn.settings, FileName, string.Empty, URL,
+				IncludedIn, IncludedIn.authorizeDocument, Array.Empty<Type>());
+		}
+
+		private static async Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
+			string FileName, string ResourceName, string URL, MarkdownDocument IncludedIn,
+			AuthorizeDocument AuthorizeDocument, Type[] TransparentExceptionTypes)
+		{
+			bool HasScript = !(Settings.Variables is null);
+			PreprocessState State = new PreprocessState();
+			StringBuilder Header = new StringBuilder();
+			string s, s2;
+			int HeaderEnd = 0;
+			int i, j;
+
+			if (MarkdownText is null)
+				MarkdownText = string.Empty;
+
+			do
 			{
-				KeyValuePair<string, bool> P = await Preprocess(MarkdownText, Settings, FileName, 
-					CheckHeader, TransparentExceptionTypes);
-				MarkdownText = P.Key;
-				IsDynamic = P.Value;
-			}
+				i = HeaderEnd;
+				HeaderEnd = FindEndOfHeader(MarkdownText, i);
+				s = MarkdownText.Substring(i, HeaderEnd - i);
 
-			MarkdownDocument Result = new MarkdownDocument(MarkdownText, IsDynamic, Settings, FileName, ResourceName, URL, TransparentExceptionTypes);
+				if (HasScript)
+					s = await PreprocessHeader(s, Settings, FileName, State, TransparentExceptionTypes);
+
+				Header.Append(s);
+			}
+			while (SkipWhiteSpace(s, 0) == s.Length && HeaderEnd < MarkdownText.Length);	// Only script without result, before the header.
+
+			MarkdownDocument Result = new MarkdownDocument(Header.ToString(), State.IsDynamic, Settings, FileName, ResourceName, URL,
+				IncludedIn, AuthorizeDocument, TransparentExceptionTypes);
 
 			ICodecProgress Progress = Settings?.Progress;
 			ChunkedList<Block> Blocks = ParseTextToBlocks(Result.markdownText);
@@ -176,11 +227,8 @@ namespace Waher.Content.Markdown
 			Block Block;
 			KeyValuePair<string, bool>[] Prev;
 			bool HasProgress = !(Progress is null);
-			string s, s2;
 			string Key = null;
 			int Start = 0;
-			int End = Blocks.Count - 1;
-			int i, j;
 
 			if (Settings.ParseMetaData && Blocks.Count > 0)
 			{
@@ -222,7 +270,7 @@ namespace Waher.Content.Markdown
 
 							if (Result.metaData.TryGetValue(Key, out Prev))
 								Values.AddRangeFirst(Prev);
-							else if (Key == "LOGIN")
+							else if (Key == "LOGIN" || Key == "USERVARIABLE")
 								Result.isDynamic = true;
 
 							Result.metaData[Key] = Values.ToArray();
@@ -241,7 +289,7 @@ namespace Waher.Content.Markdown
 
 					if (Result.metaData.TryGetValue(Key, out Prev))
 						Values.AddRangeFirst(Prev);
-					else if (Key == "LOGIN")
+					else if (Key == "LOGIN" || Key == "USERVARIABLE")
 						Result.isDynamic = true;
 
 					Result.metaData[Key] = Values.ToArray();
@@ -249,10 +297,27 @@ namespace Waher.Content.Markdown
 				}
 			}
 
+			if (!(AuthorizeDocument is null) && !await AuthorizeDocument(Result))
+			{
+				Result.elements = new ChunkedList<MarkdownElement>();
+				return Result;
+			}
+
 			if (HasProgress)
 				await Progress.HeaderProcessed();
 
-			Result.elements = await Result.ParseBlocks(Blocks, Start, End);
+			s = MarkdownText.Substring(HeaderEnd);
+
+			if (HasScript)
+			{
+				s = await ExecuteScript(s, Settings, FileName, State, TransparentExceptionTypes);
+				Result.isDynamic |= State.IsDynamic;
+			}
+
+			Result.markdownText += NormalizeRows(s);
+			Blocks = ParseTextToBlocks(Result.markdownText);
+
+			Result.elements = await Result.ParseBlocks(Blocks, Start, Blocks.Count - 1);
 			Result.CheckCellReferences();
 
 			if (HasProgress)
@@ -306,16 +371,23 @@ namespace Waher.Content.Markdown
 		}
 
 		private MarkdownDocument(string MarkdownText, bool IsDynamic, MarkdownSettings Settings, string FileName, string ResourceName, string URL,
-			params Type[] TransparentExceptionTypes)
+			MarkdownDocument IncludedIn, AuthorizeDocument AuthorizeDocument, Type[] TransparentExceptionTypes)
 		{
-			this.markdownText = MarkdownText?.Replace("\r\n", "\n").Replace('\r', '\n') ?? string.Empty;
+			this.markdownText = NormalizeRows(MarkdownText);
 			this.isDynamic = IsDynamic;
 			this.emojiSource = Settings.EmojiSource;
 			this.settings = Settings;
 			this.fileName = FileName;
 			this.resourceName = ResourceName;
 			this.url = URL;
+			this.master = IncludedIn;
+			this.authorizeDocument = AuthorizeDocument;
 			this.transparentExceptionTypes = TransparentExceptionTypes;
+		}
+
+		private static string NormalizeRows(string MarkdownText)
+		{
+			return MarkdownText.Replace("\r\n", "\n").Replace('\r', '\n');
 		}
 
 		private static async Task CheckEarlyHints(ICodecProgress Progress, string Key,
@@ -399,7 +471,7 @@ namespace Waher.Content.Markdown
 			params Type[] TransparentExceptionTypes)
 		{
 			KeyValuePair<string, bool> P = await Preprocess(Markdown, Settings, string.Empty,
-				true, TransparentExceptionTypes);
+				TransparentExceptionTypes);
 			return P.Key;
 		}
 
@@ -412,100 +484,169 @@ namespace Waher.Content.Markdown
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
 		/// <returns>Preprocessed markdown, and if the markdown contains script, making the markdown dynamic.</returns>
-		public static Task<KeyValuePair<string, bool>> Preprocess(string Markdown, 
+		public static async Task<KeyValuePair<string, bool>> Preprocess(string Markdown, 
 			MarkdownSettings Settings, string FileName, params Type[] TransparentExceptionTypes)
 		{
-			return Preprocess(Markdown, Settings, FileName, true, TransparentExceptionTypes);
+			PreprocessState State = new PreprocessState();
+
+			if (Settings.Variables is null)
+				Settings.Variables = new Variables();
+
+			Match M = endOfHeader.Match(Markdown);
+			if (M.Success)
+				await ExecuteScriptFiles(Markdown.Substring(0, M.Index), Settings, FileName, State);
+
+			Markdown = await ExecuteScript(Markdown, Settings, FileName, State, TransparentExceptionTypes);
+
+			return new KeyValuePair<string, bool>(Markdown, State.IsDynamic);
 		}
 
 		/// <summary>
-		/// Preprocesses markdown text.
+		/// Information about script executed in a document, when its header and body are preprocessed separately.
+		/// </summary>
+		private class PreprocessState
+		{
+			public bool IsDynamic = false;
+			public bool UsesImplicitPrint = false;
+		}
+
+		/// <summary>
+		/// Finds the end of a header, before its script has been executed. The header ends at the first empty row. Script in a header
+		/// should not contain empty rows. If it does, the header continues after the script, as rows restricting access to the document
+		/// can follow.
+		/// </summary>
+		/// <param name="Markdown">Markdown text</param>
+		/// <param name="Position">Position where the header, or empty rows before it, starts.</param>
+		/// <returns>Position of the end of the header.</returns>
+		private static int FindEndOfHeader(string Markdown, int Position)
+		{
+			Position = SkipWhiteSpace(Markdown, Position);
+
+			Match M = emptyRows.Match(Markdown, Position);
+
+			while (M.Success)
+			{
+				Position = Markdown.IndexOf("{{", Position, M.Index - Position);
+				if (Position < 0)
+					break;
+
+				Position = Markdown.IndexOf("}}", Position + 2);
+				if (Position < 0)
+					break;
+
+				Position += 2;
+				if (Position > M.Index)
+					M = emptyRows.Match(Markdown, Position);
+			}
+
+			return M.Success ? M.Index : Markdown.Length;
+		}
+
+		private static int SkipWhiteSpace(string Markdown, int Position)
+		{
+			char ch;
+
+			while (Position < Markdown.Length && ((ch = Markdown[Position]) <= ' ' || ch == 160))
+				Position++;
+
+			return Position;
+		}
+
+		/// <summary>
+		/// Preprocesses the header of a document.
+		/// </summary>
+		/// <param name="Header">Header</param>
+		/// <param name="Settings">Markdown settings.</param>
+		/// <param name="FileName">Filename of markdown.</param>
+		/// <param name="State">Information about script executed in the document.</param>
+		/// <param name="TransparentExceptionTypes">Types of exceptions to rethrow.</param>
+		/// <returns>Preprocessed header.</returns>
+		private static async Task<string> PreprocessHeader(string Header, MarkdownSettings Settings, string FileName,
+			PreprocessState State, Type[] TransparentExceptionTypes)
+		{
+			bool HasMetaData = Settings.ParseMetaData && startOfMetaData.IsMatch(Header);
+
+			await ExecuteScriptFiles(Header, Settings, FileName, State);
+			Header = await ExecuteScript(Header, Settings, FileName, State, TransparentExceptionTypes);
+
+			if (HasMetaData)
+				Header = emptyRows.Replace(Header, "\n");   // Results and error messages must not end the header.
+
+			return Header;
+		}
+
+		/// <summary>
+		/// Executes script files referenced in the header of a document.
+		/// </summary>
+		/// <param name="Header">Header</param>
+		/// <param name="Settings">Markdown settings.</param>
+		/// <param name="FileName">Filename of markdown.</param>
+		/// <param name="State">Information about script executed in the document.</param>
+		private static async Task ExecuteScriptFiles(string Header, MarkdownSettings Settings, string FileName, PreprocessState State)
+		{
+			if (string.IsNullOrEmpty(FileName))
+				return;
+
+			foreach (Match M in scriptHeader.Matches(Header))
+			{
+				string Tag = M.Groups["Tag"].Value.ToUpper();
+				string FileName2 = M.Groups["ScriptFile"].Value;
+
+				FileName2 = Settings.GetFileName(FileName, FileName2);
+
+				if (Tag == "INIT" && !await InitScriptFile.NeedsExecution(FileName2))
+					continue;
+
+				try
+				{
+					string Script = await Files.ReadAllTextAsync(FileName2);
+
+					if (!State.IsDynamic)
+					{
+						State.IsDynamic = true;
+						Settings.Variables.Add(MarkdownSettingsVariableName, Settings);
+					}
+
+					Expression Exp = new Expression(Script, FileName2, Settings.ScriptContext);
+
+					if (!(Settings.AuthorizeExpression is null))
+					{
+						ScriptNode Prohibited = await Settings.AuthorizeExpression(Exp);
+						if (!(Prohibited is null))
+							throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
+					}
+
+					await Exp.EvaluateAsync(Settings.Variables);
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex, FileName2);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Executes script between double curly braces, and replaces it with the result. Script in the result is not executed.
 		/// </summary>
 		/// <param name="Markdown">Markdown text</param>
 		/// <param name="Settings">Markdown settings.</param>
 		/// <param name="FileName">Filename of markdown.</param>
-		/// <param name="CheckHeader">If header should be checked.</param>
-		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
-		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
-		/// <returns>Preprocessed markdown, and if the markdown contains script, making the markdown dynamic.</returns>
-		public static async Task<KeyValuePair<string, bool>> Preprocess(string Markdown,
-			MarkdownSettings Settings, string FileName, bool CheckHeader, 
-			params Type[] TransparentExceptionTypes)
+		/// <param name="State">Information about script executed in the document.</param>
+		/// <param name="TransparentExceptionTypes">Types of exceptions to rethrow.</param>
+		/// <returns>Preprocessed markdown.</returns>
+		private static async Task<string> ExecuteScript(string Markdown, MarkdownSettings Settings, string FileName,
+			PreprocessState State, Type[] TransparentExceptionTypes)
 		{
-			if (Settings.Variables is null)
-				Settings.Variables = new Variables();
+			int i = Markdown.IndexOf("{{");
+			if (i < 0)
+				return Markdown;
 
 			Variables Variables = Settings.Variables;
-			Expression Exp;
-			string Script, s2;
-			int i, j;
-			bool IsDynamic = false;
-
-			if (CheckHeader)
-			{
-				if (!string.IsNullOrEmpty(FileName))
-				{
-					Match M = endOfHeader.Match(Markdown);
-					if (M.Success)
-					{
-						s2 = Markdown.Substring(0, M.Index);
-
-						foreach (Match M2 in scriptHeader.Matches(s2))
-						{
-							if (M.Success)
-							{
-								string Tag = M2.Groups["Tag"].Value.ToUpper();
-								string FileName2 = M2.Groups["ScriptFile"].Value;
-
-								FileName2 = Settings.GetFileName(FileName, FileName2);
-
-								if (Tag == "INIT" && !await InitScriptFile.NeedsExecution(FileName2))
-									continue;
-
-								try
-								{
-									Script = await Files.ReadAllTextAsync(FileName2);
-
-									if (!IsDynamic)
-									{
-										IsDynamic = true;
-										Variables.Add(MarkdownSettingsVariableName, Settings);
-									}
-
-									Exp = new Expression(Script, FileName2, Settings.ScriptContext);
-
-									if (!(Settings.AuthorizeExpression is null))
-									{
-										ScriptNode Prohibited = await Settings.AuthorizeExpression(Exp);
-										if (!(Prohibited is null))
-											throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
-									}
-
-									await Exp.EvaluateAsync(Variables);
-								}
-								catch (Exception ex)
-								{
-									Log.Exception(ex, FileName2);
-								}
-							}
-						}
-					}
-				}
-
-				i = Markdown.IndexOf("{{");
-			}
-			else
-			{
-				i = HeaderEndPosition(Markdown) ?? 0;
-				i = Markdown.IndexOf("{{", i);
-			}
-
-			if (i < 0)
-				return new KeyValuePair<string, bool>(Markdown, IsDynamic);
-
 			StringBuilder Transformed = new StringBuilder();
+			Expression Exp;
+			string Script;
 			int From = 0;
-			bool UsesImplicitPrint = false;
+			int j;
 			bool HasImplicitPrint = false;
 			object Result;
 
@@ -515,7 +656,7 @@ namespace Waher.Content.Markdown
 				if (j < 0)
 				{
 					if (From == 0)
-						return new KeyValuePair<string, bool>(Markdown, IsDynamic);
+						return Markdown;
 					else
 						break;
 				}
@@ -537,19 +678,19 @@ namespace Waher.Content.Markdown
 							throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
 					}
 
-					if (!IsDynamic)
+					if (!State.IsDynamic)
 					{
-						IsDynamic = true;
+						State.IsDynamic = true;
 						Variables.Add(MarkdownSettingsVariableName, Settings);
 					}
 
 					HasImplicitPrint = Exp.ContainsImplicitPrint;
-					if (!HasImplicitPrint && UsesImplicitPrint && Exp.ReferencesImplicitPrint(Variables))
+					if (!HasImplicitPrint && State.UsesImplicitPrint && Exp.ReferencesImplicitPrint(Variables))
 						HasImplicitPrint = true;
 
 					if (HasImplicitPrint)
 					{
-						UsesImplicitPrint = true;
+						State.UsesImplicitPrint = true;
 
 						ValuePrinter PrinterBak = Variables.Printer;
 						TextWriter Bak = Variables.ConsoleOut;
@@ -620,7 +761,7 @@ namespace Waher.Content.Markdown
 			if (From < Markdown.Length)
 				Transformed.Append(Markdown.Substring(From));
 
-			return new KeyValuePair<string, bool>(Transformed.ToString(), IsDynamic);
+			return Transformed.ToString();
 		}
 
 		private static async Task<string> PrintMarkdown(object Value, Variables Variables, MarkdownSettings Settings)
@@ -5611,7 +5752,8 @@ namespace Waher.Content.Markdown
 				string MarkdownText = await Files.ReadAllTextAsync(FileName);
 				this.settings?.Progress?.DependencyTimestamp(File.GetLastWriteTimeUtc(FileName));
 
-				this.master = await CreateAsync(MarkdownText, this.settings);
+				this.master = await CreateAsync(MarkdownText, this.settings, string.Empty, string.Empty, string.Empty,
+					this.authorizeDocument);
 				this.master.fileName = FileName;
 				this.master.syntaxHighlighting |= this.syntaxHighlighting;
 

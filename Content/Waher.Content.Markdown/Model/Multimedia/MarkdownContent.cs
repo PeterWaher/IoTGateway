@@ -115,9 +115,7 @@ namespace Waher.Content.Markdown.Model.Multimedia
 			string MarkdownText = await Files.ReadAllTextAsync(FileName);
 			Progress?.DependencyTimestamp(File.GetLastWriteTimeUtc(FileName));
 
-			MarkdownDocument Markdown = await MarkdownDocument.CreateAsync(MarkdownText, Settings, FileName, string.Empty, ParentURL);
-			Markdown.Master = Document;
-
+			MarkdownDocument Markdown = await MarkdownDocument.CreateAsync(MarkdownText, FileName, ParentURL, Document);
 			MarkdownDocument Loop = Document;
 
 			while (!(Loop is null))
@@ -126,6 +124,9 @@ namespace Waher.Content.Markdown.Model.Multimedia
 					throw new Exception("Circular reference detected.");
 
 				MarkdownDocument.CopyMetaDataTags(Loop, Markdown, false);
+
+				if (Markdown.IsDynamic)
+					Loop.SetToDynamic();
 
 				Loop = Loop.Master;
 			}

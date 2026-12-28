@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Waher.Content.Markdown.Web;
 using Waher.Networking.HTTP;
 using Waher.Runtime.Console;
+using Waher.Script;
 using Waher.Security;
 
 namespace Waher.Content.Markdown.Test
@@ -169,9 +170,12 @@ namespace Waher.Content.Markdown.Test
 		[DataRow("\r\n\r\n" + userRequired + "\r\n")]
 		[DataRow("Title: {{Error(\"Message\")}}\r\n" + userRequired + "\r\n")]
 		[DataRow("Title: {{\"First row.\\r\\n\\r\\nSecond row.\"}}\r\n" + userRequired + "\r\n")]
+		[DataRow("{{A:=1;null}}\r\n" + userRequired + "\r\n")]
+		[DataRow("{{A:=1;null}}\r\n\r\n" + userRequired + "\r\n")]
 		public async Task Test_06_FormsOfHeaders(string Header)
 		{
-			// All forms of headers, accepted when the page is shown, must be accepted when access is authorized.
+			// All forms of headers, accepted when the page is shown, must be accepted when access is authorized. Script in a
+			// header should not contain empty rows. If it does, the page must still be protected.
 
 			this.CreateFile("Page.md", Header + contents + "\r\n\r\n" + bodyScript);
 
@@ -280,13 +284,21 @@ namespace Waher.Content.Markdown.Test
 		}
 
 		[TestMethod]
-		[DataRow("Title: Page\r\n", true)]
-		[DataRow("Title: {{" + execute + "(\"PageTitle\")}}\r\n", false)]
-		[DataRow("Script: Page.script\r\n", false)]
-		public async Task Test_12_Caching(string Header, bool CanBeCached)
+		[DataRow("Title: Page\r\n", "Text.", true)]
+		[DataRow("Title: {{" + execute + "(\"PageTitle\")}}\r\n", "Text.", false)]
+		[DataRow("Script: Page.script\r\n", "Text.", false)]
+		[DataRow("Title: Page\r\n", bodyScript, false)]
+		[DataRow(userRequired, "Text.", false)]
+		[DataRow("UserVariable: User\r\n", "Text.", false)]
+		[DataRow("Title: Page\r\n", "![Included](/Static.md)", true)]
+		[DataRow("Title: Page\r\n", "![Included](/Dynamic.md)", false)]
+		public async Task Test_12_Caching(string Header, string Body, bool CanBeCached)
 		{
 			this.CreateFile("Page.script", execute + "(\"PageTitle\")");
-			this.CreatePage("Page.md", Header, "Text.");
+			this.CreateFile("Static.md", "Title: Static\r\n\r\nText.");
+			this.CreateFile("Dynamic.md", "Title: Dynamic\r\n\r\n" + bodyScript);
+			this.CreatePage("Page.md", Header, Body);
+			await this.SignIn(string.Empty);
 
 			using HttpResponseMessage Response = await this.Send("GET", "/Page.md");
 
@@ -337,18 +349,22 @@ namespace Waher.Content.Markdown.Test
 		}
 
 		[TestMethod]
-		[DataRow("Title: Open\r\n", "![Included](/Page.md)")]
-		[DataRow("Title: Open\r\n", "![Included](Page.md)")]
-		[DataRow("Title: Open\r\nMaster: /Page.md\r\n", "Text.")]
-		public async Task Test_15_ProtectedPageInOpenPage(string Header, string Body)
+		[DataRow("GET", "/Page.md")]
+		[DataRow("GET", "Page.md")]
+		[DataRow("POST", "/Page.md")]
+		public async Task Test_15_ProtectedPageInOpenPage(string Method, string Included)
 		{
-			this.CreatePage("Page.md", userRequired, bodyScript + "\r\n\r\n[%Details]");
-			this.CreateFile("Open.md", Header + "\r\n" + Body);
+			// Only the protected page is left out. Data posted to the open page is still available there.
 
-			using HttpResponseMessage Response = await this.Send("GET", "/Open.md");
+			this.CreatePage("Page.md", userRequired, bodyScript);
+			this.CreateFile("Open.md", "Title: Open\r\n\r\nBefore.\r\n\r\n![Included](" + Included + ")\r\n\r\nAfter. {if exists(Posted) then " +
+				execute + "(Posted.UserName)}");
 
+			using HttpResponseMessage Response = await this.Send(Method, "/Open.md");
+
+			await AssertPage(Response, "Before.", "After.");
 			Assert.DoesNotContain(contents, await Response.Content.ReadAsStringAsync());
-			AssertExecuted();
+			AssertExecuted(Method == "POST" ? ["PostedName"] : []);
 		}
 
 		[TestMethod]
@@ -391,6 +407,115 @@ namespace Waher.Content.Markdown.Test
 			Assert.AreEqual("C:\\Folder\\Page.md", Doc.FileName);
 			Assert.AreEqual("/Page.md", Doc.ResourceName);
 			Assert.AreEqual(url + "/Page.md", Doc.URL);
+		}
+
+		[TestMethod]
+		public async Task Test_19_ProtectedMaster()
+		{
+			this.CreatePage("Master.md", userRequired, bodyScript + "\r\n\r\n[%Details]");
+			this.CreateFile("Page.md", "Title: Page\r\nMaster: /Master.md\r\n\r\nText.");
+
+			using (HttpResponseMessage Response = await this.Send("GET", "/Page.md"))
+			{
+				await AssertLoginPage(Response, "/Page.md");
+				AssertExecuted();
+			}
+
+			await this.SignIn(string.Empty);
+
+			using (HttpResponseMessage Response = await this.Send("GET", "/Page.md"))
+			{
+				await AssertPage(Response, contents, "BodyScript", "Text.");
+				AssertExecuted("BodyScript");
+			}
+		}
+
+		[TestMethod]
+		[DataRow(null, false)]
+		[DataRow("Pages.Other", false)]
+		[DataRow("Pages.Test", true)]
+		public async Task Test_20_IncludedPageRequiringPrivilege(string Privilege, bool Shown)
+		{
+			// What is shown depends on the user, and must not be cached.
+
+			this.CreatePage("Page.md", privilegeRequired, bodyScript);
+			this.CreateFile("Middle.md", "Title: Middle\r\n\r\n![Included](Page.md)");
+			this.CreateFile("Open.md", "Title: Open\r\n\r\nBefore.\r\n\r\n![Included](Middle.md)\r\n\r\nAfter.");
+
+			if (Privilege is not null)
+				await this.SignIn(Privilege);
+
+			using HttpResponseMessage Response = await this.Send("GET", "/Open.md");
+
+			await AssertPage(Response, "Before.", "After.");
+			Assert.AreEqual(Shown, (await Response.Content.ReadAsStringAsync()).Contains(contents));
+			Assert.IsTrue(Response.Headers.CacheControl?.NoStore);
+			AssertExecuted(Shown ? ["BodyScript"] : []);
+		}
+
+		[TestMethod]
+		[DataRow("")]
+		[DataRow(userRequired)]
+		public async Task Test_21_ScriptInValues(string Header)
+		{
+			// Values from the client can be shown in the header. Script in them must never be executed.
+
+			this.CreatePage("Page.md", "Title: {{Tag}}\r\nParameter: Tag\r\n" + Header, "Text.");
+
+			string Resource = "/Page.md?Tag=" + WebUtility.UrlEncode("{{" + execute + "(\"Injected\")}}");
+
+			(await this.Send("GET", Resource)).Dispose();
+			AssertExecuted();
+
+			await this.SignIn(string.Empty);
+
+			using HttpResponseMessage Response = await this.Send("GET", Resource);
+
+			await AssertPage(Response, contents);
+			AssertExecuted();
+		}
+
+		[TestMethod]
+		public async Task Test_22_FunctionsInHeader()
+		{
+			// Functions defined in the header can be used in the body, also if they print Markdown.
+
+			this.CreatePage("Page.md", "Functions: {{PrintItem(x):=]]Item **((x))**.[[}}\r\n" + userRequired, "{{PrintItem(5)}}");
+			await this.SignIn(string.Empty);
+
+			using HttpResponseMessage Response = await this.Send("GET", "/Page.md");
+
+			await AssertPage(Response, contents, "Item <strong>5</strong>.");
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task Test_23_AuthorizeDocument(bool Authorized)
+		{
+			// The method is called when the header has been processed, and before the body is processed.
+
+			MarkdownSettings Settings = new(null, true, new Variables());
+			int NrCalls = 0;
+
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync("Title: {{" + execute + "(\"PageTitle\")}}\r\n\r\n" + contents + " " + bodyScript,
+				Settings, string.Empty, string.Empty, string.Empty, (Document) =>
+				{
+					Assert.IsTrue(Document.TryGetMetaData("Title", out KeyValuePair<string, bool>[] Title));
+					Assert.AreEqual("PageTitle", Title[0].Key);
+					AssertExecuted("PageTitle");
+					NrCalls++;
+
+					return Task.FromResult(Authorized);
+				});
+
+			Assert.AreEqual(1, NrCalls);
+			Assert.AreEqual(Authorized ? contents + " BodyScript" : string.Empty, (await Doc.GeneratePlainText()).Trim());
+
+			if (Authorized)
+				AssertExecuted("PageTitle", "BodyScript");
+			else
+				AssertExecuted("PageTitle");
 		}
 
 		private void CreateFile(string FileName, string Contents)

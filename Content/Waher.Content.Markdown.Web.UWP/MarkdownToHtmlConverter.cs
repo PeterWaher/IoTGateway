@@ -149,9 +149,6 @@ namespace Waher.Content.Markdown.Web
 				Progress = State.Progress
 			};
 			KeyValuePair<string, bool>[] MetaValues;
-			MarkdownDocument Doc;
-			bool CheckHeader = true;
-			bool HeaderIsDynamic = false;
 
 			if (!string.IsNullOrEmpty(bareJid))
 			{
@@ -159,162 +156,12 @@ namespace Waher.Content.Markdown.Web
 				Settings.LocalHttpxResourcePath = "httpx://" + bareJid + "/";
 			}
 
-			if (!(Settings.Variables is null))
-			{
-				int? HeaderEnd = MarkdownDocument.HeaderEndPosition(Markdown);
-				if (HeaderEnd.HasValue)
-				{
-					string Header = Markdown.Substring(0, HeaderEnd.Value);
-					
-					KeyValuePair<string, bool> H = await MarkdownDocument.Preprocess(Header, Settings, 
-						State.FromFileName, false, typeof(HttpException));
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown, Settings, State.FromFileName,
+				State.LocalResourceName, State.URL, (Document) => AuthorizeDocument(Document, State, Settings, Request),
+				typeof(HttpException));
 
-					if (H.Value)
-					{
-						Header = H.Key;
-						Markdown = Header + Markdown.Substring(HeaderEnd.Value);
-						HeaderIsDynamic = true;
-					}
-
-					Doc = await MarkdownDocument.CreateAsync(Header, Settings, State.FromFileName, 
-						State.LocalResourceName, State.URL, typeof(HttpException));
-
-					if (Doc.TryGetMetaData("UserVariable", out MetaValues))
-					{
-						object User = null;
-						IUser User2 = null;
-						bool Authorized = !(State.Session is null);
-						string MissingPrivilege = null;
-						bool LoggedIn = false;
-
-						if (!Doc.TryGetMetaData("Login", out KeyValuePair<string, bool>[] Login))
-							Login = null;
-
-						if (!Doc.TryGetMetaData("Privilege", out KeyValuePair<string, bool>[] Privilege))
-							Privilege = null;
-
-						if (Authorized)
-						{
-							foreach (KeyValuePair<string, bool> P in MetaValues)
-							{
-								if (!State.Session.TryGetVariable(P.Key, out Variable v) ||
-									v.ValueObject is null)
-								{
-									continue;
-								}
-
-								User = v.ValueObject;
-								LoggedIn = true;
-
-								if (!(Privilege is null))
-								{
-									User2 = User as IUser;
-									if (User2 is null)
-									{
-										User = null;
-										Authorized = false;
-										break;
-									}
-
-									foreach (KeyValuePair<string, bool> P2 in Privilege)
-									{
-										if (!User2.HasPrivilege(P2.Key))
-										{
-											User = null;
-											MissingPrivilege = P2.Key;
-											Authorized = false;
-											break;
-										}
-									}
-								}
-
-								if (!Authorized)
-									break;
-							}
-
-							if (Authorized && User is null)
-							{
-								if (Login is null)
-									Authorized = false;
-								else
-								{
-									Uri LoginUrl = null;
-									string LoginFileName = null;
-
-									foreach (KeyValuePair<string, bool> P2 in Login)
-									{
-										if (Request.Server.TryGetFileName(P2.Key, false, out LoginFileName) &&
-											File.Exists(LoginFileName))
-										{
-											LoginUrl = new Uri(new Uri(State.URL), P2.Key.Replace(Path.DirectorySeparatorChar, '/'));
-											break;
-										}
-										else
-											LoginFileName = null;
-									}
-
-									if (!(LoginFileName is null))
-									{
-										string LoginMarkdown = await Files.ReadAllTextAsync(LoginFileName);
-										await MarkdownDocument.CreateAsync(LoginMarkdown, Settings, LoginFileName, LoginUrl.AbsolutePath,
-											LoginUrl.ToString(), typeof(HttpException));
-
-										if (!State.Session.ContainsVariable("UserVariable"))
-											Authorized = false;
-									}
-									else
-										Authorized = false;
-								}
-							}
-						}
-
-						if (!Authorized)
-						{
-							if (!(Login is null) && !LoggedIn)
-							{
-								foreach (KeyValuePair<string, bool> P in Login)
-								{
-									StringBuilder Location = new StringBuilder(P.Key);
-									if (P.Key.IndexOf('?') >= 0)
-										Location.Append('&');
-									else
-										Location.Append('?');
-
-									Location.Append("from=");
-
-									if (!(Request is null))
-										Location.Append(System.Net.WebUtility.UrlEncode(Request.Header.GetURL(true, true)));
-									else
-										Location.Append(System.Net.WebUtility.UrlEncode(State.URL));
-
-									State.Error = new TemporaryRedirectException(Location.ToString());
-									return false;
-								}
-							}
-
-							State.Error = ForbiddenException.AccessDenied(State.FromFileName, User2?.UserName ?? User?.ToString() ?? string.Empty,
-								MissingPrivilege);
-							return false;
-						}
-
-						if (User is null)
-						{
-							State.Error = ForbiddenException.AccessDenied(State.FromFileName, string.Empty, string.Empty);
-							return false;
-						}
-
-						State.Session[" User "] = User;
-					}
-
-					CheckHeader = false;
-				}
-			}
-
-			Doc = await MarkdownDocument.CreateAsync(Markdown, Settings, State.FromFileName,
-				State.LocalResourceName, State.URL, CheckHeader, typeof(HttpException));
-
-			if (HeaderIsDynamic && !Doc.IsDynamic)
-				Doc.SetToDynamic();
+			if (State.HasError)
+				return false;
 
 			if (Doc.TryGetMetaData("AudioControls", out MetaValues))
 			{
@@ -353,6 +200,10 @@ namespace Waher.Content.Markdown.Web
 			}
 
 			string s = await this.DoConversion(Doc);    // Result needs to be generated, so that IsDynamic property is properly evaluated. (Can depend on master file, which is loaded during generation.)
+
+			if (State.HasError)     // Access to master file not authorized.
+				return false;
+
 			HttpResponse Response = Request?.Response;
 
 			if (!(Response is null))
@@ -382,6 +233,150 @@ namespace Waher.Content.Markdown.Web
 			State.ToContentType += "; charset=utf-8";
 
 			return Doc.IsDynamic;
+		}
+
+		/// <summary>
+		/// Authorizes access to a document, if its header requires a user. The method is called after the header has been processed, and
+		/// before the body is processed. If access to the page or its master document is refused, the error to return is stored in the
+		/// state object. Documents included in the page are only left out.
+		/// </summary>
+		/// <param name="Doc">Document to authorize.</param>
+		/// <param name="State">State of the current conversion.</param>
+		/// <param name="Settings">Markdown settings.</param>
+		/// <param name="Request">Current request, if available.</param>
+		/// <returns>If access to the document is authorized.</returns>
+		private static async Task<bool> AuthorizeDocument(MarkdownDocument Doc, ConversionState State, MarkdownSettings Settings,
+			HttpRequest Request)
+		{
+			if (!Doc.TryGetMetaData("UserVariable", out KeyValuePair<string, bool>[] MetaValues))
+				return true;
+
+			object User = null;
+			IUser User2 = null;
+			bool Included = !(Doc.Master is null);
+			bool Authorized = !(State.Session is null);
+			string MissingPrivilege = null;
+			bool LoggedIn = false;
+
+			if (!Doc.TryGetMetaData("Login", out KeyValuePair<string, bool>[] Login))
+				Login = null;
+
+			if (!Doc.TryGetMetaData("Privilege", out KeyValuePair<string, bool>[] Privilege))
+				Privilege = null;
+
+			if (Authorized)
+			{
+				foreach (KeyValuePair<string, bool> P in MetaValues)
+				{
+					if (!State.Session.TryGetVariable(P.Key, out Variable v) ||
+						v.ValueObject is null)
+					{
+						continue;
+					}
+
+					User = v.ValueObject;
+					LoggedIn = true;
+
+					if (!(Privilege is null))
+					{
+						User2 = User as IUser;
+						if (User2 is null)
+						{
+							User = null;
+							Authorized = false;
+							break;
+						}
+
+						foreach (KeyValuePair<string, bool> P2 in Privilege)
+						{
+							if (!User2.HasPrivilege(P2.Key))
+							{
+								User = null;
+								MissingPrivilege = P2.Key;
+								Authorized = false;
+								break;
+							}
+						}
+					}
+
+					if (!Authorized)
+						break;
+				}
+			}
+
+			if (Included)
+				return Authorized && !(User is null);
+
+			if (Authorized && User is null)
+			{
+				if (Login is null)
+					Authorized = false;
+				else
+				{
+					Uri LoginUrl = null;
+					string LoginFileName = null;
+
+					foreach (KeyValuePair<string, bool> P2 in Login)
+					{
+						if (Request.Server.TryGetFileName(P2.Key, false, out LoginFileName) &&
+							File.Exists(LoginFileName))
+						{
+							LoginUrl = new Uri(new Uri(State.URL), P2.Key.Replace(Path.DirectorySeparatorChar, '/'));
+							break;
+						}
+						else
+							LoginFileName = null;
+					}
+
+					if (!(LoginFileName is null))
+					{
+						string LoginMarkdown = await Files.ReadAllTextAsync(LoginFileName);
+						await MarkdownDocument.CreateAsync(LoginMarkdown, Settings, LoginFileName, LoginUrl.AbsolutePath,
+							LoginUrl.ToString(), typeof(HttpException));
+
+						if (!State.Session.ContainsVariable("UserVariable"))
+							Authorized = false;
+					}
+					else
+						Authorized = false;
+				}
+			}
+
+			if (Authorized && !(User is null))
+			{
+				State.Session[" User "] = User;
+				return true;
+			}
+
+			if (State.Session is SessionVariables SessionVariables)
+				SessionVariables.LastPost = null;	// Must not be processed later, when the user has logged in.
+
+			if (!Authorized && !(Login is null) && !LoggedIn)
+			{
+				foreach (KeyValuePair<string, bool> P in Login)
+				{
+					StringBuilder Location = new StringBuilder(P.Key);
+					if (P.Key.IndexOf('?') >= 0)
+						Location.Append('&');
+					else
+						Location.Append('?');
+
+					Location.Append("from=");
+
+					if (!(Request is null))
+						Location.Append(System.Net.WebUtility.UrlEncode(Request.Header.GetURL(true, true)));
+					else
+						Location.Append(System.Net.WebUtility.UrlEncode(State.URL));
+
+					State.Error = new TemporaryRedirectException(Location.ToString());
+					return false;
+				}
+			}
+
+			State.Error = ForbiddenException.AccessDenied(State.FromFileName, User2?.UserName ?? User?.ToString() ?? string.Empty,
+				MissingPrivilege);
+
+			return false;
 		}
 
 		/// <summary>

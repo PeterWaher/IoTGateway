@@ -784,6 +784,11 @@ namespace Waher.Networking.XMPP
 							Connection.InputState++;
 						else if (ch == '!')
 							Connection.InputState = 13;
+						else if (ch == '?') // Processing instructions are not permitted, and could be used to hide other stanzas.
+						{
+							await this.ToError(Connection);
+							return false;
+						}
 						else
 							Connection.InputState += 2;
 						break;

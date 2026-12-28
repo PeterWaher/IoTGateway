@@ -8,7 +8,6 @@ Javascript: Login.js
 Javascript: /Events.js
 Parameter: from
 Neuron: {{
-
 if exists(from) and !empty(from) then
 (
 	if len(from)>256 || !Waher.IoTGateway.LocalContent.IsLocal(Str(from),true) then
@@ -18,7 +17,6 @@ if exists(from) and !empty(from) then
 		BadRequest("Invalid from parameter.");
 	)
 );
-
 GW:=Waher.IoTGateway.Gateway;
 LoginMethod := Request.Header.Cookie["login-method"] ?? "";
 GW.CheckLocalLogin(Request);

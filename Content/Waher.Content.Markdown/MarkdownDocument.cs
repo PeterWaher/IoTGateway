@@ -103,9 +103,11 @@ namespace Waher.Content.Markdown
 		/// <param name="MarkdownText">Markdown text.</param>
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
-		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, params Type[] TransparentExceptionTypes)
+		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, 
+			params Type[] TransparentExceptionTypes)
 		{
-			return CreateAsync(MarkdownText, new MarkdownSettings(), string.Empty, string.Empty, string.Empty, TransparentExceptionTypes);
+			return CreateAsync(MarkdownText, new MarkdownSettings(), string.Empty, string.Empty,
+				string.Empty, true, TransparentExceptionTypes);
 		}
 
 		/// <summary>
@@ -115,9 +117,11 @@ namespace Waher.Content.Markdown
 		/// <param name="Settings">Parser settings.</param>
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
-		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings, params Type[] TransparentExceptionTypes)
+		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
+			params Type[] TransparentExceptionTypes)
 		{
-			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty, TransparentExceptionTypes);
+			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty, 
+				true, TransparentExceptionTypes);
 		}
 
 		/// <summary>
@@ -131,14 +135,35 @@ namespace Waher.Content.Markdown
 		/// <param name="URL">Full URL of resource hosting the content, if accessed from a web server.</param>
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
-		public static async Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings, string FileName, string ResourceName, string URL,
-			params Type[] TransparentExceptionTypes)
+		public static Task<MarkdownDocument> CreateAsync(string MarkdownText, MarkdownSettings Settings,
+			string FileName, string ResourceName, string URL, params Type[] TransparentExceptionTypes)
+		{
+			return CreateAsync(MarkdownText, Settings, string.Empty, string.Empty, string.Empty,
+				true, TransparentExceptionTypes);
+		}
+
+		/// <summary>
+		/// Contains a markdown document. This markdown document class supports original markdown, as well as several markdown extensions.
+		/// </summary>
+		/// <param name="MarkdownText">Markdown text.</param>
+		/// <param name="Settings">Parser settings.</param>
+		/// <param name="FileName">If the content is coming from a file, this parameter contains the name of that file. 
+		/// Otherwise, the parameter is the empty string.</param>
+		/// <param name="ResourceName">Local resource name of file, if accessed from a web server.</param>
+		/// <param name="URL">Full URL of resource hosting the content, if accessed from a web server.</param>
+		/// <param name="CheckHeader">If header should be checked.</param>
+		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
+		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
+		public static async Task<MarkdownDocument> CreateAsync(string MarkdownText, 
+			MarkdownSettings Settings, string FileName, string ResourceName, string URL,
+			bool CheckHeader, params Type[] TransparentExceptionTypes)
 		{
 			bool IsDynamic = false;
 
 			if (!(Settings.Variables is null))
 			{
-				KeyValuePair<string, bool> P = await Preprocess(MarkdownText, Settings, FileName, TransparentExceptionTypes);
+				KeyValuePair<string, bool> P = await Preprocess(MarkdownText, Settings, FileName, 
+					CheckHeader, TransparentExceptionTypes);
 				MarkdownText = P.Key;
 				IsDynamic = P.Value;
 			}
@@ -370,9 +395,11 @@ namespace Waher.Content.Markdown
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
 		/// <returns>Preprocessed markdown.</returns>
-		public static async Task<string> Preprocess(string Markdown, MarkdownSettings Settings, params Type[] TransparentExceptionTypes)
+		public static async Task<string> Preprocess(string Markdown, MarkdownSettings Settings, 
+			params Type[] TransparentExceptionTypes)
 		{
-			KeyValuePair<string, bool> P = await Preprocess(Markdown, Settings, string.Empty, TransparentExceptionTypes);
+			KeyValuePair<string, bool> P = await Preprocess(Markdown, Settings, string.Empty,
+				true, TransparentExceptionTypes);
 			return P.Key;
 		}
 
@@ -385,7 +412,25 @@ namespace Waher.Content.Markdown
 		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
 		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
 		/// <returns>Preprocessed markdown, and if the markdown contains script, making the markdown dynamic.</returns>
-		public static async Task<KeyValuePair<string, bool>> Preprocess(string Markdown, MarkdownSettings Settings, string FileName, params Type[] TransparentExceptionTypes)
+		public static Task<KeyValuePair<string, bool>> Preprocess(string Markdown, 
+			MarkdownSettings Settings, string FileName, params Type[] TransparentExceptionTypes)
+		{
+			return Preprocess(Markdown, Settings, FileName, true, TransparentExceptionTypes);
+		}
+
+		/// <summary>
+		/// Preprocesses markdown text.
+		/// </summary>
+		/// <param name="Markdown">Markdown text</param>
+		/// <param name="Settings">Markdown settings.</param>
+		/// <param name="FileName">Filename of markdown.</param>
+		/// <param name="CheckHeader">If header should be checked.</param>
+		/// <param name="TransparentExceptionTypes">If an exception is thrown when processing script in markdown, and the exception is of
+		/// any of these types, the exception will be rethrown, instead of shown as an error in the generated output.</param>
+		/// <returns>Preprocessed markdown, and if the markdown contains script, making the markdown dynamic.</returns>
+		public static async Task<KeyValuePair<string, bool>> Preprocess(string Markdown,
+			MarkdownSettings Settings, string FileName, bool CheckHeader, 
+			params Type[] TransparentExceptionTypes)
 		{
 			if (Settings.Variables is null)
 				Settings.Variables = new Variables();
@@ -396,56 +441,65 @@ namespace Waher.Content.Markdown
 			int i, j;
 			bool IsDynamic = false;
 
-			if (!string.IsNullOrEmpty(FileName))
+			if (CheckHeader)
 			{
-				Match M = endOfHeader.Match(Markdown);
-				if (M.Success)
+				if (!string.IsNullOrEmpty(FileName))
 				{
-					s2 = Markdown.Substring(0, M.Index);
-
-					foreach (Match M2 in scriptHeader.Matches(s2))
+					Match M = endOfHeader.Match(Markdown);
+					if (M.Success)
 					{
-						if (M.Success)
+						s2 = Markdown.Substring(0, M.Index);
+
+						foreach (Match M2 in scriptHeader.Matches(s2))
 						{
-							string Tag = M2.Groups["Tag"].Value.ToUpper();
-							string FileName2 = M2.Groups["ScriptFile"].Value;
-
-							FileName2 = Settings.GetFileName(FileName, FileName2);
-
-							if (Tag == "INIT" && !await InitScriptFile.NeedsExecution(FileName2))
-								continue;
-
-							try
+							if (M.Success)
 							{
-								Script = await Files.ReadAllTextAsync(FileName2);
+								string Tag = M2.Groups["Tag"].Value.ToUpper();
+								string FileName2 = M2.Groups["ScriptFile"].Value;
 
-								if (!IsDynamic)
+								FileName2 = Settings.GetFileName(FileName, FileName2);
+
+								if (Tag == "INIT" && !await InitScriptFile.NeedsExecution(FileName2))
+									continue;
+
+								try
 								{
-									IsDynamic = true;
-									Variables.Add(MarkdownSettingsVariableName, Settings);
+									Script = await Files.ReadAllTextAsync(FileName2);
+
+									if (!IsDynamic)
+									{
+										IsDynamic = true;
+										Variables.Add(MarkdownSettingsVariableName, Settings);
+									}
+
+									Exp = new Expression(Script, FileName2, Settings.ScriptContext);
+
+									if (!(Settings.AuthorizeExpression is null))
+									{
+										ScriptNode Prohibited = await Settings.AuthorizeExpression(Exp);
+										if (!(Prohibited is null))
+											throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
+									}
+
+									await Exp.EvaluateAsync(Variables);
 								}
-
-								Exp = new Expression(Script, FileName2, Settings.ScriptContext);
-
-								if (!(Settings.AuthorizeExpression is null))
+								catch (Exception ex)
 								{
-									ScriptNode Prohibited = await Settings.AuthorizeExpression(Exp);
-									if (!(Prohibited is null))
-										throw new UnauthorizedAccessException("Expression not permitted: " + Prohibited.SubExpression);
+									Log.Exception(ex, FileName2);
 								}
-
-								await Exp.EvaluateAsync(Variables);
-							}
-							catch (Exception ex)
-							{
-								Log.Exception(ex, FileName2);
 							}
 						}
 					}
 				}
+
+				i = Markdown.IndexOf("{{");
+			}
+			else
+			{
+				i = HeaderEndPosition(Markdown) ?? 0;
+				i = Markdown.IndexOf("{{", i);
 			}
 
-			i = Markdown.IndexOf("{{");
 			if (i < 0)
 				return new KeyValuePair<string, bool>(Markdown, IsDynamic);
 

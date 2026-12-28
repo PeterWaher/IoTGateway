@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using System.Transactions;
 using Waher.Content.Emoji;
 using Waher.Content.Html;
 using Waher.Content.Markdown.Rendering;
@@ -148,6 +149,9 @@ namespace Waher.Content.Markdown.Web
 				ResourceMap = State.ResourceMap,
 				Progress = State.Progress
 			};
+			KeyValuePair<string, bool>[] MetaValues;
+			MarkdownDocument Doc;
+			bool CheckHeader = true;
 
 			if (!string.IsNullOrEmpty(bareJid))
 			{
@@ -155,134 +159,149 @@ namespace Waher.Content.Markdown.Web
 				Settings.LocalHttpxResourcePath = "httpx://" + bareJid + "/";
 			}
 
-			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Markdown, Settings, State.FromFileName, State.LocalResourceName, State.URL, typeof(HttpException));
-
-			if (Doc.TryGetMetaData("UserVariable", out KeyValuePair<string, bool>[] MetaValues))
+			if (!(Settings.Variables is null))
 			{
-				object User = null;
-				IUser User2 = null;
-				bool Authorized = !(State.Session is null);
-				string MissingPrivilege = null;
-				bool LoggedIn = false;
-
-				if (!Doc.TryGetMetaData("Login", out KeyValuePair<string, bool>[] Login))
-					Login = null;
-
-				if (!Doc.TryGetMetaData("Privilege", out KeyValuePair<string, bool>[] Privilege))
-					Privilege = null;
-
-				if (Authorized)
+				int? HeaderEnd = MarkdownDocument.HeaderEndPosition(Markdown);
+				if (HeaderEnd.HasValue)
 				{
-					foreach (KeyValuePair<string, bool> P in MetaValues)
+					string Header = Markdown.Substring(0, HeaderEnd.Value);
+
+					Doc = await MarkdownDocument.CreateAsync(Header, Settings, State.FromFileName, 
+						State.LocalResourceName, State.URL, typeof(HttpException));
+
+					if (Doc.TryGetMetaData("UserVariable", out MetaValues))
 					{
-						if (!State.Session.TryGetVariable(P.Key, out Variable v) ||
-							v.ValueObject is null)
-						{
-							continue;
-						}
+						object User = null;
+						IUser User2 = null;
+						bool Authorized = !(State.Session is null);
+						string MissingPrivilege = null;
+						bool LoggedIn = false;
 
-						User = v.ValueObject;
-						LoggedIn = true;
+						if (!Doc.TryGetMetaData("Login", out KeyValuePair<string, bool>[] Login))
+							Login = null;
 
-						if (!(Privilege is null))
+						if (!Doc.TryGetMetaData("Privilege", out KeyValuePair<string, bool>[] Privilege))
+							Privilege = null;
+
+						if (Authorized)
 						{
-							User2 = User as IUser;
-							if (User2 is null)
+							foreach (KeyValuePair<string, bool> P in MetaValues)
 							{
-								User = null;
-								Authorized = false;
-								break;
+								if (!State.Session.TryGetVariable(P.Key, out Variable v) ||
+									v.ValueObject is null)
+								{
+									continue;
+								}
+
+								User = v.ValueObject;
+								LoggedIn = true;
+
+								if (!(Privilege is null))
+								{
+									User2 = User as IUser;
+									if (User2 is null)
+									{
+										User = null;
+										Authorized = false;
+										break;
+									}
+
+									foreach (KeyValuePair<string, bool> P2 in Privilege)
+									{
+										if (!User2.HasPrivilege(P2.Key))
+										{
+											User = null;
+											MissingPrivilege = P2.Key;
+											Authorized = false;
+											break;
+										}
+									}
+								}
+
+								if (!Authorized)
+									break;
 							}
 
-							foreach (KeyValuePair<string, bool> P2 in Privilege)
+							if (Authorized && User is null)
 							{
-								if (!User2.HasPrivilege(P2.Key))
-								{
-									User = null;
-									MissingPrivilege = P2.Key;
+								if (Login is null)
 									Authorized = false;
-									break;
+								else
+								{
+									Uri LoginUrl = null;
+									string LoginFileName = null;
+
+									foreach (KeyValuePair<string, bool> P2 in Login)
+									{
+										if (Request.Server.TryGetFileName(P2.Key, false, out LoginFileName) &&
+											File.Exists(LoginFileName))
+										{
+											LoginUrl = new Uri(new Uri(State.URL), P2.Key.Replace(Path.DirectorySeparatorChar, '/'));
+											break;
+										}
+										else
+											LoginFileName = null;
+									}
+
+									if (!(LoginFileName is null))
+									{
+										string LoginMarkdown = await Files.ReadAllTextAsync(LoginFileName);
+										await MarkdownDocument.CreateAsync(LoginMarkdown, Settings, LoginFileName, LoginUrl.AbsolutePath,
+											LoginUrl.ToString(), typeof(HttpException));
+
+										if (!State.Session.ContainsVariable("UserVariable"))
+											Authorized = false;
+									}
+									else
+										Authorized = false;
 								}
 							}
 						}
 
 						if (!Authorized)
-							break;
-					}
-
-					if (Authorized && User is null)
-					{
-						if (Login is null)
-							Authorized = false;
-						else
 						{
-							Uri LoginUrl = null;
-							string LoginFileName = null;
-
-							foreach (KeyValuePair<string, bool> P2 in Login)
+							if (!(Login is null) && !LoggedIn)
 							{
-								if (Request.Server.TryGetFileName(P2.Key, false, out LoginFileName) &&
-									File.Exists(LoginFileName))
+								foreach (KeyValuePair<string, bool> P in Login)
 								{
-									LoginUrl = new Uri(new Uri(State.URL), P2.Key.Replace(Path.DirectorySeparatorChar, '/'));
-									break;
+									StringBuilder Location = new StringBuilder(P.Key);
+									if (P.Key.IndexOf('?') >= 0)
+										Location.Append('&');
+									else
+										Location.Append('?');
+
+									Location.Append("from=");
+
+									if (!(Request is null))
+										Location.Append(System.Net.WebUtility.UrlEncode(Request.Header.GetURL(true, true)));
+									else
+										Location.Append(System.Net.WebUtility.UrlEncode(State.URL));
+
+									State.Error = new TemporaryRedirectException(Location.ToString());
+									return false;
 								}
-								else
-									LoginFileName = null;
 							}
 
-							if (!(LoginFileName is null))
-							{
-								string LoginMarkdown = await Files.ReadAllTextAsync(LoginFileName);
-								await MarkdownDocument.CreateAsync(LoginMarkdown, Settings, LoginFileName, LoginUrl.AbsolutePath,
-									LoginUrl.ToString(), typeof(HttpException));
-								
-								if (!State.Session.ContainsVariable("UserVariable"))
-									Authorized = false;
-							}
-							else
-								Authorized = false;
-						}
-					}
-				}
-
-				if (!Authorized)
-				{
-					if (!(Login is null) && !LoggedIn)
-					{
-						foreach (KeyValuePair<string, bool> P in Login)
-						{
-							StringBuilder Location = new StringBuilder(P.Key);
-							if (P.Key.IndexOf('?') >= 0)
-								Location.Append('&');
-							else
-								Location.Append('?');
-
-							Location.Append("from=");
-
-							if (!(Request is null))
-								Location.Append(System.Net.WebUtility.UrlEncode(Request.Header.GetURL(true, true)));
-							else
-								Location.Append(System.Net.WebUtility.UrlEncode(State.URL));
-
-							State.Error = new TemporaryRedirectException(Location.ToString());
+							State.Error = ForbiddenException.AccessDenied(State.FromFileName, User2?.UserName ?? User?.ToString() ?? string.Empty,
+								MissingPrivilege);
 							return false;
 						}
+
+						if (User is null)
+						{
+							State.Error = ForbiddenException.AccessDenied(State.FromFileName, string.Empty, string.Empty);
+							return false;
+						}
+
+						State.Session[" User "] = User;
 					}
 
-					State.Error = ForbiddenException.AccessDenied(State.FromFileName, User2?.UserName ?? User?.ToString() ?? string.Empty,
-						MissingPrivilege);
-					return false;
+					CheckHeader = false;
 				}
-
-				if (User is null)
-				{
-					State.Error = ForbiddenException.AccessDenied(State.FromFileName, string.Empty, string.Empty);
-					return false;
-				}
-
-				State.Session[" User "] = User;
 			}
+
+			Doc = await MarkdownDocument.CreateAsync(Markdown, Settings, State.FromFileName,
+				State.LocalResourceName, State.URL, CheckHeader, typeof(HttpException));
 
 			if (Doc.TryGetMetaData("AudioControls", out MetaValues))
 			{

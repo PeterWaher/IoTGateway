@@ -376,7 +376,7 @@ namespace Waher.Content.Markdown.Test
 			ConsoleOut.WriteLine(Html);
 
 			Assert.AreEqual(0, NrCalls);
-			Assert.AreEqual(!Permitted, Html.Contains("<code class=\"graph\">"));
+			Assert.AreEqual(!Permitted, Html.Contains("<code class=\"language-graph\">"));
 		}
 
 		/// <summary>

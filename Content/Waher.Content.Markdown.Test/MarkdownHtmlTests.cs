@@ -110,7 +110,7 @@ namespace Waher.Content.Markdown.Test
 			string[] Parts = Html.Split("</head>");
 
 			Assert.AreEqual(2, Parts.Length);
-			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "highlight\\.pack\\.js"));
+			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "highlight\\.min\\.js"));
 			Assert.AreEqual(NrScripts, Regex.Count(Parts[0], "initHighlightingOnLoad"));
 			Assert.AreEqual(NrStyles, Regex.Count(Parts[0], "/highlight/styles/default\\.css"));
 			Assert.IsFalse(Parts[1].Contains("highlight.min.js"));

@@ -40,6 +40,7 @@ function CreateHTML(Args)
 		"Fenced code block (with syntax highlighting):",
 		"</p>\r\n",
 		"<pre><code class=\"",
+		"language-",
 		"basic",
 		"\">",
 		"\r\n",

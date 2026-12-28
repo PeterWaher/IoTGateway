@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.SymbolStore;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -165,6 +166,15 @@ namespace Waher.Content.Markdown.Web
 				if (HeaderEnd.HasValue)
 				{
 					string Header = Markdown.Substring(0, HeaderEnd.Value);
+					
+					KeyValuePair<string, bool> H = await MarkdownDocument.Preprocess(Header, Settings, 
+						State.FromFileName, false, typeof(HttpException));
+
+					if (H.Value)
+					{
+						Header = H.Key;
+						Markdown = Header + Markdown.Substring(HeaderEnd.Value);
+					}
 
 					Doc = await MarkdownDocument.CreateAsync(Header, Settings, State.FromFileName, 
 						State.LocalResourceName, State.URL, typeof(HttpException));

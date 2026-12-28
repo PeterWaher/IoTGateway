@@ -3699,16 +3699,38 @@ namespace Waher.IoTGateway
 				Item.State == SubscriptionState.Remove ||
 				Item.State == SubscriptionState.Unknown))
 			{
-				foreach (XmlNode N in e.Stanza.ChildNodes)
-				{
-					if (N.LocalName == "query" && N.NamespaceURI == XmppClient.NamespaceServiceDiscoveryInfo)
-						return Task.CompletedTask;
-				}
-
-				e.Reject();
+				if (e.IqStanza is null || !IsServiceDiscoveryRequest(e.Stanza))
+					e.Reject();
 			}
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// If a stanza is a request for service discovery information. Anybody can make such a request. It must not contain anything else, as
+		/// any of the elements in a stanza can be the one that is processed.
+		/// </summary>
+		/// <param name="Stanza">Stanza</param>
+		/// <returns>If the stanza is such a request, and nothing else.</returns>
+		private static bool IsServiceDiscoveryRequest(XmlElement Stanza)
+		{
+			bool Result = false;
+
+			if (XML.Attribute(Stanza, "type") != "get")
+				return false;
+
+			foreach (XmlNode N in Stanza.ChildNodes)
+			{
+				if (!(N is XmlElement E))
+					continue;
+
+				if (Result || E.LocalName != "query" || E.NamespaceURI != XmppClient.NamespaceServiceDiscoveryInfo)
+					return false;
+
+				Result = true;
+			}
+
+			return Result;
 		}
 
 		private static async void CheckConnection(object State)

@@ -221,7 +221,7 @@ namespace Waher.Networking.XMPP.Test
 
 			this.client = new XmppClient(Transport, XmppState.Connected,
 				"<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>", "</stream:stream>", Account,
-				typeof(ContractsClientSenderTests).Assembly, new InMemorySniffer());
+				typeof(ContractsClientSenderTests).Assembly, new InMemorySniffer("Test"));
 
 			this.contractsClient = new ContractsClient(this.client, Component);
 			Assert.IsTrue(await this.contractsClient.LoadKeys(true));

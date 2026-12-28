@@ -108,6 +108,8 @@ Post-Quantum Cryptography implementation (ML-KEM).
 * Furkan Arslan, for finding vulnerabilities and proposing improvements to the gateway,
 during configuration in container environments.
 
+* Ief Falot, for helping to find vulnerabilities in the Gateway using the latest AI models.
+
 * Maximiliam Berggren, who proposed a better way to manage and migrate keys over time in the
 Contracts Client, to ensure digital identities and smart contracts can be properly validated
 after new keys have been generated.

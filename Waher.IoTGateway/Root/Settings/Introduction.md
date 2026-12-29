@@ -18,8 +18,8 @@ Welcome
 <form>
 
 Before **{{Waher.IoTGateway.Gateway.ApplicationName}}** can run properly, you need to provide some basic configurations. The following pages
-allow you to setup the basic functionality of the application.{{if Configuring then ]] Press the **Detailed** button to go through all
-individual configuration steps now. You can also press **Simplified** to only go through the required configurations steps now. The other
+allow you to set up the basic functionality of the application.{{if Configuring then ]] Press the **Detailed** button to go through all
+individual configuration steps now. You can also press **Simplified** to only go through the required configuration steps now. The other
 steps can be configured at a later time.
 
 <button type='button' onclick='Next()'>Detailed</button>

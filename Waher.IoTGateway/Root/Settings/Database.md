@@ -17,7 +17,7 @@ Database
 ===================
 
 The following options  let you decide where data is to be stored. For simple installations, a local database might be sufficient. For
-clustered services requireing a shared data source, a remote database is required. Consider the options and select the alternative that 
+clustered services requiring a shared data source, a remote database is required. Consider the options and select the alternative that 
 best suits your needs.
 
 <form id="SettingsForm" name="SettingsForm">

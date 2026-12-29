@@ -21,20 +21,26 @@ By assigning a legal identity to **{{Waher.IoTGateway.Gateway.ApplicationName}}*
 types of information. Third parties with access to such signatures have a secure manner to validate them, and the legal identities behind the 
 signatures.
 
+{{if (CanApply:=exists(Waher.IoTGateway.Gateway.ContractsClient)) then ]]
 You can apply for a legal identity below. The information is sent to your broker operator (i.e. *Trust Provider*) for approval. Depending
-on which approval procedure used, you might have to take additional steps before the identity can be approved. Contact your Trust Provider for
+on which approval procedure is used, you might have to take additional steps before the identity can be approved. Contact your Trust Provider for
 more information about their approval procedure.
+[[}}
 
 <form>
 <fieldset>
 <legend>Legal Identity Application</legend>
 
-<p>
+{{if !CanApply then ]]
+<p class="message">Your broker does not support legal identities. Press the ((Configuring ? "Next" : "OK")) button to continue without one.</p>
+[[}}
+
+<p{{CanApply ? '' : ' style="display:none"'}}>
 <input type="checkbox" name="UseLegalIdentity" id="UseLegalIdentity" {{ConfigClass:=Waher.IoTGateway.Setup.LegalIdentityConfiguration;Config:=ConfigClass.Instance;Config.UseLegalIdentity ? "checked" : ""}} onclick="ToggleLegalIdentityProperties()"/>
 <label for="UseLegalIdentity" title="If a legal identity should be assigned to the system.">Use legal identity.</label>
 </p>
 
-<div id="LegalIdentityProperties" style="display:{{Config.UseLegalIdentity ? "block" : "none"}}">
+<div id="LegalIdentityProperties" style="display:{{CanApply and Config.UseLegalIdentity ? "block" : "none"}}">
 
 <fieldset>
 <legend>Personal Information</legend>
@@ -363,7 +369,7 @@ more information about their approval procedure.
 
 <p>
 <label for="BirthDate">Birth Date:</label>  
-<input id="BirthDate" name="BirthDate" type="date" style="max-width:20em" title="Name of region." value="{{Config.BirthDate?.ToShortDateString()}}"/>
+<input id="BirthDate" name="BirthDate" type="date" style="max-width:20em" title="Date of birth." value="{{Config.BirthDate?.ToShortDateString()}}"/>
 </p>
 </fieldset>
 
@@ -471,7 +477,7 @@ more information about their approval procedure.
 
 <p>
 <label for="Password2">Retype Password:</label>  
-<input id="Password2" name="Password2" type="password" style="max-width:20em" title="Retype password, to make sure you've typed it correctly.."/>
+<input id="Password2" name="Password2" type="password" style="max-width:20em" title="Retype password, to make sure you've typed it correctly."/>
 </p>
 
 <button type='button' onclick='RandomizePassword()'>Create Random Password</button>
@@ -489,7 +495,7 @@ more information about their approval procedure.
 
 </div>
 
-<div id="NotLegalIdentityProperties" style="display:{{Config.UseLegalIdentity ? "none" : "block"}}">
+<div id="NotLegalIdentityProperties" style="display:{{CanApply and Config.UseLegalIdentity ? "none" : "block"}}">
 {{if Configuring then ]]
 <button type='button' onclick='Next()'>Next</button>
 [[ else ]]

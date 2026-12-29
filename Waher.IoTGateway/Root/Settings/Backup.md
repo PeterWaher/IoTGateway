@@ -22,7 +22,7 @@ in the database. Click the **Next** button below to continue.
 <fieldset>
 <legend>Backup settings</legend>
 
-If you enable automatic backups, the system will automaticly backup your data every day at a given time.  
+If you enable automatic backups, the system will automatically back up your data every day at a given time.  
 
 <p>
 <input name="AutomaticBackups" id="AutomaticBackups" type="checkbox" style="max-width:10em" {{(Export:=Waher.IoTGateway.Export).GetAutomaticBackupsAsync() ? "checked" : ""}}/>

@@ -901,13 +901,14 @@ namespace Waher.IoTGateway.Setup
 		public override async Task<bool> SetupConfiguration(HttpServer WebServer)
 		{
 			if (!this.Complete &&
-				Gateway.XmppClient.State == XmppState.Offline &&
-				!(Gateway.XmppClient is null))
+				!(Gateway.XmppClient is null) &&
+				Gateway.XmppClient.State == XmppState.Offline)
 			{
 				await Gateway.XmppClient.Connect();
 			}
 
-			await this.AddHandlers();
+			if (!(Gateway.ContractsClient is null))	// Is null, if the broker does not support legal identities.
+				await this.AddHandlers();
 
 			return await base.SetupConfiguration(WebServer);
 		}
@@ -964,6 +965,12 @@ namespace Waher.IoTGateway.Setup
 				!Parameters.TryGetValue("orgCountry", out Obj) || !(Obj is string OrgCountry))
 			{
 				await Response.SendResponse(new BadRequestException());
+				return;
+			}
+
+			if (Gateway.ContractsClient is null)
+			{
+				await Response.SendResponse(new BadRequestException("The broker does not support legal identities."));
 				return;
 			}
 
@@ -1094,8 +1101,11 @@ namespace Waher.IoTGateway.Setup
 		internal async Task ApplyId(string Password, string TabID, bool ProtectWithPassword, 
 			bool Reapplication, TaskCompletionSource<bool> Response)
 		{
-			await Gateway.ContractsClient.GenerateNewKeys();
-			await Gateway.ContractsClient.Apply(this.GetProperties(), this.ApplyResponse,
+			ContractsClient Client = Gateway.ContractsClient
+				?? throw new InvalidOperationException("Unable to apply for a legal identity. There is no connection to a broker that supports legal identities.");
+
+			await Client.GenerateNewKeys();
+			await Client.Apply(this.GetProperties(), this.ApplyResponse,
 				new object[] { Password, TabID, ProtectWithPassword, Reapplication, Response });
 		}
 

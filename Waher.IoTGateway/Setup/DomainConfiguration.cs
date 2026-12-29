@@ -1431,7 +1431,7 @@ namespace Waher.IoTGateway.Setup
 							this.challenge = "/" + HttpChallenge.Token;
 							this.token = HttpChallenge.KeyAuthorization;
 
-							await Status.Raise(this, "Acknowleding challenge.");
+							await Status.Raise(this, "Acknowledging challenge.");
 
 							string Msg = await this.CheckDynamicIp(Authorization.Value, EnvironmentSetup, Status);
 							if (string.IsNullOrEmpty(Msg))

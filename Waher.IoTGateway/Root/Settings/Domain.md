@@ -125,7 +125,7 @@ It only affects client-server communication.].
 
 <p>
 <input type="checkbox" name="UseEncryption" id="UseEncryption" {{Config.UseEncryption ? "checked" : ""}} onclick="ToggleEncryptionProperties()"/>
-<label for="UseEncryption" title="If server-side encyption should be used.">Enable server-side encryption.</label>
+<label for="UseEncryption" title="If server-side encryption should be used.">Enable server-side encryption.</label>
 </p>
 
 <div id="EncryptionProperties" style="display:{{Config.UseEncryption ? "block" : "none"}}">
@@ -143,7 +143,7 @@ want. You do this by checking the box below.
 
 <p id="ToSParagraph" style="display:{{Config.HasToS?"block":"none"}}">
 <input type="checkbox" name="AcceptToS" id="AcceptToS" {{Config.AcceptToS ? "checked" : ""}}/>
-<label for="AcceptToS" title="If the CA requirers the acceptance of a Terms of Service agreement.">Accept <a id="ToS" target="_blank" href="{{HtmlAttributeEncode(Config.UrlToS)}}">CA Terms of Service</a>.</label>
+<label for="AcceptToS" title="If the CA requires the acceptance of a Terms of Service agreement.">Accept <a id="ToS" target="_blank" href="{{HtmlAttributeEncode(Config.UrlToS)}}">CA Terms of Service</a>.</label>
 </p>
 
 <p>

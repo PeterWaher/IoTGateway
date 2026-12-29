@@ -1,5 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Waher.Networking.HTTP.Mcp.Model;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
+using Waher.Networking.XMPP.Contracts;
+using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Identity.UserInput
 {
@@ -17,15 +22,93 @@ namespace Waher.Mcp.Identity.UserInput
 	}
 
 	/// <summary>
-	/// Class containing user input parameters for a personal identity application
+	/// Class containing user input parameters for a personal identity application. The
+	/// Trust Provider decides what information is required.
 	/// </summary>
-	internal class PersonalInformationInput
+	internal class PersonalInformationInput : IUserInputRequirements
 	{
+		private static readonly Dictionary<string, string[]> propertyNames = new Dictionary<string, string[]>()
+		{
+			{ nameof(FirstName), new string[] { PersonalInformation.FirstNameTag } },
+			{ nameof(MiddleNames), new string[] { PersonalInformation.MiddleNamesTag } },
+			{ nameof(LastNames), new string[] { PersonalInformation.LastNamesTag } },
+			{ nameof(PersonalNumber), new string[] { PersonalInformation.PersonalNumberTag } },
+			{ nameof(Address), new string[] { PersonalInformation.AddressTag } },
+			{ nameof(Address2), new string[] { PersonalInformation.Address2Tag } },
+			{ nameof(Zip), new string[] { PersonalInformation.PostalCodeTag } },
+			{ nameof(Area), new string[] { PersonalInformation.AreaTag } },
+			{ nameof(City), new string[] { PersonalInformation.CityTag } },
+			{ nameof(Region), new string[] { PersonalInformation.RegionTag } },
+			{
+				nameof(Country), new string[]
+				{
+					PersonalInformation.CountryTag,
+					PersonalInformation.PersonalNumberTag   // The country defines the format of the number.
+				}
+			},
+			{ nameof(Nationality), new string[] { PersonalInformation.NationalityTag } },
+			{
+				nameof(BirthDate), new string[]
+				{
+					PersonalInformation.BirthDayTag,
+					PersonalInformation.BirthMonthTag,
+					PersonalInformation.BirthYearTag
+				}
+			},
+			{ nameof(Gender), new string[] { PersonalInformation.GenderTag } }
+		};
+
+		private readonly string[] requiredProperties;
+
+		/// <summary>
+		/// Class containing user input parameters for a personal identity application. The
+		/// Trust Provider decides what information is required.
+		/// </summary>
+		/// <param name="RequiredProperties">Names of identity properties required by the
+		/// Trust Provider.</param>
+		public PersonalInformationInput(string[] RequiredProperties)
+		{
+			this.requiredProperties = RequiredProperties;
+		}
+
+		/// <summary>
+		/// Checks if the user is required to provide a value.
+		/// </summary>
+		/// <param name="Name">Name of field or property.</param>
+		/// <returns>If the user is required to provide a value.</returns>
+		public bool IsRequired(string Name)
+		{
+			return propertyNames.TryGetValue(Name, out string[]? Names) &&
+				Array.Exists(Names, PropertyName => Array.IndexOf(this.requiredProperties, PropertyName) >= 0);
+		}
+
+		/// <summary>
+		/// Gets the titles of required fields the user has not provided values for.
+		/// </summary>
+		/// <returns>Titles of fields.</returns>
+		public string[] GetMissing()
+		{
+			ChunkedList<string> Result = new ChunkedList<string>();
+
+			foreach (FieldInfo Field in typeof(PersonalInformationInput).GetFields(BindingFlags.Instance | BindingFlags.Public))
+			{
+				if (this.IsRequired(Field.Name))
+				{
+					object? Value = Field.GetValue(this);
+
+					if (Value is null || (Value is string s && string.IsNullOrWhiteSpace(s)))
+						Result.Add(Field.GetCustomAttribute<McpParameterAttribute>()?.Title ?? Field.Name);
+				}
+			}
+
+			return Result.ToArray();
+		}
+
 		/// <summary>
 		/// First name of the user.
 		/// </summary>
-		[McpStringParameter("First Name", "First name of the user.", 1, 128)]
-		public string FirstName = string.Empty;
+		[McpStringParameter("First Name", "First name of the user.", 0, 128)]
+		public string? FirstName = null;
 
 		/// <summary>
 		/// Middle names of the user.
@@ -36,8 +119,8 @@ namespace Waher.Mcp.Identity.UserInput
 		/// <summary>
 		/// Last names of the user.
 		/// </summary>
-		[McpStringParameter("Last Names", "Last names of the user.", 1, 128)]
-		public string LastNames = string.Empty;
+		[McpStringParameter("Last Names", "Last names of the user.", 0, 128)]
+		public string? LastNames = null;
 
 		/// <summary>
 		/// Personal number of the user. Must conform to the personal numbering scheme 
@@ -46,14 +129,14 @@ namespace Waher.Mcp.Identity.UserInput
 		[McpStringParameter("Personal Number", "Personal number of the user. Must " +
 			"conform to the personal numbering scheme defined in the country of " +
 			"residence.",
-			1, 128)]
-		public string PersonalNumber = string.Empty;
+			0, 128)]
+		public string? PersonalNumber = null;
 
 		/// <summary>
 		/// Address where the user is resident.
 		/// </summary>
-		[McpStringParameter("Address", "Address where the user is resident.", 1, 128)]
-		public string Address = string.Empty;
+		[McpStringParameter("Address", "Address where the user is resident.", 0, 128)]
+		public string? Address = null;
 
 		/// <summary>
 		/// Second Address line where the user is resident.
@@ -64,8 +147,8 @@ namespace Waher.Mcp.Identity.UserInput
 		/// <summary>
 		/// Zip or postal code where the user is resident.
 		/// </summary>
-		[McpStringParameter("Zip", "Zip or postal code where the user is resident.", 1, 128)]
-		public string Zip = string.Empty;
+		[McpStringParameter("Zip", "Zip or postal code where the user is resident.", 0, 128)]
+		public string? Zip = null;
 
 		/// <summary>
 		/// Area where the user is resident.
@@ -76,8 +159,8 @@ namespace Waher.Mcp.Identity.UserInput
 		/// <summary>
 		/// City where the user is resident.
 		/// </summary>
-		[McpStringParameter("City", "City where the user is resident.", 1, 128)]
-		public string City = string.Empty;
+		[McpStringParameter("City", "City where the user is resident.", 0, 128)]
+		public string? City = null;
 
 		/// <summary>
 		/// Region where the user is resident.

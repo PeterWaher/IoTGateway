@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.HumanReadable;
 using BlockElements = Waher.Networking.XMPP.Contracts.HumanReadable.BlockElements;
@@ -13,6 +14,21 @@ namespace Waher.Mcp.Identity.Resources
 	/// </summary>
 	public static class JsonExtensions
 	{
+		/// <summary>
+		/// Date and time values that are not defined, such as when an identity was last
+		/// updated, if it has never been updated, have the smallest or largest value possible.
+		/// These values have no meaning to clients.
+		/// </summary>
+		/// <param name="Timestamp">Date and time</param>
+		/// <returns>Date and time, or null if not defined.</returns>
+		internal static DateTime? IfDefined(this DateTime Timestamp)
+		{
+			if (Timestamp == DateTime.MinValue || Timestamp == DateTime.MaxValue)
+				return null;
+			else
+				return Timestamp;
+		}
+
 		/// <summary>
 		/// Converts a legal identity to a dictionary for JSON encoding.
 		/// </summary>
@@ -29,9 +45,9 @@ namespace Waher.Mcp.Identity.Resources
 				{ "Provider", Identity.Provider },
 				{ "State", Identity.State },
 				{ "Created", Identity.Created },
-				{ "Updated", Identity.Updated },
-				{ "From", Identity.From },
-				{ "To", Identity.To },
+				{ "Updated", Identity.Updated.IfDefined() },
+				{ "From", Identity.From.IfDefined() },
+				{ "To", Identity.To.IfDefined() },
 				{ "Properties", Identity.Properties.ToJson() },
 				{ "Attachments", Identity.Attachments.ToJson() },
 				{ "ClientKeyName", Identity.ClientKeyName },
@@ -91,7 +107,7 @@ namespace Waher.Mcp.Identity.Resources
 				{ "FileName", Attachment.FileName },
 				{ "Url", Attachment.Url },
 				{ "Signature", Attachment.Signature },
-				{ "Timestamp", Attachment.Timestamp }
+				{ "Timestamp", Attachment.Timestamp.IfDefined() }
 			};
 		}
 
@@ -135,9 +151,9 @@ namespace Waher.Mcp.Identity.Resources
 				{ "State", Contract.State },
 				{ "Visibility", Contract.Visibility },
 				{ "Created", Contract.Created },
-				{ "Updated", Contract.Updated },
-				{ "From", Contract.From },
-				{ "To", Contract.To },
+				{ "Updated", Contract.Updated.IfDefined() },
+				{ "From", Contract.From.IfDefined() },
+				{ "To", Contract.To.IfDefined() },
 				{ "SignAfter", Contract.SignAfter },
 				{ "SignBefore", Contract.SignBefore },
 				{ "Duration", Contract.Duration },

@@ -1,4 +1,5 @@
 ﻿using System;
+using Waher.Mcp.Identity.Resources;
 using Waher.Networking.XMPP.Contracts;
 
 namespace Waher.Mcp.Identity.Responses
@@ -20,7 +21,7 @@ namespace Waher.Mcp.Identity.Responses
 			this.FileName = Attachment.FileName;
 			this.Url = Attachment.Url;
 			this.Signature = Attachment.Signature;
-			this.Timestamp = Attachment.Timestamp;
+			this.Timestamp = Attachment.Timestamp.IfDefined();
 		}
 
 		/// <summary>
@@ -55,8 +56,8 @@ namespace Waher.Mcp.Identity.Responses
 		public byte[] Signature;
 
 		/// <summary>
-		/// Timestamp of signature. If no signature, value is <see cref="DateTime.MinValue"/>
+		/// Timestamp of signature. If no signature, value is null.
 		/// </summary>
-		public DateTime Timestamp;
+		public DateTime? Timestamp;
 	}
 }

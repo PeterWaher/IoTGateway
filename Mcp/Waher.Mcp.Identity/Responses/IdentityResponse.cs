@@ -1,4 +1,5 @@
 ﻿using System;
+using Waher.Mcp.Identity.Resources;
 using Waher.Mcp.Xmpp.Responses;
 using Waher.Networking.HTTP.Mcp.Model.Attributes;
 using Waher.Networking.XMPP.Contracts;
@@ -46,9 +47,9 @@ namespace Waher.Mcp.Identity.Responses
 			this.Provider = Identity.Provider;
 			this.State = Identity.State;
 			this.Created = Identity.Created;
-			this.Updated = Identity.Updated;
-			this.From = Identity.From;
-			this.To = Identity.To;
+			this.Updated = Identity.Updated.IfDefined();
+			this.From = Identity.From.IfDefined();
+			this.To = Identity.To.IfDefined();
 			this.ClientKeyName = Identity.ClientKeyName;
 			this.ClientPubKey = Identity.ClientPubKey;
 			this.ClientSignature = Identity.ClientSignature;
@@ -96,9 +97,9 @@ namespace Waher.Mcp.Identity.Responses
 		public DateTime? Created;
 
 		/// <summary>
-		/// Date and time when the identity was last updated.
+		/// Date and time when the identity was last updated, or null if it has not been updated.
 		/// </summary>
-		[McpDateTimeParameter("Updated", "Date and time when the identity was last updated.")]
+		[McpDateTimeParameter("Updated", "Date and time when the identity was last updated, or null if it has not been updated.")]
 		public DateTime? Updated;
 
 		/// <summary>

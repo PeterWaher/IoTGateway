@@ -165,9 +165,7 @@ namespace Waher.Mcp.Identity
 
 			try
 			{
-				XmlDocument Doc = new XmlDocument();
-				Doc.LoadXml(Item.Xml);
-				ParsedContract? Parsed = await Contract.Parse(Doc.DocumentElement, ContractsClient, false);
+				ParsedContract? Parsed = await Contract.Parse(ParseXml(Item.Xml), ContractsClient, false);
 				if (Parsed?.Contract is null)
 				{
 					await Database.Delete(Item);
@@ -181,6 +179,19 @@ namespace Waher.Mcp.Identity
 				await Database.Delete(Item);
 				return null;
 			}
+		}
+
+		private static XmlElement ParseXml(string? Xml)
+		{
+			// A text in a contract can consist of white space only, for instance between two formatted texts.
+
+			XmlDocument Doc = new XmlDocument()
+			{
+				PreserveWhitespace = true
+			};
+			Doc.LoadXml(Xml);
+
+			return Doc.DocumentElement;
 		}
 
 		/// <summary>
@@ -252,9 +263,8 @@ namespace Waher.Mcp.Identity
 						Items.Add(LegalIdentity.Parse(Item.Xml));
 					else if (Item.Uri.StartsWith("iotsc:"))
 					{
-						XmlDocument Doc = new XmlDocument();
-						Doc.LoadXml(Item.Xml);
-						Items.Add(await Contract.Parse(Doc, ContractsClient));
+						ParsedContract Parsed = await Contract.Parse(ParseXml(Item.Xml), ContractsClient, true);
+						Items.Add(Parsed.Contract);
 					}
 				}
 				catch (Exception ex)

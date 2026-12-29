@@ -26,6 +26,7 @@ using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP;
+using Waher.Networking.XMPP.AuthenticationErrors;
 using Waher.Networking.XMPP.Events;
 using Waher.Persistence;
 using Waher.Persistence.Filters;
@@ -34,6 +35,7 @@ using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
 using Waher.Runtime.Threading;
 using Waher.Security;
+using Waher.Security.LoginMonitor;
 
 namespace Waher.Mcp.Xmpp
 {
@@ -386,7 +388,7 @@ namespace Waher.Mcp.Xmpp
 			if (clients.TryGetValue(User.UserName, out ClientRec? Rec))
 			{
 				if (Rec.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
-					McpXmppExtension.Register(Session.SessionId);
+					McpXmppExtension.Register(Call, Session.SessionId);
 
 				return Rec.Client;
 			}
@@ -404,13 +406,14 @@ namespace Waher.Mcp.Xmpp
 			if (clients.TryGetValue(User.UserName, out Rec))
 			{
 				if (Rec.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
-					McpXmppExtension.Register(Session.SessionId);
+					McpXmppExtension.Register(Call, Session.SessionId);
 
 				return Rec.Client;
 			}
 
 			string Error = string.Empty;
 			bool HasError = false;
+			bool Refused = false;
 			XmppClient? Client = null;
 			ClientCredentials? Credentials = await Database.FindFirstDeleteRest<ClientCredentials>(
 				new FilterFieldEqualTo("McpUserName", User.UserName));
@@ -419,12 +422,13 @@ namespace Waher.Mcp.Xmpp
 			Task OnError(object sender, Exception e)
 			{
 				Error = Log.UnnestException(e).Message;
+				Refused |= IsRefused(e);
 				HasError = true;
 				ErrorReceived.TrySetResult(true);
 				return Task.CompletedTask;
 			};
 
-			if (!(Credentials is null))
+			if (!(Credentials is null) && !string.IsNullOrEmpty(Credentials.PasswordHash))
 			{
 				string Host = Credentials.Domain ?? string.Empty;
 				int Port = XmppCredentials.DefaultPort;
@@ -462,6 +466,8 @@ namespace Waher.Mcp.Xmpp
 
 					Client.OnError += OnError;
 					Client.OnConnectionError += OnError;
+
+					ForwardLogin(Client, Session);
 
 					await Client.Connect();
 					int ConnectionResult = await Client.WaitStateAsync(30000,
@@ -518,6 +524,9 @@ namespace Waher.Mcp.Xmpp
 					}
 				}
 			}
+
+			if (Refused)
+				await RemovePassword(Credentials!);
 
 			if (!CreateIfNotDefined)
 				return null;
@@ -590,6 +599,8 @@ namespace Waher.Mcp.Xmpp
 
 					Client.OnError += OnError;
 					Client.OnConnectionError += OnError;
+
+					ForwardLogin(Client, Session);
 
 					if (NewCredentials.CreateAccount)
 						Client.AllowRegistration(NewCredentials.ApiKey, NewCredentials.ApiSecret);
@@ -675,6 +686,62 @@ namespace Waher.Mcp.Xmpp
 			return Client;
 		}
 
+		/// <summary>
+		/// Lets a broker on the same Neuron know that the client logs in on behalf of an MCP client. The broker then counts
+		/// failed logins for the address of the MCP client. It would otherwise count them for the address of the Neuron, and in
+		/// the end refuse all logins from it, including those of the Neuron itself.
+		/// </summary>
+		/// <param name="Client">XMPP client, before it connects.</param>
+		/// <param name="Session">Session of the MCP client.</param>
+		private static void ForwardLogin(XmppClient Client, Session Session)
+		{
+			ForwardedLogin Login = new ForwardedLogin(Session.RemoteEndpoint, "MCP");
+
+			Client.OnStateChanged += (_, State) =>
+			{
+				switch (State)
+				{
+					case XmppState.StreamOpened:    // The server has returned the ID of the stream. The client has not logged in yet.
+						Login.ConnectionId = Client.StreamId;
+						break;
+
+					case XmppState.Connected:
+					case XmppState.Error:
+					case XmppState.Offline:
+						Login.ConnectionId = null;
+						break;
+				}
+
+				return Task.CompletedTask;
+			};
+		}
+
+		/// <summary>
+		/// Checks if the server has refused the credentials. The same credentials would be refused the next time also.
+		/// </summary>
+		/// <param name="Exception">Reported error.</param>
+		/// <returns>If the credentials have been refused.</returns>
+		private static bool IsRefused(Exception Exception)
+		{
+			Exception = Log.UnnestException(Exception);
+
+			return Exception is NotAuthorizedException ||
+				Exception is CredentialsExpiredException ||
+				Exception is AccountDisabledException;
+		}
+
+		/// <summary>
+		/// Removes a saved password that has been refused, so that it is not used again. MCP clients can request resources without
+		/// the user knowing about it, and each time would count as a failed login. The user is asked for a new password the next
+		/// time a tool is used.
+		/// </summary>
+		/// <param name="Credentials">Saved credentials.</param>
+		private static Task RemovePassword(ClientCredentials Credentials)
+		{
+			Credentials.PasswordHash = string.Empty;
+			return Database.Update(Credentials);
+		}
+
 		private void Setup(XmppClient Client, IUser User)
 		{
 			Client.SetTag("User", User);
@@ -684,6 +751,7 @@ namespace Waher.Mcp.Xmpp
 			Client.OnGroupChatMessage += this.Client_OnMessageReceived;
 			Client.OnChatMessage += this.Client_OnMessageReceived;
 			Client.OnError += this.Client_OnError;
+			Client.OnConnectionError += this.Client_OnConnectionError;
 			Client.OnPresence += this.Client_OnPresence;
 			Client.OnPresenceSubscribe += this.Client_OnPresenceSubscribe;
 			Client.OnPresenceSubscribed += this.Client_OnPresenceSubscribed;
@@ -1355,7 +1423,7 @@ namespace Waher.Mcp.Xmpp
 						Mutual = Mutual
 					};
 
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						"A Presence Subscription Request was received from " +
 						e.FromBareJID + ". You can choose to Accept or Decline " +
 						"this request. Below, you can also select if you want " +
@@ -1388,6 +1456,8 @@ namespace Waher.Mcp.Xmpp
 							await e.Client.RequestPresenceUnsubscription(e.FromBareJID);
 						}
 					}
+
+					break;
 				}
 			}
 		}
@@ -1443,6 +1513,25 @@ namespace Waher.Mcp.Xmpp
 			{
 				await this.SendNotification(McpXmppExtension.IsRegistered,
 					"Error logged in XMPP communication: " + e.Message);
+			}
+		}
+
+		private async Task Client_OnConnectionError(object Sender, Exception e)
+		{
+			if (IsRefused(e) &&
+				Sender is XmppClient Client &&
+				Client.TryGetTag("User", out IUser User))
+			{
+				// The password has been changed, or the account disabled, after the client logged in. If kept, the client would use
+				// the old password each time it tries to reconnect.
+
+				ClientCredentials? Credentials = await Database.FindFirstDeleteRest<ClientCredentials>(
+					new FilterFieldEqualTo("McpUserName", User.UserName));
+
+				if (!(Credentials is null))
+					await RemovePassword(Credentials);
+
+				clients.Remove(User.UserName);
 			}
 		}
 

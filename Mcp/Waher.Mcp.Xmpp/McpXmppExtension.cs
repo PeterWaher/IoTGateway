@@ -6,6 +6,7 @@ using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.OAuth;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Events;
+using Waher.Runtime.Cache;
 using Waher.Runtime.Collections;
 
 namespace Waher.Mcp.Xmpp
@@ -16,7 +17,10 @@ namespace Waher.Mcp.Xmpp
 	public class McpXmppExtension : IXmppExtension
 	{
 		private readonly IJsonRpcCall firstCall;
-		private readonly HashSet<string> sessionIds = new HashSet<string>();
+		private readonly Dictionary<string, long> sessionIds = new Dictionary<string, long>();
+		private readonly Cache<string, IJsonRpcCall> lastCalls = new Cache<string, IJsonRpcCall>(100,
+			TimeSpan.MaxValue, TimeSpan.FromHours(1));
+		private long nrCalls = 0;
 		private readonly Dictionary<string, PresenceEventArgs> subscriptionRequests =
 			new Dictionary<string, PresenceEventArgs>(StringComparer.InvariantCultureIgnoreCase);
 		private readonly Dictionary<string,  MessageRec> messagesById =
@@ -31,7 +35,7 @@ namespace Waher.Mcp.Xmpp
 		public McpXmppExtension(IJsonRpcCall Call, string SessionId)
 		{
 			this.firstCall = Call;
-			this.sessionIds.Add(SessionId);
+			this.Register(Call, SessionId);
 		}
 
 		/// <summary>
@@ -45,7 +49,7 @@ namespace Waher.Mcp.Xmpp
 		public IJsonRpcCall FirstCall => this.firstCall;
 
 		/// <summary>
-		/// Registered session IDs
+		/// Registered session IDs. The most recently used session comes first.
 		/// </summary>
 		public string[] SessionIds
 		{
@@ -54,7 +58,14 @@ namespace Waher.Mcp.Xmpp
 				lock (this.sessionIds)
 				{
 					string[] Result = new string[this.sessionIds.Count];
-					this.sessionIds.CopyTo(Result);
+					long[] LastCalls = new long[Result.Length];
+
+					this.sessionIds.Keys.CopyTo(Result, 0);
+					this.sessionIds.Values.CopyTo(LastCalls, 0);
+
+					Array.Sort(LastCalls, Result);
+					Array.Reverse(Result);
+
 					return Result;
 				}
 			}
@@ -65,6 +76,7 @@ namespace Waher.Mcp.Xmpp
 		/// </summary>
 		public void Dispose()
 		{
+			this.lastCalls.Dispose();
 		}
 
 		/// <summary>
@@ -75,8 +87,33 @@ namespace Waher.Mcp.Xmpp
 		{
 			lock (this.sessionIds)
 			{
-				this.sessionIds.Add(SessionId);
+				this.sessionIds[SessionId] = ++this.nrCalls;
 			}
+		}
+
+		/// <summary>
+		/// Registers a call made in an MCP Session using the connection.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call. Can be null, if there is no call.</param>
+		/// <param name="SessionId">MCP Session ID</param>
+		public void Register(IJsonRpcCall? Call, string SessionId)
+		{
+			this.Register(SessionId);
+
+			if (!(Call is null))
+				this.lastCalls[SessionId] = Call;
+		}
+
+		/// <summary>
+		/// Gets a call that can be used to send requests to the MCP client of a session.
+		/// </summary>
+		/// <param name="SessionId">MCP Session ID</param>
+		/// <returns>Last call made in the session, if available, or the first call
+		/// that generated the connection. Sessions can belong to different MCP servers.
+		/// A session can only be reached using the MCP server it belongs to.</returns>
+		public IJsonRpcCall GetCall(string SessionId)
+		{
+			return this.lastCalls.TryGetValue(SessionId, out IJsonRpcCall Call) ? Call : this.firstCall;
 		}
 
 		/// <summary>
@@ -99,7 +136,7 @@ namespace Waher.Mcp.Xmpp
 		{
 			lock (this.sessionIds)
 			{
-				return this.sessionIds.Contains(SessionId);
+				return this.sessionIds.ContainsKey(SessionId);
 			}
 		}
 

@@ -27,6 +27,7 @@ using Waher.Networking.XMPP.Contracts;
 using Waher.Networking.XMPP.Contracts.EventArguments;
 using Waher.Networking.XMPP.HttpFileUpload;
 using Waher.Runtime.Collections;
+using Waher.Runtime.Threading;
 using Waher.Security;
 
 namespace Waher.Mcp.Identity
@@ -244,7 +245,7 @@ namespace Waher.Mcp.Identity
 		public override async Task<Resource?> TryGetResource(IJsonRpcCall Call,
 			IUser? User, Uri Uri, Session? Session)
 		{
-			if (Session is null || User is null || Uri.Scheme != "iotid")
+			if (Session is null || User is null || (Uri.Scheme != "iotid" && Uri.Scheme != "iotsc"))
 				return await base.TryGetResource(Call, User, Uri, Session);
 
 			ContractsClient? ContractsClient = await this.GetClient(Call, User, Session, true);
@@ -293,6 +294,18 @@ namespace Waher.Mcp.Identity
 
 			if (Client is null)
 				return null;
+
+			// Calls made at the same time must share the same client.
+
+			using Semaphore Lock = new Semaphore("mcp:identity:" + User.UserName);
+
+			if (!await Lock.TryBeginWrite(60000))
+			{
+				if (CreateIfNotDefined)
+					throw new Exception("Unable to obtain exclusive access to contracts client for user " + User.UserName + ".");
+				else
+					return null;
+			}
 
 			if (Client.TryGetExtension(out ContractsClient ContractsClient))
 				return ContractsClient;
@@ -462,7 +475,7 @@ namespace Waher.Mcp.Identity
 			if (Client is null)
 				return new IdentityResponse("MCP XMPP Contracts client not available.");
 
-			PersonalInformationInput UserInput = new PersonalInformationInput();
+			PersonalInformationInput UserInput = new PersonalInformationInput(await GetRequiredProperties(Client));
 			LegalIdentity? Identity = null;
 			string? Error = null;
 
@@ -486,6 +499,13 @@ namespace Waher.Mcp.Identity
 
 				if (!Result.Value)
 					return new IdentityResponse("User cancelled the request.");
+
+				string[] Missing = UserInput.GetMissing();
+				if (Missing.Length > 0)
+				{
+					Error = "The following information is required: " + string.Join(", ", Missing) + ".";
+					continue;
+				}
 
 				ChunkedList<Property> Properties = new ChunkedList<Property>();
 
@@ -562,6 +582,9 @@ namespace Waher.Mcp.Identity
 						UserInput.Gender.Value.ToString()));
 				}
 
+				if (Properties.Count == 0)
+					Error = "No information provided.";
+
 				Properties.Add(new Property(PersonalInformation.JidTag, Client.Client.BareJID));
 
 				if (Error is null)
@@ -581,6 +604,25 @@ namespace Waher.Mcp.Identity
 			this.ResourcesUpdated(User);
 
 			return new IdentityResponse(Identity, "Identity application successfully registered.");
+		}
+
+		/// <summary>
+		/// Gets the names of the properties the Trust Provider requires in identity
+		/// applications.
+		/// </summary>
+		/// <param name="Client">Contracts client.</param>
+		/// <returns>Names of required properties.</returns>
+		private static async Task<string[]> GetRequiredProperties(ContractsClient Client)
+		{
+			try
+			{
+				IdApplicationAttributesEventArgs e = await Client.GetIdApplicationAttributesAsync();
+				return e.RequiredProperties;
+			}
+			catch (XmppException)
+			{
+				return Array.Empty<string>();   // The Trust Provider does not publish its requirements.
+			}
 		}
 
 		/// <summary>
@@ -1559,7 +1601,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					Petition Petition = new Petition();
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
@@ -1695,7 +1737,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					Petition Petition = new Petition();
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
@@ -1754,7 +1796,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					Petition Petition = new Petition();
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
@@ -1786,13 +1828,13 @@ namespace Waher.Mcp.Identity
 				if (this.TryGetMcpSession(SessionId, out Session? Session) &&
 					!(Session.User is null))
 				{
-					if (await this.ElicitOpenUrl(McpXmppExtension.FirstCall,
+					if (await this.ElicitOpenUrl(McpXmppExtension.GetCall(SessionId),
 						Message, e.ClientUrl, Session))
 					{
 						break;
 					}
 
-					if (await this.ElicitUserInput(McpXmppExtension.FirstCall, Message,
+					if (await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId), Message,
 						new OpenUrl(e.ClientUrl), false, Session, 5 * 60 * 1000) ?? false)
 					{
 						break;
@@ -2070,7 +2112,7 @@ namespace Waher.Mcp.Identity
 				if (this.TryGetMcpSession(SessionId, out Session? Session) &&
 					!(Session.User is null))
 				{
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), UserInput, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
@@ -2197,7 +2239,7 @@ namespace Waher.Mcp.Identity
 				if (this.TryGetMcpSession(SessionId, out Session? Session) &&
 					!(Session.User is null))
 				{
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), new Acknowledgement(), true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
@@ -2310,7 +2352,7 @@ namespace Waher.Mcp.Identity
 				if (this.TryGetMcpSession(SessionId, out Session? Session) &&
 					!(Session.User is null))
 				{
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), new Acknowledgement(), true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
@@ -2418,7 +2460,7 @@ namespace Waher.Mcp.Identity
 				if (this.TryGetMcpSession(SessionId, out Session? Session) &&
 					!(Session.User is null))
 				{
-					bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 						sb.ToString(), new Acknowledgement(), true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
@@ -2615,7 +2657,7 @@ namespace Waher.Mcp.Identity
 						!(Session.User is null))
 					{
 						Petition Petition = new Petition();
-						bool? Result = await this.ElicitUserInput(McpXmppExtension.FirstCall,
+						bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
 							sb.ToString(), Petition, true, Session, 15 * 60 * 1000);
 
 						if (Result.HasValue)

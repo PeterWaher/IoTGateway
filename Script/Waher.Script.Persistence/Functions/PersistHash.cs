@@ -128,6 +128,9 @@ namespace Waher.Script.Persistence.Functions
 					if (Arguments.Length > 3)
 					{
 						object Object = Arguments[2].AssociatedObjectValue;
+
+						Expression.CheckNesting(Object);
+
 						Result = await PersistedHashes.AddHash(Realm, Expires.ToUniversalTime(), Hash, Object);
 					}
 					else

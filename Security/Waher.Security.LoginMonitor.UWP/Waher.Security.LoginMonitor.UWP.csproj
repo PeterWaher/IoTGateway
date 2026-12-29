@@ -126,6 +126,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="AnnotateEndpointEventArgs.cs" />
+    <Compile Include="ForwardedLogin.cs" />
     <Compile Include="LoginAuditor.cs" />
     <Compile Include="LoginInterval.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

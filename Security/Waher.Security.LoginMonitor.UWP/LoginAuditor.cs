@@ -191,7 +191,7 @@ namespace Waher.Security.LoginMonitor
 
 			if (string.IsNullOrEmpty(EP.WhoIs))
 			{
-				if (IPAddress.TryParse(s, out IPAddress Address) && !IPAddress.IsLoopback(Address))
+				if (IPAddress.TryParse(ForwardedLogin.GetRemoteEndPoint(s), out IPAddress Address) && !IPAddress.IsLoopback(Address))
 					EP.WhoIs = await WhoIsClient.Query(Address);
 
 				await EP.Annotate();
@@ -208,17 +208,20 @@ namespace Waher.Security.LoginMonitor
 
 			RemoteEndPoint = RemoteEndPoint.RemovePortNumber();
 
+			string Client = ForwardedLogin.GetRemoteEndPoint(RemoteEndPoint);
+
 			lock (this.states)
 			{
 				if (this.states.TryGetValue(RemoteEndPoint, out EP))
 					return EP;
 
-				if (!this.endpointIntervals.TryGetValue(RemoteEndPoint, out Intervals))
+				if (!this.endpointIntervals.TryGetValue(RemoteEndPoint, out Intervals) &&
+					!this.endpointIntervals.TryGetValue(Client, out Intervals))
 				{
 					Intervals = null;
 
 					if (!(this.ipRangesIntervals is null) &&
-						IPAddress.TryParse(RemoteEndPoint.RemovePortNumber(), out IPAddress Address))
+						IPAddress.TryParse(Client.RemovePortNumber(), out IPAddress Address))
 					{
 						foreach (RemoteEndpointIntervals Range in this.ipRangesIntervals)
 						{
@@ -563,6 +566,61 @@ namespace Waher.Security.LoginMonitor
 			return Next > BlockedUntil ? Next : BlockedUntil;
 		}
 
+		/// <summary>
+		/// Gets a message explaining to the user why a login is refused, if the remote endpoint has to wait before it can try to
+		/// login again, or if it has been blocked.
+		/// </summary>
+		/// <param name="RemoteEndPoint">String-representation of remote endpoint.</param>
+		/// <param name="EarliestLogin">When the remote endpoint can login, as returned by
+		/// <see cref="GetEarliestLoginOpportunity(string, string)"/>.</param>
+		/// <returns>Message. The time includes its time zone, since the user may be in another time zone than the server.</returns>
+		public static string GetRefusalMessage(string RemoteEndPoint, DateTime EarliestLogin)
+		{
+			StringBuilder sb = new StringBuilder();
+
+			if (EarliestLogin == DateTime.MaxValue)
+			{
+				sb.Append("This endpoint (");
+				sb.Append(RemoteEndPoint);
+				sb.Append(") has been blocked from the system.");
+			}
+			else
+			{
+				if (EarliestLogin.Kind == DateTimeKind.Utc)
+					EarliestLogin = EarliestLogin.ToLocalTime();
+
+				DateTime Today = DateTime.Today;
+				TimeSpan Offset = TimeZoneInfo.Local.GetUtcOffset(EarliestLogin);
+
+				sb.Append("Too many failed login attempts in a row registered. Try again after ");
+				sb.Append(EarliestLogin.ToLongTimeString());
+
+				if (EarliestLogin.Date != Today)
+				{
+					if (EarliestLogin.Date == Today.AddDays(1))
+						sb.Append(" tomorrow");
+					else
+					{
+						sb.Append(", ");
+						sb.Append(EarliestLogin.ToShortDateString());
+					}
+				}
+
+				sb.Append(" (UTC");
+
+				if (Offset != TimeSpan.Zero)
+				{
+					sb.Append(Offset < TimeSpan.Zero ? '-' : '+');
+					sb.Append(Offset.ToString("hh\\:mm"));
+				}
+
+				sb.Append("). Remote Endpoint: ");
+				sb.Append(RemoteEndPoint);
+			}
+
+			return sb.ToString();
+		}
+
 		private async Task Block(RemoteEndpoint EP, string Reason, string Protocol,
 			string LastResource)
 		{
@@ -594,7 +652,7 @@ namespace Waher.Security.LoginMonitor
 		/// <returns>WHOIS information found, or <see cref="string.Empty"/> if no information found.</returns>
 		public static async Task<string> AppendWhoIsInfo(StringBuilder Markdown, string RemoteEndPoint)
 		{
-			if (IPAddress.TryParse(RemoteEndPoint, out IPAddress Address))
+			if (IPAddress.TryParse(ForwardedLogin.GetRemoteEndPoint(RemoteEndPoint), out IPAddress Address))
 			{
 				try
 				{
@@ -627,7 +685,7 @@ namespace Waher.Security.LoginMonitor
 		/// <returns>Tags, including tags provided by external annotation.</returns>
 		public static async Task<KeyValuePair<string, object>[]> Annotate(string RemoteEndPoint, params KeyValuePair<string, object>[] Tags)
 		{
-			AnnotateEndpointEventArgs e = new AnnotateEndpointEventArgs(RemoteEndPoint);
+			AnnotateEndpointEventArgs e = new AnnotateEndpointEventArgs(ForwardedLogin.GetRemoteEndPoint(RemoteEndPoint));
 
 			foreach (KeyValuePair<string, object> Tag in Tags)
 				e.AddTag(Tag.Key, Tag.Value);

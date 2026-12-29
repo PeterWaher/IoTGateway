@@ -21,6 +21,7 @@ using Windows.Networking.Sockets;
 #else
 using System.Security.Authentication;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 #endif
 
@@ -63,6 +64,7 @@ namespace Waher.Networking
 		private bool clientCertificateSettingsLocked = false;
 		private bool closed = false;
 		private readonly bool tls;
+		private readonly HashSet<BinaryTcpClient> tlsHandshakes = new HashSet<BinaryTcpClient>();	// Synchronized on connections.
 #endif
 		private Cache<Guid, ServerTcpConnection> connections;
 		private readonly object synchObj = new object();
@@ -70,6 +72,7 @@ namespace Waher.Networking
 		private long nrBytesRx = 0;
 		private long nrBytesTx = 0;
 		private int port;
+		private int session = 0;	// Incremented when connected clients are closed. Synchronized on connections.
 		private bool open = false;
 
 		/// <summary>
@@ -298,7 +301,14 @@ namespace Waher.Networking
 				P.Key.Dispose();
 
 			if (CloseConnectedClients)
+			{
+				lock (this.connections)
+				{
+					this.session++;
+				}
+
 				this.connections.Clear();
+			}
 		}
 #else
 		/// <summary>
@@ -372,7 +382,7 @@ namespace Waher.Networking
 									Listener = new TcpListener(UnicastAddress.Address, this.port);
 
 								Listener.Start(this.c2s ? DefaultC2SConnectionBacklog : DefaultC2CConnectionBacklog);
-								Task T = this.ListenForIncomingConnections(Listener);
+								Task T = this.ListenForIncomingConnections(Listener, this.session);
 
 								NrOpened++;
 								this.listeners.Add(Listener);
@@ -410,14 +420,33 @@ namespace Waher.Networking
 		/// closed as well.</param>
 		public void Close(bool CloseConnectedClients)
 		{
+			BinaryTcpClient[] Handshakes = null;
+
 			lock (this.listenersSynch)
 			{
 				this.open = false;
 				this.StopListeners();
+
+				if (CloseConnectedClients)
+				{
+					lock (this.connections)
+					{
+						this.session++;		// Clients still being prepared are closed, instead of being registered.
+
+						Handshakes = new BinaryTcpClient[this.tlsHandshakes.Count];
+						this.tlsHandshakes.CopyTo(Handshakes);
+						this.tlsHandshakes.Clear();
+					}
+				}
 			}
 
 			if (CloseConnectedClients)
+			{
+				foreach (BinaryTcpClient Client in Handshakes)
+					Client.DisposeAsync();
+
 				this.connections.Clear();
+			}
 		}
 
 		private void StopListeners()
@@ -522,6 +551,12 @@ namespace Waher.Networking
 			try
 			{
 				StreamSocket Client = args.Socket;
+				int Session;
+
+				lock (this.connections)
+				{
+					Session = this.session;
+				}
 
 				if (NetworkingModule.Stopping)
 				{
@@ -540,7 +575,7 @@ namespace Waher.Networking
 						try
 						{
 							this.Information("Connection accepted from " + Client.Information.RemoteAddress.ToString() + ":" + Client.Information.RemotePort + ".");
-							await this.Added(Connection);   // Before reading, so the first data is not processed before handlers are ready.
+							await this.Added(Connection, BinaryTcpClient, Session);   // Before reading, so the first data is not processed before handlers are ready.
 						}
 						catch (Exception ex2)
 						{
@@ -582,7 +617,7 @@ namespace Waher.Networking
 			}
 		}
 #else
-		private async Task ListenForIncomingConnections(TcpListener Listener)
+		private async Task ListenForIncomingConnections(TcpListener Listener, int Session)
 		{
 			await Task.Yield();     // Listeners are locked when the method is called. Event handlers must not be called at that time.
 
@@ -596,7 +631,7 @@ namespace Waher.Networking
 
 						try
 						{
-							Client = await Listener.AcceptTcpClientAsync();
+							Client = await AcceptTcpClient(Listener);
 							if (this.closed || NetworkingModule.Stopping)
 							{
 								Client?.Dispose();
@@ -626,21 +661,21 @@ namespace Waher.Networking
 
 								if (this.tls)
 								{
-									Task T = this.SwitchToTls(Connection);
+									Task T = this.SwitchToTls(Connection, BinaryTcpClient, Session);
 								}
 								else
 								{
 									// Register the connection (raising OnClientConnected) before reading,
 									// so that the first data received is not processed before handlers
 									// have prepared for the connection.
-									await this.Added(Connection);
+									await this.Added(Connection, BinaryTcpClient, Session);
 									BinaryTcpClient.Continue();
 								}
 							}
 							else
 							{
-								this.Warning("Connection rejected from " + Client.Client.RemoteEndPoint.ToString() + ".");
-								await Connection.Client.DisposeAsync();
+								this.Warning("Connection rejected from " + BinaryTcpClient.RemoteEndPoint + ".");
+								await BinaryTcpClient.DisposeAsync();
 							}
 						}
 					}
@@ -684,13 +719,55 @@ namespace Waher.Networking
 			}
 		}
 
-		private async Task SwitchToTls(ServerTcpConnection Connection)
+		/// <summary>
+		/// Waits for the next connection. When a listener is stopped, <see cref="TcpListener.AcceptTcpClientAsync"/> can fail on Windows,
+		/// even though a client has just been connected. The connection is then left open, without anyone having access to it, and the client
+		/// waits for data that is never sent. For this reason, the socket is created in advance, so it can be closed.
+		/// </summary>
+		/// <param name="Listener">Listener</param>
+		/// <returns>Connected client.</returns>
+		private static async Task<TcpClient> AcceptTcpClient(TcpListener Listener)
+		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+				return await Listener.AcceptTcpClientAsync();
+
+			Socket Server = Listener.Server;
+			TcpClient Client = new TcpClient(Server.AddressFamily);
+
+			try
+			{
+				await Server.AcceptAsync(Client.Client);
+				return Client;
+			}
+			catch (Exception)
+			{
+				Client.Dispose();
+				throw;
+			}
+		}
+
+		private async Task SwitchToTls(ServerTcpConnection Connection, BinaryTcpClient Client, int Session)
 		{
 			try
 			{
+				bool Closed;
+
+				lock (this.connections)
+				{
+					Closed = this.session != Session;
+					if (!Closed)
+						this.tlsHandshakes.Add(Client);
+				}
+
+				if (Closed)
+				{
+					await Client.DisposeAsync();
+					return;
+				}
+
 				this.Information("Switching to TLS.");
 
-				await Connection.Client.UpgradeToTlsAsServer(this.serverCertificate, Crypto.SecureTls,
+				await Client.UpgradeToTlsAsServer(this.serverCertificate, Crypto.SecureTls,
 					this.clientCertificates, null, this.trustClientCertificates, this.alpnProtocols);
 
 				if (this.HasSniffers)
@@ -699,66 +776,85 @@ namespace Waher.Networking
 
 					sb.Append("TLS established");
 					sb.Append(". Cipher Strength: ");
-					sb.Append(Connection.Client.CipherStrength.ToString());
+					sb.Append(Client.CipherStrength.ToString());
 					sb.Append(", Hash Strength: ");
-					sb.Append(Connection.Client.HashStrength.ToString());
+					sb.Append(Client.HashStrength.ToString());
 					sb.Append(", Key Exchange Strength: ");
-					sb.Append(Connection.Client.KeyExchangeStrength.ToString());
+					sb.Append(Client.KeyExchangeStrength.ToString());
 
 					this.Information(sb.ToString());
 
-					if (!(Connection.Client.RemoteCertificate is null))
+					if (!(Client.RemoteCertificate is null))
 					{
 						sb.Clear();
 
 						sb.Append("Remote Certificate received. Valid: ");
-						sb.Append(Connection.Client.RemoteCertificateValid.ToString());
+						sb.Append(Client.RemoteCertificateValid.ToString());
 						sb.Append(", Subject: ");
-						sb.Append(Connection.Client.RemoteCertificate.Subject);
+						sb.Append(Client.RemoteCertificate.Subject);
 						sb.Append(", Issuer: ");
-						sb.Append(Connection.Client.RemoteCertificate.Issuer);
+						sb.Append(Client.RemoteCertificate.Issuer);
 						sb.Append(", S/N: ");
-						sb.Append(Convert.ToBase64String(Connection.Client.RemoteCertificate.GetSerialNumber()));
+						sb.Append(Convert.ToBase64String(Client.RemoteCertificate.GetSerialNumber()));
 						sb.Append(", Hash: ");
-						sb.Append(Convert.ToBase64String(Connection.Client.RemoteCertificate.GetCertHash()));
+						sb.Append(Convert.ToBase64String(Client.RemoteCertificate.GetCertHash()));
 
 						this.Information(sb.ToString());
 					}
 				}
 
-				await this.Added(Connection);   // Before reading: see ListenForIncomingConnections.
-				Connection.Client.Continue();
+				await this.Added(Connection, Client, Session);   // Before reading: see ListenForIncomingConnections.
+				Client.Continue();
+			}
+			catch (Exception) when (this.IsClosed(Session))
+			{
+				await Client.DisposeAsync();	// Closed during the handshake. It is not an error made by the client.
 			}
 			catch (AuthenticationException ex)
 			{
-				await this.LoginFailure(ex, Connection);
+				await this.LoginFailure(ex, Connection, Client);
 			}
 			catch (SocketException)
 			{
-				await Connection.Client.DisposeAsync();
+				await Client.DisposeAsync();
 			}
 			catch (Win32Exception ex)
 			{
-				await this.LoginFailure(ex, Connection);
+				await this.LoginFailure(ex, Connection, Client);
 			}
 			catch (IOException)
 			{
-				await Connection.Client.DisposeAsync();
+				await Client.DisposeAsync();
 			}
 			catch (Exception ex)
 			{
-				await Connection.Client.DisposeAsync();
+				await Client.DisposeAsync();
 				Log.Exception(ex);
+			}
+			finally
+			{
+				lock (this.connections)
+				{
+					this.tlsHandshakes.Remove(Client);
+				}
 			}
 		}
 
-		private async Task LoginFailure(Exception ex, ServerTcpConnection Connection)
+		private bool IsClosed(int Session)
+		{
+			lock (this.connections)
+			{
+				return this.session != Session;
+			}
+		}
+
+		private async Task LoginFailure(Exception ex, ServerTcpConnection Connection, BinaryTcpClient Client)
 		{
 			Exception ex2 = Log.UnnestException(ex);
 
 			await this.OnTlsUpgradeError.Raise(this, new ServerTlsErrorEventArgs(Connection, ex2), false);
 
-			await Connection.Client.DisposeAsync();
+			await Client.DisposeAsync();
 		}
 
 		/// <summary>
@@ -766,14 +862,27 @@ namespace Waher.Networking
 		/// </summary>
 		public event EventHandlerAsync<ServerTlsErrorEventArgs> OnTlsUpgradeError;
 #endif
-		private Task Added(ServerTcpConnection Connection)
+		/// <summary>
+		/// Registers a new connection. If connected clients have been closed while the connection was being prepared, it is closed instead.
+		/// </summary>
+		/// <param name="Connection">New connection</param>
+		/// <param name="Client">Client, which is paused.</param>
+		/// <param name="Session">Session in which the connection was accepted.</param>
+		private Task Added(ServerTcpConnection Connection, BinaryTcpClient Client, int Session)
 		{
+			bool Closed;
+
 			lock (this.connections)
 			{
-				this.connections[Connection.Id] = Connection;
+				Closed = this.session != Session;
+				if (!Closed)
+					this.connections[Connection.Id] = Connection;
 			}
 
-			return this.OnClientConnected.Raise(this, new ServerConnectionEventArgs(Connection));
+			if (Closed)
+				return Client.DisposeAsync();
+			else
+				return this.OnClientConnected.Raise(this, new ServerConnectionEventArgs(Connection));
 		}
 
 		/// <summary>

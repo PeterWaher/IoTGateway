@@ -2512,7 +2512,12 @@ namespace Waher.Networking
 			}
 		}
 
-		private Stream GetHandshakeStream()
+		/// <summary>
+		/// Gets the stream to encrypt, when the connection is upgraded to TLS. Can be overridden, if it matters when encrypted data is sent or
+		/// received.
+		/// </summary>
+		/// <returns>Stream to encrypt.</returns>
+		protected virtual Stream GetHandshakeStream()
 		{
 			byte[] Data;
 

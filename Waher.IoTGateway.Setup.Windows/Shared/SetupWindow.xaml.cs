@@ -907,7 +907,10 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 						await Task.Delay(100);
 					}
 
-					Progress.ProcessLogFile(LogFileName, TempFileName);
+					// The last events must not be lost. The file can be held for a moment by other programs, such as virus scanners.
+
+					for (int i = 0; i < 50 && !Progress.ProcessLogFile(LogFileName, TempFileName); i++)
+						await Task.Delay(100);
 
 					return P.ExitCode;
 				});

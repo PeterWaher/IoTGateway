@@ -81,13 +81,14 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 		/// </summary>
 		/// <param name="FileName">Log file of the process.</param>
 		/// <param name="TempFileName">Temporary file, to where the log file can be copied.</param>
-		public void ProcessLogFile(string FileName, string TempFileName)
+		/// <returns>If the file could be processed. If not, it needs to be processed again.</returns>
+		public bool ProcessLogFile(string FileName, string TempFileName)
 		{
 			try
 			{
 				FileInfo LogFile = new(FileName);
 				if (!LogFile.Exists || LogFile.Length == this.logFileSize)
-					return;
+					return true;
 
 				File.Copy(FileName, TempFileName, true);
 
@@ -108,12 +109,16 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 					}
 
 					this.logFileSize = new FileInfo(TempFileName).Length;
+
+					return true;
 				}
 			}
 			catch (Exception)
 			{
 				// The process was writing to the file. It is read again shortly.
 			}
+
+			return false;
 		}
 
 		private void Process(Event Event)

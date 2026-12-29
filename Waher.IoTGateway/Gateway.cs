@@ -2106,7 +2106,9 @@ namespace Waher.IoTGateway
 				{
 					DateTime LastUpdated = File.GetLastWriteTimeUtc(WafFile);
 
-					if (LastUpdated > wafTimestamp)
+					// The time can also be older than before, if an older version of the file has been put back.
+
+					if (LastUpdated != wafTimestamp)
 					{
 						if (webServer.WebApplicationFirewall is null)
 						{

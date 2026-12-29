@@ -258,13 +258,17 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="Variables">Variables available to the script.</param>
 		/// <returns>Result of evaluation.</returns>
 		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
+		/// <exception cref="ScriptException">If values in the result are nested too deeply.</exception>
 		public static async Task<object> EvaluateAsync(Expression Script, Variables Variables)
 		{
 			List<string> Hidden = Prepare(Script, false, Variables);
 
 			try
 			{
-				return await Script.EvaluateAsync(Variables);
+				object Result = await Script.EvaluateAsync(Variables);
+				Expression.CheckNesting(Result);    // Values can contain other values, including themselves.
+
+				return Result;
 			}
 			finally
 			{

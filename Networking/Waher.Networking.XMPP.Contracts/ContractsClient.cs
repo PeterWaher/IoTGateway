@@ -2975,8 +2975,8 @@ namespace Waher.Networking.XMPP.Contracts
 			if (i >= 0)
 				return false;
 
-			return (string.Compare(Id, From, true) == 0 ||
-				From.EndsWith("." + Id, StringComparison.CurrentCultureIgnoreCase));
+			return (string.Equals(Id, From, StringComparison.OrdinalIgnoreCase) ||
+				From.EndsWith("." + Id, StringComparison.OrdinalIgnoreCase));
 		}
 
 		/// <summary>
@@ -2992,7 +2992,7 @@ namespace Waher.Networking.XMPP.Contracts
 			return
 				!string.IsNullOrEmpty(Id) &&
 				!string.IsNullOrEmpty(Provider) &&
-				string.Compare(From, Provider, true) == 0 &&
+				string.Equals(From, Provider, StringComparison.OrdinalIgnoreCase) &&
 				this.IsFromTrustProvider(Id, From);
 		}
 
@@ -3006,9 +3006,18 @@ namespace Waher.Networking.XMPP.Contracts
 				return;
 			}
 
-			if (string.Compare(e.FromBareJID, Identity.Provider, true) != 0)
+			if (!string.Equals(e.FromBareJID, Identity.Provider, StringComparison.OrdinalIgnoreCase))
 			{
 				this.client.Warning("Incoming identity message discarded: Sender " + e.FromBareJID + " not equal to Trust Provider " + Identity.Provider + ".");
+				return;
+			}
+
+			// Anyone can operate a Trust Provider, and let it issue a valid copy of an identity it has seen.
+
+			if (!this.IsFromComponent(e.From) && !await this.IsKnownIdentity(Identity.Id))
+			{
+				this.client.Warning("Incoming identity message discarded: Sender is not the legal component, and " + Identity.Id +
+					" is not known: " + e.From + ".");
 				return;
 			}
 
@@ -3031,6 +3040,20 @@ namespace Waher.Networking.XMPP.Contracts
 		private Task UpdateSettings(LegalIdentity Identity)
 		{
 			return this.UpdateSettings(Identity, Identity?.ClientPubKey);
+		}
+
+		/// <summary>
+		/// Checks if the client knows an identity from before. The client gets to know its identities when it applies for them, or
+		/// asks for them. An application can be processed by another component than the one the client normally uses, and approved
+		/// after the client has been restarted.
+		/// </summary>
+		/// <param name="LegalId">ID of identity.</param>
+		/// <returns>If the identity is known.</returns>
+		private async Task<bool> IsKnownIdentity(string LegalId)
+		{
+			return !(await Database.FindFirstIgnoreRest<LegalIdentityState>(new FilterAnd(
+				new FilterFieldEqualTo("BareJid", this.client.BareJID),
+				new FilterFieldEqualTo("LegalId", LegalId))) is null);
 		}
 
 		/// <summary>
@@ -3079,9 +3102,7 @@ namespace Waher.Networking.XMPP.Contracts
 		{
 			string PublicKeyBase64 = PublicKey is null ? string.Empty : Convert.ToBase64String(PublicKey);
 
-			foreach (LegalIdentityState State in await Database.Find<LegalIdentityState>(new FilterAnd(
-				new FilterFieldEqualTo("BareJid", this.client.BareJID),
-				new FilterFieldEqualTo("State", IdentityState.Approved)), "-Timestamp"))
+			foreach (LegalIdentityState State in await this.GetApprovedStates())
 			{
 				using LoadedKey Key = await this.TryGetLegalIdentityEndpointAsync(State, true, false);
 
@@ -3097,13 +3118,40 @@ namespace Waher.Networking.XMPP.Contracts
 			return null;
 		}
 
-		private async Task<LoadedKey> GetLatestApprovedKey(bool ExceptionIfNone)
+		/// <summary>
+		/// Gets the approved identities of the client, latest first. Identities issued by the legal component of the client come before
+		/// identities issued by others: Earlier versions accepted copies of the identity from anyone operating a Trust Provider.
+		/// </summary>
+		/// <returns>Approved identities.</returns>
+		private async Task<List<LegalIdentityState>> GetApprovedStates()
 		{
-			bool HaveStates = false;
+			List<LegalIdentityState> Own = new List<LegalIdentityState>();
+			List<LegalIdentityState> Others = new List<LegalIdentityState>();
 
 			foreach (LegalIdentityState State in await Database.Find<LegalIdentityState>(new FilterAnd(
 				new FilterFieldEqualTo("BareJid", this.client.BareJID),
 				new FilterFieldEqualTo("State", IdentityState.Approved)), "-Timestamp"))
+			{
+				if (!CaseInsensitiveString.IsNullOrEmpty(State.LegalId) &&
+					!string.IsNullOrEmpty(this.componentAddress) &&
+					this.IsFromTrustProvider(State.LegalId, this.componentAddress))
+				{
+					Own.Add(State);
+				}
+				else
+					Others.Add(State);
+			}
+
+			Own.AddRange(Others);
+
+			return Own;
+		}
+
+		private async Task<LoadedKey> GetLatestApprovedKey(bool ExceptionIfNone)
+		{
+			bool HaveStates = false;
+
+			foreach (LegalIdentityState State in await this.GetApprovedStates())
 			{
 				HaveStates = true;
 

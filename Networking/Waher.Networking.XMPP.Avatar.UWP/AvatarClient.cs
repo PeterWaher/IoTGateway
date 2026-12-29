@@ -177,7 +177,7 @@ namespace Waher.Networking.XMPP.Avatar
 				this.localAvatar.ContentType = ContentType;
 				this.localAvatar.Hash = Binary is null ? string.Empty : Hashes.ComputeSHA1HashString(Binary);
 
-				await Database.Update(this.localAvatar);
+				await StoreAvatar(this.localAvatar);
 			}
 
 			if (!(this.client is null) && this.client.State == XmppState.Connected)
@@ -218,6 +218,38 @@ namespace Waher.Networking.XMPP.Avatar
 					this.avatarPublished = Task.Run(() => this.PublishAvatar(Images.ToArray(), Previous));
 				}
 			}
+		}
+
+		/// <summary>
+		/// Stores changes made to an avatar. If its record has been deleted from the database, the avatar is stored again.
+		/// </summary>
+		/// <param name="Avatar">Avatar to store.</param>
+		private static async Task StoreAvatar(Avatar Avatar)
+		{
+			if (!string.IsNullOrEmpty(Avatar.ObjectId))
+			{
+				try
+				{
+					await Database.Update(Avatar);
+					return;
+				}
+				catch (KeyNotFoundException)
+				{
+					Avatar.ObjectId = null;
+				}
+			}
+
+			await Database.Insert(Avatar);
+		}
+
+		/// <summary>
+		/// If a Bare JID is the Bare JID of the local client.
+		/// </summary>
+		/// <param name="BareJid">Bare JID</param>
+		/// <returns>If the Bare JID belongs to the local client.</returns>
+		private bool IsLocal(string BareJid)
+		{
+			return string.Compare(BareJid, this.client.BareJID, true) == 0;
 		}
 
 		private async Task PublishAvatar(UserAvatarImage[] Images, Task Previous)
@@ -264,7 +296,7 @@ namespace Waher.Networking.XMPP.Avatar
 				this.localAvatar.BareJid != this.client.BareJID)
 			{
 				this.localAvatar.BareJid = this.client.BareJID;
-				await Database.Update(this.localAvatar);
+				await StoreAvatar(this.localAvatar);
 			}
 		}
 
@@ -288,7 +320,10 @@ namespace Waher.Networking.XMPP.Avatar
 
 		private async Task Client_OnPresence(object Sender, PresenceEventArgs e)
 		{
-			if (e.Type == PresenceType.Available && e.Presence.HasChildNodes)
+			// The server also sends the client its own presence. The local avatar must not be processed as the avatar of a contact,
+			// since its record in the database would be deleted when the avatar changes.
+
+			if (e.Type == PresenceType.Available && e.Presence.HasChildNodes && !this.IsLocal(e.FromBareJID))
 			{
 				AvatarType Type = AvatarType.None;
 				string Hash = null;
@@ -764,9 +799,19 @@ namespace Waher.Networking.XMPP.Avatar
 								string Jid = InMuc ? e.From : XmppClient.GetBareJID(e.From).ToLower();
 								Avatar = new Avatar(Jid, ContentType, Data, 0, 0);
 
-								lock (this.contactAvatars)
+								if (!InMuc && this.IsLocal(Jid))
 								{
-									this.contactAvatars[Jid] = Avatar;
+									if (!(this.localAvatar is null))
+										continue;   // The local avatar takes precedence over the avatar in the vCard.
+
+									this.localAvatar = Avatar;
+								}
+								else
+								{
+									lock (this.contactAvatars)
+									{
+										this.contactAvatars[Jid] = Avatar;
+									}
 								}
 
 								await Database.Insert(Avatar);

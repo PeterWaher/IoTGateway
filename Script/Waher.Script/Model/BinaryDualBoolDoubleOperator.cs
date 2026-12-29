@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Waher.Script.Abstraction.Elements;
@@ -127,6 +128,8 @@ namespace Waher.Script.Model
 		{
 			if (!this.isAsync)
 				return this.Evaluate(Variables);
+
+			RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
 
 			IElement L = await this.left.EvaluateAsync(Variables);
 			IElement R = null;

@@ -39,7 +39,7 @@ namespace Waher.Script.Operators.Assignments
 			IElement Index = this.middle.Evaluate(Variables);
 			IElement Value = this.right.Evaluate(Variables);
 
-			return this.Evaluate(Left, Index, Value);
+			return this.Evaluate(Left, Index, Value, Variables);
 		}
 
 		/// <summary>
@@ -56,10 +56,10 @@ namespace Waher.Script.Operators.Assignments
 			IElement Index = await this.middle.EvaluateAsync(Variables);
 			IElement Value = await this.right.EvaluateAsync(Variables);
 
-			return this.Evaluate(Left, Index, Value);
+			return this.Evaluate(Left, Index, Value, Variables);
 		}
 
-		private IElement Evaluate(IElement Left, IElement Index, IElement Value)
+		private IElement Evaluate(IElement Left, IElement Index, IElement Value, Variables Variables)
 		{
 			if (Left is IVector V)
 			{
@@ -79,6 +79,11 @@ namespace Waher.Script.Operators.Assignments
 					ObjExNihilo[ToString(Index)] = Value;
 				else
 				{
+					this.Expression?.CheckObject(Object);
+
+					if (!ReferenceEquals(Object, Variables))	// Assigns a variable, same as the assignment operator.
+						this.Expression?.CheckAssignment(Object);
+
 					Type T = Object.GetType();
 					if (!VectorIndex.TryGetIndexProperty(T, false, true,
 						out PropertyInfo ItemProperty, out ParameterInfo[] Parameters) ||

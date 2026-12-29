@@ -71,6 +71,7 @@ namespace Waher.Script.Operators.Assignments
 			Type Type = LeftValue.GetType();
 
 			this.Expression?.CheckObject(LeftValue);
+			this.Expression?.CheckAssignment(LeftValue);
 
 			lock (this.synchObject)
 			{

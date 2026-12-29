@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Script.Abstraction.Elements;
@@ -31,6 +32,8 @@ namespace Waher.Script.Operators.Conditional
 		/// <returns>Result.</returns>
 		public override IElement Evaluate(Variables Variables)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack(); // Handling an exception uses much of the stack, and nodes can be nested.
+
             try
             {
                 return this.left.Evaluate(Variables);

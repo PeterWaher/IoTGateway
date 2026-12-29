@@ -33,29 +33,33 @@ namespace Waher.Script.Output
 				return Value.GetType().FullName;
 
 			Variables[recursionMarker] = true;
-
-			StringBuilder sb = new StringBuilder();
-			bool First = true;
-
-			sb.Append('(');
-
-			foreach (Variable Variable in Variables)
+			try
 			{
-				if (First)
-					First = false;
-				else
-					sb.Append(';');
+				StringBuilder sb = new StringBuilder();
+				bool First = true;
 
-				sb.Append(Variable.Name);
-				sb.Append(":=");
-				sb.Append(Expression.ToExpressionString(Variable.ValueObject));
+				sb.Append('(');
+
+				foreach (Variable Variable in Variables)
+				{
+					if (First)
+						First = false;
+					else
+						sb.Append(';');
+
+					sb.Append(Variable.Name);
+					sb.Append(":=");
+					sb.Append(Expression.ToExpressionString(Variable.ValueObject));
+				}
+
+				sb.Append(')');
+
+				return sb.ToString();
 			}
-
-			sb.Append(')');
-
-			Variables.Remove(recursionMarker);
-		
-			return sb.ToString();
+			finally
+			{
+				Variables.Remove(recursionMarker);
+			}
 		}
 	}
 }

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
@@ -83,6 +84,8 @@ namespace Waher.Script.Operators.Vectors
 		{
 			if (!this.isAsync)
 				return this.Evaluate(Variables);
+
+			RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
 
 			IEnumerable<IElement> VectorElements;
 			bool CanEncapsulateAsMatrix;

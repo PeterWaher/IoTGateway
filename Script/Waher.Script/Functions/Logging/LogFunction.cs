@@ -96,6 +96,8 @@ namespace Waher.Script.Functions.Logging
 			if (Arguments.Length > 1 &&
 				Arguments[1].AssociatedObjectValue is IDictionary<string, IElement> Obj)
 			{
+				Expression.CheckNesting(Obj);	// Event sinks can store the values.
+
 				foreach (KeyValuePair<string, IElement> P in Obj)
 				{
 					switch (P.Key.ToUpper())

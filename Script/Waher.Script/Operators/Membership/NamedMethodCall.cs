@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Waher.Runtime.Collections;
@@ -80,6 +81,8 @@ namespace Waher.Script.Operators.Membership
 		/// <returns>Result.</returns>
 		public override async Task<IElement> EvaluateAsync(IElement Operand, Variables Variables)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
+
 			object Object = Operand.AssociatedObjectValue;
 			Type T;
 			IElement[] Arguments;

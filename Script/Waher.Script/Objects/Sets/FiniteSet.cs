@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Abstraction.Sets;
@@ -40,6 +41,18 @@ namespace Waher.Script.Objects.Sets
 		}
 
 		/// <summary>
+		/// Elements of the set. They can contain other elements, to any depth. All methods that process the elements get them here.
+		/// </summary>
+		private Dictionary<IElement, bool>.KeyCollection Keys
+		{
+			get
+			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+				return this.elements.Keys;
+			}
+		}
+
+		/// <summary>
 		/// Checks if the set contains an element.
 		/// </summary>
 		/// <param name="Element">Element.</param>
@@ -62,7 +75,7 @@ namespace Waher.Script.Objects.Sets
             if (this.elements.Count != S.elements.Count)
                 return false;
 
-            foreach (IElement E in this.elements.Keys)
+            foreach (IElement E in this.Keys)
             {
                 if (!S.elements.ContainsKey(E))
                     return false;
@@ -79,7 +92,7 @@ namespace Waher.Script.Objects.Sets
         {
             int i = 0;
 
-            foreach (IElement E in this.elements.Keys)
+            foreach (IElement E in this.Keys)
 				i ^= i << 5 ^ E.GetHashCode();
 
             return i;
@@ -88,14 +101,14 @@ namespace Waher.Script.Objects.Sets
         /// <summary>
         /// An enumeration of child elements. If the element is a scalar, this property will return null.
         /// </summary>
-        public override ICollection<IElement> ChildElements => this.elements.Keys;
+        public override ICollection<IElement> ChildElements => this.Keys;
 
         /// <inheritdoc/>
         public override string ToString()
         {
             StringBuilder sb = null;
 
-            foreach (IElement Element in this.elements.Keys)
+            foreach (IElement Element in this.Keys)
             {
                 if (sb is null)
                     sb = new StringBuilder("{");
@@ -124,7 +137,7 @@ namespace Waher.Script.Objects.Sets
                 object[] Elements = new object[this.elements.Count];
                 int i = 0;
 
-                foreach (IElement E in this.elements.Keys)
+                foreach (IElement E in this.Keys)
                     Elements[i++] = E.AssociatedObjectValue;
 
                 return Elements;

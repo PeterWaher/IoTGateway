@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Abstraction.Sets;
@@ -129,6 +130,8 @@ namespace Waher.Script.Operators.Vectors
         {
             if (!this.isAsync)
                 return this.Evaluate(Variables);
+
+            RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
 
             if (!(await this.left.EvaluateAsync(Variables) is ICommutativeRingWithIdentityElement From))
                 throw new ScriptRuntimeException("Invalid range.", this);

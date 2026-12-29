@@ -5161,6 +5161,8 @@ namespace Waher.Script
 				return "null";
 			else
 			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();	// Values can be nested to any depth, and contain themselves.
+
 				Type T = Value.GetType();
 				bool Found;
 				ICustomStringOutput StringOutput;
@@ -5759,6 +5761,107 @@ namespace Waher.Script
 				throw new UnauthorizedAccessException("Expression not permitted: Script in " + (Object?.GetType().FullName ?? "type"));
 		}
 
+		/// <summary>
+		/// Checks an object that is about to be changed, when this expression is evaluated, by assigning one of its members, or one
+		/// of its elements. If the script is checked, using <see cref="NestedScriptCheck"/>, only values the script consists of can
+		/// be changed, such as graphs, and objects created in script. Objects of the application cannot be changed.
+		/// </summary>
+		/// <param name="Object">Object about to be changed.</param>
+		/// <exception cref="UnauthorizedAccessException">If changing the object is not permitted.</exception>
+		internal void CheckAssignment(object Object)
+		{
+			if (!(this.nestedScriptCheck is null ||
+				Object is IElement ||
+				Object is ICollection<KeyValuePair<string, IElement>> ||	// Objects created in script
+				Object is ICollection<KeyValuePair<string, object>>))		// Such objects, after they have been persisted
+			{
+				throw new UnauthorizedAccessException("Expression not permitted: Changing " + (Object?.GetType().FullName ?? "null"));
+			}
+		}
+
+		/// <summary>
+		/// Checks a constant that is referred to when this expression is evaluated. Constants can also provide objects the
+		/// application consists of, such as the global variables, or the current request. If the script is checked, using
+		/// <see cref="NestedScriptCheck"/>, only constants having a plain value, or being a set, are therefore available, as well
+		/// as the constant that provides the variables of the script.
+		/// </summary>
+		/// <param name="Name">Name of constant.</param>
+		/// <param name="Value">Value of constant.</param>
+		/// <param name="Variables">Variables of the script.</param>
+		/// <exception cref="UnauthorizedAccessException">If access to the constant is not permitted.</exception>
+		public void CheckConstant(string Name, IElement Value, Variables Variables)
+		{
+			if (this.nestedScriptCheck is null || Value is ISet)
+				return;
+
+			object Object = Value.AssociatedObjectValue;
+
+			if (!(Object is null || Object is string || Object is ValueType || Object is ISet || ReferenceEquals(Object, Variables)))
+				throw new UnauthorizedAccessException("Expression not permitted: " + Name);
+		}
+
+		/// <summary>
+		/// Checks a value calculated by script, before it is stored, or processed outside of script. Vectors, matrices, sets and
+		/// objects can contain other values, to any depth, including themselves. Methods processing such values are often recursive.
+		/// If values are nested too deeply, they exhaust the stack, which terminates the process.
+		/// </summary>
+		/// <param name="Value">Value to check.</param>
+		/// <exception cref="ScriptException">If values are nested in more than <see cref="MaxNestingDepth"/> levels.</exception>
+		public static void CheckNesting(object Value)
+		{
+			CheckNesting(Value, 1);
+		}
+
+		private static void CheckNesting(object Value, int Depth)
+		{
+			if (Value is IElement Element)
+			{
+				// Elements are used directly, as the object value of a vector consists of the object values of all its elements.
+
+				if (Element is ObjectVector Vector)
+					Value = Vector.Elements;
+				else if (Element is ObjectMatrix Matrix)
+					Value = Matrix.Elements;
+				else
+				{
+					object ElementValue = Element.AssociatedObjectValue;
+
+					if (!ReferenceEquals(ElementValue, Element))
+						CheckNesting(ElementValue, Depth);
+
+					return;
+				}
+			}
+
+			if (Value is ICollection<KeyValuePair<string, IElement>> Object)
+			{
+				CheckNestingDepth(Depth);
+
+				foreach (KeyValuePair<string, IElement> Member in Object)
+					CheckNesting(Member.Value, Depth + 1);
+			}
+			else if (Value is ICollection<KeyValuePair<string, object>> Object2)
+			{
+				CheckNestingDepth(Depth);
+
+				foreach (KeyValuePair<string, object> Member in Object2)
+					CheckNesting(Member.Value, Depth + 1);
+			}
+			else if (Value is ICollection<object> || Value is ICollection<IElement> || Value is object[,])
+			{
+				CheckNestingDepth(Depth);
+
+				foreach (object Item in (IEnumerable)Value)
+					CheckNesting(Item, Depth + 1);
+			}
+		}
+
+		private static void CheckNestingDepth(int Depth)
+		{
+			if (Depth > MaxNestingDepth)
+				throw new ScriptException("Values nested too deeply.");
+		}
+
 		private static bool IsScript(object Value)
 		{
 			return Value is Expression || Value is ScriptNode || Value is ILambdaExpression;
@@ -5810,7 +5913,7 @@ namespace Waher.Script
 			else if (Value is IEnumerable<Expression> || Value is IEnumerable<ScriptNode> || Value is IEnumerable<ILambdaExpression>)
 				return true;
 			else if (Value is ObjectVector Vector)
-				Items = Vector.Elements ?? Vector.Values;	// Elements is null, if elements of the vector have been assigned.
+				Items = Vector.Elements;
 			else if (Value is ObjectMatrix Matrix)
 				Items = Matrix.Elements;
 			else if (Value is ICollection<object> || Value is ICollection<IElement> || Value is object[,])

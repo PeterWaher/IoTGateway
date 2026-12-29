@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
@@ -53,6 +54,8 @@ namespace Waher.Script.Objects.Sets
 		/// <returns>If the element is contained in the set.</returns>
 		public override bool Contains(IElement Element)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();	// Sets can be defined using other sets, to any depth.
+
 			if (!(this.finiteSet is null))
 				return this.finiteSet.Contains(Element);
 			else
@@ -195,6 +198,8 @@ namespace Waher.Script.Objects.Sets
 
 		private bool CalcSubset()
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			IEnumerable<IElement> Elements;
 
 			if (!(this.superSet is null) && this.superSet.Size.HasValue)
@@ -657,6 +662,8 @@ namespace Waher.Script.Objects.Sets
 		/// <inheritdoc/>
 		public override bool Equals(object obj)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			if (!(obj is ImplicitSet S))
 				return false;
 
@@ -676,6 +683,8 @@ namespace Waher.Script.Objects.Sets
 		/// <inheritdoc/>
 		public override int GetHashCode()
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			int Result = this.pattern.GetHashCode();
 
 			if (!(this.superSet is null))
@@ -691,6 +700,8 @@ namespace Waher.Script.Objects.Sets
 		/// <inheritdoc/>
 		public override string ToString()
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			if (!(this.finiteSet is null))
 				return this.finiteSet.ToString();
 

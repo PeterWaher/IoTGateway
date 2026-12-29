@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Waher.Runtime.Inventory;
 using Waher.Script.Abstraction.CustomOperators;
 using Waher.Script.Abstraction.Elements;
@@ -203,6 +204,10 @@ namespace Waher.Script.Model
 		/// <returns>Result, if able, null if operation not defined.</returns>
 		public static IElement EvaluateNamedOperator(string Name, IElement Left, IElement Right, ScriptNode Node)
 		{
+			// Custom operators can evaluate the operator for each member of an object, and objects can be nested to any depth.
+
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			Type LeftType = Left.AssociatedObjectValue?.GetType() ?? typeof(object);
 			Type RightType = Right.AssociatedObjectValue?.GetType() ?? typeof(object);
 			IBinaryOperator CustomOperator = null;

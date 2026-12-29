@@ -79,7 +79,8 @@ namespace Waher.Script.Operators
 				return this.EvaluateAsync(Variables, f);
 			}
 
-			if (Variables.TryGetVariable("Global", out v) &&
+			if (this.Expression?.NestedScriptCheck is null &&	// Script that is checked does not have access to global variables.
+				Variables.TryGetVariable("Global", out v) &&
 				v.ValueObject is Variables GlobalVariables &&
 				(GlobalVariables.TryGetVariable(this.functionName + " " + s, out v) ||
 			   GlobalVariables.TryGetVariable(this.functionName, out v)) &&

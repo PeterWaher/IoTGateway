@@ -90,6 +90,7 @@ namespace Waher.Script.Operators.Assignments
 			Type Type = LeftValue.GetType();
 
 			this.Expression?.CheckObject(LeftValue);
+			this.Expression?.CheckAssignment(LeftValue);
 
 			PropertyInfo Property = Type.GetRuntimeProperty(Name);
 			if (!(Property is null))

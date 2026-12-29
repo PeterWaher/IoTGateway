@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
@@ -100,6 +101,8 @@ namespace Waher.Script.Operators.Vectors
 		{
 			if (!this.isAsync)
 				return this.Evaluate(Variables);
+
+			RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
 
 			IElement S = await this.left.EvaluateAsync(Variables);
 			ChunkedList<IElement> Elements2 = new ChunkedList<IElement>();

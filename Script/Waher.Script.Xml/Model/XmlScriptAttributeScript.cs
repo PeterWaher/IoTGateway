@@ -104,7 +104,10 @@ namespace Waher.Script.Xml.Model
 				if (Variables.TryGetVariable(this.variableReference, out Variable v))
 					Parent.SetAttribute(this.Name, EvaluateString(v.ValueElement));
 				else if (Expression.TryGetConstant(this.variableReference, Variables, out IElement ValueElement))
+				{
+					this.Expression?.CheckConstant(this.variableReference, ValueElement, Variables);
 					Parent.SetAttribute(this.Name, EvaluateString(ValueElement));
+				}
 			}
 		}
 
@@ -127,7 +130,10 @@ namespace Waher.Script.Xml.Model
 				if (Variables.TryGetVariable(this.variableReference, out Variable v))
 					Parent.SetAttribute(this.Name, EvaluateString(v.ValueElement));
 				else if (Expression.TryGetConstant(this.variableReference, Variables, out IElement ValueElement))
+				{
+					this.Expression?.CheckConstant(this.variableReference, ValueElement, Variables);
 					Parent.SetAttribute(this.Name, EvaluateString(ValueElement));
+				}
 			}
 		}
 

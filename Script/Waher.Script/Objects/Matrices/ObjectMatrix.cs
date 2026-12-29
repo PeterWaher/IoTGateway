@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
@@ -76,6 +77,12 @@ namespace Waher.Script.Objects.Matrices
 		{
 			get
 			{
+				// Elements can contain other elements, to any depth, and also the matrix itself, as elements can be assigned after the
+				// matrix has been created. All methods that process the elements of a matrix get them here, or from the Elements and
+				// VectorElements properties.
+
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
 				if (this.values is null)
 				{
 					IElement[,] v = new IElement[this.rows, this.columns];
@@ -134,6 +141,8 @@ namespace Waher.Script.Objects.Matrices
 		{
 			get
 			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
 				if (this.elements is null)
 				{
 					int x, y, i = 0;
@@ -658,13 +667,14 @@ namespace Waher.Script.Objects.Matrices
 		/// <returns>Hash code.</returns>
 		public override int GetHashCode()
 		{
+			IElement[,] Values = this.Values;
 			int Result = 0;
 			int x, y;
 
 			for (y = 0; y < this.rows; y++)
 			{
 				for (x = 0; x < this.columns; x++)
-					Result ^= this.values[y, x].GetHashCode();
+					Result ^= Values[y, x].GetHashCode();
 			}
 
 			return Result;
@@ -722,6 +732,8 @@ namespace Waher.Script.Objects.Matrices
 		{
 			get
 			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
 				if (!(this.rowVectors is null))
 					return this.rowVectors;
 
@@ -837,6 +849,7 @@ namespace Waher.Script.Objects.Matrices
 
 			IElement[,] M = this.Values;
 			this.elements = null;
+			this.rowVectors = null;
 
 			int i = 0;
 
@@ -871,6 +884,7 @@ namespace Waher.Script.Objects.Matrices
 
 			IElement[,] M = this.Values;
 			this.elements = null;
+			this.rowVectors = null;
 
 			M[Row, Column] = Value;
 		}
@@ -930,6 +944,7 @@ namespace Waher.Script.Objects.Matrices
 
 			IElement[,] M = this.Values;
 			this.elements = null;
+			this.rowVectors = null;
 			int i = 0;
 
 			foreach (IElement E in Vector.VectorElements)
@@ -951,6 +966,7 @@ namespace Waher.Script.Objects.Matrices
 
 			IElement[,] M = this.Values;
 			this.elements = null;
+			this.rowVectors = null;
 			int i = 0;
 
 			foreach (IElement E in Vector.VectorElements)

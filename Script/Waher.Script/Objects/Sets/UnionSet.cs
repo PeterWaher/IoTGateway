@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Abstraction.Sets;
 
@@ -31,6 +32,8 @@ namespace Waher.Script.Objects.Sets
 		/// <returns>If the element is contained in the set.</returns>
 		public override bool Contains(IElement Element)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();	// Sets can be combined to any depth.
+
 			return this.set1.Contains(Element) || this.set2.Contains(Element);
 		}
 
@@ -41,6 +44,8 @@ namespace Waher.Script.Objects.Sets
 		/// <returns>If elements are equal.</returns>
 		public override bool Equals(object obj)
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			if (!(obj is UnionSet S))
 				return false;
 
@@ -55,6 +60,8 @@ namespace Waher.Script.Objects.Sets
 		/// <returns>Hash code.</returns>
 		public override int GetHashCode()
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			return this.set1.GetHashCode() ^ this.set2.GetHashCode();
 		}
 
@@ -65,6 +72,8 @@ namespace Waher.Script.Objects.Sets
 		{
 			get
 			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
 				if (!(this.elements is null))
 					return this.elements.Keys;
 
@@ -94,6 +103,8 @@ namespace Waher.Script.Objects.Sets
 		/// <inheritdoc/>
 		public override string ToString()
 		{
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			return this.set1.ToString() + "∪" + this.set2.ToString();
 		}
 

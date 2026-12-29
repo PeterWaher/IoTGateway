@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Waher.Runtime.Collections;
 using Waher.Script.Abstraction.Elements;
@@ -99,7 +100,23 @@ namespace Waher.Script.Objects.VectorSpaces
 		/// <summary>
 		/// Vector elements.
 		/// </summary>
-		public ICollection<IElement> Elements => this.elements;
+		public ICollection<IElement> Elements
+		{
+			get
+			{
+				// Elements can contain other elements, to any depth, and also the vector itself, as elements can be assigned after the
+				// vector has been created. All methods that process the elements of a vector get them here.
+
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
+				ICollection<IElement> Result = this.elements;
+
+				if (Result is null)
+					this.elements = Result = (IElement[])this.values.Clone();
+
+				return Result;
+			}
+		}
 
 		/// <summary>
 		/// Dimension of vector.
@@ -111,7 +128,7 @@ namespace Waher.Script.Objects.VectorSpaces
 		{
 			StringBuilder sb = null;
 
-			foreach (IElement Element in this.elements)
+			foreach (IElement Element in this.Elements)
 			{
 				if (sb is null)
 					sb = new StringBuilder("[");
@@ -160,7 +177,7 @@ namespace Waher.Script.Objects.VectorSpaces
 				object[] V = new object[this.dimension];
 				int i = 0;
 
-				foreach (IElement E in this.elements)
+				foreach (IElement E in this.Elements)
 				{
 					if (E is null)
 						V[i++] = null;
@@ -184,7 +201,7 @@ namespace Waher.Script.Objects.VectorSpaces
 		{
 			ChunkedList<IElement> Elements = new ChunkedList<IElement>();
 
-			foreach (IElement Element in this.elements)
+			foreach (IElement Element in this.Elements)
 				Elements.Add(Operators.Arithmetics.Multiply.EvaluateMultiplication(Scalar, Element, null));
 
 			return new ObjectVector(Elements);
@@ -203,7 +220,7 @@ namespace Waher.Script.Objects.VectorSpaces
 				return null;
 
 			ICollection<IElement> ChildElements = Element.ChildElements;
-			IEnumerator<IElement> e1 = this.elements.GetEnumerator();
+			IEnumerator<IElement> e1 = this.Elements.GetEnumerator();
 			IEnumerator<IElement> e2 = ChildElements.GetEnumerator();
 
 			try
@@ -228,7 +245,7 @@ namespace Waher.Script.Objects.VectorSpaces
 		{
 			ChunkedList<IElement> Elements = new ChunkedList<IElement>();
 
-			foreach (IElement Element in this.elements)
+			foreach (IElement Element in this.Elements)
 				Elements.Add(Operators.Arithmetics.Negate.EvaluateNegation(Element));
 
 			return new ObjectVector(Elements);
@@ -248,8 +265,8 @@ namespace Waher.Script.Objects.VectorSpaces
 			if (ObjectVector.dimension != this.dimension)
 				return false;
 
-			IEnumerator<IElement> e1 = this.elements.GetEnumerator();
-			IEnumerator<IElement> e2 = ObjectVector.elements.GetEnumerator();
+			IEnumerator<IElement> e1 = this.Elements.GetEnumerator();
+			IEnumerator<IElement> e2 = ObjectVector.Elements.GetEnumerator();
 
 			try
 			{
@@ -276,7 +293,7 @@ namespace Waher.Script.Objects.VectorSpaces
 		{
 			int Result = 0;
 
-			foreach (IElement Element in this.elements)
+			foreach (IElement Element in this.Elements)
 				Result ^= Element.GetHashCode();
 
 			return Result;
@@ -354,6 +371,7 @@ namespace Waher.Script.Objects.VectorSpaces
 
 			IElement[] Values = this.Values;
 			this.elements = null;
+			this.associatedObjectValue = null;
 
 			Values[Index] = Value;
 		}

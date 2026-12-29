@@ -747,6 +747,7 @@ namespace Waher.Script.Objects.Matrices
             double[] V2 = V.Values;
             double[,] M = this.Values;
             this.elements = null;
+            this.rowVectors = null;
 
             int i;
 
@@ -784,6 +785,7 @@ namespace Waher.Script.Objects.Matrices
 
 			double[,] M = this.Values;
             this.elements = null;
+            this.rowVectors = null;
 
             M[Row, Column] = d;
         }
@@ -847,6 +849,7 @@ namespace Waher.Script.Objects.Matrices
 			double[] V2 = V.Values;
             double[,] M = this.Values;
             this.elements = null;
+            this.rowVectors = null;
             int i;
 
             for (i = 0; i < this.columns; i++)
@@ -872,6 +875,7 @@ namespace Waher.Script.Objects.Matrices
 			double[] V2 = V.Values;
             double[,] M = this.Values;
             this.elements = null;
+            this.rowVectors = null;
             int i;
 
             for (i = 0; i < this.rows; i++)

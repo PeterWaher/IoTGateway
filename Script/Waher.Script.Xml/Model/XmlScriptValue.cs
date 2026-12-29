@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content;
@@ -151,16 +152,28 @@ namespace Waher.Script.Xml.Model
 			else if (Value is BigInteger I)
 				Parent.AppendChild(Document.CreateTextNode(I.ToString()));
 			else if (Value is XmlDocument Doc)
-				Parent.AppendChild(Document.ImportNode(Doc.DocumentElement, true));
+				ImportElement(Document, Parent, Doc.DocumentElement);
 			else if (Value is XmlElement E)
-				Parent.AppendChild(Document.ImportNode(E, true));
+				ImportElement(Document, Parent, E);
 			else if (Value is IEnumerable A)
 			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();	// Vectors can contain other vectors, to any depth.
+
 				foreach (object Item in A)
 					this.AppendChild(Document, Parent, Item);
 			}
 			else
 				Parent.AppendChild(Document.CreateTextNode(Expression.ToExpressionString(Value)));
+		}
+
+		private static void ImportElement(XmlDocument Document, XmlElement Parent, XmlElement Element)
+		{
+			// Script can nest XML in other XML repeatedly. Methods processing XML, including the import, are recursive.
+
+			if (XML.IsNestedTooDeeply(Element))
+				throw new XmlNestingDepthException();
+
+			Parent.AppendChild(Document.ImportNode(Element, true));
 		}
 
 		/// <summary>

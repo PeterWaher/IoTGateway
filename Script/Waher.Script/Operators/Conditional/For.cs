@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Waher.Script.Abstraction.Elements;
 using Waher.Script.Abstraction.Sets;
 using Waher.Script.Exceptions;
@@ -130,6 +131,8 @@ namespace Waher.Script.Operators.Conditional
         {
             if (!this.isAsync)
                 return this.Evaluate(Variables);
+
+            RuntimeHelpers.EnsureSufficientExecutionStack(); // Uses more of the stack than most nodes, and nodes can be nested.
 
             if (!(await this.left.EvaluateAsync(Variables) is ICommutativeRingWithIdentityElement From))
                 throw new ScriptRuntimeException("Invalid range.", this);

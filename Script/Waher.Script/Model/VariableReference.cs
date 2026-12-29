@@ -80,7 +80,10 @@ namespace Waher.Script.Model
 		public static IElement TryGetConstant(string VariableName, Variables Variables, ScriptNode Node)
 		{
 			if (Expression.TryGetConstant(VariableName, Variables, out IElement ValueElement))
+			{
+				Node.Expression?.CheckConstant(VariableName, ValueElement, Variables);
 				return ValueElement;
+			}
 
 			if (Types.IsRootNamespace(VariableName))
 				return new Namespace(VariableName);
@@ -115,7 +118,8 @@ namespace Waher.Script.Model
 				}
 			}
 
-			if (Variables.TryGetVariable("Global", out Variable v) &&
+			if (Node.Expression?.NestedScriptCheck is null &&	// Script that is checked does not have access to global variables.
+				Variables.TryGetVariable("Global", out Variable v) &&
 				v.ValueObject is Variables GlobalVariables &&
 				GlobalVariables.TryGetVariable(VariableName, out v))
 			{

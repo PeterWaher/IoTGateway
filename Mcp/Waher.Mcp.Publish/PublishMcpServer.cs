@@ -164,6 +164,10 @@ namespace Waher.Mcp.Publish
 			if (!Directory.Exists(this.rootFolder))
 				Directory.CreateDirectory(this.rootFolder);
 
+			// NotifyFilters.LastAccess must not be included. On Linux, reading a file or
+			// listing a folder would then be reported as a change. Clients that list the
+			// resources again when they have changed, would do so in an endless loop.
+
 			this.watcher = new FileSystemWatcher(this.rootFolder, "*.*")
 			{
 				IncludeSubdirectories = true,
@@ -174,7 +178,6 @@ namespace Waher.Mcp.Publish
 					NotifyFilters.CreationTime |
 					NotifyFilters.DirectoryName |
 					NotifyFilters.FileName |
-					NotifyFilters.LastAccess |
 					NotifyFilters.LastWrite |
 					NotifyFilters.Security |
 					NotifyFilters.Size

@@ -126,13 +126,16 @@ namespace Waher.Things.Files
 
 						watchers[Node.FolderPath] = new KeyValuePair<FolderNode, FileSystemWatcher>(Node, Watcher);
 
+						// NotifyFilters.LastAccess must not be included. On Linux, reading a file
+						// would then be reported as a change. Script that reads the file of its node,
+						// would be executed in an endless loop.
+
 						Watcher.InternalBufferSize = 65536;
 						Watcher.NotifyFilter =
 							NotifyFilters.Attributes |
 							NotifyFilters.CreationTime |
 							NotifyFilters.DirectoryName |
 							NotifyFilters.FileName |
-							NotifyFilters.LastAccess |
 							NotifyFilters.LastWrite |
 							NotifyFilters.Security |
 							NotifyFilters.Size;

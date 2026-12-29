@@ -129,6 +129,10 @@ namespace Waher.Mcp.Files
 				this.userNameStart++;
 			}
 
+			// NotifyFilters.LastAccess must not be included. On Linux, reading a file
+			// would then be reported as a change. Clients that read a file again when it
+			// has changed, would do so in an endless loop.
+
 			this.watcher = new FileSystemWatcher(this.rootFolder, "*.*")
 			{
 				IncludeSubdirectories = true,
@@ -139,7 +143,6 @@ namespace Waher.Mcp.Files
 					NotifyFilters.CreationTime |
 					NotifyFilters.DirectoryName |
 					NotifyFilters.FileName |
-					NotifyFilters.LastAccess |
 					NotifyFilters.LastWrite |
 					NotifyFilters.Security |
 					NotifyFilters.Size

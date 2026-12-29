@@ -279,7 +279,7 @@ Legal Identity Configuration
 
 | Environment Variable          | Description                                                                                                                                                 |
 |:------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GATEWAY_ID_USE`              | If a legal identity is to be used by the gateway. If used, the folllowing optional variables can be used to provide information going into the application. |
+| `GATEWAY_ID_USE`              | If a legal identity is to be used by the gateway. If used, the following optional variables can be used to provide information going into the application.  |
 | `GATEWAY_ID_FIRST`            | First name of legal identity.                                                                                                                               |
 | `GATEWAY_ID_MIDDLE`           | Middle name of legal identity.                                                                                                                              |
 | `GATEWAY_ID_LAST`             | Last name of legal identity.                                                                                                                                |
@@ -308,6 +308,10 @@ Legal Identity Configuration
 | `GATEWAY_ID_ALT`              | Comma-separated list of alternative fields to send in identity application.                                                                                 |
 | `GATEWAY_ID_ALT_[field]`      | Value for alternative field `[field]` to send in the identity application.                                                                                  |
 | `GATEWAY_ID_PASSWORD`         | Protect legal identity with this password.                                                                                                                  |
+
+The application is sent when the gateway has connected to the broker. If the broker refuses it, the reason is written to the event log. Correct the variables,
+and restart the gateway. The variables are read each time the gateway starts, until the broker has accepted the application. If `GATEWAY_ID_USE` is removed
+before that, the application is cancelled.
 
 
 Neuro-Ledger Configuration

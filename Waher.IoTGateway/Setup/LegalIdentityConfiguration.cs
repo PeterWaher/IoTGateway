@@ -20,6 +20,7 @@ using Waher.Persistence;
 using Waher.Persistence.Attributes;
 using Waher.Runtime.IO;
 using Waher.Runtime.Language;
+using Waher.Runtime.Threading;
 using Waher.Script;
 using Waher.Security;
 using Waher.Security.CallStack;
@@ -115,6 +116,8 @@ namespace Waher.IoTGateway.Setup
 		private HttpResource contractAction = null;
 
 		private bool useLegalIdentity = false;
+		private bool applicationPending = false;
+		private bool applicationOnHold = false;
 		private bool protectWithPassword = false;
 		private string firstName = string.Empty;
 		private string middleName = string.Empty;
@@ -165,6 +168,16 @@ namespace Waher.IoTGateway.Setup
 		{
 			get => this.useLegalIdentity;
 			set => this.useLegalIdentity = value;
+		}
+
+		/// <summary>
+		/// If an application for a legal identity, defined by environment variables, has not been accepted by the broker yet.
+		/// </summary>
+		[DefaultValue(false)]
+		public bool ApplicationPending
+		{
+			get => this.applicationPending;
+			set => this.applicationPending = value;
 		}
 
 		/// <summary>
@@ -503,8 +516,33 @@ namespace Waher.IoTGateway.Setup
 		/// </summary>
 		public override async Task ConfigureSystem()
 		{
-			if (this.useLegalIdentity && !(Gateway.ContractsClient is null))
+			if (this.applicationPending &&
+				this.TryGetEnvironmentVariable(GATEWAY_ID_USE, out bool Use, false) && !Use)
+			{
+				this.useLegalIdentity = false;
+				this.applicationPending = false;
+				await Database.Update(this);
+
+				Log.Notice("Application for a legal identity cancelled.", GATEWAY_ID_USE);
+			}
+
+			if (!this.useLegalIdentity)
+				return;
+
+			if (!(Gateway.ContractsClient is null))
+			{
 				await this.AddHandlers();
+
+				if (this.applicationPending && Gateway.XmppClient.State == XmppState.Connected)
+				{
+					Task _ = Task.Run(() => this.SendPendingApplication());
+				}
+			}
+			else if (this.applicationPending)
+			{
+				Log.Error("Unable to apply for a legal identity. The broker does not support legal identities.",
+					GATEWAY_ID_USE, string.Empty, "ConfigError");
+			}
 		}
 
 		private async Task AddHandlers()
@@ -543,7 +581,10 @@ namespace Waher.IoTGateway.Setup
 		private async Task XmppClient_OnStateChanged(object Sender, XmppState NewState)
 		{
 			if (NewState == XmppState.Connected)
+			{
 				await this.GetLegalIdentities(null);
+				await this.SendPendingApplication();
+			}
 		}
 
 		private Task GetLegalIdentities(object P)
@@ -1143,6 +1184,7 @@ namespace Waher.IoTGateway.Setup
 					}
 
 					this.Step = 1;
+					this.applicationPending = false;
 					await Database.Update(this);
 
 					if (!string.IsNullOrEmpty(TabID))
@@ -1160,6 +1202,82 @@ namespace Waher.IoTGateway.Setup
 
 				Response?.TrySetResult(false);
 			}
+		}
+
+		/// <summary>
+		/// Sends the application defined by environment variables, if the broker has not accepted it yet.
+		/// </summary>
+		private async Task SendPendingApplication()
+		{
+			if (!this.applicationPending || this.applicationOnHold)
+				return;
+
+			try
+			{
+				using Semaphore Semaphore = await Semaphores.BeginWrite("LegalIdentityConfiguration.PendingApplication");
+				ContractsClient Client = Gateway.ContractsClient;
+
+				// Application may have been accepted while waiting. If connection has been lost, application is sent when reconnected.
+
+				if (!this.applicationPending || this.applicationOnHold ||
+					Client is null || Gateway.XmppClient.State != XmppState.Connected)
+				{
+					return;
+				}
+
+				// Variables may have been corrected since the step was completed. The password is never stored.
+
+				if (!this.TryGetEnvironmentVariable(GATEWAY_ID_USE, false, out bool Use) || !Use ||
+					!this.TryGetApplication(out string Password))
+				{
+					this.applicationOnHold = true;	// Errors have been logged.
+					return;
+				}
+
+				await Client.GenerateNewKeys();
+				await Client.Apply(this.GetProperties(), this.PendingApplicationResponse,
+					new object[] { Password, null, !string.IsNullOrEmpty(Password), false, null });
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				this.RetryPendingApplication();
+			}
+		}
+
+		private async Task PendingApplicationResponse(object Sender, LegalIdentityEventArgs e)
+		{
+			await this.ApplyResponse(Sender, e);
+
+			if (e.Ok)
+				Log.Notice("Application for a legal identity sent.", e.Identity.Id);
+			else if (e.ErrorType == ErrorType.Wait)
+			{
+				Log.Warning("Unable to send application for a legal identity. A new attempt will be made in 15 minutes.",
+					GATEWAY_ID_USE, string.Empty, "ConfigError", new KeyValuePair<string, object>("Error", e.ErrorText));
+
+				this.RetryPendingApplication();
+			}
+			else
+			{
+				this.applicationOnHold = true;	// Until restarted, since variables cannot be corrected before then.
+
+				Log.Error("Application for a legal identity refused by the broker. Correct the environment variables and restart, or apply on the Legal Identity page.",
+					GATEWAY_ID_USE, string.Empty, "ConfigError", new KeyValuePair<string, object>("Error", e.ErrorText));
+			}
+		}
+
+		private void RetryPendingApplication()
+		{
+			// On hold until then, to avoid repeated attempts, if it is the application that causes the connection to be lost.
+
+			this.applicationOnHold = true;
+
+			Gateway.ScheduleEvent((P) =>
+			{
+				this.applicationOnHold = false;
+				return this.SendPendingApplication();
+			}, DateTime.Now.AddMinutes(15), null);
 		}
 
 		private string CalcPasswordHash(LegalIdentity ID, string Password)
@@ -1654,12 +1772,17 @@ namespace Waher.IoTGateway.Setup
 		/// <returns>If the configuration was changed, and can be considered completed.</returns>
 		public override Task<bool> SimplifiedConfiguration()
 		{
+			// If requested, but variables are invalid, they are read again when the gateway is restarted.
+
+			if (this.TryGetEnvironmentVariable(GATEWAY_ID_USE, false, out bool Use) && Use)
+				this.applicationPending = true;
+
 			return Task.FromResult(true);
 		}
 
 		/// <summary>
-		/// If a legal identity is to be used by the gateway.If used, the folllowing optional variables can be used to provide information 
-		/// going into the application.
+		/// If a legal identity is to be used by the gateway. If used, the following optional variables can be used to provide information 
+		/// going into the application. The application is sent when the gateway has connected to the broker.
 		/// </summary>
 		public const string GATEWAY_ID_USE = nameof(GATEWAY_ID_USE);
 
@@ -1807,13 +1930,29 @@ namespace Waher.IoTGateway.Setup
 		/// Environment configuration by configuring values available in environment variables.
 		/// </summary>
 		/// <returns>If the configuration was changed, and can be considered completed.</returns>
-		public override async Task<bool> EnvironmentConfiguration()
+		public override Task<bool> EnvironmentConfiguration()
 		{
-			if (!this.TryGetEnvironmentVariable(GATEWAY_ID_USE, false, out this.useLegalIdentity))
-				return false;
+			if (!this.TryGetEnvironmentVariable(GATEWAY_ID_USE, false, out bool Use))
+				return Task.FromResult(false);
 
-			if (!this.useLegalIdentity)
-				return true;
+			this.useLegalIdentity = Use;
+
+			if (Use && !this.TryGetApplication(out _))
+				return Task.FromResult(false);
+
+			this.applicationPending = Use;	// Sent when the gateway has connected to the broker.
+
+			return Task.FromResult(true);
+		}
+
+		/// <summary>
+		/// Gets the application for a legal identity from the environment variables. Invalid values are logged.
+		/// </summary>
+		/// <param name="Password">Password protecting the legal identity, or null or empty if not protected.</param>
+		/// <returns>If all values are valid.</returns>
+		private bool TryGetApplication(out string Password)
+		{
+			Password = Environment.GetEnvironmentVariable(GATEWAY_ID_PASSWORD);
 
 			this.firstName = Environment.GetEnvironmentVariable(GATEWAY_ID_FIRST) ?? string.Empty;
 			this.middleName = Environment.GetEnvironmentVariable(GATEWAY_ID_MIDDLE) ?? string.Empty;
@@ -1840,8 +1979,11 @@ namespace Waher.IoTGateway.Setup
 			this.orgRegion = Environment.GetEnvironmentVariable(GATEWAY_ID_ORGREGION) ?? string.Empty;
 			this.orgCountry = Environment.GetEnvironmentVariable(GATEWAY_ID_ORGCOUNTRY) ?? string.Empty;
 
-			if (!this.TryGetEnvironmentVariable(GATEWAY_ID_BDATE, false, out this.birthDate))
+			if (!this.TryGetEnvironmentVariable(GATEWAY_ID_BDATE, false, out this.birthDate) &&
+				!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(GATEWAY_ID_BDATE)))
+			{
 				return false;
+			}
 
 			List<AlternativeField> Fields = new List<AlternativeField>();
 
@@ -1862,25 +2004,7 @@ namespace Waher.IoTGateway.Setup
 
 			this.altFields = Fields.ToArray();
 
-			Value = Environment.GetEnvironmentVariable(GATEWAY_ID_PASSWORD);
-
-			TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
-			try
-			{
-				Task _ = Task.Delay(30000).ContinueWith(Prev => Result?.TrySetException(new TimeoutException()));
-
-				await this.ApplyId(Value, null, !string.IsNullOrEmpty(Value), false, Result);
-
-				if (await Result.Task)
-					return true;
-				else
-					return false;
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-				return false;
-			}
+			return true;
 		}
 
 	}

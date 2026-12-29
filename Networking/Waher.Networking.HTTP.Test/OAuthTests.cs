@@ -3880,6 +3880,49 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual("none", Required<string>(Response, "token_endpoint_auth_method"));
 		}
 
+		/// <summary>
+		/// The server can have several domain names. Clients refuse the response to an authorization
+		/// request, if its issuer is not the same as in the metadata they have read (RFC 9207).
+		/// </summary>
+		[TestMethod]
+		[DataRow("localhost")]
+		[DataRow("127.0.0.1")]
+		public async Task Test_135_Issuer_Same_As_In_Metadata(string Host)
+		{
+			string ServerUrl = BaseUrl.Replace("localhost", Host);
+			ContentResponse MetaDataResponse = await InternetContent.GetAsync(
+				new Uri(ServerUrl + AuthorizationServerMetaData.WellKnowResourcePath));
+			MetaDataResponse.AssertOk();
+
+			Assert.AreEqual(ServerUrl, Required<string>(MetaDataResponse.Decoded, "issuer"));
+
+			ContentResponse LoginPageResponse = await InternetContent.GetAsync(
+				new Uri(ServerUrl + OAuthAuthorizeResource.DefaultResourcePath +
+				"?response_type=code&state=1&client_id=" + Uri.EscapeDataString(TestUserName) +
+				"&redirect_uri=" + Uri.EscapeDataString(BaseUrl + CallbackResource)));
+			LoginPageResponse.AssertOk();
+
+			HtmlDocument LoginPage = LoginPageResponse.Decoded as HtmlDocument;
+			Assert.IsNotNull(LoginPage);
+
+			Dictionary<string, string> Form = [];
+
+			foreach (Input Input in GetHtmlElements<Input>(LoginPage.Form))
+			{
+				if (!string.IsNullOrEmpty(Input["name"]))
+					Form[Input["name"]] = Input["value"] ?? string.Empty;
+			}
+
+			Form["client_id"] = TestUserName;
+			Form["client_secret"] = TestPassword;
+
+			ContentResponse LoginResponse = await InternetContent.PostAsync(
+				new Uri(ServerUrl + OAuthAuthorizeResource.DefaultResourcePath), Form);
+			LoginResponse.AssertOk();
+
+			Assert.AreEqual(ServerUrl, Required<string>(LoginResponse.Decoded, "iss"));
+		}
+
 		private static Task<IntrospectionHttpResponse> IntrospectToken(
 			string Token, string TokenTypeHint, LoginMethod? AuthenticationMethod,
 			string ClientId, string ClientSecret)

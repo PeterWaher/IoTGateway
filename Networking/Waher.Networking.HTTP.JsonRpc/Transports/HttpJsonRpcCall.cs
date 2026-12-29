@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
@@ -282,10 +283,22 @@ namespace Waher.Networking.HTTP.JsonRpc.Transports
 		/// Sends an event.
 		/// </summary>
 		/// <param name="Event">Event to send.</param>
+		/// <exception cref="IOException">If the client has closed the event stream.</exception>
 		public async Task SendEvent(NotificationEventArgs Event)
 		{
-			await this.response.Write(JsonRpcWebService.FormatEventNotification(Event));
-			await this.response.Flush(false);
+			byte[] Data = this.response.Encoding.GetBytes(JsonRpcWebService.FormatEventNotification(Event));
+			TransferEncoding Output = this.response.TransferEncoding;
+
+			// The Write method of the response does not tell if the client has closed the connection.
+
+			if (Output is null ||
+				!await Output.EncodeAsync(true, Data, 0, Data.Length, false) ||
+				!await Output.FlushAsync(false))
+			{
+				throw new IOException("Event stream closed by client.");
+			}
+
+			this.Ping();
 		}
 	}
 }

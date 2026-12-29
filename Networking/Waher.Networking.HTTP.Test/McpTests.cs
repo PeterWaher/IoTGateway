@@ -1733,6 +1733,34 @@ namespace Waher.Networking.HTTP.Test
 				Basic("Alice" + AccountDomain, AccountPassword)));
 		}
 
+		/// <summary>
+		/// If the client has closed its event stream, questions to the user cannot reach it. The server must notice this, and
+		/// not wait for an answer that never comes.
+		/// </summary>
+		/// <param name="HttpVersion">Version of HTTP used by the event stream.</param>
+		[TestMethod]
+		[Timeout(15000)]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task Test_059_Closed_Event_Stream(string HttpVersion)
+		{
+			await using McpConnection Connection = await this.Connect(FilesResource);
+			SseConnection Sse = await Connection.OpenSseAsync(Version.Parse(HttpVersion));
+
+			Assert.AreEqual(1, await this.fileStorageServer.SendEvent("Open"));
+
+			await Sse.DisposeAsync();
+
+			while (await this.fileStorageServer.SendEvent("Closed") > 0)
+				await Task.Delay(50);	// It takes a moment until the server is informed.
+
+			Dictionary<string, object> Result = await CallEditFile(Connection, true);
+
+			Assert.IsTrue(Required<bool>(Result, "isError"));
+			Assert.Contains("Session no longer active.", GetSingleTextContent(Result));
+			Assert.AreEqual("Original contents.", this.ReadEditableFile());
+		}
+
 		private static AuthenticationHeaderValue Basic(string UserName, string Password)
 		{
 			return new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.Latin1.GetBytes(UserName + ":" + Password)));
@@ -2383,9 +2411,19 @@ namespace Waher.Networking.HTTP.Test
 				Assert.IsTrue(string.IsNullOrEmpty(Acknowledgement.Body), Acknowledgement.Body);
 			}
 
-			public async Task<SseConnection> OpenSseAsync()
+			public Task<SseConnection> OpenSseAsync()
 			{
-				HttpRequestMessage Request = new(HttpMethod.Get, this.endpoint);
+				return this.OpenSseAsync(HttpVersion.Version11);
+			}
+
+			public async Task<SseConnection> OpenSseAsync(Version Version)
+			{
+				HttpRequestMessage Request = new(HttpMethod.Get, this.endpoint)
+				{
+					Version = Version,
+					VersionPolicy = HttpVersionPolicy.RequestVersionExact
+				};
+
 				this.SetCommonHeaders(Request, true);
 				Request.Headers.Accept.Clear();
 				Request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));

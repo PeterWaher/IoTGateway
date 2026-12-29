@@ -240,7 +240,7 @@ namespace Waher.Networking.HTTP.OAuth
 						}
 
 						await Response.Return(this.Environment.TokenResource.TokenResponse(Token, State,
-							3600, Scope, this.JwtFactory.Issuer, false, User, Request));
+							3600, Scope, this.JwtFactory.HasIssuer ? GetIssuer(Request) : null, false, User, Request));
 						return;
 					}
 
@@ -735,7 +735,7 @@ namespace Waher.Networking.HTTP.OAuth
 						RedirectUri += "&state=" + HttpUtility.UrlEncode(State);
 
 					if (this.JwtFactory.HasIssuer)
-						RedirectUri += "&iss=" + HttpUtility.UrlEncode(this.JwtFactory.Issuer);
+						RedirectUri += "&iss=" + HttpUtility.UrlEncode(GetIssuer(Request));
 
 					await Response.SendResponse(new SeeOtherException(RedirectUri));
 					break;

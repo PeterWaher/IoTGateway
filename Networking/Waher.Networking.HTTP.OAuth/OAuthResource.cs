@@ -426,5 +426,18 @@ namespace Waher.Networking.HTTP.OAuth
 			MissingPrivilege = null;
 			return true;
 		}
+
+		/// <summary>
+		/// Gets the issuer identifier of the authorization server. It is the same identifier as in the
+		/// authorization server meta-data (RFC 8414), if read using the same domain name. Clients compare
+		/// the identifiers, and refuse authorization responses if they differ, as defined in RFC 9207.
+		/// https://datatracker.ietf.org/doc/html/rfc9207
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <returns>Issuer identifier.</returns>
+		internal static string GetIssuer(HttpRequest Request)
+		{
+			return ProtectedResourceMetaData.GenerateServerUrl(Request, out _).ToString();
+		}
 	}
 }

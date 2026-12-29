@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
@@ -410,7 +411,12 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				StringBuilder Javascript = new StringBuilder();
 
-				Javascript.AppendLine("function Ok() { PostForm('true'); }");
+				Javascript.AppendLine("function Ok()");
+				Javascript.AppendLine("{");
+				Javascript.AppendLine("\tvar Form = document.getElementById('InputForm');");
+				Javascript.AppendLine("\tif (Form.noValidate || Form.reportValidity())");
+				Javascript.AppendLine("\t\tPostForm('true');");
+				Javascript.AppendLine("}");
 				Javascript.AppendLine("function Cancel() { PostForm('false'); }");
 				Javascript.AppendLine("function PostForm(Response)");
 				Javascript.AppendLine("{");
@@ -491,7 +497,15 @@ namespace Waher.Networking.HTTP.Mcp
 
 			Markdown.Append("<form id='InputForm' action='");
 			Markdown.Append(PageEncoder.EncodeAttribute(Request.Header.GetURL(false, false)));
-			Markdown.AppendLine("' method='post' enctype='multipart/form-data'>");
+			Markdown.Append("' method='post' enctype='multipart/form-data'");
+
+			// Browsers only check input before it is submitted, if the input object knows what is required.
+
+			IUserInputRequirements? Requirements = ClientRequest.Tag as IUserInputRequirements;
+			if (Requirements is null)
+				Markdown.Append(" novalidate='novalidate'");
+
+			Markdown.AppendLine(">");
 			Markdown.Append("<input type='hidden' name='_p_' value='");
 			Markdown.Append(PageEncoder.EncodeAttribute(ParametersToken));
 			Markdown.AppendLine("'/>");
@@ -549,7 +563,8 @@ namespace Waher.Networking.HTTP.Mcp
 				Password = ParameterInfo is McpPasswordParameterAttribute;
 				InputAttributes.Clear();
 				LabelFirst = true;
-				Required = ParameterInfo?.IsRequired(ValueType) ?? !Expression.CanBeSetToNull(ValueType);
+				Required = Requirements?.IsRequired(MI.Name) ?? ParameterInfo?.IsRequired(ValueType) ??
+					!Expression.CanBeSetToNull(ValueType);
 
 				if (MI.Name == "_p_" ||
 					MI.Name == "_r_" ||
@@ -580,6 +595,7 @@ namespace Waher.Networking.HTTP.Mcp
 						InputAttributes["checked"] = "checked";
 
 					LabelFirst = false;
+					Required = false;	// Would require the user to check the box.
 				}
 				else if (Value is string)
 					InputAttributes["type"] = "text";
@@ -635,6 +651,11 @@ namespace Waher.Networking.HTTP.Mcp
 						}
 
 						Input.AppendLine(">");
+
+						// Browsers select the first option, if none is selected.
+
+						if (Expression.CanBeSetToNull(ValueType))
+							Input.AppendLine("<option value=\"\"></option>");
 
 						foreach (McpEnumValueAttribute Option in Options)
 						{
@@ -3133,7 +3154,7 @@ namespace Waher.Networking.HTTP.Mcp
 			where T : class
 		{
 			if (Session.ClientCapabilities?.Elicitation is null)
-				throw new ServiceUnavailableException("MCP Client does not support elication of user input.");
+				throw new ServiceUnavailableException("MCP Client does not support elicitation of user input.");
 
 			Type InputType = InputRequest.GetType();
 			McpParameterAttribute? ParameterInfo = InputType.GetCustomAttribute<McpParameterAttribute>();
@@ -3146,6 +3167,22 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				object InputSchema = await Tool.GenerateSchema(InputType, true, InputRequest,
 					ParameterInfo, EnumValues);
+
+				if (InputRequest is IUserInputRequirements Requirements &&
+					InputSchema is Dictionary<string, object?> Schema &&
+					Schema.TryGetValue("properties", out object? Obj) &&
+					Obj is Dictionary<string, object?> Fields)
+				{
+					ChunkedList<string> RequiredFields = new ChunkedList<string>();
+
+					foreach (string FieldName in Fields.Keys)
+					{
+						if (Requirements.IsRequired(FieldName))
+							RequiredFields.Add(FieldName);
+					}
+
+					Schema["required"] = RequiredFields.ToArray();
+				}
 
 				if (Sensitive)
 				{
@@ -3270,6 +3307,39 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
+		/// Elicits input from the user, if the user can be asked in the given session.
+		/// Use this method when there can be other sessions to ask.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Request object.</param>
+		/// <param name="Message">Message to display to the user.</param>
+		/// <param name="InputRequest">Input request object.</param>
+		/// <param name="Sensitive">If information is sensitive.</param>
+		/// <param name="Session">MCP session object.</param>
+		/// <param name="Timeout">Timeout in milliseconds.</param>
+		/// <returns>Returns true if user provided input (which will be stored in
+		/// <paramref name="InputRequest"/>, false if user declined to provide user
+		/// input, or null if request was cancelled, or if the user cannot be asked in the
+		/// session, because the MCP client is not connected, or does not support elicitation
+		/// of user input.</returns>
+		public async Task<bool?> TryElicitUserInput<T>(IJsonRpcCall Call, string Message,
+			T InputRequest, bool Sensitive, Session Session, int Timeout)
+			where T : class
+		{
+			try
+			{
+				return await this.ElicitUserInput(Call, Message, InputRequest, Sensitive,
+					Session, Timeout);
+			}
+			catch (Exception ex) when (ex is IOException || ex is ServiceUnavailableException)
+			{
+				Log.Notice("User cannot be asked in MCP session: " + ex.Message,
+					this.ResourceName, Session.UserName);
+
+				return null;
+			}
+		}
+
+		/// <summary>
 		/// Elicits input from the user, if the client supports elicitation.
 		/// </summary>
 		/// <param name="Call">JSON-RPC Request object.</param>
@@ -3333,7 +3403,15 @@ namespace Waher.Networking.HTTP.Mcp
 				}
 			}
 
-			await Request.SendRequest();
+			try
+			{
+				await Request.SendRequest();
+			}
+			catch (IOException)
+			{
+				return false;	// MCP client is not connected.
+			}
+
 			WaitForResponse();
 
 			return true;

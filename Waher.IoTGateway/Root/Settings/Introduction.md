@@ -29,5 +29,9 @@ steps can be configured at a later time.
 <button type='button' onclick='Ok()'>OK</button>
 [[;}}
 
+{{if Configuring and System.IO.File.Exists(Waher.IoTGateway.Gateway.RootFolder+"Settings/IntroductionNote.md") then ]]
+![Note](IntroductionNote.md)
+[[;}}
+
 </form>
 

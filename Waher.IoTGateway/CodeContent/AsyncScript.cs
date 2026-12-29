@@ -100,20 +100,21 @@ namespace Waher.IoTGateway.CodeContent
 			else
 				Title = null;
 
-			SessionVariables SessionVariables = HttpServer.CreateSessionVariables();
+			SessionVariables CurrentSessionVariables = Document.Settings.Variables as SessionVariables;
+			SessionVariables SessionVariables = CurrentSessionVariables is null ? null : HttpServer.CreateSessionVariables();
 			AsyncState State = new AsyncState()
 			{
 				Id = await asyncHtmlOutput.GenerateStub(MarkdownOutputType.Html, Renderer.Output, Title, Document),
 				Document = Document,
 				Script = BuildExpression(Rows, Document),
-				Variables = SessionVariables,
+				Variables = SessionVariables ?? new Variables(),	// Global variables only available if available to document.
 				ImplicitPrint = new StringBuilder()
 			};
 
 			State.Variables.ConsoleOut = new StringWriter(State.ImplicitPrint);
 			Document.Settings.Variables.CopyTo(State.Variables);
 
-			if (Document.Settings.Variables is SessionVariables CurrentSessionVariables)
+			if (!(CurrentSessionVariables is null))
 			{
 				SessionVariables.LastPost = CurrentSessionVariables.LastPost;
 				SessionVariables.CurrentRequest = CurrentSessionVariables.CurrentRequest;

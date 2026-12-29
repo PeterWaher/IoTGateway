@@ -14,6 +14,7 @@ Privilege: Admin.Security.Users
 Login: /Login.md
 Parameter: UserId
 Parameter: Add
+Parameter: HasAccount
 
 ========================================================================
 
@@ -29,10 +30,14 @@ if !exists(Item) then
 
 if exists(Posted) then
 (
+	AccountExists:=false;
+
 	if exists(Posted.UserName) then
 	(
 		if empty(Posted.UserName) then BadRequest("User Name must not be empty.");
 		if Posted.UserName!=Item.UserName and !Waher.Security.Users.Users.IsValidUserName(Posted.UserName) then BadRequest("User Name is reserved, or contains characters that are not permitted.");
+		k:=Posted.UserName.IndexOf("@");
+		AccountExists:=k>0 and ((Waher.IoTGateway.Gateway.OAuthEnvironment.UserSource.TryGetUser(Posted.UserName).Account.UserName.Value=Posted.UserName.Substring(0,k))???false);
 		Item.UserName:=Posted.UserName;
 	);
 
@@ -86,12 +91,17 @@ if exists(Posted) then
 	Waher.Security.Users.Users.ClearCache();
 	ReloadPage("/Settings/Users.md");
 	
-	if Add then SeeOther("User.md?UserId="+Item.UserName);
+	if Add then SeeOther("User.md?UserId="+Item.UserName+(AccountExists ? "&HasAccount=1" : ""));
 );
 
 empty(Item.UserName) ? "Add new user" : MarkdownEncode(Item.UserName)
 }}
 ===================
+
+{{if HasAccount then ]]
+**Note**: The name of the user is the address of an account on the server. The owner of the account has the privileges of the user. If this is
+not intended, remove the user.
+[[}}
 
 <form action="User.md" method="post">
 <fieldset>

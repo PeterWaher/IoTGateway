@@ -183,7 +183,7 @@ namespace Waher.IoTGateway.ScriptExtensions.Functions
 				return ObjectValue.Null;
 			else
 			{
-				RequestOrigin Origin = await GetOriginOfRequest(Variables);
+				RequestOrigin Origin = await GetOriginOfRequest(this, Variables);
 
 				if (!await Result.CanViewAsync(Origin))
 					throw new UnauthorizedAccessException("Access to node denied.");
@@ -207,6 +207,32 @@ namespace Waher.IoTGateway.ScriptExtensions.Functions
 				return Origin3.GetOrigin();
 			else
 				return Task.FromResult(new RequestOrigin(Gateway.XmppClient.BareJID, null, null, null, null));
+		}
+
+		/// <summary>
+		/// Gets the origin of a request made by a function in script. Script that is checked, using
+		/// <see cref="Expression.NestedScriptCheck"/>, has been written by someone else. It does not have the access rights of the
+		/// gateway, but those of the object it belongs to, which is available as "this" in its context.
+		/// </summary>
+		/// <param name="Function">Function making the request.</param>
+		/// <param name="Variables">Current variables collection.</param>
+		/// <returns>Origin of request.</returns>
+		/// <exception cref="UnauthorizedAccessException">If the script is checked, and does not belong to an object having access rights.</exception>
+		public static Task<RequestOrigin> GetOriginOfRequest(ScriptNode Function, Variables Variables)
+		{
+			if (Function.Expression?.NestedScriptCheck is null)
+				return GetOriginOfRequest(Variables);
+
+			// Variables can be assigned by the script. Variables of its context cannot.
+
+			if (!(Variables.ContextVariables is null) &&
+				Variables.ContextVariables.TryGetVariable("this", out Variable v) &&
+				v.ValueObject is IRequestOrigin Origin)
+			{
+				return Origin.GetOrigin();
+			}
+
+			throw new UnauthorizedAccessException("Access to node denied.");
 		}
 
 		/// <summary>

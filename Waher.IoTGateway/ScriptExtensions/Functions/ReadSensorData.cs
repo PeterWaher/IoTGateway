@@ -218,7 +218,7 @@ namespace Waher.IoTGateway.ScriptExtensions.Functions
 			List<ThingError> Errors = new List<ThingError>();
 			bool Error = false;
 
-			RequestOrigin Origin = await GetNode.GetOriginOfRequest(Variables);
+			RequestOrigin Origin = await GetNode.GetOriginOfRequest(this, Variables);
 			IThingReference[] Nodes = new IThingReference[] { Sensor };
 
 			if (!(Sensor is ExternalNode ExternalNode) ||

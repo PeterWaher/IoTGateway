@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -30,6 +31,7 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 	{
 		private const int errorCancelled = 1223;		// Windows error code: The user did not permit the operation.
 		private const double filesPercent = 95;			// Part of the progress bar used for copying files.
+		private const int maxPageDelay = 1000;			// Milliseconds. If it takes longer to open a page, the user is informed.
 
 		private readonly SetupProduct product;
 		private readonly DispatcherTimer timer;
@@ -38,6 +40,7 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 		private InstallationProgress? progress = null;
 		private Task? initialization = null;
 		private bool installing = false;
+		private bool waiting = false;
 		private bool colorModeSelected = false;
 		private double percent = 0;
 		private string operationTitle = string.Empty;
@@ -649,9 +652,16 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 				if (Parameter is not string Url)
 					return;
 
+				Uri Page = new(Url);
+
+				if (Page.IsLoopback && !await this.WaitForPage(Page))
+					return;
+
+				Log.Informational("Opening " + Page.AbsoluteUri);
+
 				try
 				{
-					Process.Start(new ProcessStartInfo(new Uri(Url).AbsoluteUri)
+					Process.Start(new ProcessStartInfo(Page.AbsoluteUri)
 					{
 						UseShellExecute = true
 					});
@@ -662,6 +672,34 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 					await this.ShowError("The page could not be opened", "Open the following address in your browser: " + Url);
 				}
 			});
+		}
+
+		/// <summary>
+		/// Waits until a page of an instance can be opened, as it takes some time for a service to start. The user is informed, and can cancel.
+		/// </summary>
+		/// <param name="Page">URL of the page.</param>
+		/// <returns>If the page can be opened. False if the user cancelled, or if the installer is already waiting for a page.</returns>
+		private async Task<bool> WaitForPage(Uri Page)
+		{
+			if (this.waiting)
+				return false;
+
+			using CancellationTokenSource Cancellation = new();
+
+			this.waiting = true;
+			try
+			{
+				Task<string?> Check = WebPages.Check(Page, Cancellation.Token);
+
+				if (await Task.WhenAny(Check, Task.Delay(maxPageDelay)) == Check && await Check is null)
+					return true;
+
+				return await this.ShowDialog(new WaitDialog(this.product.DisplayName, Page, Check, Cancellation));
+			}
+			finally
+			{
+				this.waiting = false;
+			}
 		}
 
 		private Task ExecuteOpenLog(object? Parameter)

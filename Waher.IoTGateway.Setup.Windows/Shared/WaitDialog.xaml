@@ -1,0 +1,23 @@
+<UserControl x:Class="Waher.IoTGateway.Setup.Windows.Shared.WaitDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<StackPanel>
+		<DockPanel>
+			<Border Style="{StaticResource Tile}" Width="44" Height="44" CornerRadius="10" VerticalAlignment="Top" Margin="0,0,18,0">
+				<TextBlock Style="{StaticResource Icon}" FontSize="22" Text="&#xE916;" Foreground="{DynamicResource AccentBrush}"/>
+			</Border>
+			<StackPanel>
+				<TextBlock Name="Heading" Style="{StaticResource Heading}" FontSize="20"/>
+				<TextBlock Style="{StaticResource Body}" Margin="0,10,0,0">
+					The service needs some time to start, sometimes a few minutes. The installer is waiting for it to start properly, and then opens
+					the page in your browser.
+				</TextBlock>
+				<!-- The animation stops when the dialog is closed. -->
+				<ProgressBar IsIndeterminate="{Binding IsVisible, RelativeSource={RelativeSource Self}}" Margin="0,20,0,0"
+							 AutomationProperties.Name="Waiting for the service to start"/>
+			</StackPanel>
+		</DockPanel>
+		<Button Name="CancelButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Margin="0,24,0,0" IsCancel="True"
+				Click="CancelButton_Click" Content="Cancel"/>
+	</StackPanel>
+</UserControl>

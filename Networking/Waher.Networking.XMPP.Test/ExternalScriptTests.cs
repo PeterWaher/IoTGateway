@@ -267,6 +267,27 @@ namespace Waher.Networking.XMPP.Test
 			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(Variables));
 		}
 
+		[TestMethod]
+		[DataRow("X:=[\"a\"];foreach i in 1..99 do X:=[X,\"a\"];X", true)]
+		[DataRow("X:=[\"a\"];foreach i in 1..100 do X:=[X,\"a\"];X", false)]
+		[DataRow("M:=[[\"a\",\"b\"],[\"c\",\"d\"]];M[0,0]:=M;M", false)]
+		public async Task Test_11_NestedValues(string Script, bool ExpectedValid)
+		{
+			Expression Exp = new(Script);
+
+			Assert.IsTrue(ExternalScript.IsPermitted(Exp, out _));
+
+			if (ExpectedValid)
+				Assert.IsNotNull(await ExternalScript.EvaluateAsync(Exp, GetVariables()));
+			else
+				await Assert.ThrowsExactlyAsync<ScriptException>(() => ExternalScript.EvaluateAsync(Exp, GetVariables()));
+
+			ParsedContract Parsed = await Contract.Parse(LoadContract("calcParameter", Script), null, true);
+
+			Assert.IsNotNull(Parsed);
+			Assert.AreEqual(ExpectedValid, Parsed.ParametersValid);
+		}
+
 		/// <summary>
 		/// Object giving access to script.
 		/// </summary>

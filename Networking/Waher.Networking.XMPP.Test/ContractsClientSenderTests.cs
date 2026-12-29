@@ -5,18 +5,21 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Xml;
+using Waher.Content.Xml;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP.Contracts;
 using Waher.Persistence;
 using Waher.Persistence.Files;
+using Waher.Runtime.Inventory;
 using Waher.Security;
 using Waher.Security.E2EE;
 
 namespace Waher.Networking.XMPP.Test
 {
 	/// <summary>
-	/// Anyone who knows the address of a client can send messages to it. Messages about its identity applications are only accepted from the legal
-	/// component, and from those the client has asked to review the application.
+	/// Anyone who knows the address of a client can send messages to it. Messages about its identities and identity applications are only accepted
+	/// from the legal component, and from those the client has asked to process or review the application.
 	/// </summary>
 	[TestClass]
 	public class ContractsClientSenderTests
@@ -30,7 +33,8 @@ namespace Waher.Networking.XMPP.Test
 		private const string PetitionId = "P";
 
 		private static readonly TimeSpan timeout = TimeSpan.FromSeconds(30);
-		private static string serverKey;
+		private static IE2eEndpoint serverKey;
+		private static string serverKeyXml;
 
 		private FilesProvider provider;
 		private XmppClient client;
@@ -42,22 +46,30 @@ namespace Waher.Networking.XMPP.Test
 		[ClassInitialize]
 		public static void ClassInitialize(TestContext _)
 		{
-			Assert.IsTrue(E2eEndpoint.TryCreateEndpoint("ed448", E2eEndpoint.IoTHarmonizationE2ECurrent, out IE2eEndpoint Key));
+			Assert.IsTrue(E2eEndpoint.TryCreateEndpoint("ed448", E2eEndpoint.IoTHarmonizationE2ECurrent, out serverKey));
 
 			StringBuilder Xml = new();
 
 			Xml.Append("<publicKey xmlns='" + ContractsClient.NamespaceLegalIdentitiesCurrent + "' from='2026-01-01T00:00:00Z'>");
-			Key.ToXml(Xml, ContractsClient.NamespaceLegalIdentitiesCurrent);
+			serverKey.ToXml(Xml, ContractsClient.NamespaceLegalIdentitiesCurrent);
 			Xml.Append("</publicKey>");
 
-			serverKey = Xml.ToString();
-			Key.Dispose();
+			serverKeyXml = Xml.ToString();
+		}
+
+		[ClassCleanup]
+		public static void ClassCleanup()
+		{
+			serverKey?.Dispose();
+			serverKey = null;
 		}
 
 		[TestInitialize]
 		public async Task TestInitialize()
 		{
 			this.dataFolder = Path.Combine("Data", "ContractsClientSenderTests");
+			this.DeleteDatabase();     // If an earlier test was interrupted.
+
 			this.provider = await FilesProvider.CreateAsync(this.dataFolder, "Default", 8192, 1000, 8192, Encoding.UTF8, 10000, false);
 			Database.Register(this.provider, false);
 
@@ -72,6 +84,11 @@ namespace Waher.Networking.XMPP.Test
 			Database.Register(new NullDatabaseProvider(), false);
 			await this.provider.DisposeAsync();
 
+			this.DeleteDatabase();
+		}
+
+		private void DeleteDatabase()
+		{
 			if (Directory.Exists(this.dataFolder))
 				Directory.Delete(this.dataFolder, true);
 		}
@@ -215,6 +232,84 @@ namespace Waher.Networking.XMPP.Test
 			}
 		}
 
+		/// <summary>
+		/// Anyone can operate a Trust Provider, and let it issue a valid copy of an identity it has seen. Identities are only accepted from the
+		/// legal component.
+		/// </summary>
+		/// <param name="From">Sender of the identity.</param>
+		/// <param name="Id">ID of the identity.</param>
+		/// <param name="Provider">Trust Provider, as specified by the identity.</param>
+		/// <param name="Expected">If it is to be accepted.</param>
+		[TestMethod]
+		[DataRow(Component, "2@legal.example.org", Component, true)]
+		[DataRow("Legal.Example.Org", "2@legal.example.org", Component, true)]
+		[DataRow("legal.example.com", "2@legal.example.com", "legal.example.com", false)]
+		[DataRow("example.org", "2@example.org", "example.org", false)]
+		[DataRow("legal.example.org.example.com", "2@legal.example.org.example.com", "legal.example.org.example.com", false)]
+		[DataRow("legal.exam\u00ADple.org", "2@legal.exam\u00ADple.org", "legal.exam\u00ADple.org", false)]     // Only looks the same.
+		[DataRow("legal.exam\u00ADple.org", ApplicationId, Component, false)]
+		[DataRow(Stranger, ApplicationId, Component, false)]
+		public async Task ContractsClient_Sender_Test_07_Identity(string From, string Id, string Provider, bool Expected)
+		{
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+
+			Assert.AreEqual(ApplicationId, await this.contractsClient.GetLatestApprovedLegalId());
+			Assert.AreEqual(Expected, await this.Receive(From, Issue(Identity, Id, Provider, IdentityState.Approved, 5)));
+			Assert.AreEqual(Expected ? Id : ApplicationId, await this.contractsClient.GetLatestApprovedLegalId());
+		}
+
+		/// <summary>
+		/// If the client applies for an identity with another Trust Provider, messages with that identity are accepted, also after the client has
+		/// been restarted. Other identities from the same Trust Provider are not.
+		/// </summary>
+		[TestMethod]
+		public async Task ContractsClient_Sender_Test_08_OtherTrustProvider()
+		{
+			const string Other = "legal.example.net";
+			const string Id = "1@" + Other;
+
+			LegalIdentity Identity = await this.Apply(Other);
+			Assert.AreEqual(Id, Identity.Id);
+
+			await this.StopClient();
+			await this.StartClient();
+
+			Assert.IsTrue(await this.Receive(Other, Issue(Identity, Id, Other, IdentityState.Approved, 10)));
+			Assert.AreEqual(Id, await this.contractsClient.GetLatestApprovedLegalId());
+
+			Assert.IsFalse(await this.Receive(Other, Issue(Identity, "2@" + Other, Other, IdentityState.Approved, 5)));
+			Assert.AreEqual(Id, await this.contractsClient.GetLatestApprovedLegalId());
+		}
+
+		/// <summary>
+		/// The client uses identities from its legal component before those from others, even if the others are newer. Earlier versions of the
+		/// client can have accepted copies of its identities from others.
+		/// </summary>
+		[TestMethod]
+		public async Task ContractsClient_Sender_Test_09_OwnIdentityFirst()
+		{
+			const string Other = "legal.example.net";
+			byte[] Data = Encoding.UTF8.GetBytes("Text to sign");
+
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+			await this.contractsClient.GenerateNewKeys();
+			LegalIdentity OtherIdentity = await this.CreateApprovedIdentity(Other, 5);
+
+			Assert.AreEqual(ApplicationId, await this.contractsClient.GetLatestApprovedLegalId());
+
+			byte[] Signature = await this.contractsClient.SignAsync(Data, SignWith.LatestApprovedId);
+			Assert.IsTrue(this.contractsClient.ValidateSignature(Identity, Data, Signature));
+			Assert.IsFalse(this.contractsClient.ValidateSignature(OtherIdentity, Data, Signature));
+
+			// Without identities from the legal component, others are used.
+
+			Assert.IsTrue(await this.Receive(Component, Issue(Identity, ApplicationId, Component, IdentityState.Obsoleted, 1)));
+			Assert.AreEqual("1@" + Other, await this.contractsClient.GetLatestApprovedLegalId());
+
+			Signature = await this.contractsClient.SignAsync(Data, SignWith.LatestApprovedId);
+			Assert.IsTrue(this.contractsClient.ValidateSignature(OtherIdentity, Data, Signature));
+		}
+
 		private async Task StartClient()
 		{
 			NestingTests.TestTransport Transport = new();
@@ -229,6 +324,7 @@ namespace Waher.Networking.XMPP.Test
 			this.contractsClient.IdentityReview += (_, e) => this.Reported(true);
 			this.contractsClient.ClientMessage += (_, e) => this.Reported(true);
 			this.contractsClient.PetitionClientUrlReceived += (_, e) => this.Reported(true);
+			this.contractsClient.IdentityUpdated += (_, e) => this.Reported(true);
 
 			// The client warns when it discards a message.
 
@@ -238,16 +334,27 @@ namespace Waher.Networking.XMPP.Test
 				return Text;
 			};
 
-			// The server responds to requests, and has a public key.
+			// Everybody responds to requests, has the same public key, and registers applications.
 
 			Transport.OnTextSent += (_, Text) =>
 			{
-				Match M = Regex.Match(Text, "^<iq [^>]*id='([^']*)'");
+				Match Id = Regex.Match(Text, "^<iq [^>]*id='([^']*)'");
+				Match To = Regex.Match(Text, "^<iq [^>]*to='([^']*)'");
 
-				if (M.Success)
+				if (Id.Success)
 				{
-					string Response = Text.Contains("<getPublicKey ") ? serverKey : string.Empty;
-					Task.Run(() => Transport.Receive("<iq type='result' id='" + M.Groups[1].Value + "' from='" + Component + "'>" + Response + "</iq>"));
+					string Address = To.Groups[1].Value;
+					string Response = string.Empty;
+
+					if (Text.Contains("<getPublicKey "))
+						Response = serverKeyXml;
+					else if (Text.Contains("<apply "))
+					{
+						XmlElement Application = (XmlElement)XML.ParseXml(Text, true).GetElementsByTagName("identity")[0];
+						Response = Issue(LegalIdentity.Parse(Application), "1@" + Address, Address, IdentityState.Created, 20);
+					}
+
+					Task.Run(() => Transport.Receive("<iq type='result' id='" + Id.Groups[1].Value + "' from='" + Address + "'>" + Response + "</iq>"));
 				}
 
 				return Task.FromResult(true);
@@ -263,6 +370,14 @@ namespace Waher.Networking.XMPP.Test
 				this.contractsClient.Dispose();
 				await this.client.DisposeAsync();
 				this.client = null;
+
+				// Information about identities is also kept in memory. The next client is to get it from its database.
+
+				foreach (LegalIdentityState State in await Database.Find<LegalIdentityState>())
+				{
+					if (!CaseInsensitiveString.IsNullOrEmpty(State.LegalId))
+						Types.UnregisterSingleton(State, State.LegalId.Value);
+				}
 			}
 		}
 
@@ -298,6 +413,50 @@ namespace Waher.Networking.XMPP.Test
 			};
 
 			return this.contractsClient.PetitionPeerReviewIDAsync(ReviewerId, Application, PetitionId, "Purpose").WaitAsync(timeout);
+		}
+
+		private Task<LegalIdentity> Apply(string Provider)
+		{
+			return this.contractsClient.ApplyAsync(Provider, [new Property("FIRST", "Jon"), new Property("JID", Account)]).WaitAsync(timeout);
+		}
+
+		private async Task<LegalIdentity> CreateApprovedIdentity(string Provider, int MinutesAgo)
+		{
+			LegalIdentity Identity = await this.Apply(Provider);
+			Assert.IsTrue(await this.Receive(Provider, Issue(Identity, Identity.Id, Provider, IdentityState.Approved, MinutesAgo)));
+
+			return Identity;
+		}
+
+		/// <summary>
+		/// Trust Provider issues an identity the client has applied for.
+		/// </summary>
+		/// <param name="Identity">Identity, signed by the client.</param>
+		/// <param name="Id">ID of the issued identity.</param>
+		/// <param name="Provider">Trust Provider.</param>
+		/// <param name="State">State of the issued identity.</param>
+		/// <param name="MinutesAgo">When the identity was updated.</param>
+		/// <returns>XML of the issued identity.</returns>
+		private static string Issue(LegalIdentity Identity, string Id, string Provider, IdentityState State, int MinutesAgo)
+		{
+			DateTime Now = DateTime.UtcNow.AddMinutes(-MinutesAgo);
+
+			Identity.Id = Id;
+			Identity.Provider = Provider;
+			Identity.State = State;
+			Identity.Created = Now.Date.AddDays(-1);
+			Identity.Updated = new DateTime(Now.Year, Now.Month, Now.Day, Now.Hour, Now.Minute, Now.Second, DateTimeKind.Utc);
+			Identity.From = Identity.Created;
+			Identity.To = Identity.Created.AddYears(1);
+
+			StringBuilder Xml = new();
+			Identity.Serialize(Xml, false, true, true, true, true, false, false);
+			Identity.ServerSignature = serverKey.Sign(Encoding.UTF8.GetBytes(Xml.ToString()));
+
+			Xml.Clear();
+			Identity.Serialize(Xml, true, true, true, true, true, true, true);
+
+			return Xml.ToString();
 		}
 
 		private static string IdentityReview(string ApplicationId)

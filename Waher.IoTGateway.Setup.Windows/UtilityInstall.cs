@@ -1183,12 +1183,35 @@ namespace Waher.Utility.Install
 			CopyContent(SourceFolder, AppFolder, ProgramDataFolder, Module, ExcludeCategories);
 
 			if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
-			{
-				Log.Informational("Encoding JSON");
-				string s = JSON.Encode(Deps, true);
+				SaveDepsJson(Deps, DepsJsonFileName);
+		}
 
-				Log.Informational("Writing " + DepsJsonFileName);
-				File.WriteAllText(DepsJsonFileName, s, Encoding.UTF8);
+		/// <summary>
+		/// Saves the deps.json file of the server. The server only loads the assemblies listed in it, and does not
+		/// start without it. The existing file is therefore kept, if the new one cannot be written, for instance if
+		/// the disk is full.
+		/// </summary>
+		/// <param name="Deps">Contents of the file.</param>
+		/// <param name="DepsJsonFileName">File name.</param>
+		private static void SaveDepsJson(Dictionary<string, object>? Deps, string DepsJsonFileName)
+		{
+			Log.Informational("Encoding JSON");
+			string s = JSON.Encode(Deps, true);
+			string TempFileName = DepsJsonFileName + ".tmp";
+
+			Log.Informational("Writing " + DepsJsonFileName);
+			File.WriteAllText(TempFileName, s, Encoding.UTF8);
+
+			try
+			{
+				File.Move(TempFileName, DepsJsonFileName, true);
+			}
+			catch (Exception)
+			{
+				// The file might be temporarily locked, or the user permitted to write to it, but not to replace it.
+
+				FileCopyWithRetries(TempFileName, DepsJsonFileName);
+				File.Delete(TempFileName);
 			}
 		}
 
@@ -1578,11 +1601,7 @@ namespace Waher.Utility.Install
 
 			if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
 			{
-				Log.Informational("Encoding JSON");
-				string s = JSON.Encode(Deps, true);
-
-				Log.Informational("Writing " + DepsJsonFileName);
-				File.WriteAllText(DepsJsonFileName, s, Encoding.UTF8);
+				SaveDepsJson(Deps, DepsJsonFileName);
 
 				if (Path.GetDirectoryName(ManifestFile) == AppFolder)
 					RemoveFile(ManifestFile);
@@ -2031,6 +2050,7 @@ namespace Waher.Utility.Install
 
 			GZipStream? Decompressed = null;
 			byte[] Buffer = new byte[65536];
+			bool DepsUpdated = false;
 
 			try
 			{
@@ -2097,7 +2117,12 @@ namespace Waher.Utility.Install
 							case 2: // Assembly file
 								FileName = Path.Combine(AppFolder, RelativeName);
 
-								if (ContentOnly)
+								// The deps.json file of the package does not list modules installed by other packages. The
+								// installed file is updated instead, once all files have been copied. If it was replaced
+								// here, the server would start without those modules, if the installation is interrupted.
+
+								if (ContentOnly ||
+									string.Equals(RelativeName, Path.GetFileName(DepsJsonFileName), StringComparison.OrdinalIgnoreCase))
 								{
 									Log.Notice("Skipping file: " + FileName, string.Empty, string.Empty, "FileSkip");
 									SkipBytes(Decompressed, Bytes, Buffer);
@@ -2131,6 +2156,8 @@ namespace Waher.Utility.Install
 
 										if (AN?.Name is null || AN.Version is null)
 											break;  // Ignore. Not a valid assembly that needs to be registered in the deps.json file.
+
+										DepsUpdated = Deps is not null;
 
 										if (Deps is not null &&
 											Deps.TryGetValue("targets", out object? Obj) &&
@@ -2232,13 +2259,26 @@ namespace Waher.Utility.Install
 				}
 
 				if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
-				{
-					Log.Informational("Encoding JSON");
-					string s = JSON.Encode(Deps, true);
+					SaveDepsJson(Deps, DepsJsonFileName);
+			}
+			catch (Exception)
+			{
+				// Assemblies that have been copied may need new assemblies that have been copied too, but are not listed
+				// in the installed deps.json file.
 
-					Log.Informational("Writing " + DepsJsonFileName);
-					File.WriteAllText(DepsJsonFileName, s, Encoding.UTF8);
+				if (DepsUpdated && !string.IsNullOrEmpty(DepsJsonFileName))
+				{
+					try
+					{
+						SaveDepsJson(Deps, DepsJsonFileName);
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
 				}
+
+				throw;
 			}
 			finally
 			{
@@ -2621,13 +2661,7 @@ namespace Waher.Utility.Install
 				}
 
 				if (!ContentOnly && !string.IsNullOrEmpty(DepsJsonFileName))
-				{
-					Log.Informational("Encoding JSON");
-					string s = JSON.Encode(Deps, true);
-
-					Log.Informational("Writing " + DepsJsonFileName);
-					File.WriteAllText(DepsJsonFileName, s, Encoding.UTF8);
-				}
+					SaveDepsJson(Deps, DepsJsonFileName);
 			}
 			finally
 			{

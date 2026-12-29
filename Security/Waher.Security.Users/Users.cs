@@ -87,7 +87,7 @@ namespace Waher.Security.Users
 				if (users.TryGetValue(UserName, out User))
 					return User;
 
-				User = await Database.FindFirstDeleteRest<User>(new FilterFieldEqualTo("UserName", UserName));
+				User = await FindUser(UserName);
 				if (User is null)
 				{
 					if (!CreateIfNew)
@@ -124,6 +124,39 @@ namespace Waher.Security.Users
 				await User.LoadRoles();
 
 			return User;
+		}
+
+		/// <summary>
+		/// Finds a user in the database. The database can also find users whose names only resemble the name, for instance if an accented letter
+		/// is written using two characters. They are not the same user.
+		/// </summary>
+		/// <param name="UserName">User Name.</param>
+		/// <returns>User, if found, null otherwise.</returns>
+		private static async Task<User> FindUser(string UserName)
+		{
+			User Result = null;
+
+			foreach (User User in await Database.Find<User>(new FilterFieldEqualTo("UserName", UserName)))
+			{
+				if (User.UserName != UserName)
+					continue;
+
+				if (Result is null)
+					Result = User;
+				else
+				{
+					try
+					{
+						await Database.Delete(User);
+					}
+					catch (KeyNotFoundException)
+					{
+						// Duplicate already deleted.
+					}
+				}
+			}
+
+			return Result;
 		}
 
 		/// <summary>

@@ -39,7 +39,7 @@ namespace Waher.IoTGateway.Setup.Windows
 		/// <summary>
 		/// Describes the product to the user.
 		/// </summary>
-		private static readonly SetupProduct product = new(AppName, AppNameDisplayable, 1837, Install, Uninstall, GetPort)
+		private static readonly SetupProduct product = new(AppName, AppNameDisplayable, 4357, Install, Uninstall, GetPort)
 		{
 			Tagline = "Gateway for the Internet of Things",
 			Publisher = "Waher Data AB",
@@ -188,10 +188,10 @@ namespace Waher.IoTGateway.Setup.Windows
 						Console.Out.WriteLine();
 						Console.Out.WriteLine("-i INSTANCE      Defines the instance name of the new installation.");
 						Console.Out.WriteLine("-inst INSTANCE   This instance name can be empty, and must in such");
-						Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
+						Console.Out.WriteLine("                 cases be specified using quotes: \"\"");
 						Console.Out.WriteLine("-u INSTANCE      Defines the instance name to uninstall.");
 						Console.Out.WriteLine("-uninst INSTANCE This instance name can be empty, and must in such");
-						Console.Out.WriteLine("                 cases be specifies using quotes: \"\"");
+						Console.Out.WriteLine("                 cases be specified using quotes: \"\"");
 						Console.Out.WriteLine("-p PORT          Defines the port number to use for accessing content.");
 						Console.Out.WriteLine("-port PORT       Access to content is mainly done via the web interface.");
 						Console.Out.WriteLine("                 If a port number is not provided, an existing instance");

@@ -10,6 +10,7 @@ using Waher.Script.Exceptions;
 using Waher.Script.Functions.Analytic;
 using Waher.Script.Graphs;
 using Waher.Script.Model;
+using Waher.Script.Objects;
 using Waher.Script.Objects.Matrices;
 using Waher.Script.Objects.VectorSpaces;
 using Waher.Script.Operators.Assignments;
@@ -584,7 +585,6 @@ namespace Waher.Script.Test
 		[TestMethod]
 		[DataRow("O.Name", "Name")]
 		[DataRow("O.('Name')", "Name")]
-		[DataRow("O.Name:='Other';O.Name", "Other")]
 		[DataRow("O.Constant", "5")]
 		[DataRow("O.('Constant')", "5")]
 		[DataRow("S.Value", "7")]
@@ -682,6 +682,132 @@ namespace Waher.Script.Test
 		}
 
 		/// <summary>
+		/// Objects of the application, such as its settings, or the current machine, cannot be changed by script that is checked.
+		/// </summary>
+		[TestMethod]
+		[DataRow("O.Name:='Other';O.Name", "Other")]
+		[DataRow("O.('Name'):='Other';O.Name", "Other")]
+		[DataRow("O.Name+='Other';O.Name", "NameOther")]
+		[DataRow("O.Items[0]:=5;O.Items[0]", "5")]
+		[DataRow("[O][0].Name:='Other';O.Name", "Other")]
+		public async Task Test_32_ChangingObjects_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(StaticMembers()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null; // Permits everything it is asked about.
+
+			Variables Variables = StaticMembers();
+			await AssertNotPermitted(Exp, Variables);
+
+			ObjectWithStaticMembers Object = (ObjectWithStaticMembers)Variables["O"];
+			Assert.AreEqual("Name", Object.Name);
+			Assert.AreEqual(1.0, Object.Items[0]);
+		}
+
+		[TestMethod]
+		[DataRow("A:={'N':1};A.N:=2;A.N", "2")]
+		[DataRow("A:={'N':1};A.M:=2;A.M", "2")]
+		[DataRow("A:={'N':1};A.('M'):=2;A.M", "2")]
+		[DataRow("A:={'N':1};A['M']:=2;A.M", "2")]
+		[DataRow("A:={'N':{'M':1}};A.N.M:=2;A.N.M", "2")]
+		[DataRow("A:=[1,2];A[1]:=3;A[1]", "3")]
+		[DataRow("A:=['a','b'];A[1]:='c';A[1]", "c")]
+		[DataRow("A:=[[1,2],[3,4]];A[0,1]:=5;A[0,1]", "5")]
+		[DataRow("A:=[[1,2],[3,4]];A[,1]:=[5,6];A[1,1]", "6")]
+		[DataRow("G:=plot2dline([1,2],[3,4]);G.Title:='Title';G.LabelX:='X';G.Title+G.LabelX", "TitleX")]
+		[DataRow("Variables['B']:=2;B", "2")]
+		public async Task Test_33_ChangingOwnValues_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
+		}
+
+		/// <summary>
+		/// Constants can provide objects of the application, such as the global variables, or the current request.
+		/// </summary>
+		[TestMethod]
+		[DataRow("ApplicationObject.Name", "Name")]
+		[DataRow("[ApplicationObject,1][0].Name", "Name")]
+		[DataRow("F:=x->x.Name;F(ApplicationObject)", "Name")]
+		public async Task Test_34_Constants_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync([]))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null; // Permits everything it is asked about.
+
+			await AssertNotPermitted(Exp, []);
+		}
+
+		[TestMethod]
+		[DataRow("floor(100*pi)", "314")]
+		[DataRow("Re(i*i)", "-1")]
+		[DataRow("Now>=Today", "True")]
+		[DataRow("5 in Z", "True")]
+		[DataRow("Variables['A']:=1;A", "1")]
+		[DataRow("Count(Variables)>=0", "True")]
+		public async Task Test_35_Constants_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
+		}
+
+		/// <summary>
+		/// Global variables are shared by the application, and by script executed for others.
+		/// </summary>
+		[TestMethod]
+		[DataRow("Shared", "Secret")]
+		[DataRow("Shared+'!'", "Secret!")]
+		[DataRow("Shared:=Shared;Shared", "Secret")]
+		[DataRow("Twice(4)", "8")]
+		public async Task Test_36_GlobalVariables_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(GlobalVariables()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null; // Permits everything it is asked about.
+
+			Exception ex = await Assert.ThrowsAsync<Exception>(() => Exp.EvaluateAsync(GlobalVariables()));
+			Assert.IsInstanceOfType<ScriptException>(ex.GetBaseException());
+		}
+
+		private static Variables GlobalVariables()
+		{
+			return new Variables()
+			{
+				["Global"] = new Variables()
+				{
+					["Shared"] = "Secret",
+					["Twice"] = new Expression("x->2*x").Root
+				}
+			};
+		}
+
+		/// <summary>
+		/// Constant providing an object of the application.
+		/// </summary>
+		public class ApplicationObject : IConstant
+		{
+			private static readonly ObjectWithStaticMembers instance = new();
+
+			public string ConstantName => nameof(ApplicationObject);
+			public string[] Aliases => null;
+			public IElement GetValueElement(Variables Variables) => new ObjectValue(instance);
+		}
+
+		/// <summary>
 		/// Object of a type with static members.
 		/// </summary>
 		public class ObjectWithStaticMembers
@@ -693,6 +819,7 @@ namespace Waher.Script.Test
 			public static event EventHandler PasswordChanged;
 
 			public string Name { get; set; } = "Name";
+			public List<double> Items { get; } = [1, 2];
 
 			public static void RaisePasswordChanged() => PasswordChanged?.Invoke(null, EventArgs.Empty);
 

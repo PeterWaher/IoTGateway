@@ -121,5 +121,42 @@ namespace Waher.Script.Test
 				});
 		}
 
+		/// <summary>
+		/// Rows of a matrix are remembered, once they have been used. They must follow the elements, when these are assigned.
+		/// Columns are written first when referring to elements.
+		/// </summary>
+		[TestMethod]
+		[DataRow("A:=[[1,2],[3,4]]", "A[0,0]:=9", "[foreach R in A do Sum(R)]", "[11, 7]")]
+		[DataRow("A:=[[1,2],[3,4]]", "A[0,]:=[8,9]", "[foreach R in A do Sum(R)]", "[10, 13]")]
+		[DataRow("A:=[[1,2],[3,4]]", "A[,0]:=[8,9]", "[foreach R in A do Sum(R)]", "[17, 7]")]
+		[DataRow("A:=[[true,false],[false,false]]", "A[0,1]:=true", "[foreach R in A do R[0]]", "[⊤,⊤]")]
+		[DataRow("A:=[[i,2],[3,4]]", "A[0,1]:=2*i", "[foreach R in A do Im(R[0])]", "[1, 2]")]
+		[DataRow("A:=[['a','b'],['c','d']]", "A[0,0]:='x'", "[foreach R in A do R[0]]", "[\"x\",\"c\"]")]
+		[DataRow("A:=[['a','b'],['c','d']]", "A[,1]:=['y','z']", "[foreach R in A do R[0]]", "[\"a\",\"y\"]")]
+		public async Task Matrix_Test_01_RowsAfterAssignment(string Definition, string Assignment, string Rows, string Expected)
+		{
+			Variables Variables = [];
+
+			await new Expression(Definition).EvaluateAsync(Variables);
+			await new Expression(Rows).EvaluateAsync(Variables);
+			await new Expression(Assignment).EvaluateAsync(Variables);
+
+			object Result = await new Expression(Rows).EvaluateAsync(Variables);
+			Assert.AreEqual(Expected, Expression.ToExpressionString(Result));
+		}
+
+		/// <summary>
+		/// Vectors with elements of different types.
+		/// </summary>
+		[TestMethod]
+		[DataRow("A:=['a',true];A[0]:='b';Str(A)", "[\"b\",\"⊤\"]")]
+		[DataRow("A:=['a',true];A[1]:=7;A", "[\"a\",7]")]
+		[DataRow("A:=[['a',1],['b',2]];A[1,1]:='c';Str(A[1,0]+A[1,1])", "1c")]
+		[DataRow("Count({[['a',1],['b',2]]})", "1")]
+		public async Task Vector_Test_01_DifferentTypes(string Script, string Expected)
+		{
+			object Result = await Expression.EvalAsync(Script);
+			Assert.AreEqual(Expected, Result is string s ? s : Expression.ToExpressionString(Result));
+		}
 	}
 }

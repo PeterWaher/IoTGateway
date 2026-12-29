@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Waher.Content.Json;
 using Waher.Runtime.Collections;
@@ -770,7 +771,9 @@ namespace Waher.Content
 		/// <param name="NrTabs">Number of tab characters to append.</param>
 		public static void Indent(StringBuilder Output, int NrTabs)
 		{
-			if (NrTabs > 0)
+			if (NrTabs > maxNrIndentationStrings)
+				Output.Append('\t', NrTabs);
+			else if (NrTabs > 0)
 			{
 				if (NrTabs > nrIndentationStrings)
 					Output.Append(IndentString(NrTabs));
@@ -788,7 +791,9 @@ namespace Waher.Content
 		/// <returns>Indentation string</returns>
 		public static string IndentString(int NrTabs)
 		{
-			if (NrTabs > 0)
+			if (NrTabs > maxNrIndentationStrings)
+				return new string('\t', NrTabs);
+			else if (NrTabs > 0)
 			{
 				if (NrTabs > nrIndentationStrings)
 				{
@@ -812,6 +817,12 @@ namespace Waher.Content
 			else
 				return string.Empty;
 		}
+
+		/// <summary>
+		/// Longer indentation strings are not cached, as all shorter strings are cached as well: The memory required increases with the
+		/// square of the indentation.
+		/// </summary>
+		private const int maxNrIndentationStrings = 100;
 
 		private static int nrIndentationStrings = 0;
 		private static string[] indentationStrings = Array.Empty<string>();
@@ -885,6 +896,10 @@ namespace Waher.Content
 				Json.Append("null");
 			else
 			{
+				// Objects can contain other objects, to any depth, including themselves. Encoders call this method for each object.
+
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
 				Type T = Object.GetType();
 				IJsonEncoder Encoder;
 

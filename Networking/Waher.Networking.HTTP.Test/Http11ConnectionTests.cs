@@ -1,6 +1,8 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -16,6 +18,7 @@ namespace Waher.Networking.HTTP.Test
 	[TestClass]
 	public class Http11ConnectionTests : HttpServerTestsBase
 	{
+		private static readonly string text = string.Join(string.Empty, Enumerable.Range(1, 1000).Select(i => "Row " + i.ToString() + "\r\n"));
 		private int nrProcessed = 0;
 
 		public TestContext TestContext { get; set; }
@@ -23,7 +26,7 @@ namespace Waher.Networking.HTTP.Test
 		[TestInitialize]
 		public void TestInitialize()
 		{
-			this.Setup(true, this.TestContext.TestName + ".xml", false, false, false, false);
+			this.Setup(true, this.TestContext.TestName + ".xml", false, false, true, false);
 
 			this.server.Register("/hello", (req, resp) =>
 			{
@@ -64,6 +67,22 @@ namespace Waher.Networking.HTTP.Test
 			{
 				resp.CloseAfterResponse = true;
 				return resp.Return("Property");
+			});
+
+			// Content of unknown, and of known length.
+
+			this.server.Register("/unknown", async (req, resp) =>
+			{
+				resp.ContentType = "text/plain";
+				await resp.Write(text[..100]);
+				await resp.Write(text[100..]);
+			});
+
+			this.server.Register("/known", async (req, resp) =>
+			{
+				resp.ContentType = "text/plain";
+				resp.ContentLength = text.Length;
+				await resp.Write(text);
 			});
 		}
 
@@ -413,6 +432,62 @@ namespace Waher.Networking.HTTP.Test
 					// this, but not a request that is never answered.
 				}
 			}
+		}
+
+		[TestMethod]
+		[DataRow("/unknown", null, null)]
+		[DataRow("/unknown", "Connection: keep-alive", null)]
+		[DataRow("/unknown", null, "Accept-Encoding: gzip")]
+		[DataRow("/unknown", "Connection: keep-alive", "Accept-Encoding: gzip")]
+		[DataRow("/known", "Connection: keep-alive", "Accept-Encoding: gzip")]		// The compressed length is not known.
+		public async Task Test_17_Http10_Unknown_Length(string Resource, string ConnectionHeader, string AcceptEncoding)
+		{
+			// HTTP/1.0 has no chunks (RFC 9112, §6.1). The content ends when the connection is closed, also if the client has asked for
+			// the connection to be kept open.
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send(Request("GET", Resource, "1.0", ConnectionHeader, AcceptEncoding));
+			byte[] Content = await Connection.ReadUntilClosed();
+
+			Assert.DoesNotContain("Transfer-Encoding", Connection.LastHeader);
+			Assert.DoesNotContain("Content-Length", Connection.LastHeader);
+			Assert.Contains("\r\nConnection: close", Connection.LastHeader);
+
+			if (AcceptEncoding is not null)
+			{
+				Assert.Contains("\r\nContent-Encoding: gzip", Connection.LastHeader);
+
+				using GZipStream Compressed = new(new MemoryStream(Content), CompressionMode.Decompress);
+				using MemoryStream Decompressed = new();
+				await Compressed.CopyToAsync(Decompressed);
+				Content = Decompressed.ToArray();
+			}
+
+			Assert.AreEqual(text, Encoding.UTF8.GetString(Content));
+		}
+
+		[TestMethod]
+		[DataRow("GET", "/known", null)]
+		[DataRow("GET", "/hello", "Accept-Encoding: gzip")]		// Too short to be compressed.
+		[DataRow("HEAD", "/known", null)]
+		[DataRow("HEAD", "/unknown", null)]
+		public async Task Test_18_Http10_Kept_Open(string Method, string Resource, string AcceptEncoding)
+		{
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send(Request(Method, Resource, "1.0", "Connection: keep-alive", AcceptEncoding) +
+				Request("GET", "/hello", "1.0"));
+
+			if (Method == "GET")
+				await AssertResponse(Connection, 200, Resource == "/known" ? text : "Hello", "keep-alive");
+			else
+				await Connection.AssertHeaderReceived(200);
+
+			Assert.DoesNotContain("Transfer-Encoding", Connection.LastHeader);
+			Assert.DoesNotContain("Content-Encoding", Connection.LastHeader);
+
+			await AssertClosesAfterResponse(Connection, 200, "Hello");
 		}
 	}
 }

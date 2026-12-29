@@ -15,6 +15,12 @@ namespace Waher.Networking.HTTP.WebSockets
 	/// </summary>
 	public class WebSocket : IDisposableAsync
 	{
+		/// <summary>
+		/// Time a client has to disconnect, after having broken the protocol. If the connection was closed at once, a client that is still
+		/// sending data might not receive the reason.
+		/// </summary>
+		private const int FailedConnectionTimeoutMs = 5000;
+
 		private object tag = null;
 
 		private readonly WebSocketListener listener;
@@ -38,6 +44,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		private bool masked;
 		private bool controlFrame;
 		private bool closed = false;
+		private bool closeReceived = false;
 		private bool writingFragments = false;
 		private bool disposed = false;
 		private bool receptionStopped = false;
@@ -173,10 +180,39 @@ namespace Waher.Networking.HTTP.WebSockets
 				}
 			}
 
-			if (this.receptionStopped)
-				return false;
+			if (!this.receptionStopped && !await this.ProcessData(Data, Offset, NrRead))
+				await this.StopReception();
 
-			return await this.ProcessData(Data, Offset, NrRead);
+			return true;	// Data received after reception has stopped is ignored. If it was not read, a disconnected client would not be noticed.
+		}
+
+		/// <summary>
+		/// Stops processing data from the client, when close frames have been exchanged, or if the client has broken the protocol. The
+		/// connection is closed by the server (RFC 6455, §7.1.1). An HTTP/2 connection remains open, as it is shared with other streams.
+		/// </summary>
+		private async Task StopReception()
+		{
+			this.receptionStopped = true;
+
+			if (this.http2)
+				return;
+
+			if (!this.closeReceived)
+			{
+				Task _ = Task.Delay(FailedConnectionTimeoutMs).ContinueWith((_2) => this.DisposeAsync());
+				return;
+			}
+
+			lock (this.queue)
+			{
+				if (this.writing)
+				{
+					this.disposeWhenSent = true;
+					return;
+				}
+			}
+
+			await this.DisposeAsync();
 		}
 
 		/// <summary>
@@ -212,6 +248,7 @@ namespace Waher.Networking.HTTP.WebSockets
 							this.connected = true;
 						}
 
+						await this.StopReception();
 						return;
 					}
 				}
@@ -302,6 +339,12 @@ namespace Waher.Networking.HTTP.WebSockets
 					case 7:
 					case 8:
 					case 9:
+						if (this.payloadLen > int.MaxValue >> 8)
+						{
+							await this.Close(WebSocketCloseStatus.TooBig, "Payload larger than maximum allowed payload.");
+							return false;
+						}
+
 						this.payloadLen <<= 8;
 						this.payloadLen |= Data[Offset++];
 
@@ -332,7 +375,7 @@ namespace Waher.Networking.HTTP.WebSockets
 						{
 							if (!this.fin || this.payloadLen >= 65536)
 								this.payload = new TemporaryStream();
-							else if (this.payloadLen > 0)
+							else
 								this.payload = new MemoryStream(new byte[this.payloadLen]);
 						}
 
@@ -352,7 +395,7 @@ namespace Waher.Networking.HTTP.WebSockets
 					case 13:
 					case 14:
 						this.mask[this.state - 11] = Data[Offset++];
-						this.state++;
+						Again = ++this.state == 15;		// A frame without payload is complete.
 						break;
 
 					case 15:    // Checking if there's any payload to receive in the frame.
@@ -433,6 +476,7 @@ namespace Waher.Networking.HTTP.WebSockets
 											await this.Close();
 									}
 
+									this.closeReceived = true;
 									return false;
 
 								case WebSocketOpcode.Ping:
@@ -558,6 +602,8 @@ namespace Waher.Networking.HTTP.WebSockets
 
 			try
 			{
+				bool Dispose = false;
+
 				lock (this.queue)
 				{
 					if (this.writing)
@@ -627,9 +673,13 @@ namespace Waher.Networking.HTTP.WebSockets
 						{
 							this.writing = false;
 							Frame = null;
+							Dispose = this.disposeWhenSent;
 						}
 					}
 				}
+
+				if (Dispose)
+					await this.DisposeAsync();
 			}
 			catch (Exception ex)
 			{
@@ -668,6 +718,7 @@ namespace Waher.Networking.HTTP.WebSockets
 
 		private readonly ChunkedList<OutputRec> queue = new ChunkedList<OutputRec>();
 		private bool writing = false;
+		private bool disposeWhenSent = false;
 
 		private class OutputRec
 		{
@@ -908,7 +959,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		private byte[] CreateFrame(byte[] Bin, WebSocketOpcode OpCode, bool More)
 		{
 			if (this.connection?.HasSniffers ?? false)
-				this.connection.Information("WebSocket Frame: " + OpCode.ToString());
+				this.connection?.Information("WebSocket Frame: " + OpCode.ToString());
 
 			int Len = Bin?.Length ?? 0;
 			int c;
@@ -959,17 +1010,19 @@ namespace Waher.Networking.HTTP.WebSockets
 			{
 				Packet[1] = 127;
 
+				i = 2;
+				for (j = 0; j < 4; j++)
+					Packet[i++] = 0;
+
 				i = Len;
 
 				for (j = 0; j < 4; j++)
 				{
-					Packet[5 - j] = (byte)i;
+					Packet[9 - j] = (byte)i;
 					i >>= 8;
 				}
 
-				i = 6;
-				for (j = 0; j < 4; j++)
-					Packet[i++] = 0;
+				i = 10;
 			}
 
 			if (Len > 0)
@@ -1002,7 +1055,7 @@ namespace Waher.Networking.HTTP.WebSockets
 			this.connection?.TransmitBinary(true, Frame);
 
 			if (!(this.http2Stream is null))
-				this.connection.FlowControl?.RemoveStream(this.http2Stream);
+				this.connection?.FlowControl?.RemoveStream(this.http2Stream);
 		}
 
 		/// <summary>
@@ -1012,7 +1065,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		/// <param name="Reason">Reason</param>
 		public Task Close(WebSocketCloseStatus Code, string Reason)
 		{
-			if (this.connection.HasSniffers)
+			if (this.connection?.HasSniffers ?? false)
 				this.LogError(Code, Reason);
 
 			return this.Close((ushort)Code, Reason, null, null);
@@ -1024,7 +1077,7 @@ namespace Waher.Networking.HTTP.WebSockets
 			{
 				case WebSocketCloseStatus.Normal:
 				case WebSocketCloseStatus.GoingAway:
-					this.connection.Information("WebSocket closed (" + Code.ToString() + "): " + Reason);
+					this.connection?.Information("WebSocket closed (" + Code.ToString() + "): " + Reason);
 					break;
 
 				case WebSocketCloseStatus.ProtocolError:
@@ -1035,7 +1088,7 @@ namespace Waher.Networking.HTTP.WebSockets
 				case WebSocketCloseStatus.MissingExtension:
 				case WebSocketCloseStatus.UnexpectedCondition:
 				default:
-					this.connection.Error("WebSocket closed (" + Code.ToString() + "): " + Reason);
+					this.connection?.Error("WebSocket closed (" + Code.ToString() + "): " + Reason);
 					break;
 			}
 		}
@@ -1059,7 +1112,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		/// <param name="State">State object to pass on to the callback method.</param>
 		public Task Close(WebSocketCloseStatus Code, string Reason, EventHandlerAsync<DeliveryEventArgs> Callback, object State)
 		{
-			if (this.connection.HasSniffers)
+			if (this.connection?.HasSniffers ?? false)
 				this.LogError(Code, Reason);
 
 			return this.Close((ushort)Code, Reason, Callback, State);
@@ -1107,7 +1160,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		/// <param name="Reason">Reason</param>
 		public Task CloseAsync(WebSocketCloseStatus Code, string Reason)
 		{
-			if (this.connection.HasSniffers)
+			if (this.connection?.HasSniffers ?? false)
 				this.LogError(Code, Reason);
 
 			return this.CloseAsync((ushort)Code, Reason);

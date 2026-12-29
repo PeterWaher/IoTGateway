@@ -88,6 +88,49 @@ namespace Waher.Networking.HTTP.Test
 		}
 
 		/// <summary>
+		/// Reads the header of a response without content, for instance a response to a HEAD request.
+		/// </summary>
+		/// <param name="StatusCode">Expected status code.</param>
+		public async Task AssertHeaderReceived(int StatusCode)
+		{
+			int i;
+
+			while ((i = this.IndexOfEmptyLine()) < 0)
+				await this.Receive();
+
+			this.LastHeader = Encoding.ASCII.GetString(this.received.GetRange(0, i).ToArray());
+			this.received.RemoveRange(0, i + 4);
+
+			Assert.StartsWith("HTTP/1.1 " + StatusCode.ToString() + " ", this.LastHeader);
+		}
+
+		/// <summary>
+		/// Reads a response that ends when the server closes the connection.
+		/// </summary>
+		/// <returns>Everything received after the header.</returns>
+		public async Task<byte[]> ReadUntilClosed()
+		{
+			int i;
+
+			while ((i = this.IndexOfEmptyLine()) < 0)
+				await this.Receive();
+
+			this.LastHeader = Encoding.ASCII.GetString(this.received.GetRange(0, i).ToArray());
+
+			try
+			{
+				while (true)
+					await this.Receive();
+			}
+			catch (IOException)
+			{
+				// Closed by the server.
+			}
+
+			return this.received.GetRange(i + 4, this.received.Count - i - 4).ToArray();
+		}
+
+		/// <summary>
 		/// Reads responses until a final one, which must be 200 OK.
 		/// </summary>
 		/// <returns>Content of final response.</returns>

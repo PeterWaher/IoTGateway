@@ -513,7 +513,10 @@ namespace Waher.Networking.HTTP
 							StringBuilder sb = this.HasSniffers ? new StringBuilder() : null;
 
 							if (!await this.SendHttp2Frame(FrameType.Settings, 0, false, 0, null, this.localSettings.ToArray(sb)))
+							{
+								await this.DisposeAsync();
 								return false;
+							}
 
 							if (!(sb is null))
 								this.TransmitText(sb.ToString().Trim());
@@ -537,6 +540,15 @@ namespace Waher.Networking.HTTP
 			if (this.HasSniffers)
 				this.ReceiveBinary(ConstantBuffer, Buffer, Offset, Count);
 
+			if (await this.ProcessHttp2Data(ConstantBuffer, Buffer, Offset, Count))
+				return true;
+
+			await this.DisposeAsync();	// Nothing more is read from the connection, so it would not be noticed when the client disconnects.
+			return false;
+		}
+
+		private async Task<bool> ProcessHttp2Data(bool ConstantBuffer, byte[] Buffer, int Offset, int Count)
+		{
 			int End = Offset + Count;
 			int i;
 			bool FramesProcessed = false;

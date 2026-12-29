@@ -1041,6 +1041,11 @@ namespace Waher.Networking.HTTP
 			}
 
 			IContentEncoding ContentEncoding = this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.contentLength.HasValue ? this.eTag : null);
+			bool Http10 = this.httpRequest?.Header?.HttpVersion < 1.1;
+
+			if (Http10 && !this.CanCompressContent)
+				ContentEncoding = null;		// If the length is known, the client gets it, instead of the connection being closed.
+
 			bool TxText = ContentEncoding is null && this.txText;
 
 			if (!(this.transferEncoding is null))
@@ -1050,6 +1055,8 @@ namespace Waher.Networking.HTTP
 					Output.Append("\r\nContent-Length: ");
 					Output.Append(this.contentLength.Value.ToString());
 				}
+				else if (Http10 && ExpectContent)
+					this.closeAfterResponse = true;		// Ends the content.
 			}
 			else if (this.contentLength.HasValue && ContentEncoding is null)
 			{
@@ -1061,14 +1068,7 @@ namespace Waher.Networking.HTTP
 			}
 			else if (ExpectContent || (this.onlyHeader && this.ContentAllowed))
 			{
-				if (!(this.Request?.Resource?.Proxy ?? false) &&
-					!(ContentEncoding is null) &&
-					(!this.contentLength.HasValue || (this.contentLength.Value >= 128 && this.contentLength.Value < 128 * 1024 * 1024)) &&
-					(string.IsNullOrEmpty(this.contentType) ||
-					!(this.contentType.StartsWith("image/") ||
-					this.contentType.StartsWith("audio/") ||
-					this.contentType.StartsWith("video/") ||
-					this.contentType == BinaryCodec.DefaultContentType)))
+				if (!(ContentEncoding is null) && this.CanCompressContent)
 				{
 					Output.Append("\r\nContent-Encoding: ");
 					Output.Append(ContentEncoding.Label);
@@ -1089,22 +1089,13 @@ namespace Waher.Networking.HTTP
 					}
 					else
 					{
-						Output.Append("\r\nTransfer-Encoding: chunked");
-
-						this.transferEncoding = new ChunkedTransferEncoding(this.onlyHeader ? null : this.responseStream,
-							DefaultChunkSize, this.clientConnection, TxText, this.encoding);
-
+						this.transferEncoding = this.CreateUnknownLengthEncoding(Output, TxText);
 						this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength,
 							this.contentLength.HasValue ? this.eTag : null);
 					}
 				}
 				else
-				{
-					Output.Append("\r\nTransfer-Encoding: chunked");
-
-					this.transferEncoding = new ChunkedTransferEncoding(this.onlyHeader ? null : this.responseStream,
-						DefaultChunkSize, this.clientConnection, TxText, this.encoding);
-				}
+					this.transferEncoding = this.CreateUnknownLengthEncoding(Output, TxText);
 			}
 			else
 			{
@@ -1172,6 +1163,44 @@ namespace Waher.Networking.HTTP
 
 			this.CompleteHeaderOnlyRecord(ExpectContent);
 			return InternetContent.ISO_8859_1.GetBytes(Header);
+		}
+
+		/// <summary>
+		/// If the content can be compressed, when the client accepts it.
+		/// </summary>
+		private bool CanCompressContent => !(this.Request?.Resource?.Proxy ?? false) &&
+			(!this.contentLength.HasValue || (this.contentLength.Value >= 128 && this.contentLength.Value < 128 * 1024 * 1024)) &&
+			(string.IsNullOrEmpty(this.contentType) ||
+			!(this.contentType.StartsWith("image/") ||
+			this.contentType.StartsWith("audio/") ||
+			this.contentType.StartsWith("video/") ||
+			this.contentType == BinaryCodec.DefaultContentType));
+
+		/// <summary>
+		/// Creates a transfer encoding for HTTP/1.x content, whose length is not known when the header is sent.
+		/// </summary>
+		/// <param name="Header">Header being generated.</param>
+		/// <param name="TxText">If the content is text, that can be shown in sniffers.</param>
+		/// <returns>Transfer encoding.</returns>
+		private TransferEncoding CreateUnknownLengthEncoding(StringBuilder Header, bool TxText)
+		{
+			IBinaryTransmission Output = this.onlyHeader ? null : this.responseStream;
+
+			if (this.httpRequest?.Header?.HttpVersion < 1.1)
+			{
+				// Chunks must not be sent to HTTP/1.0 clients (RFC 9112, §6.1). The content ends when the connection is closed (§6.3).
+
+				if (!this.onlyHeader)
+					this.closeAfterResponse = true;
+
+				return new DirectOutputTransfer(Output, this.clientConnection, TxText, this.encoding);
+			}
+			else
+			{
+				Header.Append("\r\nTransfer-Encoding: chunked");
+
+				return new ChunkedTransferEncoding(Output, DefaultChunkSize, this.clientConnection, TxText, this.encoding);
+			}
 		}
 
 		internal async Task<byte[]> GenerateHttp2ResponseHeader(bool ExpectContent)
@@ -1243,14 +1272,7 @@ namespace Waher.Networking.HTTP
 					w.WriteHeader("content-length", this.contentLength.Value.ToString(), IndexMode.NotIndexed, true);
 				else if (ExpectContent || (this.onlyHeader && this.ContentAllowed))
 				{
-					if (!(this.Request?.Resource?.Proxy ?? false) &&
-						!(ContentEncoding is null) &&
-						(!this.contentLength.HasValue || (this.contentLength.Value >= 128 && this.contentLength.Value < 128 * 1024 * 1024)) &&
-						(string.IsNullOrEmpty(this.contentType) ||
-						!(this.contentType.StartsWith("image/") ||
-						this.contentType.StartsWith("audio/") ||
-						this.contentType.StartsWith("video/") ||
-						this.contentType == BinaryCodec.DefaultContentType)))
+					if (!(ContentEncoding is null) && this.CanCompressContent)
 					{
 						w.WriteHeader("content-encoding", ContentEncoding.Label, IndexMode.Indexed, true);
 

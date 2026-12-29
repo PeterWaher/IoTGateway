@@ -49,6 +49,9 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// <param name="LastData">If no more data is expected.</param>
 		public override Task<bool> EncodeAsync(bool ConstantBuffer, byte[] Data, int Offset, int NrBytes, bool LastData)
 		{
+			if (this.output is null)
+				return Task.FromResult(false);
+
 			if (!(this.clientConnection is null))
 			{
 				if (this.clientConnection.HasSniffers)
@@ -78,7 +81,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		/// </summary>
 		public override Task<bool> FlushAsync(bool EndOfData)
 		{
-			return this.output.FlushAsync();
+			return this.output?.FlushAsync() ?? Task.FromResult(false);
 		}
 
 		/// <summary>

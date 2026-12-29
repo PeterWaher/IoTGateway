@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.Security;
@@ -740,5 +741,241 @@ namespace Waher.Networking.HTTP.Test
 				Assert.Fail("Close data not delivered correctly.");
 		}
 
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_16_Ping_Without_Content(string ProtocolVersion, bool Encryption)
+		{
+			// A frame without content is complete. The server must not wait for the next frame, before it responds.
+
+			using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+
+			await Client.Send(WebSocketFrame.Ping);
+			await Client.AssertReceived(WebSocketFrame.Pong);
+
+			await Client.Send(WebSocketFrame.Pong);
+			await Client.Send(WebSocketFrame.Ping, 1, 2, 3);
+			await Client.AssertReceived(WebSocketFrame.Pong, 1, 2, 3);
+		}
+
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_17_Close_Without_Code(string ProtocolVersion, bool Encryption)
+		{
+			// This is what a web browser sends, when a page calls socket.close().
+
+			TaskCompletionSource<ushort?> Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.Closed += (sender2, e2) =>
+				{
+					Closed.TrySetResult(e2.Code);
+					return Task.CompletedTask;
+				};
+
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+
+			await Client.Send(WebSocketFrame.Close);
+			await Client.AssertReceived(WebSocketFrame.Close);
+			await Client.AssertDisconnected();
+
+			Assert.IsNull(await Closed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+		}
+
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_18_Messages_Without_Content(string ProtocolVersion, bool Encryption)
+		{
+			List<string> Received = [];
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.TextReceived += (sender2, e2) =>
+				{
+					Received.Add("Text: " + e2.Payload);
+					return Task.CompletedTask;
+				};
+
+				e.Socket.BinaryReceived += (sender2, e2) =>
+				{
+					Received.Add("Binary: " + e2.Payload.Length.ToString());
+					return Task.CompletedTask;
+				};
+
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+
+			await Client.Send(WebSocketFrame.Text);
+			await Client.Send(WebSocketFrame.Binary);
+
+			// A message in several frames, of which some are empty, and with a ping in between.
+
+			await Client.Send(WebSocketFrame.Text, false, []);
+			await Client.Send(WebSocketFrame.Continuation, false, Encoding.UTF8.GetBytes("Hello"));
+			await Client.Send(WebSocketFrame.Ping);
+			await Client.Send(WebSocketFrame.Continuation, true, []);
+
+			await Client.AssertReceived(WebSocketFrame.Pong);
+
+			await Client.Send(WebSocketFrame.Ping, 1);
+			await Client.AssertReceived(WebSocketFrame.Pong, 1);    // All messages have been processed.
+
+			CollectionAssert.AreEqual(new string[] { "Text: ", "Binary: 0", "Text: Hello" }, Received);
+		}
+
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_19_Large_Messages(string ProtocolVersion, bool Encryption)
+		{
+			// The length is sent in different ways: messages of 126 bytes or more, and of 65536 bytes or more.
+
+			TaskCompletionSource<WebSockets.WebSocket> Connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				Connected.TrySetResult(e.Socket);
+				return Task.CompletedTask;
+			};
+
+			using SocketsHttpHandler Handler = PrepareHandler();
+			using ClientWebSocket Client = CreateClient(ProtocolVersion);
+			using CancellationTokenSource Timeout = new(20000);
+
+			await Client.ConnectAsync(GetUri(Encryption), new HttpMessageInvoker(Handler), Timeout.Token);
+			WebSockets.WebSocket Socket = await Connected.Task.WaitAsync(Timeout.Token);
+
+			foreach (int Size in new int[] { 0, 125, 126, 65535, 65536, 3000000 })
+			{
+				byte[] Buffer = new byte[Size + 1];
+				Task Sending = Task.Run(() => Socket.Send(new string('x', Size)));
+				WebSocketReceiveResult Result;
+				int NrReceived = 0;
+
+				do
+				{
+					Result = await Client.ReceiveAsync(new ArraySegment<byte>(Buffer, NrReceived, Buffer.Length - NrReceived), Timeout.Token);
+					NrReceived += Result.Count;
+				}
+				while (!Result.EndOfMessage);
+
+				await Sending;
+
+				Assert.AreEqual(WebSocketMessageType.Text, Result.MessageType);
+				Assert.AreEqual(Size, NrReceived);
+				Assert.AreEqual(new string('x', Size), Encoding.UTF8.GetString(Buffer, 0, Size));
+			}
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task Test_20_Disconnected_By_Server(bool ClosedByServer, bool Encryption)
+		{
+			// Over HTTP/1.1, the server closes the connection as soon as both have closed the web socket (RFC 6455, §7.1.1). The client
+			// waits for this. (Over HTTP/2, the connection is used for other requests also.)
+
+			TaskCompletionSource<WebSockets.WebSocket> Connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			TaskCompletionSource Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.Disposed += (sender2, e2) =>
+				{
+					Disposed.TrySetResult();
+					return Task.CompletedTask;
+				};
+
+				Connected.TrySetResult(e.Socket);
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect("1.1", Encryption);
+			WebSockets.WebSocket Socket = await Connected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+			if (ClosedByServer)
+			{
+				await Socket.Close(WebSockets.WebSocketCloseStatus.GoingAway, "Bye");
+				await Client.AssertClosedWithCode(WebSockets.WebSocketCloseStatus.GoingAway);
+				await Client.Send(WebSocketFrame.Close, 0x03, 0xe9);
+			}
+			else
+			{
+				await Client.Send(WebSocketFrame.Close, 0x03, 0xe8);
+				await Client.AssertClosedWithCode(WebSockets.WebSocketCloseStatus.Normal);
+			}
+
+			await Client.AssertDisconnected();
+			await Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+
+		[TestMethod]
+		public async Task Test_21_Everything_Sent_Before_Disconnecting()
+		{
+			byte[] Data = new byte[5000000];
+			Array.Fill(Data, (byte)'x');
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				Task.Run(() => e.Socket.Send(Data));
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect("1.1", false);
+
+			await Task.Delay(200);
+			await Client.Send(WebSocketFrame.Close);
+			await Task.Delay(500);      // The server has to wait for the client to read.
+
+			await Client.AssertReceived(WebSocketFrame.Binary, Data);
+			await Client.AssertReceived(WebSocketFrame.Close);
+			await Client.AssertDisconnected();
+		}
+
+		[TestMethod]
+		[DataRow("c18000000000", WebSockets.WebSocketCloseStatus.ProtocolError)]            // Reserved bit
+		[DataRow("8100", WebSockets.WebSocketCloseStatus.ProtocolError)]                    // Not masked
+		[DataRow("82ff0000000000100001", WebSockets.WebSocketCloseStatus.TooBig)]           // MaxBinarySize + 1
+		[DataRow("82ff00000000ffffffff", WebSockets.WebSocketCloseStatus.TooBig)]           // 2^32 - 1
+		[DataRow("82ff0000000100000000", WebSockets.WebSocketCloseStatus.TooBig)]           // 2^32
+		[DataRow("82ffffffffffffffffff", WebSockets.WebSocketCloseStatus.TooBig)]
+		public async Task Test_22_Invalid_Frames(string Frame, WebSockets.WebSocketCloseStatus Code)
+		{
+			using RawWebSocket Client = await RawWebSocket.Connect("1.1", false);
+
+			await Client.Send(Convert.FromHexString(Frame));
+			await Client.AssertClosedWithCode(Code);
+		}
+
+		[TestMethod]
+		public async Task Test_23_Client_Stays_After_Invalid_Frame()
+		{
+			// The client gets some time to disconnect. If the server disconnects at once, the client might not receive the reason.
+
+			using RawWebSocket Client = await RawWebSocket.Connect("1.1", false);
+
+			await Client.Send(Convert.FromHexString("8100"));
+			await Client.Send(WebSocketFrame.Ping, 1);      // Ignored
+			await Client.AssertClosedWithCode(WebSockets.WebSocketCloseStatus.ProtocolError);
+			await Client.AssertDisconnected();
+		}
 	}
 }

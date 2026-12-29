@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+ï»¿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Numerics;
 using Waher.Runtime.Console;
@@ -320,7 +320,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_15_X25519_ECDH()
         {
-			// RFC 7748, §6.1
+			// RFC 7748, Â§6.1
 
 			byte[] A = Hashes.StringToBinary("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
             Curve25519 Alice = new(A);
@@ -454,7 +454,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_21_X448_ECDH()
         {
-            // RFC 7748, §6.2
+            // RFC 7748, Â§6.2
 
             byte[] A = Hashes.StringToBinary("9a8f4925d1519f5775cf46b04b5800d4ee9ee8bae8bc5565d498c28dd9c9baf574a9419744897391006382a6f127ab1d9ac2d8c0a598726b");
             Curve448 Alice = new(A);

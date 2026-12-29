@@ -1,4 +1,4 @@
-using System.Text;
+ï»¿using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Waher.Security.ChaChaPoly.Test
@@ -12,7 +12,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_01_Calc_MAC()
         {
-            // §2.5.2
+            // Â§2.5.2
 
             byte[] Key = new byte[]
             {
@@ -35,7 +35,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_02_A3_TestVector_1()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = new byte[32];
             Poly1305 Authenticator = new Poly1305(Key);
@@ -48,7 +48,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_03_A3_TestVector_2()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0000000000000000000000000000000036e5f6b5c5e06070f0efca96227a863e");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -61,7 +61,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_04_A3_TestVector_3()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("36e5f6b5c5e06070f0efca96227a863e00000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -74,7 +74,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_05_A3_TestVector_4()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("1c9240a5eb55d38af333888604f6b5f0473917c1402b80099dca5cbc207075c0");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -87,7 +87,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_06_A3_TestVector_5()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0200000000000000000000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -100,7 +100,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_07_A3_TestVector_6()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("02000000000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -113,7 +113,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_08_A3_TestVector_7()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0100000000000000000000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -126,7 +126,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_09_A3_TestVector_8()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0100000000000000000000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -139,7 +139,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_10_A3_TestVector_9()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0200000000000000000000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -152,7 +152,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_11_A3_TestVector_10()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0100000000000000040000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);
@@ -165,7 +165,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_12_A3_TestVector_11()
         {
-            // §A.3
+            // Â§A.3
 
             byte[] Key = Hashes.StringToBinary("0100000000000000040000000000000000000000000000000000000000000000");
             Poly1305 Authenticator = new Poly1305(Key);

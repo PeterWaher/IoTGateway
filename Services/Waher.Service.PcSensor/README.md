@@ -1,4 +1,4 @@
-# Waher.Service.PcSensor
+ï»¿# Waher.Service.PcSensor
 
 The **Waher.Service.PcSensor** project defines an application that converts your PC into an IoT sensor, by publishing performace counters as 
 sensor values.
@@ -48,16 +48,16 @@ Following is an example of a **categories.xml** file. Ellipsis has been used to 
 <?xml version="1.0" encoding="utf-8"?>
 <Categories xmlns="http://waher.se/Schema/PerformanceCounterCategories.xsd">
 	<Category name=".NET CLR-data" include="true" />
-	<Category name=".NET CLR-nätverk" include="true" />
-	<Category name=".NET CLR-nätverk 4.0.0.0" include="true" />
-	<Category name=".NET-dataprovider för Oracle" include="false" />
-	<Category name=".NET-dataprovider för SqlServer" include="false" />
+	<Category name=".NET CLR-nÃ¤tverk" include="true" />
+	<Category name=".NET CLR-nÃ¤tverk 4.0.0.0" include="true" />
+	<Category name=".NET-dataprovider fÃ¶r Oracle" include="false" />
+	<Category name=".NET-dataprovider fÃ¶r SqlServer" include="false" />
 	...
 	<Category name="Process" include="false" />
 	<Category name="Processor" include="true">
 		<Instance name="_Total"/>
 	</Category>
-	<Category name="Processor för virtuell Hyper-V-växel" include="false" />
+	<Category name="Processor fÃ¶r virtuell Hyper-V-vÃ¤xel" include="false" />
 	...
 	<Category name="XHCI Interrupter" include="false" />
 	<Category name="XHCI TransferRing" include="false" />

@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Persistence.FullTextSearch.Keywords;
 using Waher.Persistence.FullTextSearch.Test.Classes;
 using Waher.Runtime.Console;
@@ -90,7 +90,7 @@ namespace Waher.Persistence.FullTextSearch.Test
 						case 4:
 							await IndexationTestsBase<InstanceType, AccessType>.CreateInstance(
 								"Hello World number " + i.ToString(),
-								"Testing accents with Pel�.",
+								"Testing accents with Pelé.",
 								"Clowns is the plural form of Clown.",
 								"Testing indexation.");
 							break;

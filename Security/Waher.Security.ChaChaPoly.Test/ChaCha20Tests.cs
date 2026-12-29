@@ -1,4 +1,4 @@
-using System.Text;
+ï»¿using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Waher.Security.ChaChaPoly.Test
@@ -12,7 +12,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_01_BlockFunction()
         {
-            // §2.3.2
+            // Â§2.3.2
 
             byte[] Key = new byte[]
             {
@@ -33,7 +33,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_02_Encrypt()
         {
-            // §2.4.2
+            // Â§2.4.2
 
             byte[] Key = new byte[]
             {
@@ -60,7 +60,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_03_A1_TestVector_1()
         {
-            // §A.1
+            // Â§A.1
 
             byte[] Key = new byte[32];
             byte[] Nonce = new byte[12];
@@ -74,7 +74,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_04_A1_TestVector_2()
         {
-            // §A.1
+            // Â§A.1
 
             byte[] Key = new byte[32];
             byte[] Nonce = new byte[12];
@@ -88,7 +88,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_05_A1_TestVector_3()
         {
-            // §A.1
+            // Â§A.1
 
             byte[] Key = new byte[32];
             Key[31] = 1;
@@ -103,7 +103,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_06_A1_TestVector_4()
         {
-            // §A.1
+            // Â§A.1
 
             byte[] Key = new byte[32];
             Key[1] = 0xff;
@@ -118,7 +118,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_07_A1_TestVector_5()
         {
-            // §A.1
+            // Â§A.1
 
             byte[] Key = new byte[32];
             byte[] Nonce = new byte[12];
@@ -133,7 +133,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_08_A2_TestVector_1()
         {
-            // §A.2
+            // Â§A.2
 
             byte[] Key = new byte[32];
             byte[] Nonce = new byte[12];
@@ -148,7 +148,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_09_A2_TestVector_2()
         {
-            // §A.2
+            // Â§A.2
 
             byte[] Key = new byte[32];
             Key[31] = 1;
@@ -165,7 +165,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_10_A2_TestVector_3()
         {
-            // §A.2
+            // Â§A.2
 
             byte[] Key = Hashes.StringToBinary("1c9240a5eb55d38af333888604f6b5f0473917c1402b80099dca5cbc207075c0");
             byte[] Nonce = new byte[12];
@@ -181,7 +181,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_11_A4_TestVector_1()
         {
-            // §A.4
+            // Â§A.4
 
             byte[] Key = new byte[32];
             byte[] Nonce = new byte[12];
@@ -193,7 +193,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_12_A4_TestVector_2()
         {
-            // §A.4
+            // Â§A.4
 
             byte[] Key = Hashes.StringToBinary("0000000000000000000000000000000000000000000000000000000000000001");
             byte[] Nonce = Hashes.StringToBinary("000000000000000000000002");
@@ -205,7 +205,7 @@ namespace Waher.Security.ChaChaPoly.Test
         [TestMethod]
         public void Test_13_A4_TestVector_3()
         {
-            // §A.4
+            // Â§A.4
 
             byte[] Key = Hashes.StringToBinary("1c9240a5eb55d38af333888604f6b5f0473917c1402b80099dca5cbc207075c0");
             byte[] Nonce = Hashes.StringToBinary("000000000000000000000002");

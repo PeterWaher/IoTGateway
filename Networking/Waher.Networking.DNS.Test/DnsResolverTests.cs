@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Net;
 using System.Text;
 using System.Threading.Tasks;
@@ -147,7 +147,7 @@ namespace Waher.Networking.DNS.Test
 		[TestMethod]
 		public async Task Test_13_International_Domain_Names()
 		{
-			IPAddress[] Addresses = await DnsResolver.LookupIP4Addresses("b�cher.com");
+			IPAddress[] Addresses = await DnsResolver.LookupIP4Addresses("bücher.com");
 			foreach (IPAddress Address in Addresses)
 				ConsoleOut.WriteLine(Address);
 		}

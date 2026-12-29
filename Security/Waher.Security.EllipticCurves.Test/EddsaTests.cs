@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+๏ปฟusing Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Waher.Security.EllipticCurves.Test
 {
@@ -8,7 +8,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_01_Ed25519_TestVector_1()
         {
-			// ง7.1, RFC 8032, TEST 1
+			// ยง7.1, RFC 8032, TEST 1
 
 			byte[] SecretKey = Hashes.StringToBinary("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
             Edwards25519 Curve = new(SecretKey);
@@ -28,7 +28,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_02_Ed25519_TestVector_2()
         {
-			// ง7.1, RFC 8032, TEST 2
+			// ยง7.1, RFC 8032, TEST 2
 
 			byte[] SecretKey = Hashes.StringToBinary("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
             Edwards25519 Curve = new(SecretKey);
@@ -48,7 +48,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_03_Ed25519_TestVector_3()
         {
-			// ง7.1, RFC 8032, TEST 3
+			// ยง7.1, RFC 8032, TEST 3
 
 			byte[] SecretKey = Hashes.StringToBinary("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7");
             Edwards25519 Curve = new(SecretKey);
@@ -68,7 +68,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_04_Ed25519_TestVector_4()
         {
-			// ง7.1, RFC 8032, TEST 1024
+			// ยง7.1, RFC 8032, TEST 1024
 
 			byte[] SecretKey = Hashes.StringToBinary("f5e5767cf153319517630f226876b86c8160cc583bc013744c6bf255f5cc0ee5");
             Edwards25519 Curve = new(SecretKey);
@@ -88,7 +88,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_05_Ed25519_TestVector_5()
         {
-			// ง7.1, RFC 8032, TEST SHA(abc)
+			// ยง7.1, RFC 8032, TEST SHA(abc)
 
 			byte[] SecretKey = Hashes.StringToBinary("833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42");
             Edwards25519 Curve = new(SecretKey);
@@ -108,7 +108,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_06_Ed448_TestVector_1()
         {
-			// ง7.4, RFC 8032, Blank
+			// ยง7.4, RFC 8032, Blank
 
 			byte[] SecretKey = Hashes.StringToBinary("6c82a562cb808d10d632be89c8513ebf6c929f34ddfa8c9f63c9960ef6e348a3528c8a3fcc2f044e39a3fc5b94492f8f032e7549a20098f95b");
             Edwards448 Curve = new(SecretKey);
@@ -128,7 +128,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_07_Ed448_TestVector_2()
         {
-			// ง7.4, RFC 8032, 1 octet
+			// ยง7.4, RFC 8032, 1 octet
 
 			byte[] SecretKey = Hashes.StringToBinary("c4eab05d357007c632f3dbb48489924d552b08fe0c353a0d4a1f00acda2c463afbea67c5e8d2877c5e3bc397a659949ef8021e954e0a12274e");
             Edwards448 Curve = new(SecretKey);
@@ -148,7 +148,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_08_Ed448_TestVector_3()
         {
-			// ง7.4, RFC 8032, 11 octets
+			// ยง7.4, RFC 8032, 11 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("cd23d24f714274e744343237b93290f511f6425f98e64459ff203e8985083ffdf60500553abc0e05cd02184bdb89c4ccd67e187951267eb328");
             Edwards448 Curve = new(SecretKey);
@@ -168,7 +168,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_09_Ed448_TestVector_4()
         {
-			// ง7.4, RFC 8032, 12 octets
+			// ยง7.4, RFC 8032, 12 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("258cdd4ada32ed9c9ff54e63756ae582fb8fab2ac721f2c8e676a72768513d939f63dddb55609133f29adf86ec9929dccb52c1c5fd2ff7e21b");
             Edwards448 Curve = new(SecretKey);
@@ -188,7 +188,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_10_Ed448_TestVector_5()
         {
-			// ง7.4, RFC 8032, 13 octets
+			// ยง7.4, RFC 8032, 13 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("7ef4e84544236752fbb56b8f31a23a10e42814f5f55ca037cdcc11c64c9a3b2949c1bb60700314611732a6c2fea98eebc0266a11a93970100e");
             Edwards448 Curve = new(SecretKey);
@@ -208,7 +208,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_11_Ed448_TestVector_6()
         {
-			// ง7.4, RFC 8032, 64 octets
+			// ยง7.4, RFC 8032, 64 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("d65df341ad13e008567688baedda8e9dcdc17dc024974ea5b4227b6530e339bff21f99e68ca6968f3cca6dfe0fb9f4fab4fa135d5542ea3f01");
             Edwards448 Curve = new(SecretKey);
@@ -228,7 +228,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_12_Ed448_TestVector_7()
         {
-			// ง7.4, RFC 8032, 256 octets
+			// ยง7.4, RFC 8032, 256 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("2ec5fe3c17045abdb136a5e6a913e32ab75ae68b53d2fc149b77e504132d37569b7e766ba74a19bd6162343a21c8590aa9cebca9014c636df5");
             Edwards448 Curve = new(SecretKey);
@@ -248,7 +248,7 @@ namespace Waher.Security.EllipticCurves.Test
         [TestMethod]
         public void Test_13_Ed448_TestVector_8()
         {
-			// ง7.4, RFC 8032, 1023 octets
+			// ยง7.4, RFC 8032, 1023 octets
 
 			byte[] SecretKey = Hashes.StringToBinary("872d093780f5d3730df7c212664b37b8a0f24f56810daa8382cd4fa3f77634ec44dc54f1c2ed9bea86fafb7632d8be199ea165f5ad55dd9ce8");
             Edwards448 Curve = new(SecretKey);

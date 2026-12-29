@@ -15,6 +15,7 @@ using Windows.Networking.Sockets;
 #else
 using System.Security.Authentication;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 #endif
 using Waher.Content;
@@ -103,6 +104,7 @@ namespace Waher.Networking.HTTP
 		private long nrBytesTx = 0;
 		private long nrCalls = 0;
 #if !WINDOWS_UWP
+		private readonly HashSet<BinaryTcpClient> tlsHandshakes = new HashSet<BinaryTcpClient>();	// Synchronized on connections.
 		private readonly object portsSynch = new object();
 		private int[] httpsPorts;
 		private int? upgradePort = null;
@@ -757,6 +759,28 @@ namespace Waher.Networking.HTTP
 #endif
 			}
 
+#if !WINDOWS_UWP
+			BinaryTcpClient[] Handshakes;
+
+			lock (this.connections)
+			{
+				Handshakes = new BinaryTcpClient[this.tlsHandshakes.Count];
+				this.tlsHandshakes.CopyTo(Handshakes);
+				this.tlsHandshakes.Clear();
+			}
+
+			foreach (BinaryTcpClient Client in Handshakes)
+			{
+				try
+				{
+					await Client.DisposeAsync();
+				}
+				catch (Exception ex)
+				{
+					Log.Exception(ex);
+				}
+			}
+#endif
 			HttpClientConnection[] Connections = this.GetConnections(true);
 
 			foreach (HttpClientConnection Connection in Connections)
@@ -1237,12 +1261,7 @@ namespace Waher.Networking.HTTP
 
 				ISniffer[] Sniffers = await this.GetConnectionSniffers(BinaryTcpClient.RemoteEndPoint);
 				HttpClientConnection Connection = new HttpClientConnection(this, BinaryTcpClient, false, Port, this.http2Profiling, Sniffers);
-				BinaryTcpClient.Continue();
-
-				lock (this.connections)
-				{
-					this.connections[Connection.Id] = Connection;
-				}
+				await this.StartConnection(Connection, BinaryTcpClient);
 			}
 			catch (SocketException)
 			{
@@ -1272,7 +1291,7 @@ namespace Waher.Networking.HTTP
 
 						try
 						{
-							Client = await Listener.AcceptTcpClientAsync();
+							Client = await AcceptTcpClient(Listener);
 							if (this.disposed || NetworkingModule.Stopping)
 							{
 								Client?.Dispose();
@@ -1315,12 +1334,7 @@ namespace Waher.Networking.HTTP
 							{
 								ISniffer[] Sniffers = await this.GetConnectionSniffers(BinaryTcpClient.RemoteEndPoint);
 								HttpClientConnection Connection = new HttpClientConnection(this, BinaryTcpClient, false, Port, this.http2Profiling, Sniffers);
-								BinaryTcpClient.Continue();
-
-								lock (this.connections)
-								{
-									this.connections[Connection.Id] = Connection;
-								}
+								await this.StartConnection(Connection, BinaryTcpClient);
 							}
 						}
 					}
@@ -1371,6 +1385,33 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
+		/// <summary>
+		/// Waits for the next connection. When a listener is stopped, <see cref="TcpListener.AcceptTcpClientAsync"/> can fail on Windows,
+		/// even though a client has just been connected. The connection is then left open, without anyone having access to it, and the client
+		/// waits for responses that are never sent. For this reason, the socket is created in advance, so it can be closed.
+		/// </summary>
+		/// <param name="Listener">Listener</param>
+		/// <returns>Connected client.</returns>
+		private static async Task<TcpClient> AcceptTcpClient(TcpListener Listener)
+		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+				return await Listener.AcceptTcpClientAsync();
+
+			Socket Server = Listener.Server;
+			TcpClient Client = new TcpClient(Server.AddressFamily);
+
+			try
+			{
+				await Server.AcceptAsync(Client.Client);
+				return Client;
+			}
+			catch (Exception)
+			{
+				Client.Dispose();
+				throw;
+			}
+		}
+
 		private async Task SwitchToTls(BinaryTcpClient Client, ClientCertificates ClientCertificates, bool TrustCertificates, int Port)
 		{
 			string RemoteEndpoint = Client.RemoteEndPoint.RemovePortNumber();
@@ -1379,6 +1420,21 @@ namespace Waher.Networking.HTTP
 			{
 				try
 				{
+					bool Stopped;
+
+					lock (this.connections)
+					{
+						Stopped = this.disposed;
+						if (!Stopped)
+							this.tlsHandshakes.Add(Client);
+					}
+
+					if (Stopped)
+					{
+						await Client.DisposeAsync();
+						return;
+					}
+
 					if (this.HasSniffers)
 					{
 						this.Information("Switching to TLS. (Client Certificates: " + ClientCertificates.ToString() +
@@ -1441,12 +1497,11 @@ namespace Waher.Networking.HTTP
 							Connection.Add(Sniffer);
 					}
 
-					Client.Continue();
-
-					lock (this.connections)
-					{
-						this.connections[Connection.Id] = Connection;
-					}
+					await this.StartConnection(Connection, Client);
+				}
+				catch (Exception) when (this.disposed)
+				{
+					await Client.DisposeAsync();	// The server was stopped during the handshake. It is not an attack.
 				}
 				catch (AuthenticationException ex)
 				{
@@ -1484,6 +1539,13 @@ namespace Waher.Networking.HTTP
 					await Client.DisposeAsync();
 					Log.Exception(ex);
 				}
+				finally
+				{
+					lock (this.connections)
+					{
+						this.tlsHandshakes.Remove(Client);
+					}
+				}
 			}
 			else
 			{
@@ -1505,6 +1567,29 @@ namespace Waher.Networking.HTTP
 			await Client.DisposeAsync();
 		}
 #endif
+		/// <summary>
+		/// Starts receiving requests on a new connection. If the server has been stopped while the connection was being prepared, the
+		/// connection is closed instead, as nobody would respond to the requests.
+		/// </summary>
+		/// <param name="Connection">New connection</param>
+		/// <param name="Client">Client, which is paused.</param>
+		private async Task StartConnection(HttpClientConnection Connection, BinaryTcpClient Client)
+		{
+			bool Stopped;
+
+			lock (this.connections)
+			{
+				Stopped = this.disposed;
+				if (!Stopped)
+					this.connections[Connection.Id] = Connection;	// Before reading, as the client can disconnect at once.
+			}
+
+			if (Stopped)
+				await Connection.DisposeAsync();
+			else
+				Client.Continue();
+		}
+
 		private async Task<ISniffer[]> GetConnectionSniffers(string RemoteEndpoint)
 		{
 			EventHandlerAsync<CustomSniffersEventArgs> h = this.GetCustomSniffers;

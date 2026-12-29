@@ -88,11 +88,8 @@ namespace Waher.Networking.HTTP
 			{
 				Request.Response = this;
 
-				if (Request.Header.TryGetHeaderField("Connection", out HttpField Field) && Field.Value == "close")
-				{
-					this.closeAfterResponse = true;
+				if (HttpRequestHeader.HasOption(Request.Header.Connection?.Value, "close"))
 					this.SetHeader("Connection", "close");
-				}
 			}
 		}
 
@@ -113,7 +110,10 @@ namespace Waher.Networking.HTTP
 			this.onlyHeader = Request?.Header?.Method == "HEAD";
 
 			if (!(Request is null))
+			{
 				Request.Response = this;
+				this.closeAfterResponse = this.http2Stream is null && (Request.Header?.CloseConnection ?? false);
+			}
 		}
 
 		private void AssertHeaderOpen()
@@ -185,8 +185,13 @@ namespace Waher.Networking.HTTP
 			{
 				this.AssertHeaderOpen();
 
-				if (!string.IsNullOrEmpty(value) && this.statusCode >= 200 && this.statusCode < 300)
+				// Clients specify if they accept the type of the resource, not the container used to send several ranges of it.
+
+				if (!string.IsNullOrEmpty(value) && this.statusCode >= 200 && this.statusCode < 300 &&
+					!(this.statusCode == 206 && value.StartsWith("multipart/byteranges", StringComparison.OrdinalIgnoreCase)))
+				{
 					this.httpRequest.Header.AssertAcceptable(value);
+				}
 
 				// Line breaks are not permitted, for the same reason as in SetHeader.
 				this.contentType = value?.Replace('\r', ' ').Replace('\n', ' ').Replace('\0', ' ');
@@ -347,6 +352,13 @@ namespace Waher.Networking.HTTP
 					this.cookies.AddLast(Cookie.FromSetCookie(Value));
 					break;
 
+				case "connection":
+					// If the client is told that the connection is closed, it must be closed (RFC 9112, §9.6).
+					if (this.http2Stream is null && HttpRequestHeader.HasOption(Value, "close"))
+						this.closeAfterResponse = true;
+
+					goto default;
+
 				default:
 					if (this.customHeaders is null)
 						this.customHeaders = new Dictionary<string, string>();
@@ -455,13 +467,20 @@ namespace Waher.Networking.HTTP
 		public Encoding Encoding => this.encoding;
 
 		/// <summary>
-		/// If the connection should be closed after the response has been sent.
+		/// If the connection should be closed after the response has been sent. Is true, if the client asks for it. The client is told so, in
+		/// the Connection header field of the response.
 		/// </summary>
 		public bool CloseAfterResponse
 		{
 			get => this.closeAfterResponse;
 			set => this.closeAfterResponse = value;
 		}
+
+		/// <summary>
+		/// If the connection is closed after this response. An informational (1xx) response is followed by the final response, or, if
+		/// switching protocols, by the new protocol.
+		/// </summary>
+		private bool ClosesConnection => this.closeAfterResponse && (this.statusCode < 100 || this.statusCode > 199);
 
 		/// <summary>
 		/// Releases the unmanaged resources used by the System.IO.StreamWriter and optionally releases the managed resources.
@@ -481,7 +500,7 @@ namespace Waher.Networking.HTTP
 			this.disposed = true;
 			this.IdempotencyRecord?.Interrupted();	// Has no effect, if the response is complete.
 
-			if (this.closeAfterResponse && !(this.clientConnection is null))
+			if (this.ClosesConnection && !(this.clientConnection is null))
 			{
 				await this.clientConnection.DisposeAsync();
 				this.clientConnection = null;
@@ -503,7 +522,7 @@ namespace Waher.Networking.HTTP
 			this.transferEncoding?.Dispose();
 			this.transferEncoding = null;
 
-			this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
+			this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
 		}
 
 		/// <summary>
@@ -660,7 +679,12 @@ namespace Waher.Networking.HTTP
 						this.clientConnection.FlowControl?.RemoveStream(Stream);
 					}
 
-					this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
+					this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
+
+					// Asynchronous resources do not have to dispose of the response. An HTTP/2 connection is used by other requests also.
+
+					if (Stream is null && this.ClosesConnection && !(this.clientConnection is null))
+						await this.clientConnection.DisposeAsync();		// Closes the connection when everything has been sent.
 				}
 			}
 		}
@@ -1106,10 +1130,23 @@ namespace Waher.Networking.HTTP
 				Output.Append(this.eTag);
 			}
 
+			// HTTP/1.0 clients that ask for the connection to be kept open, expect it to be closed, if they do not get a confirmation.
+
+			string Connection = this.ClosesConnection ? "close" : this.httpRequest?.Header?.HttpVersion < 1.1 ? "keep-alive" : null;
+
+			if (!(Connection is null))
+			{
+				Output.Append("\r\nConnection: ");
+				Output.Append(Connection);
+			}
+
 			if (!(this.customHeaders is null))
 			{
 				foreach (KeyValuePair<string, string> P in this.customHeaders)
 				{
+					if (!(Connection is null) && string.Compare(P.Key, "Connection", true) == 0)
+						continue;
+
 					Output.Append("\r\n");
 					Output.Append(P.Key);
 					Output.Append(": ");
@@ -1605,7 +1642,7 @@ namespace Waher.Networking.HTTP
 				// request on the connection, even if the resource has not finished processing (RFC 9112, §9.3.2).
 
 				if (!(this.contentLengthEncoding is null) && this.contentLengthEncoding.BytesLeft == 0)
-					this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
+					this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
 			}
 
 			if (!(this.httpServer is null) && ((TP = DateTime.UtcNow) - this.lastPing).TotalSeconds >= 1)

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -11,19 +12,19 @@ using System.Threading.Tasks;
 namespace Waher.Networking.HTTP.Test
 {
 	/// <summary>
-	/// Sends text and reads HTTP/1.1 responses over a TCP connection.
+	/// Sends text and reads HTTP/1.1 responses over a TCP connection, with or without TLS.
 	/// </summary>
 	internal sealed class RawConnection : IDisposable
 	{
 		private readonly TcpClient client;
-		private readonly NetworkStream stream;
+		private readonly Stream stream;
 		private readonly CancellationTokenSource timeout = new(10000);
 		private readonly List<byte> received = [];
 
-		private RawConnection(TcpClient Client)
+		private RawConnection(TcpClient Client, Stream Stream)
 		{
 			this.client = Client;
-			this.stream = Client.GetStream();
+			this.stream = Stream;
 		}
 
 		/// <summary>
@@ -31,11 +32,17 @@ namespace Waher.Networking.HTTP.Test
 		/// </summary>
 		public string LastHeader { get; private set; }
 
-		public static async Task<RawConnection> Connect(int Port)
+		public static async Task<RawConnection> Connect(int Port, bool Tls = false)
 		{
 			TcpClient Client = new() { NoDelay = true };
 			await Client.ConnectAsync(IPAddress.Loopback, Port);
-			return new RawConnection(Client);
+
+			if (!Tls)
+				return new RawConnection(Client, Client.GetStream());
+
+			SslStream Stream = new(Client.GetStream(), false, (_, _, _, _) => true);
+			await Stream.AuthenticateAsClientAsync("localhost");
+			return new RawConnection(Client, Stream);
 		}
 
 		public async Task Send(string Text)

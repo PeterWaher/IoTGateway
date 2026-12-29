@@ -2091,7 +2091,10 @@ namespace Waher.Networking.HTTP.Test
 			using HttpClient Client2 = this.CreateIdempotentClient();
 			Client1.Timeout = TimeSpan.FromSeconds(1);
 
-			await Assert.ThrowsAsync<OperationCanceledException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));
+			if (this.ProtocolVersion == HttpVersion.Version10)
+				await Assert.ThrowsAsync<HttpRequestException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));	// The connection is closed.
+			else
+				await Assert.ThrowsAsync<OperationCanceledException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));
 
 			string Retry = await Send(Client2, HttpMethod.Post, "/test58.txt", Key(1));
 			Assert.StartsWith("422 ", Retry);

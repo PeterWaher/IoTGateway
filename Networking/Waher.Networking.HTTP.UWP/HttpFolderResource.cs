@@ -1347,12 +1347,7 @@ namespace Waher.Networking.HTTP
 
 						if (!(this.Next is null))
 						{
-							long First;
-
-							if (this.Next.First.HasValue)
-								First = this.Next.First.Value;
-							else
-								First = this.TotalLength - this.Next.Last.Value;
+							long First = this.Next.First.Value;
 
 							this.f.Position = First;
 							this.BytesLeft = this.Next.GetIntervalLength(this.TotalLength);
@@ -1502,7 +1497,17 @@ namespace Waher.Networking.HTTP
 
 				Progress.TotalLength = Progress.f.Length;
 
-				bool Partial = !FirstInterval.ExceedsLength(Progress.TotalLength);
+				FirstInterval = FirstInterval.LimitTo(Progress.TotalLength);
+
+				if (FirstInterval is null && Progress.TotalLength > 0)
+				{
+					await Response.SendResponse(new RangeNotSatisfiableException(
+						new KeyValuePair<string, string>("Content-Range", "bytes */" + Progress.TotalLength.ToString())));
+					await Progress.Dispose();
+					return;
+				}
+
+				bool Partial = !(FirstInterval is null) && !FirstInterval.ExceedsLength(Progress.TotalLength);
 				if (!Partial)
 				{
 					FirstInterval = new ByteRangeInterval(0, null);
@@ -1513,12 +1518,7 @@ namespace Waher.Networking.HTTP
 				ByteRangeInterval Interval = FirstInterval;
 				long i = 0;
 				long j;
-				long First;
-
-				if (FirstInterval.First.HasValue)
-					First = FirstInterval.First.Value;
-				else
-					First = Progress.TotalLength - FirstInterval.Last.Value;
+				long First = FirstInterval.First.Value;
 
 				Progress.f.Position = First;
 				Progress.BytesLeft = Interval.GetIntervalLength(Progress.TotalLength);

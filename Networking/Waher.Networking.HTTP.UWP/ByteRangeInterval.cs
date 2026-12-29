@@ -45,7 +45,7 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
-		/// Calculates the number of bytes spanned by the interval.
+		/// Calculates the number of bytes spanned by the interval. Bytes after the end of the content entity are not included.
 		/// </summary>
 		/// <param name="TotalLength">Total number of bytes of content entity.</param>
 		/// <returns>Number of bytes spanned by interval.</returns>
@@ -53,10 +53,46 @@ namespace Waher.Networking.HTTP
 		{
 			if (!this.first.HasValue)
 				return Math.Min(this.last.Value, TotalLength);
-			else if (!this.last.HasValue)
-				return TotalLength - this.first.Value;
-			else
-				return this.last.Value - this.first.Value + 1;
+
+			long Last = this.last.HasValue && this.last.Value < TotalLength ? this.last.Value : TotalLength - 1;
+
+			return Math.Max(Last - this.first.Value + 1, 0);
+		}
+
+		/// <summary>
+		/// Limits the interval, and the intervals that follow, to the bytes that exist in the content entity. Intervals that do not contain
+		/// any such bytes are left out. (RFC 9110, §14.1.2)
+		/// </summary>
+		/// <param name="TotalLength">Total number of bytes of content entity.</param>
+		/// <returns>First interval that remains, or null, if none does. Both <see cref="First"/> and <see cref="Last"/> are provided in the
+		/// intervals that remain.</returns>
+		public ByteRangeInterval LimitTo(long TotalLength)
+		{
+			ByteRangeInterval Result = null;
+			ByteRangeInterval Prev = null;
+			ByteRangeInterval Interval = this;
+
+			while (!(Interval is null))
+			{
+				long Length = Interval.GetIntervalLength(TotalLength);
+
+				if (Length > 0)
+				{
+					long First = Interval.first ?? TotalLength - Length;
+					ByteRangeInterval Limited = new ByteRangeInterval(First, First + Length - 1);
+
+					if (Prev is null)
+						Result = Limited;
+					else
+						Prev.next = Limited;
+
+					Prev = Limited;
+				}
+
+				Interval = Interval.next;
+			}
+
+			return Result;
 		}
 
 		/// <summary>
@@ -72,15 +108,9 @@ namespace Waher.Networking.HTTP
 
 			while (!(Interval is null))
 			{
-				long First = Interval.first ?? Math.Max(TotalLength - Interval.last.Value, 0);
-				long Last = Interval.first.HasValue && Interval.last < TotalLength ? Interval.last.Value : TotalLength - 1;
-
-				if (Last >= First)
-				{
-					Sum += Last - First + 1;
-					if (Sum > TotalLength)
-						return true;
-				}
+				Sum += Interval.GetIntervalLength(TotalLength);
+				if (Sum > TotalLength)
+					return true;
 
 				Interval = Interval.next;
 			}

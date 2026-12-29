@@ -138,6 +138,9 @@ namespace Waher.Networking.HTTP
 					return false;
 			}
 
+			if (this.disposed)
+				return false;	// The connection was closed after the previous request.
+
 			c = Offset + NrRead;	// End of the received bytes. A request can start after the start of the buffer (pipelining).
 
 			for (i = Offset; i < c; i++)
@@ -259,8 +262,7 @@ namespace Waher.Networking.HTTP
 					if (!(this.header.Upgrade is null) &&
 						this.header.Upgrade.Value == "h2c" &&
 						this.server.Http2Enabled &&
-						!(this.header.Connection is null) &&
-						this.header.Connection.Value.StartsWith("Upgrade") &&
+						HttpRequestHeader.HasOption(this.header.Connection?.Value, "Upgrade") &&
 						this.header.TryGetHeaderField("HTTP2-Settings", out HttpField Http2Settings))
 					{
 						try
@@ -367,13 +369,6 @@ namespace Waher.Networking.HTTP
 		{
 			if (this.dataStream is null)
 			{
-				if (!(this.header.ContentEncoding is null))     // TODO: Support Content-Encoding in POST, PUT and PATCH, etc.
-				{
-					await this.SendResponse(null, null, new HttpException(UnsupportedMediaTypeException.Code,
-						UnsupportedMediaTypeException.StatusMessage, "Content-Encoding not supported."), false);
-					return true;
-				}
-
 				bool IsText = false;
 
 				if (this.HasSniffers)
@@ -390,8 +385,8 @@ namespace Waher.Networking.HTTP
 					else
 					{
 						await this.SendResponse(null, null, new HttpException(NotImplementedException.Code,
-							NotImplementedException.StatusMessage, "Transfer encoding not implemented."), false);
-						return true;
+							NotImplementedException.StatusMessage, "Transfer encoding not implemented."), this.http1);
+						return !this.http1; // Closes only if HTTP 1 or 1.1
 					}
 				}
 				else
@@ -403,8 +398,8 @@ namespace Waher.Networking.HTTP
 						if (l < 0)
 						{
 							await this.SendResponse(null, null, new HttpException(BadRequestException.Code,
-								BadRequestException.StatusMessage, "Negative content lengths invalid."), false);
-							return true;
+								BadRequestException.StatusMessage, "Negative content lengths invalid."), this.http1);
+							return !this.http1; // Closes only if HTTP 1 or 1.1
 						}
 
 						if (l <= MaxInmemoryMessageSize)
@@ -440,14 +435,14 @@ namespace Waher.Networking.HTTP
 				if (this.transferEncoding.InvalidEncoding)
 				{
 					await this.SendResponse(null, null, new HttpException(BadRequestException.Code,
-						BadRequestException.StatusMessage, "Invalid transfer encoding."), false);
-					return true;
+						BadRequestException.StatusMessage, "Invalid transfer encoding."), this.http1);
+					return !this.http1; // Closes only if HTTP 1 or 1.1
 				}
 				else if (this.transferEncoding.TransferError)
 				{
 					await this.SendResponse(null, null, new HttpException(InternalServerErrorException.Code,
-						InternalServerErrorException.StatusMessage, "Unable to transfer content to resource."), false);
-					return true;
+						InternalServerErrorException.StatusMessage, "Unable to transfer content to resource."), this.http1);
+					return !this.http1; // Closes only if HTTP 1 or 1.1
 				}
 				else
 				{
@@ -2414,6 +2409,13 @@ namespace Waher.Networking.HTTP
 
 				Resource.Validate(Request);
 
+				// TODO: Support Content-Encoding in POST, PUT and PATCH, etc.
+				// The content has been read, unless the client waits for 100 (Continue), so the client gets the error, and can continue to
+				// use the connection.
+
+				if (!(Request.Header.ContentEncoding is null) && Request.Http2Stream is null && (ContentUnread || Request.HasData))
+					throw new UnsupportedMediaTypeException("Content-Encoding not supported.");
+
 				if (!(Request.Header.Expect is null))
 				{
 					if (Request.Header.Expect.Continue100)
@@ -2719,10 +2721,7 @@ namespace Waher.Networking.HTTP
 					Response.SetHeader(P.Key, P.Value);
 
 				if (CloseAfterTransmission && this.http1)
-				{
 					Response.CloseAfterResponse = true;
-					Response.SetHeader("Connection", "close");
-				}
 
 				// HTTP/2 responses are sent from a separate task, as flow control can wait for frames received on the
 				// connection. An interim (1xx) response is only a HEADERS frame, which is not flow controlled. It is sent

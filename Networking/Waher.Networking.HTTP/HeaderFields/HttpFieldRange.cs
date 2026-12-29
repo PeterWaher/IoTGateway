@@ -55,14 +55,19 @@
 
 					if (j == 0)
 						First = null;
-					else if (long.TryParse(s.Substring(0, j), out l))
+					else if (TryParse(s.Substring(0, j), out l))
 						First = l;
 					else
 						return null;
 
 					if (j == s.Length - 1)
+					{
+						if (!First.HasValue)
+							return null;
+
 						Last = null;
-					else if (long.TryParse(s.Substring(j + 1), out l))
+					}
+					else if (TryParse(s.Substring(j + 1), out l))
 					{
 						Last = l;
 
@@ -85,6 +90,29 @@
 
 				return FirstInterval;
 			}
+		}
+
+		/// <summary>
+		/// Parses a number of bytes. A number that is too large is after the end of any resource, and is replaced by the largest number.
+		/// </summary>
+		private static bool TryParse(string s, out long Value)
+		{
+			Value = 0;
+
+			s = s.Trim();
+			if (string.IsNullOrEmpty(s))
+				return false;
+
+			foreach (char ch in s)
+			{
+				if (ch < '0' || ch > '9')
+					return false;
+			}
+
+			if (!long.TryParse(s, out Value))
+				Value = long.MaxValue;
+
+			return true;
 		}
 
 		/// <summary>

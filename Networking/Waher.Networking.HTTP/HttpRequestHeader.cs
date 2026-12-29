@@ -320,7 +320,10 @@ namespace Waher.Networking.HTTP
 				case "range": return this.range = new HttpFieldRange(Key, Value);
 				case "user-agent": return this.userAgent = new HttpFieldUserAgent(Key, Value);
 				case "upgrade-insecure-requests": return this.upgradeInsequreRequests = new HttpFieldUpgradeInsecureRequests(Key, Value);
-				case "connection": return this.connection = new HttpField(Key, Value);
+				case "connection":
+					// Several fields with the same name are the same as one field with a longer list (RFC 9110, §5.3).
+					return this.connection = new HttpField(Key, this.connection is null ? Value : this.connection.Value + ", " + Value);
+
 				case "upgrade": return this.upgrade = new HttpField(Key, Value);
 				default: return base.ParseField(KeyLower, Key, Value);
 			}
@@ -451,6 +454,34 @@ namespace Waher.Networking.HTTP
 		/// Connection HTTP Field header. (RFC 2616, §14.10)
 		/// </summary>
 		public HttpField Connection => this.connection;
+
+		/// <summary>
+		/// If the connection is to be closed after the response (RFC 9112, §9.3). In HTTP/1.1, connections are kept open, unless the client
+		/// asks for them to be closed. In HTTP/1.0, they are closed, unless the client asks for them to be kept open. (HTTP/2 connections are
+		/// used by several requests at the same time, and have no Connection header field.)
+		/// </summary>
+		internal bool CloseConnection => HasOption(this.connection?.Value, "close") ||
+			(this.httpVersion < 1.1 && !HasOption(this.connection?.Value, "keep-alive"));
+
+		/// <summary>
+		/// Checks if a Connection header field contains an option (RFC 9110, §7.6.1).
+		/// </summary>
+		/// <param name="Connection">Value of header field, a comma-separated list of options. Can be null.</param>
+		/// <param name="Option">Option to look for.</param>
+		/// <returns>If the option is in the list.</returns>
+		internal static bool HasOption(string Connection, string Option)
+		{
+			if (string.IsNullOrEmpty(Connection))
+				return false;
+
+			foreach (string s in Connection.Split(','))
+			{
+				if (string.Equals(s.Trim(), Option, StringComparison.OrdinalIgnoreCase))
+					return true;
+			}
+
+			return false;
+		}
 
 		/// <summary>
 		/// Upgrade HTTP Field header. (RFC 2616, §14.42)

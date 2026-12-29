@@ -213,6 +213,11 @@ namespace Waher.Networking.XMPP.HTTPX
 		}
 
 		/// <summary>
+		/// If the resource handles the Idempotency-Key header itself. It is forwarded, and handled by the remote entity.
+		/// </summary>
+		public override bool HandlesIdempotency => true;
+
+		/// <summary>
 		/// If users have to log in to the proxy, to make requests that can change something.
 		/// </summary>
 		private bool HasAuthenticationSchemes => (this.authenticationSchemes?.Length ?? 0) > 0;
@@ -484,6 +489,11 @@ namespace Waher.Networking.XMPP.HTTPX
 						// required. They must not be sent to the contact.
 						if (!HideLogin)
 							Headers.AddLast(Header);
+						break;
+
+					case "idempotency-key":
+						// The contact sees one client, and cannot separate keys and responses by user.
+						Headers.AddLast(new HttpField(Header.Key, Request.Server.GetForwardedIdempotencyKey(Request)));
 						break;
 
 					default:

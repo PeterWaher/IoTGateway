@@ -109,7 +109,7 @@ namespace Waher.Networking.HTTP.Authentication
 				return Task.FromResult<IUser>(new AnonymousUser());
 		}
 
-		private class AnonymousUser : IUser
+		internal class AnonymousUser : IUser
 		{
 			public AnonymousUser()
 			{

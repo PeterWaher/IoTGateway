@@ -361,6 +361,11 @@ namespace Waher.Networking.HTTP
 		public override bool Proxy => true;
 
 		/// <summary>
+		/// If the resource handles the Idempotency-Key header itself. It is forwarded, and handled by the remote server.
+		/// </summary>
+		public override bool HandlesIdempotency => true;
+
+		/// <summary>
 		/// If forwarding is encrypted.
 		/// </summary>
 		public bool Encrypted => this.encryption;

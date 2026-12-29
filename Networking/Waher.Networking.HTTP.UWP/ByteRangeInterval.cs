@@ -59,5 +59,34 @@ namespace Waher.Networking.HTTP
 				return this.last.Value - this.first.Value + 1;
 		}
 
+		/// <summary>
+		/// If the interval, together with the intervals that follow, contain more bytes than the content entity. Then, some intervals
+		/// overlap, and it is better to return the entire content entity, instead of the intervals. (RFC 9110, §14.2)
+		/// </summary>
+		/// <param name="TotalLength">Total number of bytes of content entity.</param>
+		/// <returns>If more bytes are requested than the content entity contains.</returns>
+		public bool ExceedsLength(long TotalLength)
+		{
+			ByteRangeInterval Interval = this;
+			long Sum = 0;
+
+			while (!(Interval is null))
+			{
+				long First = Interval.first ?? Math.Max(TotalLength - Interval.last.Value, 0);
+				long Last = Interval.first.HasValue && Interval.last < TotalLength ? Interval.last.Value : TotalLength - 1;
+
+				if (Last >= First)
+				{
+					Sum += Last - First + 1;
+					if (Sum > TotalLength)
+						return true;
+				}
+
+				Interval = Interval.next;
+			}
+
+			return false;
+		}
+
 	}
 }

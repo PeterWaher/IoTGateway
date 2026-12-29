@@ -1,6 +1,7 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -214,6 +215,46 @@ namespace Waher.Networking.HTTP.Test
 
 			if (Response3.IsSuccessStatusCode)
 				CollectionAssert.AreEqual(Version2, await Response3.Content.ReadAsByteArrayAsync());
+		}
+
+		/// <summary>
+		/// If the client requests more bytes than the file contains, or too many ranges, it gets the entire file instead. A small request
+		/// must not make the server send much more than the file.
+		/// </summary>
+		[TestMethod]
+		[DataRow("0-99,200-299", 2)]
+		[DataRow("0-499,500-999", 2)]
+		[DataRow("0-499,499-999", null)]
+		[DataRow("0-,-1000", null)]
+		[DataRow("200 ranges", 200)]
+		[DataRow("201 ranges", null)]
+		public async Task Test_08_SeveralRanges(string Ranges, int? ExpectedNrRanges)
+		{
+			byte[] Contents = RandomNumberGenerator.GetBytes(1000);
+			File.WriteAllBytes(Path.Combine(this.folder, "Parts.bin"), Contents);
+
+			if (Ranges.EndsWith(" ranges"))
+				Ranges = string.Join(",", Enumerable.Range(0, int.Parse(Ranges[..^7])).Select(i => i + "-" + i));
+
+			using HttpRequestMessage Request = new(HttpMethod.Get, "http://localhost:8081/Files/Parts.bin");
+			Request.Headers.TryAddWithoutValidation("Range", "bytes=" + Ranges);
+
+			using HttpResponseMessage Response = await this.client.SendAsync(Request);
+
+			if (ExpectedNrRanges.HasValue)
+			{
+				Assert.AreEqual(HttpStatusCode.PartialContent, Response.StatusCode);
+				Assert.AreEqual("multipart/byteranges", Response.Content.Headers.ContentType?.MediaType);
+
+				string Content = await Response.Content.ReadAsStringAsync();
+				Assert.HasCount(ExpectedNrRanges.Value + 1, Content.Split("Content-Range: bytes "));
+			}
+			else
+			{
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+				Assert.IsNull(Response.Content.Headers.ContentRange);
+				CollectionAssert.AreEqual(Contents, await Response.Content.ReadAsByteArrayAsync());
+			}
 		}
 
 		/// <summary>

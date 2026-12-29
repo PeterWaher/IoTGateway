@@ -1,13 +1,17 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
 using System;
+using System.Collections;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
+using Waher.Content.Binary;
 using Waher.Content.Text;
 using Waher.Networking.HTTP.Authentication;
 using Waher.Runtime.IO;
@@ -1411,34 +1415,43 @@ namespace Waher.Networking.HTTP.Test
 					await Sent.Task.WaitAsync(Timeout.Token);
 			}
 
-			Assert.AreEqual(1, Executions);
+			Assert.AreEqual(3, Executions);		// Does not change anything, and can be executed again.
 		}
 
 		[TestMethod]
-		[DataRow("HTTP_40_get_rfc7540.xml", false, false, false, false, false)]
-		[DataRow("HTTP_40_get_deflate_rfc7540.xml", false, true, false, false, false)]
-		[DataRow("HTTP_40_get_gzip_rfc7540.xml", false, false, true, false, false)]
-		[DataRow("HTTP_40_get_br_rfc7540.xml", false, false, false, true, false)]
-		[DataRow("HTTP_40_get_rfc9218.xml", true, false, false, false, false)]
-		[DataRow("HTTP_40_get_deflate_rfc9218.xml", true, true, false, false, false)]
-		[DataRow("HTTP_40_get_gzip_rfc9218.xml", true, false, true, false, false)]
-		[DataRow("HTTP_40_get_br_rfc9218.xml", true, false, false, true, false)]
-		[DataRow("HTTP_40_head_rfc7540.xml", false, false, false, false, true)]
-		[DataRow("HTTP_40_head_deflate_rfc7540.xml", false, true, false, false, true)]
-		[DataRow("HTTP_40_head_gzip_rfc7540.xml", false, false, true, false, true)]
-		[DataRow("HTTP_40_head_br_rfc7540.xml", false, false, false, true, true)]
-		[DataRow("HTTP_40_head_rfc9218.xml", true, false, false, false, true)]
-		[DataRow("HTTP_40_head_deflate_rfc9218.xml", true, true, false, false, true)]
-		[DataRow("HTTP_40_head_gzip_rfc9218.xml", true, false, true, false, true)]
-		[DataRow("HTTP_40_head_br_rfc9218.xml", true, false, false, true, true)]
+		[DataRow("HTTP_40_post_rfc7540.xml", false, false, false, false, "POST")]
+		[DataRow("HTTP_40_post_deflate_rfc7540.xml", false, true, false, false, "POST")]
+		[DataRow("HTTP_40_post_gzip_rfc7540.xml", false, false, true, false, "POST")]
+		[DataRow("HTTP_40_post_br_rfc7540.xml", false, false, false, true, "POST")]
+		[DataRow("HTTP_40_post_rfc9218.xml", true, false, false, false, "POST")]
+		[DataRow("HTTP_40_post_deflate_rfc9218.xml", true, true, false, false, "POST")]
+		[DataRow("HTTP_40_post_gzip_rfc9218.xml", true, false, true, false, "POST")]
+		[DataRow("HTTP_40_post_br_rfc9218.xml", true, false, false, true, "POST")]
+		[DataRow("HTTP_40_get_rfc7540.xml", false, false, false, false, "GET")]
+		[DataRow("HTTP_40_get_deflate_rfc7540.xml", false, true, false, false, "GET")]
+		[DataRow("HTTP_40_get_gzip_rfc7540.xml", false, false, true, false, "GET")]
+		[DataRow("HTTP_40_get_br_rfc7540.xml", false, false, false, true, "GET")]
+		[DataRow("HTTP_40_get_rfc9218.xml", true, false, false, false, "GET")]
+		[DataRow("HTTP_40_get_deflate_rfc9218.xml", true, true, false, false, "GET")]
+		[DataRow("HTTP_40_get_gzip_rfc9218.xml", true, false, true, false, "GET")]
+		[DataRow("HTTP_40_get_br_rfc9218.xml", true, false, false, true, "GET")]
+		[DataRow("HTTP_40_head_rfc7540.xml", false, false, false, false, "HEAD")]
+		[DataRow("HTTP_40_head_deflate_rfc7540.xml", false, true, false, false, "HEAD")]
+		[DataRow("HTTP_40_head_gzip_rfc7540.xml", false, false, true, false, "HEAD")]
+		[DataRow("HTTP_40_head_br_rfc7540.xml", false, false, false, true, "HEAD")]
+		[DataRow("HTTP_40_head_rfc9218.xml", true, false, false, false, "HEAD")]
+		[DataRow("HTTP_40_head_deflate_rfc9218.xml", true, true, false, false, "HEAD")]
+		[DataRow("HTTP_40_head_gzip_rfc9218.xml", true, false, true, false, "HEAD")]
+		[DataRow("HTTP_40_head_br_rfc9218.xml", true, false, false, true, "HEAD")]
 		public async Task Test_40_IdempotencyKey_Chunked(string SnifferFileName, bool NoRfc7540Priorities,
-			bool SupportDeflate, bool SupportGZip, bool SupportBrotli, bool Head)
+			bool SupportDeflate, bool SupportGZip, bool SupportBrotli, string Method)
 		{
 			this.Setup(true, SnifferFileName, NoRfc7540Priorities, SupportDeflate, SupportGZip, SupportBrotli);
 
 			int Executions = 0;
 			TaskCompletionSource Sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
-			this.server.Register("/test40.txt", async (req, resp) =>
+
+			async Task Execute(HttpRequest req, HttpResponse resp)
 			{
 				Interlocked.Increment(ref Executions);
 				resp.ContentType = PlainTextCodec.DefaultContentType;
@@ -1447,18 +1460,20 @@ namespace Waher.Networking.HTTP.Test
 				await resp.Write("Second part\n");
 				await resp.SendResponse();
 				Sent.TrySetResult();
-			});
+			}
 
+			this.server.Register("/test40.txt", Execute, Execute);
+
+			bool Head = Method == "HEAD";
 			using HttpClient Client = this.CreateIdempotentClient();
 			using CancellationTokenSource Timeout = new(Client.Timeout);
 			if (Head)
 				Client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("deflate, gzip, br");
 
-			HttpMethod Method = Head ? HttpMethod.Head : HttpMethod.Get;
 			string Expected = Head ? string.Empty : "First part\nSecond part\n";
 			for (int i = 0; i < 3; i++)
 			{
-				using HttpRequestMessage Request = new(Method, "http://localhost:8081/test40.txt")
+				using HttpRequestMessage Request = new(new HttpMethod(Method), "http://localhost:8081/test40.txt")
 				{
 					Version = this.ProtocolVersion,
 					VersionPolicy = HttpVersionPolicy.RequestVersionExact
@@ -1489,7 +1504,7 @@ namespace Waher.Networking.HTTP.Test
 					await Sent.Task.WaitAsync(Timeout.Token);
 			}
 
-			Assert.AreEqual(1, Executions);
+			Assert.AreEqual(Method == "POST" ? 1 : 3, Executions);
 		}
 
 		[TestMethod]
@@ -1610,7 +1625,481 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual("a  X-Injected: b X-Injected: c d", string.Join(", ", Response.Headers.GetValues("X-Test")));
 		}
 
-		private HttpClient CreateIdempotentClient()
+		/// <summary>
+		/// Responses are only repeated to the client that sent the request. Clients therefore have to be identified, by a login or a session.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_44_IdempotencyKey_NotAuthenticated()
+		{
+			this.Setup(true, "HTTP_44.xml", false, false, false, false);
+
+			int Executions = 0;
+			Task Execute(HttpRequest req, HttpResponse resp) => resp.Return("Execution " + Interlocked.Increment(ref Executions));
+			this.server.Register("/test44.txt", Execute, Execute, true, false, true);
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			Client.DefaultRequestHeaders.Authorization = null;
+
+			foreach (HttpMethod Method in new HttpMethod[] { HttpMethod.Post, HttpMethod.Get })
+			{
+				string Response = await Send(Client, Method, "/test44.txt");
+				Assert.StartsWith("501 ", Response);
+				Assert.Contains("only available to authenticated users", Response);
+			}
+
+			// Digests differ in every request. The client is only known, if the server checks them.
+
+			Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Digest", "username=\"User\", nonce=\"1\"");
+			Assert.StartsWith("501 ", await Send(Client, HttpMethod.Post, "/test44.txt"));
+			Client.DefaultRequestHeaders.Authorization = null;
+
+			Assert.AreEqual(0, Executions);
+
+			Client.DefaultRequestHeaders.Remove("Idempotency-Key");
+			Assert.AreEqual("200 Execution 1", await Send(Client, HttpMethod.Get, "/test44.txt"));	// Starts a session.
+			Assert.AreEqual("200 Execution 2", await Send(Client, HttpMethod.Post, "/test44.txt", Key(1)));
+			Assert.AreEqual("200 Execution 2", await Send(Client, HttpMethod.Post, "/test44.txt", Key(1)));
+		}
+
+		/// <summary>
+		/// Clients can use the same key, without receiving responses to each other.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_45_IdempotencyKey_SeparateClients()
+		{
+			this.Setup(true, "HTTP_45.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test45.txt", null, (req, resp) =>
+				resp.Return(req.Header.Authorization.Value + ": Execution " + Interlocked.Increment(ref Executions)));
+
+			using HttpClient Client1 = this.CreateIdempotentClient("Token1");
+			using HttpClient Client2 = this.CreateIdempotentClient("Token2");
+
+			for (int i = 0; i < 2; i++)
+			{
+				Assert.AreEqual("200 Bearer Token1: Execution 1", await Send(Client1, HttpMethod.Post, "/test45.txt", Key(1)));
+				Assert.AreEqual("200 Bearer Token2: Execution 2", await Send(Client2, HttpMethod.Post, "/test45.txt", Key(1)));
+			}
+		}
+
+		/// <summary>
+		/// Clients that have logged in are identified by their user names. Using Digest authentication, the Authorization header is
+		/// different in every request.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_46_IdempotencyKey_DigestAuthentication()
+		{
+			this.Setup(true, "HTTP_46.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test46.txt", null, (req, resp) =>
+				resp.Return(req.User.UserName + ": Execution " + Interlocked.Increment(ref Executions)), new DigestAuthentication("Test46", this));
+
+			using HttpClient Client = new(new HttpClientHandler()
+			{
+				Credentials = new NetworkCredential("User", "Password")
+			})
+			{
+				DefaultRequestVersion = this.ProtocolVersion,
+				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Timeout = TimeSpan.FromSeconds(10)
+			};
+
+			for (int i = 0; i < 2; i++)
+				Assert.AreEqual("200 User: Execution 1", await Send(Client, HttpMethod.Post, "/test46.txt", Key(1)));
+		}
+
+		/// <summary>
+		/// If a request is received several times at once, it is executed once.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_47_IdempotencyKey_SimultaneousRequests()
+		{
+			this.Setup(true, "HTTP_47.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test47.txt", null, async (req, resp) =>
+			{
+				string Result = "Execution " + Interlocked.Increment(ref Executions);
+				await Task.Delay(10);
+				await resp.Return(Result);
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+
+			for (int i = 1; i <= 50; i++)
+			{
+				string[] Responses = await Task.WhenAll(
+					Send(Client, HttpMethod.Post, "/test47.txt", Key(i)),
+					Send(Client, HttpMethod.Post, "/test47.txt", Key(i)),
+					Send(Client, HttpMethod.Post, "/test47.txt", Key(i)));
+
+				Assert.Contains("200 Execution " + i, Responses);
+
+				foreach (string Response in Responses)
+				{
+					if (!Response.StartsWith("409 "))
+						Assert.AreEqual("200 Execution " + i, Response);
+				}
+			}
+
+			Assert.AreEqual(50, Executions);
+		}
+
+		/// <summary>
+		/// At most 10 responses are saved for each client. The oldest one is removed first.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_48_IdempotencyKey_MaxResponses()
+		{
+			this.Setup(true, "HTTP_48.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test48.txt", null, (req, resp) =>
+				resp.Return("Execution " + Interlocked.Increment(ref Executions)));
+
+			using HttpClient Client1 = this.CreateIdempotentClient("Token1");
+			using HttpClient Client2 = this.CreateIdempotentClient("Token2");
+
+			Assert.AreEqual("200 Execution 1", await Send(Client2, HttpMethod.Post, "/test48.txt"));
+
+			for (int i = 2; i <= 12; i++)
+				Assert.AreEqual("200 Execution " + i, await Send(Client1, HttpMethod.Post, "/test48.txt", Key(i)));
+
+			for (int i = 3; i <= 12; i++)
+				Assert.AreEqual("200 Execution " + i, await Send(Client1, HttpMethod.Post, "/test48.txt", Key(i)));
+
+			Assert.AreEqual("200 Execution 13", await Send(Client1, HttpMethod.Post, "/test48.txt", Key(2)));
+			Assert.AreEqual("200 Execution 1", await Send(Client2, HttpMethod.Post, "/test48.txt"));
+		}
+
+		/// <summary>
+		/// Responses are saved for 5 minutes. The test uses a shorter time.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_49_IdempotencyKey_Expires()
+		{
+			this.Setup(true, "HTTP_49.xml", false, false, false, false);
+
+			object Cache = GetField(this.server, "unverifiedIdempotentRequests").GetValue(this.server);
+			FieldInfo Lifetime = GetField(Cache, "lifetime");
+			IDictionary Records = (IDictionary)GetField(Cache, "records").GetValue(Cache);
+
+			Assert.AreEqual(TimeSpan.FromMinutes(5), Lifetime.GetValue(Cache));
+			Lifetime.SetValue(Cache, TimeSpan.FromSeconds(2));
+
+			int Executions = 0;
+			this.server.Register("/test49.txt", null, (req, resp) =>
+				resp.Return("Execution " + Interlocked.Increment(ref Executions)));
+
+			using HttpClient Client = this.CreateIdempotentClient();
+
+			for (int i = 0; i < 2; i++)
+				Assert.AreEqual("200 Execution 1", await Send(Client, HttpMethod.Post, "/test49.txt"));
+
+			Assert.AreEqual(1, Records.Count);
+
+			for (int i = 0; i < 100 && Records.Count > 0; i++)
+				await Task.Delay(100);
+
+			Assert.AreEqual(0, Records.Count);
+			Assert.AreEqual("200 Execution 2", await Send(Client, HttpMethod.Post, "/test49.txt"));
+		}
+
+		[TestMethod]
+		public async Task Test_50_IdempotencyKey_ServerShutDown()
+		{
+			this.Setup(true, "HTTP_50.xml", false, false, false, false);
+
+			this.server.Register("/test50.txt", null, (req, resp) => resp.Return("OK"));
+			this.server.Register("/test50_Login.txt", null, (req, resp) => resp.Return("OK"), new BasicAuthentication("Test50", this));
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+				Convert.ToBase64String(Encoding.UTF8.GetBytes("User:Password")));
+
+			Assert.AreEqual("200 OK", await Send(Client, HttpMethod.Post, "/test50.txt"));
+			Assert.AreEqual("200 OK", await Send(Client, HttpMethod.Post, "/test50_Login.txt"));
+
+			object Cache1 = GetField(this.server, "idempotentRequests").GetValue(this.server);
+			object Cache2 = GetField(this.server, "unverifiedIdempotentRequests").GetValue(this.server);
+			IDictionary Records1 = (IDictionary)GetField(Cache1, "records").GetValue(Cache1);
+			IDictionary Records2 = (IDictionary)GetField(Cache2, "records").GetValue(Cache2);
+
+			Assert.AreEqual(1, Records1.Count);
+			Assert.AreEqual(1, Records2.Count);
+
+			await this.server.DisposeAsync();
+			this.server = null;
+
+			Assert.AreEqual(0, Records1.Count);
+			Assert.AreEqual(0, Records2.Count);
+		}
+
+		/// <summary>
+		/// The server does not check the key, if the resource handles it itself.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_51_IdempotencyKey_HandledByResource()
+		{
+			this.Setup(true, "HTTP_51.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register(new IdempotentResource("/test51.txt", (req, resp) =>
+				resp.Return(req.Header.IdempotencyField.Value + ": Execution " + Interlocked.Increment(ref Executions))));
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			Client.DefaultRequestHeaders.Authorization = null;
+
+			Assert.AreEqual("200 \"1\": Execution 1", await Send(Client, HttpMethod.Post, "/test51.txt", Key(1)));
+			Assert.AreEqual("200 \"1\": Execution 2", await Send(Client, HttpMethod.Post, "/test51.txt", Key(1)));
+		}
+
+		private class IdempotentResource(string ResourceName, HttpMethodHandler Handler)
+			: HttpAsynchronousResource(ResourceName), IHttpPostMethod
+		{
+			public override bool HandlesSubPaths => false;
+			public override bool UserSessions => false;
+			public override bool HandlesIdempotency => true;
+			public bool AllowsPOST => true;
+
+			public Task POST(HttpRequest Request, HttpResponse Response) => Handler(Request, Response);
+		}
+
+		[TestMethod]
+		[DataRow("GET", "Range", "bytes=0-1")]
+		[DataRow("POST", "Content-Range", "bytes 0-1/2")]
+		public async Task Test_52_IdempotencyKey_RangedRequest(string Method, string Header, string Value)
+		{
+			this.Setup(true, "HTTP_52_" + Method + ".xml", false, false, false, false);
+
+			int Executions = 0;
+			Task Execute(HttpRequest req, HttpResponse resp) => resp.Return("Execution " + Interlocked.Increment(ref Executions));
+			this.server.Register("/test52.txt", Execute, Execute);
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			string Response = await Send(Client, new HttpMethod(Method), "/test52.txt", new HttpField(Header, Value));
+
+			Assert.StartsWith("501 ", Response);
+			Assert.Contains("not supported for ranged requests", Response);
+			Assert.AreEqual(0, Executions);
+		}
+
+		/// <summary>
+		/// If a client disconnects before it has received the entire response, it can get it by sending the request again.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_53_IdempotencyKey_ClientDisconnects(bool DuringResponse)
+		{
+			this.Setup(true, "HTTP_53_" + DuringResponse + ".xml", false, false, false, false);
+
+			int Executions = 0;
+			byte[] Part = new byte[1000000];
+			TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			this.server.Register("/test53.bin", null, async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.ContentType = BinaryCodec.DefaultContentType;
+
+				if (DuringResponse)
+				{
+					await resp.Write(true, Part);
+					await resp.Flush(false);
+				}
+
+				Started.TrySetResult();
+				await Release.Task;
+
+				for (int i = DuringResponse ? 1 : 0; i < 3; i++)
+					await resp.Write(true, Part);
+
+				await resp.SendResponse();
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			using HttpRequestMessage Request = new(HttpMethod.Post, "http://localhost:8081/test53.bin")
+			{
+				Version = this.ProtocolVersion,
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Content = new StringContent("first")
+			};
+
+			if (DuringResponse)
+			{
+				using HttpResponseMessage Response = await Client.SendAsync(Request, HttpCompletionOption.ResponseHeadersRead);
+				using Stream Input = await Response.Content.ReadAsStreamAsync();
+				await Input.ReadExactlyAsync(new byte[1000]);
+			}
+			else
+			{
+				Task<HttpResponseMessage> First = Client.SendAsync(Request);
+				await Started.Task.WaitAsync(Client.Timeout);
+				Client.CancelPendingRequests();
+				await Assert.ThrowsAsync<OperationCanceledException>(() => First);
+			}
+
+			await Task.Delay(500);		// Lets the server detect that the client has disconnected.
+			Release.SetResult();
+
+			string Retry;
+			int NrAttempts = 0;
+
+			while ((Retry = await Send(Client, HttpMethod.Post, "/test53.bin")).StartsWith("409 ") && NrAttempts++ < 50)
+				await Task.Delay(100);
+
+			Assert.AreEqual("200 " + new string('\0', 3 * Part.Length), Retry);
+			Assert.AreEqual(1, Executions);
+		}
+
+		/// <summary>
+		/// Errors are repeated as well. The resource can have done its work before the error occurred, and is not executed again.
+		/// </summary>
+		[TestMethod]
+		[DataRow(429)]
+		[DataRow(500)]
+		[DataRow(503)]
+		[DataRow(null)]
+		public async Task Test_54_IdempotencyKey_Errors(int? StatusCode)
+		{
+			this.Setup(true, "HTTP_54_" + (StatusCode?.ToString() ?? "IO") + ".xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test54.txt", null, (req, resp) =>
+			{
+				string Message = "Execution " + Interlocked.Increment(ref Executions);
+
+				throw StatusCode.HasValue ? new HttpException(StatusCode.Value, "Error", (object)Message) : new IOException(Message);
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+
+			string Response = await Send(Client, HttpMethod.Post, "/test54.txt");
+			Assert.StartsWith((StatusCode ?? 500) + " ", Response);
+			Assert.Contains("Execution 1", Response);
+
+			Assert.AreEqual(Response, await Send(Client, HttpMethod.Post, "/test54.txt"));
+			Assert.AreEqual(1, Executions);
+		}
+
+		/// <summary>
+		/// Larger responses than 4 MB, including their headers, are not saved. The request is still not executed again.
+		/// </summary>
+		[TestMethod]
+		[DataRow(4 * 1024 * 1024 - 2000, true)]
+		[DataRow(4 * 1024 * 1024, false)]
+		public async Task Test_55_IdempotencyKey_LargeResponse(int Size, bool Saved)
+		{
+			this.Setup(true, "HTTP_55_" + Size + ".xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test55.bin", null, async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.ContentType = BinaryCodec.DefaultContentType;
+				await resp.Write(true, new byte[Size]);
+			});
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			string Response = await Send(Client, HttpMethod.Post, "/test55.bin");
+			Assert.AreEqual("200 " + new string('\0', Size), Response);
+
+			string Retry = await Send(Client, HttpMethod.Post, "/test55.bin");
+
+			if (Saved)
+				Assert.AreEqual(Response, Retry);
+			else
+			{
+				Assert.StartsWith("422 ", Retry);
+				Assert.Contains("too large to keep", Retry);
+			}
+
+			Assert.AreEqual(1, Executions);
+		}
+
+		/// <summary>
+		/// A request is the same, even if it is sent by another version of the client, or from another page.
+		/// </summary>
+		[TestMethod]
+		[DataRow("User-Agent", "Other/1.0", "200 ")]
+		[DataRow("Referer", "http://example.com/", "200 ")]
+		[DataRow("Accept-Language", "sv", "422 ")]
+		[DataRow("Content-Type", "application/json", "422 ")]
+		public async Task Test_56_IdempotencyKey_ChangedHeaders(string Header, string Value, string ExpectedResponse)
+		{
+			this.Setup(true, "HTTP_56_" + Header + ".xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test56.txt", null, (req, resp) =>
+				resp.Return("Execution " + Interlocked.Increment(ref Executions)));
+
+			using HttpClient Client = this.CreateIdempotentClient();
+			Assert.AreEqual("200 Execution 1", await Send(Client, HttpMethod.Post, "/test56.txt"));
+			Assert.StartsWith(ExpectedResponse, await Send(Client, HttpMethod.Post, "/test56.txt", new HttpField(Header, Value)));
+			Assert.AreEqual(1, Executions);
+		}
+
+		/// <summary>
+		/// The cookie that gives access to the session is not saved.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_57_IdempotencyKey_Cookies()
+		{
+			this.Setup(true, "HTTP_57.xml", false, false, false, false);
+
+			this.server.Register("/test57.txt", null, (req, resp) =>
+			{
+				resp.SetCookie(new HTTP.Cookie("Test", "1", null, "/"));
+				return resp.Return("OK");
+			}, true, false, true);
+
+			using HttpClient Client = this.CreateIdempotentClient();
+
+			for (int i = 0; i < 2; i++)
+			{
+				using StringContent Content = new("first");
+				using HttpResponseMessage Response = await Client.PostAsync("http://localhost:8081/test57.txt", Content);
+				string Cookies = string.Join("\n", Response.Headers.GetValues("Set-Cookie"));
+
+				Assert.AreEqual("OK", await Response.Content.ReadAsStringAsync());
+				Assert.Contains("Test=1", Cookies);
+				Assert.AreEqual(i == 0, Cookies.Contains(HttpResource.HttpSessionID));
+			}
+		}
+
+		/// <summary>
+		/// If a resource does not manage to respond, the key is not blocked, and the request is not executed again.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_58_IdempotencyKey_ResponseFails()
+		{
+			this.Setup(true, "HTTP_58.xml", false, false, false, false);
+
+			int Executions = 0;
+			this.server.Register("/test58.txt", null, async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.StatusCode = 204;
+				resp.ContentLength = 0;		// Not allowed.
+				await Assert.ThrowsAsync<Exception>(resp.SendResponse);
+			}, false);
+
+			using HttpClient Client1 = this.CreateIdempotentClient();
+			using HttpClient Client2 = this.CreateIdempotentClient();
+			Client1.Timeout = TimeSpan.FromSeconds(1);
+
+			await Assert.ThrowsAsync<OperationCanceledException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));
+
+			string Retry = await Send(Client2, HttpMethod.Post, "/test58.txt", Key(1));
+			Assert.StartsWith("422 ", Retry);
+			Assert.Contains("Response is not available", Retry);
+			Assert.AreEqual(1, Executions);
+		}
+
+		private HttpClient CreateIdempotentClient(string Token = "Token")
 		{
 			HttpClient Client = new()
 			{
@@ -1618,8 +2107,49 @@ namespace Waher.Networking.HTTP.Test
 				DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
 				Timeout = TimeSpan.FromSeconds(10)
 			};
+			Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
 			Client.DefaultRequestHeaders.Add("Idempotency-Key", "\"" + Guid.NewGuid().ToString() + "\"");
 			return Client;
+		}
+
+		private static HttpField Key(int Nr)
+		{
+			return new HttpField("Idempotency-Key", "\"" + Nr + "\"");
+		}
+
+		/// <summary>
+		/// Sends a request.
+		/// </summary>
+		/// <param name="Client">HTTP Client</param>
+		/// <param name="Method">HTTP Method</param>
+		/// <param name="Resource">Local resource.</param>
+		/// <param name="Headers">Headers to send, instead of the ones the client sends by default.</param>
+		/// <returns>Status code and content of the response.</returns>
+		private static async Task<string> Send(HttpClient Client, HttpMethod Method, string Resource, params HttpField[] Headers)
+		{
+			using HttpRequestMessage Request = new(Method, "http://localhost:8081" + Resource)
+			{
+				Version = Client.DefaultRequestVersion,
+				VersionPolicy = Client.DefaultVersionPolicy,
+				Content = Method == HttpMethod.Post ? new StringContent("first") : null
+			};
+
+			foreach (HttpField Header in Headers)
+			{
+				if (!Request.Headers.TryAddWithoutValidation(Header.Key, Header.Value))
+				{
+					Request.Content.Headers.Remove(Header.Key);
+					Request.Content.Headers.TryAddWithoutValidation(Header.Key, Header.Value);
+				}
+			}
+
+			using HttpResponseMessage Response = await Client.SendAsync(Request);
+			return (int)Response.StatusCode + " " + await Response.Content.ReadAsStringAsync();
+		}
+
+		private static FieldInfo GetField(object Object, string Name)
+		{
+			return Object.GetType().GetField(Name, BindingFlags.Instance | BindingFlags.NonPublic);
 		}
 	}
 }

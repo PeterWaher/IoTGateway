@@ -20,6 +20,7 @@ using System.Security.Cryptography.X509Certificates;
 using Waher.Content;
 using Waher.Events;
 using Waher.Events.Statistics;
+using Waher.Networking.HTTP.Authentication;
 using Waher.Networking.HTTP.HeaderFields;
 using Waher.Networking.HTTP.HTTP2;
 using Waher.Networking.HTTP.Interfaces;
@@ -28,6 +29,7 @@ using Waher.Networking.HTTP.Vanity;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
 using Waher.Runtime.IO;
+using Waher.Script;
 using Waher.Security;
 
 namespace Waher.Networking.HTTP
@@ -78,7 +80,9 @@ namespace Waher.Networking.HTTP
 		private TimeSpan requestTimeout = TimeSpan.FromMinutes(2);
 		private Cache<HttpRequest, RequestInfo> currentRequests;
 		private Cache<string, SessionVariables> sessions;
-		private Cache<string, IdempotencyRecord> idempotentRequests;
+		private readonly IdempotencyCache idempotentRequests = new IdempotencyCache(64 * 1024 * 1024);
+		private readonly IdempotencyCache senderIdempotentRequests = new IdempotencyCache(16 * 1024 * 1024);
+		private readonly IdempotencyCache unverifiedIdempotentRequests = new IdempotencyCache(16 * 1024 * 1024);
 		private string resourceOverride = null;
 		private Regex resourceOverrideFilter = null;
 		private readonly object statSynch = new object();
@@ -249,9 +253,6 @@ namespace Waher.Networking.HTTP
 
 			this.currentRequests = new Cache<HttpRequest, RequestInfo>(int.MaxValue, TimeSpan.MaxValue, this.requestTimeout, true);
 			this.currentRequests.Removed += this.CurrentRequests_Removed;
-
-			this.idempotentRequests = new Cache<string, IdempotencyRecord>(int.MaxValue, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
-			this.idempotentRequests.Removed += this.IdempotentRequests_Removed;
 
 			this.lastStat = DateTime.UtcNow;
 			this.adaptToNetworkChanges = AdaptToNetworkChanges;
@@ -799,16 +800,9 @@ namespace Waher.Networking.HTTP
 				Log.Exception(ex);
 			}
 
-			try
-			{
-				this.idempotentRequests?.Clear();
-				this.idempotentRequests?.Dispose();
-				this.idempotentRequests = null;
-			}
-			catch (Exception ex)
-			{
-				Log.Exception(ex);
-			}
+			this.idempotentRequests.Dispose();
+			this.senderIdempotentRequests.Dispose();
+			this.unverifiedIdempotentRequests.Dispose();
 
 			foreach (HttpResource Resource in this.resources.Values)
 			{
@@ -2665,79 +2659,197 @@ namespace Waher.Networking.HTTP
 
 		#region Idempotent requests
 
-		private Task IdempotentRequests_Removed(object Sender, CacheItemEventArgs<string, IdempotencyRecord> e)
+		/// <summary>
+		/// Executes a request on a resource. If the request has an Idempotency-Key, which the resource does not handle itself (see
+		/// <see cref="HttpResource.HandlesIdempotency"/>), the request is executed once. If the client repeats the request, it receives
+		/// the same response again.
+		/// </summary>
+		/// <param name="Resource">Resource to execute the request on.</param>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Response">HTTP Response</param>
+		/// <param name="Sender">Address of the sender, if authenticated by the underlying transport (for instance the bare JID, if the
+		/// request was received over XMPP), or null, if not.</param>
+		/// <exception cref="HttpException">If an error occurred when processing the request.</exception>
+		public async Task ExecuteRequest(HttpResource Resource, HttpRequest Request, HttpResponse Response, string Sender)
 		{
-			e.Value.Dispose();
-			return Task.CompletedTask;
+			if (!Resource.HandlesIdempotency)
+			{
+				string Key = Request.Header.IdempotencyField?.Value;
+
+				if (!string.IsNullOrEmpty(Key) && await this.CheckIdempotencyKey(Key, Request, Response, Sender))
+					return;
+			}
+
+			try
+			{
+				await Resource.Execute(this, Request, Response);
+			}
+			catch (Exception)
+			{
+				if (Response.HeaderSent)		// If not, an error will be returned, and saved, instead.
+					Request.idempotencyRecord?.Interrupted();
+
+				throw;
+			}
 		}
 
 		/// <summary>
-		/// Handles the Idempotency-Key
+		/// Checks the Idempotency-Key of a request. If the request has been executed before, its response is sent again.
 		/// </summary>
-		/// <param name="Request">HTTP Request being processed.</param>
-		/// <param name="Response">HTTP Response object.</param>
-		/// <returns>If a response was returned.</returns>
-		internal async Task<bool> CheckIdempotentResponse(HttpRequest Request,
-			HttpResponse Response)
+		/// <param name="Key">Idempotency-Key</param>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Response">HTTP Response</param>
+		/// <param name="Sender">Address of the sender, if authenticated by the underlying transport, or null, if not.</param>
+		/// <returns>If a response was sent. If false, the request is to be executed.</returns>
+		/// <exception cref="HttpException">If the key cannot be used for the request.</exception>
+		private async Task<bool> CheckIdempotencyKey(string Key, HttpRequest Request, HttpResponse Response, string Sender)
 		{
-			string Key = Request.Header.IdempotencyField?.Value;
-			if (string.IsNullOrEmpty(Key))
+			HttpRequestHeader Header = Request.Header;
+
+			if (!(Header.Range is null) || !(Header.ContentRange is null))
+				throw IdempotencyKeyNotSupported("The Idempotency-Key header is not supported for ranged requests.");
+
+			string Client = this.GetIdempotencyClient(Request, Sender, out IdempotencyCache Cache);
+
+			// Safe methods do not change anything, and can be executed again. A connection opened by CONNECT cannot be repeated.
+
+			if (Header.IsMethodSafe || Header.Method == "CONNECT")
 				return false;
 
-			if (this.idempotentRequests.TryGetValue(Key, out IdempotencyRecord Record))
+			// If the client has logged in, its Authorization header can differ every time, for instance if using Digest authentication.
+
+			string Authorization = IsAuthenticated(Request.User) ? null : Header.Authorization?.Value;
+			string Fingerprint = IdempotencyRecord.CalcFingerprint(Request, Authorization);
+
+			if (Cache.TryAdd(IdempotencyRecord.CalcHash(Client, Header.Method, Header.Resource, Key), Client, Fingerprint,
+				out IdempotencyRecord Record))
 			{
-				if (!Record.Completed)
-				{
-					await Response.SendResponse(new ConflictException(
-						Encoding.UTF8.GetBytes(
-							JSON.Encode(
-								new Dictionary<string, object>()
-								{
-									{ "type", "https://developer.example.com/idempotency" },
-									{ "title", "A request is outstanding for this Idempotency-Key" },
-									{ "detail", "A request with the same Idempotency-Key for the same operation is being processed or is outstanding." }
-								}, false)),
-						"application/problem+json"));
-					return true;
-				}
-
-				if (Record.Fingerprint != await IdempotencyRecord.CalcRequestFingerprint(Request))
-				{
-					await Response.SendResponse(new UnprocessableEntityException(
-						Encoding.UTF8.GetBytes(
-							JSON.Encode(
-								new Dictionary<string, object>()
-								{
-									{ "type", "https://developer.example.com/idempotency" },
-									{ "title", "Idempotency-Key is already used" },
-									{ "detail", "This operation is idempotent and it requires correct usage of Idempotency Key. Idempotency Key must not be reused across different payloads of this operation." }
-								}, false)),
-						"application/problem+json"));
-					return true;
-				}
-
-				return await Record.ReplayResponse(Response);
-			}
-			else
-			{
-
-				try
-				{
-					Record = await IdempotencyRecord.Create(Key, Request, Response);
-					Response.Register(Record);
-
-					this.idempotentRequests[Key] = Record;
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-					Record?.Dispose();
-				}
-			
+				Request.idempotencyRecord = Record;
 				return false;
 			}
+
+			if (Record.Fingerprint != Fingerprint)
+			{
+				throw new UnprocessableEntityException(ProblemDetails("Idempotency-Key is already used",
+					"This operation is idempotent and it requires correct usage of Idempotency Key. Idempotency Key must not be reused across different payloads of this operation."),
+					problemDetailsContentType);
+			}
+
+			if (!Record.Completed)
+			{
+				throw new ConflictException(ProblemDetails("A request is outstanding for this Idempotency-Key",
+					"A request with the same Idempotency-Key for the same operation is being processed or is outstanding."),
+					problemDetailsContentType);
+			}
+
+			IdempotentResponse SavedResponse = Record.Response;
+
+			if (SavedResponse is null)
+			{
+				throw new UnprocessableEntityException(ProblemDetails("Response is not available",
+					"The request has already been processed, and is not processed again. The response cannot be repeated, as it was interrupted, or is too large to keep."),
+					problemDetailsContentType);
+			}
+
+			await Response.Repeat(SavedResponse);
+
+			return true;
 		}
 
+		/// <summary>
+		/// Identifies the client sending a request with an Idempotency-Key. Keys and responses are separated by client.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Sender">Address of the sender, if authenticated by the underlying transport, or null, if not.</param>
+		/// <param name="Cache">Where responses to the client are kept. Anyone can use any number of addresses and unverified identities. They
+		/// are kept apart, so they cannot push out responses to users.</param>
+		/// <returns>ID of client.</returns>
+		/// <exception cref="HttpException">If the client cannot be identified.</exception>
+		private string GetIdempotencyClient(HttpRequest Request, string Sender, out IdempotencyCache Cache)
+		{
+			string Authorization = Request.Header.Authorization?.Value;
+			string SessionId = Request.Header.Cookie?[HttpResource.HttpSessionID];
+			SessionVariables Session = string.IsNullOrEmpty(SessionId) ? null : this.GetSession(SessionId, false);
+
+			Cache = this.idempotentRequests;
+
+			if (IsAuthenticated(Request.User))
+				return GetClientId(Request.User);
+
+			if (!(Session is null) &&
+				Session.TryGetVariable(SessionAuthentication.DefaultUserVariable, out Variable v) &&
+				v.ValueObject is IUser SessionUser &&
+				IsAuthenticated(SessionUser))
+			{
+				return GetClientId(SessionUser);
+			}
+
+			// The Authorization header has not been verified. It still goes before the sender, as the sender can be a proxy used by several
+			// clients. Digests differ in every request, and do not identify the client.
+
+			Cache = this.unverifiedIdempotentRequests;
+
+			if (!string.IsNullOrEmpty(Authorization) && !Authorization.StartsWith("Digest ", StringComparison.OrdinalIgnoreCase))
+				return IdempotencyRecord.CalcHash("Authorization", Sender, Authorization);
+
+			if (!(Session is null))
+				return IdempotencyRecord.CalcHash("Session", Sender, SessionId);
+
+			Cache = this.senderIdempotentRequests;
+
+			if (!string.IsNullOrEmpty(Sender))
+				return IdempotencyRecord.CalcHash("Sender", Sender);
+
+			throw IdempotencyKeyNotSupported("The Idempotency-Key header is only available to authenticated users. " +
+				"Use an Authorization header that identifies the client, or send the request without the Idempotency-Key header.");
+		}
+
+		/// <summary>
+		/// Gets the Idempotency-Key to use when a request is forwarded in the name of another client, for instance by a proxy that users log
+		/// in to. The receiver cannot tell the users apart. The key is therefore replaced by a key that is different for each user.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <returns>Key to use, or null, if the request has no key.</returns>
+		/// <exception cref="HttpException">If the client cannot be identified.</exception>
+		public string GetForwardedIdempotencyKey(HttpRequest Request)
+		{
+			string Key = Request.Header.IdempotencyField?.Value;
+
+			if (string.IsNullOrEmpty(Key) || Request.Header.IsMethodSafe)		// Has no effect on safe methods.
+				return Key;
+
+			return "\"" + IdempotencyRecord.CalcHash(this.GetIdempotencyClient(Request, null, out _), Key) + "\"";
+		}
+
+		private static bool IsAuthenticated(IUser User)
+		{
+			return !string.IsNullOrEmpty(User?.UserName) && !(User is AnonymousAuthentication.AnonymousUser);
+		}
+
+		private static string GetClientId(IUser User)
+		{
+			return IdempotencyRecord.CalcHash("User", User.GetType().FullName, User.UserName, User.FederatedUserName);
+		}
+
+		private const string problemDetailsContentType = "application/problem+json";
+
+		private static byte[] ProblemDetails(string Title, string Detail)
+		{
+			return Encoding.UTF8.GetBytes(JSON.Encode(new Dictionary<string, object>()
+			{
+				{ "type", "https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/" },
+				{ "title", Title },
+				{ "detail", Detail }
+			}, false));
+		}
+
+		private static NotImplementedException IdempotencyKeyNotSupported(string Detail)
+		{
+			// Without Cache-Control, the response could be cached, and returned to clients that do not use the header.
+
+			return new NotImplementedException(ProblemDetails("Idempotency-Key is not supported", Detail), problemDetailsContentType,
+				new KeyValuePair<string, string>("Cache-Control", "no-store"));
+		}
 
 		#endregion
 

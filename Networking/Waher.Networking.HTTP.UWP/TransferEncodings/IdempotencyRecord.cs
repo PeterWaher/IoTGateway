@@ -1,338 +1,187 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using Waher.Events;
-using Waher.Security.SHA3;
+using Waher.Security;
 
 namespace Waher.Networking.HTTP.TransferEncodings
 {
 	/// <summary>
-	/// Maintains information about a response for an idempotent request.
+	/// Information about a request with an Idempotency-Key, and its response. The contents are protected by the lock of the cache.
 	/// </summary>
-	internal class IdempotencyRecord : IDisposable
+	internal class IdempotencyRecord
 	{
-		private readonly HttpRequest request;
-		private readonly HttpResponse response;
+		private readonly IdempotencyCache cache;
 		private readonly string key;
-		private readonly byte[] encryptionKey;
-		private readonly byte[] encryptionIV;
-		private string responseFileName;
-		private SemaphoreSlim fileSynchObj;
-		private string fingerprint;
-		private long length;
-		private volatile bool completed;
-
-		private FileStream outputFile = null;
-		private Aes outputAes = null;
-		private ICryptoTransform outputCipher = null;
-		private CryptoStream outputCipherStream = null;
-
-		private IdempotencyRecord(string Key, HttpRequest Request, HttpResponse Response)
-		{
-			this.key = Key;
-			this.request = Request;
-			this.response = Response;
-			this.fileSynchObj = new SemaphoreSlim(1);
-			this.encryptionKey = HttpServer.NextBytes(32);
-			this.encryptionIV = HttpServer.NextBytes(16);
-			this.length = 0;
-			this.completed = false;
-		}
+		private readonly string client;
+		private readonly string fingerprint;
+		private volatile IdempotentResponse response = null;
+		private volatile MemoryStream content = new MemoryStream();
+		private volatile bool completed = false;
 
 		/// <summary>
-		/// Creates an object instance of <see cref="IdempotencyRecord"/>.
+		/// Information about a request with an Idempotency-Key, and its response.
 		/// </summary>
-		/// <param name="Key">Idempotency-Key</param>
-		/// <param name="Request">HTTP Request object.</param>
-		/// <param name="Response">HTTP Response object.</param>
-		/// <returns>Object instance.</returns>
-		public static async Task<IdempotencyRecord> Create(string Key, HttpRequest Request,
-			HttpResponse Response)
+		/// <param name="Cache">Cache containing the record.</param>
+		/// <param name="Key">Key identifying the request.</param>
+		/// <param name="Client">Client sending the request.</param>
+		/// <param name="Fingerprint">Fingerprint of the request.</param>
+		public IdempotencyRecord(IdempotencyCache Cache, string Key, string Client, string Fingerprint)
 		{
-			string ResponseFileName = Path.GetTempFileName();
-			FileStream f = File.Create(ResponseFileName);
-
-			IdempotencyRecord Result = new IdempotencyRecord(Key, Request, Response)
-			{
-				fingerprint = await CalcRequestFingerprint(Request),
-				responseFileName = ResponseFileName,
-				outputFile = f,
-				outputAes = Aes.Create()
-			};
-
-			Result.outputAes.BlockSize = 128;
-			Result.outputAes.KeySize = 256;
-			Result.outputAes.Mode = CipherMode.CBC;
-			Result.outputAes.Padding = PaddingMode.Zeros;
-
-			Result.outputCipher = Result.outputAes.CreateEncryptor(
-				Result.encryptionKey, Result.encryptionIV);
-
-			Result.outputCipherStream = new CryptoStream(f, Result.outputCipher, 
-				CryptoStreamMode.Write, true);
-
-			return Result;
+			this.cache = Cache;
+			this.key = Key;
+			this.client = Client;
+			this.fingerprint = Fingerprint;
 		}
 
 		/// <summary>
-		/// Idempotency-Key
+		/// Key identifying the request.
 		/// </summary>
 		public string Key => this.key;
 
 		/// <summary>
-		/// Length of content.
+		/// Client sending the request.
 		/// </summary>
-		public long Length => this.length;
+		public string Client => this.client;
 
 		/// <summary>
-		/// Request fingerprint.
+		/// Fingerprint of the request.
 		/// </summary>
 		public string Fingerprint => this.fingerprint;
 
 		/// <summary>
-		/// If the generation of the response has been completed.
+		/// If the request has been processed.
 		/// </summary>
-		public bool Completed => this.completed;
-
-		/// <summary>
-		/// HTTP Request object.
-		/// </summary>
-		public HttpRequest Request => this.request;
-
-		/// <summary>
-		/// HTTP Response object.
-		/// </summary>
-		public HttpResponse Response => this.response;
-
-		/// <inheritdoc/>
-		public void Dispose()
+		public bool Completed
 		{
-			this.CloseOutput();
-
-			this.fileSynchObj?.Dispose();
-			this.fileSynchObj = null;
-
-			if (!(this.encryptionKey is null))
-				Array.Clear(this.encryptionKey, 0, this.encryptionKey.Length);
-
-			if (!(this.encryptionIV is null))
-				Array.Clear(this.encryptionIV, 0, this.encryptionIV.Length);
-
-			if (!string.IsNullOrEmpty(this.responseFileName) &&
-				File.Exists(this.responseFileName))
-			{
-				try
-				{
-					File.Delete(this.responseFileName);
-					this.responseFileName = null;
-				}
-				catch (Exception ex)
-				{
-					Log.Exception(ex);
-				}
-			}
+			get => this.completed;
+			internal set => this.completed = value;
 		}
 
 		/// <summary>
-		/// Closes the output, if open.
+		/// Response to repeat, or null, if the request has not been processed, or if the response is not available.
 		/// </summary>
-		public void CloseOutput()
+		public IdempotentResponse Response
 		{
-			this.outputCipherStream?.Flush();
-			this.outputCipherStream?.Dispose();
-			this.outputCipherStream = null;
-
-			this.outputCipher?.Dispose();
-			this.outputCipher = null;
-
-			this.outputAes?.Dispose();
-			this.outputAes = null;
-
-			this.outputFile?.Flush();
-			this.outputFile?.Dispose();
-			this.outputFile = null;
+			get => this.response;
+			internal set => this.response = value;
 		}
 
 		/// <summary>
-		/// Calculates a request fingerprint.
+		/// Content saved, while the request is being processed. Is null, if the content is not saved.
+		/// </summary>
+		internal MemoryStream Content
+		{
+			get => this.content;
+			set => this.content = value;
+		}
+
+		/// <summary>
+		/// Number of bytes saved.
+		/// </summary>
+		public long Size { get; internal set; }
+
+		/// <summary>
+		/// When the record is removed.
+		/// </summary>
+		internal DateTime Expires { get; set; }
+
+		/// <summary>
+		/// Position among the requests that have been processed.
+		/// </summary>
+		internal LinkedListNode<IdempotencyRecord> Node { get; set; }
+
+		/// <summary>
+		/// If everything written so far has been saved.
+		/// </summary>
+		public bool Saved => this.completed ? !(this.response is null) : !(this.content is null);
+
+		/// <summary>
+		/// Saves content of the response.
+		/// </summary>
+		/// <param name="Data">Data buffer.</param>
+		/// <param name="Offset">Start of content in buffer.</param>
+		/// <param name="Count">Number of bytes.</param>
+		/// <param name="ContentLength">Length of the entire content, if known.</param>
+		public void Write(byte[] Data, int Offset, int Count, long? ContentLength)
+		{
+			this.cache.Write(this, Data, Offset, Count, ContentLength);
+		}
+
+		/// <summary>
+		/// Is called when another response will be sent, instead of the one that has been saved so far.
+		/// </summary>
+		public void Restart()
+		{
+			this.cache.Restart(this);
+		}
+
+		/// <summary>
+		/// Is called when the response is complete.
+		/// </summary>
+		/// <param name="Response">Response, without its content.</param>
+		public void Complete(IdempotentResponse Response)
+		{
+			this.cache.Complete(this, Response);
+		}
+
+		/// <summary>
+		/// Is called when the response was interrupted, and will not be completed. Has no effect, if the response is complete.
+		/// </summary>
+		public void Interrupted()
+		{
+			this.cache.Complete(this, null);
+		}
+
+		/// <summary>
+		/// Calculates a fingerprint of a request, by which it can be seen if a key is used for another request.
 		/// </summary>
 		/// <param name="Request">Request object.</param>
-		/// <returns>Fingerprint identifying the request.</returns>
-		public static async Task<string> CalcRequestFingerprint(HttpRequest Request)
+		/// <param name="Authorization">Authorization of the request, if the client has not been identified by it. Can be null.</param>
+		/// <returns>Fingerprint of the request.</returns>
+		public static string CalcFingerprint(HttpRequest Request, string Authorization)
+		{
+			HttpRequestHeader Header = Request.Header;
+			string ContentDigest = null;
+
+			if (Request.HasData)
+			{
+				Stream Data = Request.DataStream;
+				long Bak = Data.Position;
+
+				Data.Position = 0;
+				ContentDigest = Hashes.ComputeSHA256HashString(Data);
+				Data.Position = Bak;
+			}
+
+			// User-Agent and Referer are not included, as they can change without the request being another one.
+
+			return CalcHash(Header.UriScheme, Header.Method, Header.ResourcePart, Header.Host?.Value, Header.From?.Value, Authorization,
+				Header.Accept?.Value, Header.AcceptCharset?.Value, Header.AcceptEncoding?.Value, Header.AcceptLanguage?.Value,
+				Header.ContentType?.Value, Header.ContentEncoding?.Value, ContentDigest);
+		}
+
+		/// <summary>
+		/// Calculates a hash of a sequence of strings.
+		/// </summary>
+		/// <param name="Values">Strings. Can be null.</param>
+		/// <returns>Hash.</returns>
+		public static string CalcHash(params string[] Values)
 		{
 			using (MemoryStream ms = new MemoryStream())
 			{
-				Append(ms, Request.Header.UriScheme);
-				Append(ms, Request.Header.Method);
-				Append(ms, Request.Header.ResourcePart);
-				Append(ms, Request.Header.QueryString);
-				Append(ms, Request.Header.Accept?.Value);
-				Append(ms, Request.Header.AcceptCharset?.Value);
-				Append(ms, Request.Header.AcceptEncoding?.Value);
-				Append(ms, Request.Header.AcceptLanguage?.Value);
-				Append(ms, Request.Header.From?.Value);
-				Append(ms, Request.Header.Host?.Value);
-				Append(ms, Request.Header.Referer?.Value);
-				Append(ms, Request.Header.Range?.Value);
-				Append(ms, Request.Header.UserAgent?.Value);
-
-				if (Request.HasData)
+				using (BinaryWriter w = new BinaryWriter(ms, Encoding.UTF8))
 				{
-					long Bak = Request.DataStream.Position;
-
-					Request.DataStream.Position = 0;
-					await Request.DataStream.CopyToAsync(ms);
-
-					Request.DataStream.Position = Bak;
-				}
-
-				byte[] Bin = ms.ToArray();
-				SHA3_256 H = new SHA3_256();
-
-				return Convert.ToBase64String(H.ComputeVariable(Bin));
-			}
-		}
-
-		private static void Append(MemoryStream ms, string Value)
-		{
-			if (!string.IsNullOrEmpty(Value))
-			{
-				byte[] Bin = Encoding.UTF8.GetBytes(Value);
-				ms.Write(Bin, 0, Bin.Length);
-			}
-			else
-				ms.WriteByte(0);
-		}
-
-		/// <summary>
-		/// Locks access to the idempotency backup file.
-		/// </summary>
-		public Task Lock()
-		{
-			return this.fileSynchObj?.WaitAsync() ?? Task.CompletedTask;
-		}
-
-		/// <summary>
-		/// Releases lock on access to the idempotency backup file.
-		/// </summary>
-		public void Unlock()
-		{
-			this.fileSynchObj?.Release();
-		}
-
-		/// <summary>
-		/// Replays the stored response.
-		/// </summary>
-		/// <param name="Response">Response to which the stored response should be
-		/// replayed.</param>
-		/// <returns>If a response could be replayed.</returns>
-		public async Task<bool> ReplayResponse(HttpResponse Response)
-		{
-			await this.Lock();
-			try
-			{
-				if (!File.Exists(this.responseFileName))
-					return false;
-
-				FileStream InputFile = null;
-				Aes InputAes = null;
-				ICryptoTransform InputCipher = null;
-				CryptoStream InputCipherStream = null;
-
-				try
-				{
-					InputFile = File.OpenRead(this.responseFileName);
-
-					InputAes = Aes.Create();
-					InputAes.BlockSize = 128;
-					InputAes.KeySize = 256;
-					InputAes.Mode = CipherMode.CBC;
-					InputAes.Padding = PaddingMode.Zeros;
-
-					InputCipher = InputAes.CreateDecryptor(this.encryptionKey, this.encryptionIV);
-					InputCipherStream = new CryptoStream(InputFile, InputCipher, CryptoStreamMode.Read, true);
-
-					byte[] Buffer = new byte[HttpFolderResource.BufferSize];
-					long BytesLeft = this.Length;
-					int NrRead;
-
-					Response.StatusCode = this.Response.StatusCode;
-					Response.StatusMessage = this.Response.StatusMessage;
-
-					foreach (KeyValuePair<string, string> Header in this.Response.GetHeaders())
-						Response.SetHeader(Header.Key, Header.Value);
-
-					while (BytesLeft > 0)
+					foreach (string Value in Values)
 					{
-						NrRead = await InputCipherStream.ReadAsync(Buffer, 0,
-							(int)Math.Min(HttpFolderResource.BufferSize, BytesLeft));
-
-						if (NrRead <= 0)
-						{
-							await Response.DisposeAsync();
-							return true;
-						}
-						else
-						{
-							await Response.Write(false, Buffer, 0, NrRead);
-							BytesLeft -= NrRead;
-						}
+						w.Write(Value is null);
+						w.Write(Value ?? string.Empty);     // Includes the length, so the end of one string cannot be moved to the next.
 					}
 
-					await Response.SendResponse();
-					return true;
+					w.Flush();
+
+					return Hashes.ComputeSHA256HashString(ms.ToArray());
 				}
-				finally
-				{
-					InputCipherStream?.Dispose();
-					InputCipher?.Dispose();
-					InputAes?.Dispose();
-					InputFile?.Dispose();
-				}
-			}
-			catch (Exception ex)
-			{
-				await Response.SendResponse(ex);
-				return true;
-			}
-			finally
-			{
-				this.Unlock();
-			}
-		}
-
-		/// <summary>
-		/// Writes data to the backup
-		/// </summary>
-		/// <param name="Data">Data buffer.</param>
-		/// <param name="Offset">Start of data to write.</param>
-		/// <param name="NrBytes">Number of bytes to write.</param>
-		public async Task Write(byte[] Data, int Offset, int NrBytes)
-		{
-			if (this.completed)
-				return;
-
-			await this.outputCipherStream.WriteAsync(Data, Offset, NrBytes);
-			this.length += NrBytes;
-
-			// A client can retry as soon as it receives the last Content-Length byte.
-			if (this.length == this.response.ContentLength)
-				this.OutputComplete();
-		}
-
-		/// <summary>
-		/// Called when output is completed.
-		/// </summary>
-		public void OutputComplete()
-		{
-			if (!this.completed)
-			{
-				this.CloseOutput();
-				this.completed = true;
 			}
 		}
 	}

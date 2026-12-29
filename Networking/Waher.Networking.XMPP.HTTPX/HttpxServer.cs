@@ -409,7 +409,7 @@ namespace Waher.Networking.XMPP.HTTPX
 				Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, From, To, MaxChunkSize, PostResource,
 					IbbClient, Socks5Proxy), this.server, Request);
 
-				await Resource.Execute(this.server, Request, Response);
+				await this.server.ExecuteRequest(Resource, Request, Response, XmppClient.GetBareJID(From));
 			}
 			catch (Exception ex)
 			{

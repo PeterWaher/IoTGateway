@@ -10,6 +10,7 @@ using Waher.Content;
 using Waher.Content.Binary;
 using Waher.Networking.HTTP.HeaderFields;
 using Waher.Networking.HTTP.HTTP2;
+using Waher.Networking.HTTP.TransferEncodings;
 using Waher.Runtime.IO;
 using Waher.Security;
 
@@ -36,6 +37,7 @@ namespace Waher.Networking.HTTP
 		private ContentResponse decoded = null;
 		internal HttpClientConnection clientConnection = null;
 		internal TaskCompletionSource<bool> responded = null;	// HTTP/1.x: Completed when the request has been responded to, with true, if the connection is kept open.
+		internal IdempotencyRecord idempotencyRecord = null;	// Where the response is saved, if the request has an Idempotency-Key.
 		internal bool tempSession = false;
 		internal bool defaultEncrypted = false;
 

@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -434,11 +434,12 @@ namespace Waher.Networking.HTTP.Test
 			}
 		}
 
-		private class AnyMethodResource(string ResourceName, HttpMethodHandler Handler)
+		private class AnyMethodResource(string ResourceName, HttpMethodHandler Handler, bool HandlesKey = false)
 			: HttpAsynchronousResource(ResourceName), IHttpGetMethod, IHttpPostMethod, IHttpPutMethod
 		{
 			public override bool HandlesSubPaths => false;
 			public override bool UserSessions => false;
+			public override bool HandlesIdempotency => HandlesKey;
 			public bool AllowsGET => true;
 			public bool AllowsPOST => true;
 			public bool AllowsPUT => true;
@@ -563,6 +564,35 @@ namespace Waher.Networking.HTTP.Test
 
 			Assert.AreEqual(HttpStatusCode.Found, Response.StatusCode);
 			this.AssertOneReceived();
+		}
+
+		/// <summary>
+		/// The proxy does not check the Idempotency-Key, but forwards it to the remote web server.
+		/// </summary>
+		[TestMethod]
+		public async Task ReverseProxy_Test_17_IdempotencyKey()
+		{
+			this.server.Register(new AnyMethodResource("/Remote3", this.Remote, true));
+			this.server.Register(new HttpReverseProxyResource("/Fixed", "localhost", 8081, "/Remote3", false, TimeSpan.FromSeconds(10)));
+
+			using HttpClient Client = CreateClient();
+
+			for (int i = 0; i < 2; i++)
+			{
+				using HttpRequestMessage Request = new(HttpMethod.Post, BaseUrl + "/Fixed")
+				{
+					Content = new StringContent("Test")
+				};
+				Request.Headers.Add("Idempotency-Key", "\"1\"");
+
+				using HttpResponseMessage Response = await Client.SendAsync(Request);
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			}
+
+			Assert.HasCount(2, this.received);
+
+			foreach (HttpRequest Received in this.received)
+				Assert.AreEqual("\"1\"", Received.Header.IdempotencyField?.Value);
 		}
 	}
 }

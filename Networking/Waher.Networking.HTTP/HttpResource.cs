@@ -198,6 +198,12 @@ namespace Waher.Networking.HTTP
 		public virtual bool Proxy => false;
 
 		/// <summary>
+		/// If the resource handles the Idempotency-Key header itself. If false (default), the server executes a request with the header
+		/// once, and returns the same response again, if the client repeats the request. If true, the server does not check the header.
+		/// </summary>
+		public virtual bool HandlesIdempotency => false;
+
+		/// <summary>
 		/// Array of allowed methods.
 		/// </summary>
 		public string[] AllowedMethods => this.allowedMethods;
@@ -398,7 +404,7 @@ namespace Waher.Networking.HTTP
 						{
 							Response.SetHeader("Accept-Ranges", "bytes");
 
-							if (!(Header.Range is null))
+							if (!(Header.Range is null) && !Header.Range.TooManyIntervals)
 							{
 								ByteRangeInterval FirstInterval = Header.Range.FirstInterval;
 								if (FirstInterval is null)

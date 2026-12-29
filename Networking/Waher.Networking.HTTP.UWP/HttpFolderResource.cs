@@ -1500,9 +1500,17 @@ namespace Waher.Networking.HTTP
 					SetLastModified = AcceptableResponse.LastModifiedUpdated ? (DateTime?)LastModified : null
 				};
 
-				ByteRangeInterval Interval = FirstInterval;
 				Progress.TotalLength = Progress.f.Length;
 
+				bool Partial = !FirstInterval.ExceedsLength(Progress.TotalLength);
+				if (!Partial)
+				{
+					FirstInterval = new ByteRangeInterval(0, null);
+					Response.StatusCode = 200;
+					Response.StatusMessage = "OK";
+				}
+
+				ByteRangeInterval Interval = FirstInterval;
 				long i = 0;
 				long j;
 				long First;
@@ -1538,7 +1546,9 @@ namespace Waher.Networking.HTTP
 
 					Response.ContentType = ContentType;
 					Response.ContentLength = FirstInterval.GetIntervalLength(Progress.f.Length);
-					Response.SetHeader("Content-Range", ContentByteRangeInterval.ContentRangeToString(First, First + Progress.BytesLeft - 1, Progress.TotalLength));
+
+					if (Partial)
+						Response.SetHeader("Content-Range", ContentByteRangeInterval.ContentRangeToString(First, First + Progress.BytesLeft - 1, Progress.TotalLength));
 				}
 				else
 				{

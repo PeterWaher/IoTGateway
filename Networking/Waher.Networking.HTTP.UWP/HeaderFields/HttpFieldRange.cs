@@ -5,6 +5,12 @@
 	/// </summary>
 	public class HttpFieldRange : HttpField
 	{
+		/// <summary>
+		/// Maximum number of intervals in a request. If more intervals are requested, the entire resource is returned instead.
+		/// (RFC 9110, §14.2)
+		/// </summary>
+		public const int MaxIntervals = 200;
+
 		private ByteRangeInterval firstInterval = null;
 
 		/// <summary>
@@ -78,6 +84,25 @@
 				this.firstInterval = FirstInterval;
 
 				return FirstInterval;
+			}
+		}
+
+		/// <summary>
+		/// If more intervals are requested than <see cref="MaxIntervals"/>.
+		/// </summary>
+		public bool TooManyIntervals
+		{
+			get
+			{
+				int NrIntervals = 1;
+
+				foreach (char ch in this.Value)
+				{
+					if (ch == ',' && ++NrIntervals > MaxIntervals)
+						return true;
+				}
+
+				return false;
 			}
 		}
 

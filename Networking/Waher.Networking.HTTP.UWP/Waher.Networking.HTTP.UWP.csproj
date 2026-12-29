@@ -343,8 +343,9 @@
     <Compile Include="TransferEncodings\ContentLengthEncoding.cs" />
     <Compile Include="TransferEncodings\DirectOutputTransfer.cs" />
     <Compile Include="TransferEncodings\Http2TransferEncoding.cs" />
+    <Compile Include="TransferEncodings\IdempotencyCache.cs" />
     <Compile Include="TransferEncodings\IdempotencyRecord.cs" />
-    <Compile Include="TransferEncodings\IdempotentBackupEncoding.cs" />
+    <Compile Include="TransferEncodings\IdempotentResponse.cs" />
     <Compile Include="TransferEncodings\InternalTransfer.cs" />
     <Compile Include="Vanity\VanityResources.cs" />
     <Compile Include="WebSockets\WebSocket.cs" />

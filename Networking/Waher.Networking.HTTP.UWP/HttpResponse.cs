@@ -44,6 +44,7 @@ namespace Waher.Networking.HTTP
 		private bool responseSent = false;
 		private bool disposed = false;
 		private bool closeAfterResponse = false;
+		private bool clientLost = false;	// If the client has disconnected, while the response is being saved.
 		private bool txText = false;
 
 		private TransferEncoding transferEncoding = null;
@@ -51,7 +52,6 @@ namespace Waher.Networking.HTTP
 		private IBinaryTransmission responseStream;
 		private ICodecProgress progress;
 		private TransferEncoding desiredTransferEncoding = null;
-		private IdempotencyRecord idempotencyRecord = null;
 		private readonly HttpServer httpServer;
 		private readonly HttpRequest httpRequest;
 
@@ -479,6 +479,7 @@ namespace Waher.Networking.HTTP
 		public async Task DisposeAsync()
 		{
 			this.disposed = true;
+			this.IdempotencyRecord?.Interrupted();	// Has no effect, if the response is complete.
 
 			if (this.closeAfterResponse && !(this.clientConnection is null))
 			{
@@ -512,9 +513,19 @@ namespace Waher.Networking.HTTP
 		/// <exception cref="ObjectDisposedException">The current writer is closed.</exception>
 		/// <exception cref="IOException">An I/O error has occurred.</exception>
 		/// <exception cref="EncoderFallbackException">The current encoding does not support displaying half of a Unicode surrogate pair.</exception>
-		public Task Flush(bool EndOfData)
+		public async Task Flush(bool EndOfData)
 		{
-			return this.transferEncoding?.FlushAsync(EndOfData) ?? Task.CompletedTask;
+			if (this.transferEncoding is null || this.clientLost)
+				return;
+
+			try
+			{
+				await this.transferEncoding.FlushAsync(EndOfData);
+			}
+			catch (Exception ex) when (this.IsClientLost(ex))
+			{
+				this.clientLost = true;
+			}
 		}
 
 		/// <summary>
@@ -620,10 +631,22 @@ namespace Waher.Networking.HTTP
 					if (this.transferEncoding is null)
 						await this.StartSendResponse(false);
 					else
-						await this.transferEncoding.ContentSentAsync();
+					{
+						this.CompleteRecord();		// The client can send the request again, as soon as it has received the end of the response.
+
+						if (!this.clientLost)
+							await this.transferEncoding.ContentSentAsync();
+					}
 
 					await this.OnResponseSent.Raise(this, EventArgs.Empty);
 				}
+
+				this.CompleteRecord();
+			}
+			catch (Exception)
+			{
+				this.IdempotencyRecord?.Interrupted();	// Has no effect, if the response is complete.
+				throw;
 			}
 			finally
 			{
@@ -651,11 +674,16 @@ namespace Waher.Networking.HTTP
 			ex = Log.UnnestException(ex);
 
 			if (this.HeaderSent)
+			{
 				this.clientConnection?.Error(ex.Message);
+				this.IdempotencyRecord?.Interrupted();
+			}
 			else
 			{
 				try
 				{
+					this.IdempotencyRecord?.Restart();
+
 					this.ContentLength = null;
 					this.ContentType = null;
 					this.ContentLanguage = null;
@@ -770,6 +798,7 @@ namespace Waher.Networking.HTTP
 				{
 					this.clientConnection?.Error(ex.Message);
 					this.clientConnection?.Error(ex2.Message);
+					this.IdempotencyRecord?.Interrupted();
 				}
 			}
 		}
@@ -795,6 +824,7 @@ namespace Waher.Networking.HTTP
 					else
 					{
 						this.transferEncoding = this.desiredTransferEncoding;
+						this.CompleteHeaderOnlyRecord(ExpectContent);
 						await this.transferEncoding.BeforeContentAsync(this, ExpectContent);
 					}
 				}
@@ -813,32 +843,96 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
-			if (!(this.idempotencyRecord is null) && !this.idempotencyRecord.Completed)
-			{
-				if (this.transferEncoding is null)
-				{
-					this.transferEncoding = new IdempotentBackupEncoding(
-						this.idempotencyRecord, this.responseStream, this.clientConnection);
-				}
-				else
-				{
-					this.transferEncoding = new IdempotentBackupEncoding(
-						this.idempotencyRecord, this.transferEncoding, this.clientConnection);
-				}
-			}
-
 			return true;
 		}
 
-		internal void Register(IdempotencyRecord Record)
+		/// <summary>
+		/// Where the response is saved, if the request has an Idempotency-Key. If another response object has been created for the request,
+		/// for instance to return an error, the response is saved by that object instead.
+		/// </summary>
+		private IdempotencyRecord IdempotencyRecord => this.httpRequest?.Response == this ? this.httpRequest.idempotencyRecord : null;
+
+		/// <summary>
+		/// If an error when sending the response is due to the client having disconnected, and the resource can continue to generate the
+		/// response, as it is saved. The client gets it, if it sends the request again. If the response is not sent over a connection of its
+		/// own (for instance over XMPP), a lost client is reported as an <see cref="IOException"/>.
+		/// </summary>
+		private bool IsClientLost(Exception ex)
 		{
-			this.idempotencyRecord = Record;
+			return (this.clientConnection?.Disposed ?? ex is IOException) && (this.IdempotencyRecord?.Saved ?? false);
 		}
 
 		private void CompleteHeaderOnlyRecord(bool ExpectContent)
 		{
-			if (this.onlyHeader || !ExpectContent || this.contentLength == 0)
-				this.idempotencyRecord?.OutputComplete();
+			if (!ExpectContent || this.contentLength == 0)
+				this.CompleteRecord();
+		}
+
+		private void CompleteRecord()
+		{
+			IdempotencyRecord Record = this.IdempotencyRecord;
+
+			if (Record is null || Record.Completed || this.Interim)
+				return;
+
+			if (this.contentLength.HasValue && this.contentLength.Value != Record.Size)
+			{
+				Record.Interrupted();
+				return;
+			}
+
+			List<KeyValuePair<string, string>> Headers = new List<KeyValuePair<string, string>>();
+			List<Cookie> Cookies = new List<Cookie>();
+
+			foreach (KeyValuePair<string, string> P in this.GetHeaders())
+			{
+				if (string.Compare(P.Key, "Connection", true) != 0 &&		// Depends on the request.
+					string.Compare(P.Key, "Set-Cookie", true) != 0)
+				{
+					Headers.Add(P);
+				}
+			}
+
+			if (!(this.cookies is null))
+			{
+				foreach (Cookie Cookie in this.cookies)
+				{
+					if (Cookie.Name != HttpResource.HttpSessionID)		// Would give access to the session.
+						Cookies.Add(Cookie);
+				}
+			}
+
+			Record.Complete(new IdempotentResponse()
+			{
+				StatusCode = this.statusCode,
+				StatusMessage = this.statusMessage,
+				Headers = Headers.ToArray(),
+				Cookies = Cookies.ToArray(),
+				EncodingUsed = this.encodingUsed
+			});
+		}
+
+		/// <summary>
+		/// Sends a saved response again.
+		/// </summary>
+		/// <param name="SavedResponse">Saved response.</param>
+		internal async Task Repeat(IdempotentResponse SavedResponse)
+		{
+			this.StatusCode = SavedResponse.StatusCode;
+			this.StatusMessage = SavedResponse.StatusMessage;
+			this.encodingUsed = SavedResponse.EncodingUsed;
+
+			foreach (KeyValuePair<string, string> P in SavedResponse.Headers)
+				this.SetHeader(P.Key, P.Value);
+
+			foreach (Cookie Cookie in SavedResponse.Cookies)
+				this.SetCookie(Cookie);
+
+			if (SavedResponse.Content.Length > 0)
+				await this.Write(true, SavedResponse.Content);
+
+			await this.SendResponse();
+			await this.DisposeAsync();
 		}
 
 		private bool ContentAllowed => (this.statusCode < 100 || this.statusCode > 199) &&
@@ -1460,21 +1554,59 @@ namespace Waher.Networking.HTTP
 		/// <param name="Count">Number of bytes to write.</param>
 		public async Task Write(bool ConstantBuffer, byte[] Data, int Offset, int Count)
 		{
+			IdempotencyRecord Record = this.IdempotencyRecord;
+			bool Started = true;
 			DateTime TP;
 
 			if (this.transferEncoding is null)
 			{
-				if (!await this.StartSendResponse(true))
-					return;
+				try
+				{
+					Started = await this.StartSendResponse(true);
+				}
+				catch (Exception ex) when (this.HeaderSent && this.IsClientLost(ex))
+				{
+					this.clientLost = true;
+				}
 			}
 
-			await this.transferEncoding.EncodeAsync(ConstantBuffer, Data, Offset, Count, false);
+			if (!(Record is null) && !this.Interim)
+			{
+				Record.Write(Data, Offset, Count, this.contentLength);
 
-			// When the last Content-Length byte has been sent, the client has the complete response, and can send the next
-			// request on the connection, even if the resource has not finished processing (RFC 9112, §9.3.2).
+				if (Record.Size == this.contentLength)
+					this.CompleteRecord();		// The client can send the request again, as soon as it has received the last byte.
+			}
 
-			if (!(this.contentLengthEncoding is null) && this.contentLengthEncoding.BytesLeft == 0)
-				this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
+			if (!Started || this.clientLost)
+			{
+				// The resource continues to generate the response, as long as it is saved.
+
+				if (!(Record?.Saved ?? false))
+				{
+					if (this.clientLost)
+						throw new IOException("Client has disconnected.");
+
+					return;
+				}
+			}
+			else
+			{
+				try
+				{
+					await this.transferEncoding.EncodeAsync(ConstantBuffer, Data, Offset, Count, false);
+				}
+				catch (Exception ex) when (this.IsClientLost(ex))
+				{
+					this.clientLost = true;
+				}
+
+				// When the last Content-Length byte has been sent, the client has the complete response, and can send the next
+				// request on the connection, even if the resource has not finished processing (RFC 9112, §9.3.2).
+
+				if (!(this.contentLengthEncoding is null) && this.contentLengthEncoding.BytesLeft == 0)
+					this.httpRequest?.responded?.TrySetResult(!this.closeAfterResponse);
+			}
 
 			if (!(this.httpServer is null) && ((TP = DateTime.UtcNow) - this.lastPing).TotalSeconds >= 1)
 			{

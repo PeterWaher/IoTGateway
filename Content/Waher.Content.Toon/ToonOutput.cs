@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Waher.Script;
 using Waher.Script.Abstraction.Elements;
 
 namespace Waher.Content.Toon
@@ -423,9 +424,10 @@ namespace Waher.Content.Toon
 				string OriginalName = Name;
 				object OriginalValue = Value;
 				IToonEncoder OriginalEncoder = Encoder;
+				int MaxDepth = Math.Min(this.keyFoldingDepth, Expression.MaxNestingDepth);	// Objects can contain themselves.
 				int Depth = 1;
 
-				while (Depth < this.keyFoldingDepth &&
+				while (Depth < MaxDepth &&
 					Encoder.CanFold(Value, out string FoldedName, out object FoldedValue) &&
 					this.Encode(FoldedName, true) == FoldedName)
 				{
@@ -459,7 +461,7 @@ namespace Waher.Content.Toon
 					this.keyFolding = true;
 					return;
 				}
-				else if (Depth == this.keyFoldingDepth)
+				else if (Depth == MaxDepth)
 				{
 					this.keyFolding = false;
 

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Waher.Runtime.Inventory;
 using Waher.Script.Abstraction.Elements;
 
@@ -78,6 +79,10 @@ namespace Waher.Content.Toon
 		/// <returns>Encoder</returns>
 		public static IToonEncoder GetEncoder(object Value)
 		{
+			// Objects can contain other objects, to any depth, including themselves. Encoders call this method for each object.
+
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			Type T = Value?.GetType() ?? typeof(object);
 			IToonEncoder Encoder;
 

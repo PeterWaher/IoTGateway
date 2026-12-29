@@ -320,5 +320,43 @@ namespace Waher.Content.Test
 				Assert.ThrowsExactly<XmlNestingDepthException>(() => XSL.Validate(string.Empty, Load(Xml(Levels)), "a", string.Empty, Schema));
 			}
 		}
+
+		/// <summary>
+		/// Objects created by script can be nested to any depth, and contain themselves.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Test_17_JSON_Encode(bool Indent)
+		{
+			object Nested = 1;
+
+			for (int i = 0; i < Expression.MaxNestingDepth; i++)
+				Nested = new Dictionary<string, object>() { { "a", Nested } };
+
+			Assert.IsNotNull(JSON.Parse(JSON.Encode(Nested, Indent)));
+
+			for (int i = 0; i < Many; i++)
+				Nested = new object[] { Nested };
+
+			Dictionary<string, object> Object = new() { { "a", 1 } };
+			Object["b"] = Object;
+
+			Assert.ThrowsExactly<InsufficientExecutionStackException>(() => JSON.Encode(Nested, Indent));
+			Assert.ThrowsExactly<InsufficientExecutionStackException>(() => JSON.Encode(Object, Indent));
+		}
+
+		[TestMethod]
+		public void Test_18_JSON_Indentation()
+		{
+			foreach (int NrTabs in new int[] { 0, 1, 5000, 99, 100, 101, 2 })
+			{
+				StringBuilder sb = new();
+				JSON.Indent(sb, NrTabs);
+
+				Assert.AreEqual(new string('\t', NrTabs), sb.ToString());
+				Assert.AreEqual(new string('\t', NrTabs), JSON.IndentString(NrTabs));
+			}
+		}
 	}
 }

@@ -96,5 +96,24 @@ namespace Waher.Content.Toon.Test
 					"Test: " + JsonTestsFileName + ", " + Name);
 			}
 		}
+
+		/// <summary>
+		/// Objects created by script can contain themselves.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Test_02_ObjectContainingItself(bool KeyFolding)
+		{
+			Dictionary<string, object> Object = [];
+			Object["a"] = Object;
+
+			ToonOutput Output = new()
+			{
+				KeyFolding = KeyFolding
+			};
+
+			Assert.ThrowsExactly<InsufficientExecutionStackException>(() => TOON.Encode(Object, true, Output));
+		}
 	}
 }

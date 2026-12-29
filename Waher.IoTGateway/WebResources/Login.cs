@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Networking.HTTP;
@@ -114,38 +113,8 @@ namespace Waher.IoTGateway.WebResources
 			switch (Result.Type)
 			{
 				case LoginResultType.PermanentlyBlocked:
-					StringBuilder sb = new StringBuilder();
-
-					sb.Append("This endpoint (");
-					sb.Append(Request.RemoteEndPoint);
-					sb.Append(") has been blocked from the system.");
-
-					await LoginError(Response, sb.ToString());
-					return;
-
 				case LoginResultType.TemporarilyBlocked:
-					sb = new StringBuilder();
-					DateTime TP = Result.Next.Value;
-					DateTime Today = DateTime.Today;
-
-					sb.Append("Too many failed login attempts in a row registered. Try again after ");
-					sb.Append(TP.ToLongTimeString());
-
-					if (TP.Date != Today)
-					{
-						if (TP.Date == Today.AddDays(1))
-							sb.Append(" tomorrow");
-						else
-						{
-							sb.Append(", ");
-							sb.Append(TP.ToShortDateString());
-						}
-					}
-
-					sb.Append(". Remote Endpoint: ");
-					sb.Append(Request.RemoteEndPoint);
-
-					await LoginError(Response, sb.ToString());
+					await LoginError(Response, LoginAuditor.GetRefusalMessage(Request.RemoteEndPoint, Result.Next.Value));
 					return;
 
 				case LoginResultType.NoPassword:

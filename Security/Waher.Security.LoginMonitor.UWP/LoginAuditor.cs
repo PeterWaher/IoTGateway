@@ -576,6 +576,20 @@ namespace Waher.Security.LoginMonitor
 		/// <returns>Message. The time includes its time zone, since the user may be in another time zone than the server.</returns>
 		public static string GetRefusalMessage(string RemoteEndPoint, DateTime EarliestLogin)
 		{
+			return GetRefusalMessage(RemoteEndPoint, EarliestLogin, "login attempts");
+		}
+
+		/// <summary>
+		/// Gets a message explaining to the user why a request is refused, if the remote endpoint has to wait before it can try
+		/// again, or if it has been blocked.
+		/// </summary>
+		/// <param name="RemoteEndPoint">String-representation of remote endpoint.</param>
+		/// <param name="EarliestLogin">When the remote endpoint can login, as returned by
+		/// <see cref="GetEarliestLoginOpportunity(string, string)"/>.</param>
+		/// <param name="Attempts">What has failed, in plural, as shown to the user. Example: <c>login attempts</c>.</param>
+		/// <returns>Message. The time includes its time zone, since the user may be in another time zone than the server.</returns>
+		public static string GetRefusalMessage(string RemoteEndPoint, DateTime EarliestLogin, string Attempts)
+		{
 			StringBuilder sb = new StringBuilder();
 
 			if (EarliestLogin == DateTime.MaxValue)
@@ -586,37 +600,56 @@ namespace Waher.Security.LoginMonitor
 			}
 			else
 			{
-				if (EarliestLogin.Kind == DateTimeKind.Utc)
-					EarliestLogin = EarliestLogin.ToLocalTime();
-
-				DateTime Today = DateTime.Today;
-				TimeSpan Offset = TimeZoneInfo.Local.GetUtcOffset(EarliestLogin);
-
-				sb.Append("Too many failed login attempts in a row registered. Try again after ");
-				sb.Append(EarliestLogin.ToLongTimeString());
-
-				if (EarliestLogin.Date != Today)
-				{
-					if (EarliestLogin.Date == Today.AddDays(1))
-						sb.Append(" tomorrow");
-					else
-					{
-						sb.Append(", ");
-						sb.Append(EarliestLogin.ToShortDateString());
-					}
-				}
-
-				sb.Append(" (UTC");
-
-				if (Offset != TimeSpan.Zero)
-				{
-					sb.Append(Offset < TimeSpan.Zero ? '-' : '+');
-					sb.Append(Offset.ToString("hh\\:mm"));
-				}
-
-				sb.Append("). Remote Endpoint: ");
+				sb.Append("Too many failed ");
+				sb.Append(Attempts);
+				sb.Append(" in a row registered. Try again after ");
+				sb.Append(GetEarliestLoginText(EarliestLogin));
+				sb.Append(". Remote Endpoint: ");
 				sb.Append(RemoteEndPoint);
 			}
+
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Gets a text telling the user when a remote endpoint can login. Examples: <c>18:46:03 (UTC-03:00)</c> and
+		/// <c>18:46:03 tomorrow (UTC-03:00)</c>.
+		/// </summary>
+		/// <param name="EarliestLogin">When the remote endpoint can login, as returned by
+		/// <see cref="GetEarliestLoginOpportunity(string, string)"/>.</param>
+		/// <returns>Local time on the server, and the day, if not today. The time zone is included, since the user may be in another
+		/// time zone than the server.</returns>
+		public static string GetEarliestLoginText(DateTime EarliestLogin)
+		{
+			if (EarliestLogin.Kind == DateTimeKind.Utc)
+				EarliestLogin = EarliestLogin.ToLocalTime();
+
+			StringBuilder sb = new StringBuilder();
+			DateTime Today = DateTime.Today;
+			TimeSpan Offset = TimeZoneInfo.Local.GetUtcOffset(EarliestLogin);
+
+			sb.Append(EarliestLogin.ToLongTimeString());
+
+			if (EarliestLogin.Date != Today)
+			{
+				if (EarliestLogin.Date == Today.AddDays(1))
+					sb.Append(" tomorrow");
+				else
+				{
+					sb.Append(", ");
+					sb.Append(EarliestLogin.ToShortDateString());
+				}
+			}
+
+			sb.Append(" (UTC");
+
+			if (Offset != TimeSpan.Zero)
+			{
+				sb.Append(Offset < TimeSpan.Zero ? '-' : '+');
+				sb.Append(Offset.ToString("hh\\:mm"));
+			}
+
+			sb.Append(')');
 
 			return sb.ToString();
 		}

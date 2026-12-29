@@ -604,7 +604,7 @@ namespace Waher.Networking.HTTP.OAuth
 				case LoginResultType.TemporarilyBlocked:
 					await BadRequest(Response, InvalidCode,
 						"Temporarily blocked. Try again after: " +
-						LoginResult.Next?.ToString());
+						LoginAuditor.GetEarliestLoginText(LoginResult.Next!.Value));
 					return null;
 
 				case LoginResultType.PermanentlyBlocked:

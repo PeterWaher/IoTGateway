@@ -755,7 +755,7 @@ namespace Waher.Networking.HTTP.OAuth
 					await Response.Return(await this.GenerateLoginForm(Response, ClientId, UserName,
 						RedirectUri, State, Scope, CodeChallenge, CodeChallengeMethod,
 						"You are temporarily blocked. Try again after: " +
-						LoginResult.Next?.ToString(), RedirectUri));
+						LoginAuditor.GetEarliestLoginText(LoginResult.Next!.Value), RedirectUri));
 					return;
 
 				case LoginResultType.PermanentlyBlocked:

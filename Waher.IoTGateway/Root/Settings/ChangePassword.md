@@ -82,7 +82,7 @@ if exists(Posted) then
 		if Result.Type=WSU.LoginResultType.PermanentlyBlocked then
 			]]<div class='error'>You've been permanently blocked. Operation blocked.</div>[[
 		else if Result.Type=WSU.LoginResultType.TemporarilyBlocked then
-			]]<div class='error'>Too many failed login attempts in a row registered. Try again after ((Result.Next)).</div>[[
+			]]<div class='error'>Too many failed login attempts in a row registered. Try again after ((Waher.Security.LoginMonitor.LoginAuditor.GetEarliestLoginText(Result.Next) )).</div>[[
 		else if Result.Type=WSU.LoginResultType.InvalidCredentials then
 			]]<div class='error'>Invalid current password.</div>[[
 		else if Result.Type=WSU.LoginResultType.NoPassword then

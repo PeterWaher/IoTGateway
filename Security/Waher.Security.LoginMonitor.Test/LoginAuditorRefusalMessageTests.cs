@@ -89,6 +89,25 @@ namespace Waher.Security.LoginMonitor.Test
 			await Auditor.UnblockAndReset(remoteEndpoint, protocol);
 		}
 
+		/// <summary>
+		/// Other requests than logins can also be refused, if too many of them have failed.
+		/// </summary>
+		[TestMethod]
+		[DataRow(0)]
+		[DataRow(1)]
+		[DataRow(2)]
+		public void Test_07_OtherAttempts(int Days)
+		{
+			DateTime TP = DateTime.Today.AddDays(Days).AddHours(12);
+
+			Assert.AreEqual("Too many failed identity applications in a row registered. Try again after " +
+				LoginAuditor.GetEarliestLoginText(TP) + ". Remote Endpoint: " + remoteEndpoint,
+				LoginAuditor.GetRefusalMessage(remoteEndpoint, TP, "identity applications"));
+
+			Assert.AreEqual(LoginAuditor.GetRefusalMessage(remoteEndpoint, DateTime.MaxValue),
+				LoginAuditor.GetRefusalMessage(remoteEndpoint, DateTime.MaxValue, "identity applications"));
+		}
+
 		private static void AssertMessage(DateTime EarliestLogin, string ExpectedTime)
 		{
 			string Offset = EarliestLogin.ToString("zzz");
@@ -96,8 +115,11 @@ namespace Waher.Security.LoginMonitor.Test
 			if (Offset == "+00:00")
 				Offset = string.Empty;
 
-			Assert.AreEqual("Too many failed login attempts in a row registered. Try again after " + ExpectedTime + " (UTC" + Offset +
-				"). Remote Endpoint: " + remoteEndpoint, LoginAuditor.GetRefusalMessage(remoteEndpoint, EarliestLogin));
+			ExpectedTime += " (UTC" + Offset + ")";
+
+			Assert.AreEqual(ExpectedTime, LoginAuditor.GetEarliestLoginText(EarliestLogin));
+			Assert.AreEqual("Too many failed login attempts in a row registered. Try again after " + ExpectedTime +
+				". Remote Endpoint: " + remoteEndpoint, LoginAuditor.GetRefusalMessage(remoteEndpoint, EarliestLogin));
 		}
 	}
 }

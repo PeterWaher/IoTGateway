@@ -27,6 +27,7 @@ namespace Waher.Runtime.Console.Worker
 		public override Task Execute(CancellationToken Cancel)
 		{
 			System.Console.Error.WriteLine(this.value);
+			ConsoleWorker.Written();
 			return Task.CompletedTask;
 		}
 	}

@@ -8,7 +8,8 @@ namespace Waher.Runtime.Queue
 	/// </summary>
 	public abstract class WorkItem : IWorkItem
 	{
-		private readonly TaskCompletionSource<bool> processed = new TaskCompletionSource<bool>();
+		// Those who wait must continue on threads of their own. Otherwise, they hold up the processor of the item.
+		private readonly TaskCompletionSource<bool> processed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		/// <summary>
 		/// Executes the operation.

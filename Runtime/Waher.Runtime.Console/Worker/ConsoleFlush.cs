@@ -29,12 +29,17 @@ namespace Waher.Runtime.Console.Worker
 		/// <param name="Cancel">Cancellation token.</param>
 		public override async Task Execute(CancellationToken Cancel)
 		{
-			await System.Console.Out.FlushAsync();
+			try
+			{
+				await System.Console.Out.FlushAsync();
+			}
+			finally		// The caller must not wait forever, if the console fails.
+			{
+				if (this.terminate)
+					_ = Task.Run(async () => await ConsoleWorker.Terminate());
 
-			if (this.terminate)
-				_ = Task.Run(async () => await ConsoleWorker.Terminate());
-
-			this.result.TrySetResult(true);
+				this.result.TrySetResult(true);
+			}
 		}
 	}
 }

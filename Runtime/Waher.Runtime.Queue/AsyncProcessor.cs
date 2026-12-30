@@ -23,7 +23,6 @@ namespace Waher.Runtime.Queue
 		private int nrProcessorsRunning;
 		private bool terminating = false;
 		private bool terminated = false;
-		private bool idle = true;
 
 		/// <summary>
 		/// Processes work tasks, in an asynchronous manner.
@@ -87,8 +86,8 @@ namespace Waher.Runtime.Queue
 			{
 				for (int i = 0; i < this.nrProcessors; i++)
 				{
-					this.cancelWaitSources[i]?.Cancel();
-					this.cancelWorkSources[i]?.Cancel();
+					Cancel(this.cancelWaitSources[i]);
+					Cancel(this.cancelWorkSources[i]);
 				}
 
 				await Task.WhenAll(this.processors);
@@ -134,7 +133,7 @@ namespace Waher.Runtime.Queue
 				Thread.MemoryBarrier();     // Pairs with the registration of wait sources in PerformWork.
 
 				for (int i = 0; i < this.nrProcessors; i++)
-					this.cancelWaitSources[i]?.Cancel();
+					Cancel(this.cancelWaitSources[i]);
 
 				if (!this.terminated && Timeout > 0)
 				{
@@ -143,7 +142,7 @@ namespace Waher.Runtime.Queue
 						_ = Task.Delay(Timeout).ContinueWith((_) =>
 						{
 							for (int i = 0; i < this.nrProcessors; i++)
-								this.cancelWorkSources[i]?.Cancel();
+								Cancel(this.cancelWorkSources[i]);
 						});
 					}
 
@@ -160,6 +159,22 @@ namespace Waher.Runtime.Queue
 		}
 
 		/// <summary>
+		/// Cancels an operation, if it has not already ended.
+		/// </summary>
+		/// <param name="Source">Cancellation source of the operation, or null if there is no operation.</param>
+		private static void Cancel(CancellationTokenSource Source)
+		{
+			try
+			{
+				Source?.Cancel();
+			}
+			catch (ObjectDisposedException)
+			{
+				// The operation ended in the meantime.
+			}
+		}
+
+		/// <summary>
 		/// Queues a work item for processing. No information is returned wether the item
 		/// was forwarded or discarded.
 		/// </summary>
@@ -167,10 +182,7 @@ namespace Waher.Runtime.Queue
 		public void Queue(T Work)
 		{
 			if (!this.terminating)
-			{
-				this.idle = false;
 				this.queue?.Queue(Work);
-			}
 		}
 
 		/// <summary>
@@ -181,10 +193,7 @@ namespace Waher.Runtime.Queue
 		public Task<bool> Forward(T Work)
 		{
 			if (!this.terminating)
-			{
-				this.idle = false;
 				return this.queue?.Forward(Work) ?? Task.FromResult(false);
-			}
 			else
 				return Task.FromResult(false);
 		}
@@ -210,9 +219,9 @@ namespace Waher.Runtime.Queue
 		public int QueueSize => this.queue?.CountItems ?? 0;
 
 		/// <summary>
-		/// If processor is idle
+		/// If processor is idle, i.e. if it only waits for new items, or has ended.
 		/// </summary>
-		public bool Idle => this.idle;
+		public bool Idle => this.queue?.CountSubscribers == this.nrProcessors || this.nrProcessorsRunning == 0;
 
 		/// <summary>
 		/// Performs console operations.
@@ -247,15 +256,24 @@ namespace Waher.Runtime.Queue
 								if (Task is null)
 									break;
 
-								if (!Task.IsCompleted && this.queue.CountSubscribers == this.nrProcessors)
-								{
-									this.idle = true;
-									await this.OnIdle.Raise(this, e);
-								}
+								Thread.MemoryBarrier();     // Pairs with the registration of event handlers in WaitUntilIdle.
+
+								// Handlers are read before the state is checked. Those who begin to wait after the check may have queued new
+								// items, and must not be told that the processor is idle.
+
+								EventHandlerAsync<ProcessorEventArgs> h = this.OnIdle;
+
+								if (!Task.IsCompleted && this.queue?.CountSubscribers == this.nrProcessors)
+									await h.Raise(this, e);
 
 								Item = await Task;
 								if (Item is null)
-									break;
+								{
+									if (this.terminating)
+										continue;   // Items may have been queued in the meantime.
+									else
+										break;
+								}
 							}
 							finally
 							{
@@ -263,8 +281,6 @@ namespace Waher.Runtime.Queue
 							}
 						}
 					}
-
-					this.idle = false;
 
 					using (CancellationTokenSource Cancel = new CancellationTokenSource())
 					{
@@ -278,7 +294,7 @@ namespace Waher.Runtime.Queue
 						catch (Exception ex)
 						{
 							Item.Processed(false);
-							Log.Exception(ex);
+							this.LogException(Item, ex);
 						}
 						finally
 						{
@@ -293,8 +309,23 @@ namespace Waher.Runtime.Queue
 				Log.Exception(ex);
 			}
 
-			if (--this.nrProcessorsRunning == 0)
+			if (Interlocked.Decrement(ref this.nrProcessorsRunning) == 0)
+			{
 				this.terminated = true;
+				this.queue?.Dispose();  // Reports items that arrived too late as discarded. Otherwise, their senders could wait forever.
+
+				await this.OnIdle.Raise(this, new ProcessorEventArgs(ProcessorIndex));
+			}
+		}
+
+		/// <summary>
+		/// Logs an exception that occurred while a work item was being processed.
+		/// </summary>
+		/// <param name="Item">Work item.</param>
+		/// <param name="Exception">Exception that occurred.</param>
+		protected virtual void LogException(T Item, Exception Exception)
+		{
+			Log.Exception(Exception);
 		}
 
 		/// <summary>
@@ -320,7 +351,7 @@ namespace Waher.Runtime.Queue
 			this.OnIdle += OnIdle;
 			try
 			{
-				if (this.idle)
+				if (this.Idle)
 					return;
 
 				await Idle.Task;

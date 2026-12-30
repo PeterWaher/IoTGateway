@@ -31,7 +31,7 @@ namespace Waher.Runtime.Console
 		/// are available or the reader does not support seeking.</returns>
 		public static async Task<int> PeekAsync()
 		{
-			TaskCompletionSource<int> Result = new TaskCompletionSource<int>();
+			TaskCompletionSource<int> Result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInPeekCharacter(Result)))
 				return await Result.Task;
 			else
@@ -55,7 +55,7 @@ namespace Waher.Runtime.Console
 		/// The default implementation returns -1.</returns>
 		public static async Task<int> ReadAsync()
 		{
-			TaskCompletionSource<int> Result = new TaskCompletionSource<int>();
+			TaskCompletionSource<int> Result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInReadCharacter(Result)))
 				return await Result.Task;
 			else
@@ -102,7 +102,7 @@ namespace Waher.Runtime.Console
 		{
 			CheckArguments(buffer, index, count);
 
-			TaskCompletionSource<int> Result = new TaskCompletionSource<int>();
+			TaskCompletionSource<int> Result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInRead(buffer, index, count, Result)))
 				return await Result.Task;
 			else
@@ -165,7 +165,7 @@ namespace Waher.Runtime.Console
 		{
 			CheckArguments(buffer, index, count);
 
-			TaskCompletionSource<int> Result = new TaskCompletionSource<int>();
+			TaskCompletionSource<int> Result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInReadBlock(buffer, index, count, Result)))
 				return await Result.Task;
 			else
@@ -189,7 +189,7 @@ namespace Waher.Runtime.Console
 		/// characters have been read.</returns>
 		public static async Task<string> ReadLineAsync()
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInReadLine(Result)))
 				return await Result.Task;
 			else
@@ -216,7 +216,7 @@ namespace Waher.Runtime.Console
 		/// the end of the text reader.</returns>
 		public static async Task<string> ReadToEndAsync()
 		{
-			TaskCompletionSource<string> Result = new TaskCompletionSource<string>();
+			TaskCompletionSource<string> Result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInReadToEnd(Result)))
 				return await Result.Task;
 			else
@@ -256,7 +256,7 @@ namespace Waher.Runtime.Console
 		/// <returns>Key information</returns>
 		public static async Task<ConsoleKeyInfo> ReadKeyAsync(bool intercept)
 		{
-			TaskCompletionSource<ConsoleKeyInfo> Result = new TaskCompletionSource<ConsoleKeyInfo>();
+			TaskCompletionSource<ConsoleKeyInfo> Result = new TaskCompletionSource<ConsoleKeyInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
 			if (await ConsoleWorker.Forward(new ConsoleInReadKey(intercept, Result)))
 				return await Result.Task;
 			else

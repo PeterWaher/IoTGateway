@@ -642,7 +642,7 @@ namespace Waher.Runtime.Console
 		{
 			if (!ConsoleWorker.Terminating)
 			{
-				TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>();
+				TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 				if (await ConsoleWorker.Forward(new ConsoleFlush(Terminate, Result)))
 					await Result.Task;
 			}

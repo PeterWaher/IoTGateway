@@ -2,7 +2,6 @@
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Waher.Events;
 using Waher.Runtime.Queue;
 
 namespace Waher.Runtime.Console.Worker
@@ -52,10 +51,12 @@ namespace Waher.Runtime.Console.Worker
 
 				System.Console.ForegroundColor = FgBak;
 				System.Console.BackgroundColor = BgBak;
+
+				ConsoleWorker.Written();
 			}
 			catch (Exception ex)
 			{
-				Log.Exception(ex);
+				ConsoleWorker.LogFailure(ex);
 			}
 		}
 

@@ -16,7 +16,7 @@ namespace Waher.Runtime.Queue
 	{
 		private readonly LinkedList<Item> queue = new LinkedList<Item>();
 		private readonly LinkedList<TaskCompletionSource<T>> subscribers = new LinkedList<TaskCompletionSource<T>>();
-		private readonly TaskCompletionSource<bool> terminatedTask = new TaskCompletionSource<bool>();
+		private readonly TaskCompletionSource<bool> terminatedTask = NewWaiter<bool>();
 		private readonly object synchObj = new object();
 		private volatile int countItems = 0;
 		private volatile int countSubscribers = 0;
@@ -31,6 +31,15 @@ namespace Waher.Runtime.Queue
 		/// </summary>
 		public AsyncQueue()
 		{
+		}
+
+		/// <summary>
+		/// Those who wait must continue on threads of their own. Otherwise, they continue on the thread that wakes them, while it has
+		/// the queue locked, and nobody else can use the queue until they are done.
+		/// </summary>
+		private static TaskCompletionSource<TResult> NewWaiter<TResult>()
+		{
+			return new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 		}
 
 		private class Item
@@ -224,7 +233,7 @@ namespace Waher.Runtime.Queue
 						h = this.OnNotWaiting;
 					}
 
-					Task.Run(() => Waiter.TrySetResult(Item));  // Ensures waiting logic not interrupting current logic.
+					Waiter.TrySetResult(Item);
 				}
 			}
 
@@ -279,7 +288,7 @@ namespace Waher.Runtime.Queue
 
 				if (this.subscribers.First is null)
 				{
-					TaskCompletionSource<bool> Forwarded = new TaskCompletionSource<bool>();
+					TaskCompletionSource<bool> Forwarded = NewWaiter<bool>();
 
 					Item Record = new Item(Item, Forwarded);
 
@@ -390,11 +399,11 @@ namespace Waher.Runtime.Queue
 					if (this.disposed)
 						return Task.FromResult<T>(null);
 
-					TaskCompletionSource<T> Item = new TaskCompletionSource<T>();
+					TaskCompletionSource<T> Item = NewWaiter<T>();
 
 					if (Cancel.CanBeCanceled)
 					{
-						Cancel.Register(() => Item.TrySetResult(null));
+						Cancel.Register(() => this.EndWait(Item));
 						if (Cancel.IsCancellationRequested)
 							return Task.FromResult<T>(null);
 					}
@@ -410,31 +419,7 @@ namespace Waher.Runtime.Queue
 					Result = Item.Task;
 
 					if (Timeout.HasValue)
-					{
-						Task.Delay(Timeout.Value).ContinueWith((_) =>
-						{
-							EventHandler h2 = null;
-
-							lock (this.synchObj)
-							{
-								if (!this.disposed && this.subscribers.Remove(Item))
-								{
-									this.countSubscribers--;
-									if (this.countSubscribers <= 0)
-									{
-										this.waiting = false;
-										h2 = this.OnNotWaiting;
-									}
-
-									Item.TrySetResult(null);
-								}
-							}
-
-							h2?.Raise(this, EventArgs.Empty);
-
-							return Task.CompletedTask;
-						});
-					}
+						Task.Delay(Timeout.Value).ContinueWith((_) => this.EndWait(Item));
 				}
 				else
 				{
@@ -462,6 +447,33 @@ namespace Waher.Runtime.Queue
 			h?.Raise(this, EventArgs.Empty);
 
 			return Result;
+		}
+
+		/// <summary>
+		/// Ends a wait that has been cancelled, or has timed out, if it has not received an item. The subscriber must be removed, or the
+		/// next item would be given to it, and get lost.
+		/// </summary>
+		/// <param name="Subscriber">Subscriber that waits.</param>
+		private void EndWait(TaskCompletionSource<T> Subscriber)
+		{
+			EventHandler h = null;
+
+			lock (this.synchObj)
+			{
+				if (!this.subscribers.Remove(Subscriber))
+					return;
+
+				this.countSubscribers--;
+				if (this.countSubscribers <= 0)
+				{
+					this.waiting = false;
+					h = this.OnNotWaiting;
+				}
+
+				Subscriber.TrySetResult(null);
+			}
+
+			h?.Raise(this, EventArgs.Empty);
 		}
 
 		/// <summary>
@@ -518,13 +530,11 @@ namespace Waher.Runtime.Queue
 						if (this.terminated && this.queue.First is null)
 						{
 							this.disposed = true;
-							Result = false;
+							this.terminatedTask.TrySetResult(true);
 						}
-						else
-							Result = true;
 					}
-					else
-						Result = true;
+
+					Result = true;
 				}
 			}
 

@@ -290,6 +290,7 @@ namespace Waher.Networking.XMPP
 		private bool hasRoster = false;
 		private bool presenceSent = false;
 		private bool requestRosterOnStartup = true;
+		private bool requestRosterOnReconnect = false;
 		private bool allowedToRegister = false;
 		private bool allowCramMD5 = true;
 		private bool allowDigestMD5 = true;
@@ -311,6 +312,7 @@ namespace Waher.Networking.XMPP
 		private bool performingQuickLogin = false;
 		private bool disposed = false;
 		private bool loggedIn = false;
+		private bool hasBeenConnected = false;
 
 #if WINDOWS_UWP
 		/// <summary>
@@ -532,6 +534,7 @@ namespace Waher.Networking.XMPP
 			this.allowScramSHA256 = Credentials.AllowScramSHA256;
 			this.allowEncryption = Credentials.AllowEncryption;
 			this.requestRosterOnStartup = Credentials.RequestRosterOnStartup;
+			this.requestRosterOnReconnect = Credentials.RequestRosterOnReconnect;
 			this.trustServer = Credentials.TrustServer;
 
 			if (Credentials.AllowRegistration)
@@ -1639,8 +1642,8 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Reconnects a client after an error or if it's offline. Reconnecting, instead of creating a completely new connection,
-		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster. If the client is
-		/// connected, or connecting, that connection is closed first.
+		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster, unless
+		/// <see cref="RequestRosterOnReconnect"/> is true. If the client is connected, or connecting, that connection is closed first.
 		/// </summary>
 		public async Task Reconnect()
 		{
@@ -1661,7 +1664,8 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Reconnects a client after an error or if it's offline. Reconnecting, instead of creating a completely new connection,
-		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster.
+		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster, unless
+		/// <see cref="RequestRosterOnReconnect"/> is true.
 		/// </summary>
 		/// <param name="UserName">New user name.</param>
 		/// <param name="Password">New password.</param>
@@ -1681,7 +1685,8 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Reconnects a client after an error or if it's offline. Reconnecting, instead of creating a completely new connection,
-		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster.
+		/// saves time. It binds to the same resource provided earlier, and avoids fetching the roster, unless
+		/// <see cref="RequestRosterOnReconnect"/> is true.
 		/// </summary>
 		/// <param name="UserName">New user name.</param>
 		/// <param name="PasswordHash">New password hash.</param>
@@ -5003,6 +5008,27 @@ namespace Waher.Networking.XMPP
 			set => this.requestRosterOnStartup = value;
 		}
 
+		/// <summary>
+		/// If the roster should be fetched again after each reconnection. Default is false.
+		/// 
+		/// By default, it is assumed that only the client application itself manages the roster, and that there is one client application per
+		/// account. The roster known to the client is then still valid after a reconnection, and does not have to be fetched again.
+		/// 
+		/// XMPP allows multiple applications to log in using the same account. In such cases, the property should be set to true, as the other
+		/// applications can change the roster while the client is disconnected. Differences found when the roster is fetched again are reported
+		/// using <see cref="OnRosterItemAdded"/>, <see cref="OnRosterItemUpdated"/> and <see cref="OnRosterItemRemoved"/>.
+		/// 
+		/// Setting the property to true is an application-specific decision, as only the application knows how its account is used. The
+		/// application should also consider that contacts can change the roster while the client is disconnected, for instance by accepting a
+		/// subscription, and that servers only have to inform a client about changes to the roster, including its own, if the client has
+		/// requested the roster on the current connection (RFC 6121, section 2.2).
+		/// </summary>
+		public bool RequestRosterOnReconnect
+		{
+			get => this.requestRosterOnReconnect;
+			set => this.requestRosterOnReconnect = value;
+		}
+
 		private async Task AdvanceUntilConnected(XmppConnection Connection)
 		{
 			// The connection can have been closed, or replaced by a new one, during the login.
@@ -5017,7 +5043,7 @@ namespace Waher.Networking.XMPP
 				await this.SetState(XmppState.RequestingSession);
 				await this.SendIqSet(string.Empty, "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>", this.SessionResult, Connection);
 			}
-			else if (!this.hasRoster && this.requestRosterOnStartup)
+			else if (this.ShouldFetchRoster(Connection))
 			{
 				await this.SetState(XmppState.FetchingRoster);
 				await this.SendIqGet(string.Empty, "<query xmlns='" + NamespaceRoster + "'/>", this.RosterResult, Connection);
@@ -5050,6 +5076,7 @@ namespace Waher.Networking.XMPP
 				await this.SetState(XmppState.Connected);
 				this.supportsPing = true;
 				this.loggedIn = true;
+				this.hasBeenConnected = true;
 
 				this.secondTimer?.Dispose();
 				this.secondTimer = null;
@@ -5064,14 +5091,29 @@ namespace Waher.Networking.XMPP
 		/// </summary>
 		public event EventHandlerAsync OnConnectionPresence = null;
 
+		/// <summary>
+		/// Checks if the roster should be fetched on a connection, before the client sets its presence.
+		/// </summary>
+		/// <param name="Connection">Connection on which the client is logging in.</param>
+		/// <returns>If the roster should be fetched.</returns>
+		private bool ShouldFetchRoster(XmppConnection Connection)
+		{
+			if (Connection.RosterFetched)
+				return false;
+			else if (this.hasRoster)
+				return this.requestRosterOnReconnect;
+			else
+				return this.requestRosterOnStartup || (this.requestRosterOnReconnect && this.hasBeenConnected);
+		}
+
 		private async Task RosterResult(object Sender, IqResultEventArgs e)
 		{
 			XmppConnection Connection = (XmppConnection)e.State;
-			RosterItem Item;
 
 			if (!this.IsCurrent(Connection))
 				return;
 
+			Connection.RosterFetched = true;
 			this.hasRoster = true;
 
 			if (e.Ok)
@@ -5079,32 +5121,66 @@ namespace Waher.Networking.XMPP
 				foreach (XmlNode N in e.Response.ChildNodes)
 				{
 					if (N.LocalName == "query" && N.NamespaceURI == NamespaceRoster)
-					{
-						lock (this.synchObject)
-						{
-							Dictionary<string, RosterItem> OldRoster = new Dictionary<string, RosterItem>();
-
-							foreach (KeyValuePair<string, RosterItem> P in this.roster)
-								OldRoster[P.Key] = P.Value;
-
-							this.roster.Clear();
-
-							foreach (XmlNode N2 in N.ChildNodes)
-							{
-								if (N2.LocalName == "item")
-								{
-									Item = new RosterItem((XmlElement)N2, OldRoster);
-									this.roster[Item.BareJid] = Item;
-								}
-							}
-						}
-					}
+						await this.RosterReceived(Connection, (XmlElement)N);
 				}
 			}
 			else
 				await this.Error(this, e.StanzaError ?? new XmppException("Unable to fetch roster.", e.Response));
 
 			await this.AdvanceUntilConnected(Connection);
+		}
+
+		/// <summary>
+		/// Updates the roster in the client with the roster received from the server. Events are raised for the differences, except the
+		/// first time the client logs in. The application then reads the roster when the client is connected.
+		/// </summary>
+		/// <param name="Connection">Connection on which the roster was fetched.</param>
+		/// <param name="Query">Roster received from the server.</param>
+		private async Task RosterReceived(XmppConnection Connection, XmlElement Query)
+		{
+			List<KeyValuePair<RosterChange, RosterItem>> Changes = new List<KeyValuePair<RosterChange, RosterItem>>();
+
+			lock (this.synchObject)
+			{
+				Dictionary<string, RosterItem> Removed = new Dictionary<string, RosterItem>(this.roster, this.roster.Comparer);
+				List<RosterItem> Items = new List<RosterItem>();
+
+				foreach (XmlNode N in Query.ChildNodes)
+				{
+					if (N.LocalName == "item")
+					{
+						RosterItem Item = new RosterItem((XmlElement)N, this.roster);
+
+						Items.Add(Item);
+						Removed.Remove(Item.BareJid);
+					}
+				}
+
+				foreach (RosterItem Item in Removed.Values)
+				{
+					Items.Add(new RosterItem(Item.BareJid, Item.Name, Item.Groups)
+					{
+						State = SubscriptionState.Remove
+					});
+				}
+
+				foreach (RosterItem Item in Items)
+				{
+					if (Connection.PushedRosterItems.Contains(Item.BareJid))
+						continue;
+
+					RosterChange Change = this.SetRosterItemLocked(Item);
+
+					if (Change != RosterChange.None)
+						Changes.Add(new KeyValuePair<RosterChange, RosterItem>(Change, Item));
+				}
+			}
+
+			if (this.hasBeenConnected)
+			{
+				foreach (KeyValuePair<RosterChange, RosterItem> P in Changes)
+					await this.RaiseRosterEvent(P.Key, P.Value);
+			}
 		}
 
 		/// <summary>
@@ -5938,44 +6014,78 @@ namespace Waher.Networking.XMPP
 			if (Item is null)
 				throw new BadRequestException(string.Empty, e.Query);
 
-			EventHandlerAsync<RosterItem> h;
+			RosterChange Change;
 
 			await this.SendIqResult(e.Id, e.From, string.Empty);
 
 			lock (this.synchObject)
 			{
-				if (Item.State == SubscriptionState.Remove)
-				{
-					this.roster.Remove(Item.BareJid);
-					this.Information("OnRosterItemRemoved()");
-					h = this.OnRosterItemRemoved;
-				}
-				else
-				{
-					if (this.roster.TryGetValue(Item.BareJid, out RosterItem Prev))
-					{
-						if (Item.Equals(Prev) && !Prev.ChangedByClient)
-						{
-							h = null;
-							this.Information("Roster item identical to previous.");
-						}
-						else
-						{
-							this.roster[Item.BareJid] = Item;
-							this.Information("OnRosterItemUpdated()");
-							h = this.OnRosterItemUpdated;
-						}
-					}
-					else
-					{
-						this.Information("OnRosterItemAdded()");
-						h = this.OnRosterItemAdded;
-						this.roster[Item.BareJid] = Item;
-					}
-				}
+				Change = this.SetRosterItemLocked(Item);
+
+				if (this.state == XmppState.FetchingRoster)
+					this.connection.PushedRosterItems.Add(Item.BareJid);
 			}
 
-			await h.Raise(this, Item);
+			await this.RaiseRosterEvent(Change, Item);
+		}
+
+		private enum RosterChange
+		{
+			None,
+			Added,
+			Updated,
+			Removed
+		}
+
+		/// <summary>
+		/// Updates the roster in the client with an item received from the server.
+		/// </summary>
+		/// <param name="Item">Roster item received from the server.</param>
+		/// <returns>How the roster in the client was changed.</returns>
+		private RosterChange SetRosterItemLocked(RosterItem Item)
+		{
+			if (Item.State == SubscriptionState.Remove)
+			{
+				this.roster.Remove(Item.BareJid);
+				return RosterChange.Removed;
+			}
+			else if (!this.roster.TryGetValue(Item.BareJid, out RosterItem Prev))
+			{
+				this.roster[Item.BareJid] = Item;
+				return RosterChange.Added;
+			}
+			else if (Item.Equals(Prev) && !Prev.ChangedByClient)
+				return RosterChange.None;
+			else
+			{
+				this.roster[Item.BareJid] = Item;
+				return RosterChange.Updated;
+			}
+		}
+
+		private async Task RaiseRosterEvent(RosterChange Change, RosterItem Item)
+		{
+			switch (Change)
+			{
+				case RosterChange.Added:
+					this.Information("OnRosterItemAdded()");
+					await this.OnRosterItemAdded.Raise(this, Item);
+					break;
+
+				case RosterChange.Updated:
+					this.Information("OnRosterItemUpdated()");
+					await this.OnRosterItemUpdated.Raise(this, Item);
+					break;
+
+				case RosterChange.Removed:
+					this.Information("OnRosterItemRemoved()");
+					await this.OnRosterItemRemoved.Raise(this, Item);
+					break;
+
+				default:
+					this.Information("Roster item identical to previous.");
+					break;
+			}
 		}
 
 		/// <summary>

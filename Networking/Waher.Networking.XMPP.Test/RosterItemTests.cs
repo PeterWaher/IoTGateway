@@ -86,6 +86,7 @@ namespace Waher.Networking.XMPP.Test
 			this.subscription = "both";
 
 			await this.Inform("<item jid='" + Contact + "' name='Contact' subscription='both'/>");
+			await this.AssertEvents("Added " + Contact);
 			await this.transport.Receive("<presence from='" + Contact + "/a'/>");
 
 			Assert.IsTrue(await this.Add());
@@ -235,6 +236,7 @@ namespace Waher.Networking.XMPP.Test
 			if (Exists)
 			{
 				await this.Inform(ItemXml("Contact", "Contacts"));
+				await this.AssertEvents("Added " + Contact);
 				await this.client.UpdateRosterItem(Contact, "Friend", null);
 				await this.AssertEvents("Added " + Contact, "Updated " + Contact);
 			}

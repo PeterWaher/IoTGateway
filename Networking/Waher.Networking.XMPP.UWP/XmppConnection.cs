@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -16,6 +17,7 @@ namespace Waher.Networking.XMPP
 	{
 		private readonly TextTcpClient client;
 		private readonly StringBuilder fragment = new StringBuilder();
+		private readonly HashSet<string> pushedRosterItems = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
 		private readonly object synchObject = new object();
 		private readonly int nr;
 		private ITextTransportLayer transport = null;
@@ -25,6 +27,7 @@ namespace Waher.Networking.XMPP
 		private bool processing = false;
 		private bool sessionCreated = false;
 		private bool negotiated = false;
+		private bool rosterFetched = false;
 
 		/// <summary>
 		/// Contains the state of one connection to a broker, whose number is not used.
@@ -116,6 +119,22 @@ namespace Waher.Networking.XMPP
 			get => this.negotiated;
 			set => this.negotiated = value;
 		}
+
+		/// <summary>
+		/// If the server has responded to a request for the roster on the connection. The roster is fetched at most once per connection.
+		/// </summary>
+		public bool RosterFetched
+		{
+			get => this.rosterFetched;
+			set => this.rosterFetched = value;
+		}
+
+		/// <summary>
+		/// Bare JIDs of contacts the server has informed the client about, while the client was fetching the roster on the connection. The
+		/// roster can be older than that information, even if it is processed later. The corresponding items in the roster are therefore
+		/// ignored.
+		/// </summary>
+		public HashSet<string> PushedRosterItems => this.pushedRosterItems;
 
 		/// <summary>
 		/// Closes the connection. If the XMPP client was created using a transport layer that was already connected, that

@@ -43,6 +43,7 @@ namespace Waher.Networking.XMPP
 		private bool allowEncryption = true;
 		private bool allowRegistration = false;
 		private bool requestRosterOnStartup = true;
+		private bool requestRosterOnReconnect = false;
 		private int port = DefaultPort;
 
 		/// <summary>
@@ -204,6 +205,22 @@ namespace Waher.Networking.XMPP
 		{
 			get => this.requestRosterOnStartup;
 			set => this.requestRosterOnStartup = value;
+		}
+
+		/// <summary>
+		/// If the roster should be requested again after each reconnection. Default is false.
+		/// 
+		/// By default, it is assumed that only the client application itself manages the roster, and that there is one client application per
+		/// account. XMPP allows multiple applications to log in using the same account. In such cases, the property should be set to true, as
+		/// the other applications can change the roster while the client is disconnected.
+		/// 
+		/// Setting the property to true is an application-specific decision, as only the application knows how its account is used. For more
+		/// information, see <see cref="XmppClient.RequestRosterOnReconnect"/>.
+		/// </summary>
+		public bool RequestRosterOnReconnect
+		{
+			get => this.requestRosterOnReconnect;
+			set => this.requestRosterOnReconnect = value;
 		}
 
 		/// <summary>

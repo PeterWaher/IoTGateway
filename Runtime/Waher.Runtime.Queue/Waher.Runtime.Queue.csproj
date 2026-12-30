@@ -18,9 +18,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>threading runtime asynchronous queue task</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>3.2.5</AssemblyVersion>
-    <FileVersion>3.2.5</FileVersion>
-    <Version>3.2.5</Version>
+    <AssemblyVersion>3.2.6</AssemblyVersion>
+    <FileVersion>3.2.6</FileVersion>
+    <Version>3.2.6</Version>
   </PropertyGroup>
 	<PropertyGroup>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>

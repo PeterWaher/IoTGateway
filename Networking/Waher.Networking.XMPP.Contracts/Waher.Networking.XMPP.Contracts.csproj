@@ -18,9 +18,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageTags>networking communication xmpp iot legal smart contracts signatures</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>5.5.5</AssemblyVersion>
-    <FileVersion>5.5.5</FileVersion>
-    <Version>5.5.5</Version>
+    <AssemblyVersion>5.5.6</AssemblyVersion>
+    <FileVersion>5.5.6</FileVersion>
+    <Version>5.5.6</Version>
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
     <PackageIcon>Icon_64x64.png</PackageIcon>
   </PropertyGroup>

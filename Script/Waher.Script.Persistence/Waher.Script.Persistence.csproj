@@ -21,9 +21,9 @@ https://waher.se/Script.md#persistenceRelatedFunctionsWaherScriptPersistence</De
     <RepositoryType>git</RepositoryType>
     <PackageTags>script execution parsing persistence SQL</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
-    <AssemblyVersion>2.15.0</AssemblyVersion>
-    <FileVersion>2.15.0</FileVersion>
-		<Version>2.15.0</Version>
+    <AssemblyVersion>2.15.1</AssemblyVersion>
+    <FileVersion>2.15.1</FileVersion>
+		<Version>2.15.1</Version>
 		<PackageIconUrl />
 		<FileUpgradeFlags>40</FileUpgradeFlags>
     <UpgradeBackupLocation>C:\My Projects\IoTGateway\Backup\Script\Waher.Script.Persistence\</UpgradeBackupLocation>

@@ -454,6 +454,7 @@ namespace Waher.Mcp.Xmpp
 						string.Empty, typeof(XmppMcpServer).Assembly, Sniffer)
 					{
 						RequestRosterOnStartup = true,
+						RequestRosterOnReconnect = true,	// The user can use the account in other applications as well.
 						TrustServer = Credentials.TrustServer,
 						AllowCramMD5 = Credentials.AllowInsecureMechanisms,
 						AllowDigestMD5 = Credentials.AllowInsecureMechanisms,
@@ -587,6 +588,7 @@ namespace Waher.Mcp.Xmpp
 						typeof(XmppMcpServer).Assembly)
 					{
 						RequestRosterOnStartup = true,
+						RequestRosterOnReconnect = true,	// The user can use the account in other applications as well.
 						TrustServer = NewCredentials.TrustServer,
 						AllowCramMD5 = NewCredentials.AllowInsecureMechanisms,
 						AllowDigestMD5 = NewCredentials.AllowInsecureMechanisms,

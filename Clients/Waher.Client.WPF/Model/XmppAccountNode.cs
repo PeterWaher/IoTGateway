@@ -175,7 +175,8 @@ namespace Waher.Client.WPF.Model
 				TrustServer = this.trustCertificate,
 				AllowPlain = this.allowInsecureAuthentication,
 				AllowCramMD5 = this.allowInsecureAuthentication,
-				AllowDigestMD5 = this.allowInsecureAuthentication
+				AllowDigestMD5 = this.allowInsecureAuthentication,
+				RequestRosterOnReconnect = true	// The user can use the account in other applications as well.
 			};
 
 			switch (this.transport)
@@ -792,23 +793,25 @@ namespace Waher.Client.WPF.Model
 
 				lock (this.children)
 				{
-					if (this.children.TryGetValue(Item.BareJid, out Node))
+					// Events can be processed in another order than they were raised. The roster of the client shows how the contact is now.
+
+					if (!this.children.TryGetValue(Item.BareJid, out Node))
 					{
-						if (Node is XmppContact Contact)
-							Contact.RosterItem = Item;
-					}
-					else
-					{
-						Node = this.CreateContact(Item);
-						this.children[Item.BareJid] = Node;
-						Added = true;
+						RosterItem Current = this.client?[Item.BareJid];
+
+						if (Current is not null)
+						{
+							Node = this.CreateContact(Current);
+							this.children[Item.BareJid] = Node;
+							Added = true;
+						}
 					}
 				}
 
 				if (Added)
 					this.connections.Owner.MainView.NodeAdded(this, Node);
 				else
-					Node.OnUpdated();
+					Node?.OnUpdated();
 
 				await this.CheckRosterItemSubscriptions(Item);
 			}
@@ -862,11 +865,13 @@ namespace Waher.Client.WPF.Model
 				this.CheckRoster();
 			else
 			{
-				TreeNode Node;
+				TreeNode Node = null;
 
 				lock (this.children)
 				{
-					if (this.children.TryGetValue(Item.BareJid, out Node))
+					// The contact can have been added again, before the event is processed.
+
+					if (this.client?[Item.BareJid] is null && this.children.TryGetValue(Item.BareJid, out Node))
 						this.children.Remove(Item.BareJid);
 				}
 

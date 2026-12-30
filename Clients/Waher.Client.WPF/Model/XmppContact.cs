@@ -47,20 +47,7 @@ namespace Waher.Client.WPF.Model
 			}
 		}
 
-		public RosterItem RosterItem
-		{
-			get
-			{
-				return this.client[this.bareJid];
-			}
-
-			internal set
-			{
-				RosterItem Item = this.client[this.bareJid];
-				if (Item != value)
-					this.client[this.bareJid] = value;
-			}
-		}
+		public RosterItem RosterItem => this.client[this.bareJid];
 
 		public override void Write(XmlWriter Output)
 		{

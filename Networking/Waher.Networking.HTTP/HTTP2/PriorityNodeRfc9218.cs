@@ -19,13 +19,14 @@ namespace Waher.Networking.HTTP.HTTP2
 		private readonly Profiler profiler;
 		private readonly IObservableLayer observable;
 		private readonly HttpClientConnection connection;
+		private readonly FlowControlRfc9218 flowControl;
 		private LinkedList<PendingRequest> pendingRequests = null;
 		private ProfilerThread windowThread;
 		private ProfilerThread dataThread;
-		private readonly int outputMaxFrameSize;
 		private readonly bool hasProfiler;
-		private int outputWindowSize0;
-		private int outputWindowSize;
+		private int initialWindowSize;      // Size of the window, according to the settings.
+		private int outputWindowSize0;      // Largest size of the window.
+		private int outputWindowSize;       // Number of bytes the client can receive now. Can be negative (RFC 9113, §6.9.2).
 		private bool disposed = false;
 
 		/// <summary>
@@ -39,14 +40,14 @@ namespace Waher.Networking.HTTP.HTTP2
 			Profiler Profiler, IObservableLayer Observable)
 		{
 			if (Stream is null)
-				this.outputWindowSize0 = ConnectionSettings.DefaultHttp2InitialConnectionWindowSize;
+				this.initialWindowSize = ConnectionSettings.DefaultHttp2InitialConnectionWindowSize;
 			else
-				this.outputWindowSize0 = FlowControl.RemoteSettings.InitialStreamWindowSize;
+				this.initialWindowSize = FlowControl.RemoteSettings.InitialStreamWindowSize;
 
 			this.Stream = Stream;
+			this.flowControl = FlowControl;
 			this.root = FlowControl.Root;
-			this.outputWindowSize = this.outputWindowSize0;
-			this.outputMaxFrameSize = FlowControl.RemoteSettings.MaxFrameSize;
+			this.outputWindowSize = this.outputWindowSize0 = this.initialWindowSize;
 			this.profiler = Profiler;
 			this.hasProfiler = !(this.profiler is null);
 			this.connection = FlowControl.Connection;
@@ -116,22 +117,18 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			if (Available <= 0)
 			{
-				PendingRequest Request = new PendingRequest(RequestedResources);
+				PendingRequest Request = new PendingRequest(RequestedResources, CancellationToken);
 
 				if (this.pendingRequests is null)
 					this.pendingRequests = new LinkedList<PendingRequest>();
 				
 				this.pendingRequests.AddLast(Request);
 
-				if (CancellationToken.HasValue && CancellationToken.Value.CanBeCanceled)
-					CancellationToken.Value.Register(() => Request.Request.TrySetException(new OperationCanceledException()));
-
-				return Request.Request.Task;
+				return Request.Task;
 			}
 			else
 			{
-				if (Available > this.outputMaxFrameSize)
-					Available = this.outputMaxFrameSize;
+				Available = Math.Min(Available, this.flowControl.RemoteSettings.MaxFrameSize);
 
 				if (this.hasProfiler)
 				{
@@ -165,9 +162,10 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public int ReleaseStreamResources(int Resources)
 		{
-			int NewSize = this.outputWindowSize + Resources;
-			if (NewSize < 0 || NewSize > int.MaxValue - 1)
+			if (this.outputWindowSize > int.MaxValue - Resources)
 				return -2;
+
+			int NewSize = this.outputWindowSize + Resources;    // Can still be negative.
 
 			if (this.hasProfiler)
 			{
@@ -216,12 +214,11 @@ namespace Waher.Networking.HTTP.HTTP2
 #endif
 			this.TriggerPending(ref Resources);
 
-			return this.outputWindowSize;
+			return Math.Max(this.outputWindowSize, 0);
 		}
 
 		internal void TriggerPending(ref int Resources)
 		{
-			LinkedList<KeyValuePair<int, PendingRequest>> ToRelease = null;
 			LinkedListNode<PendingRequest> Loop;
 			int MaxResources = Math.Min(this.AvailableResources, Resources);
 			int i;
@@ -230,13 +227,10 @@ namespace Waher.Networking.HTTP.HTTP2
 			{
 				this.pendingRequests.RemoveFirst();
 
-				i = Loop.Value.Requested;
+				i = Math.Min(Math.Min(Loop.Value.Requested, MaxResources), this.flowControl.RemoteSettings.MaxFrameSize);
 
-				if (MaxResources < i)
-					i = MaxResources;
-
-				if (this.outputMaxFrameSize < i)
-					i = this.outputMaxFrameSize;
+				if (!Loop.Value.Complete(i))
+					continue;		// Cancelled
 
 				if (this.hasProfiler)
 				{
@@ -256,19 +250,8 @@ namespace Waher.Networking.HTTP.HTTP2
 					this.root.windowThread.NewSample(this.root.outputWindowSize);
 				}
 
-				if (ToRelease is null)
-					ToRelease = new LinkedList<KeyValuePair<int, PendingRequest>>();
-
-				ToRelease.AddLast(new KeyValuePair<int, PendingRequest>(i, Loop.Value));
-
 				Resources -= i;
 				MaxResources -= i;
-			}
-
-			if (!(ToRelease is null))
-			{
-				foreach (KeyValuePair<int, PendingRequest> P in ToRelease)
-					P.Value.Request.TrySetResult(P.Key);
 			}
 		}
 
@@ -280,9 +263,10 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public int ReleaseConnectionResources(int Resources)
 		{
-			int NewSize = this.outputWindowSize + Resources;
-			if (NewSize < 0 || NewSize > int.MaxValue - 1)
+			if (this.outputWindowSize > int.MaxValue - Resources)
 				return -1;
+
+			int NewSize = this.outputWindowSize + Resources;
 
 			if (this.hasProfiler)
 			{
@@ -305,7 +289,8 @@ namespace Waher.Networking.HTTP.HTTP2
 		}
 
 		/// <summary>
-		/// Sets a new window size.
+		/// Sets a new initial window size. The current window changes by the same number of bytes (RFC 9113, §6.9.2), and can become
+		/// negative.
 		/// </summary>
 		/// <param name="ConnectionWindowSize">Connection Window size</param>
 		/// <param name="StreamWindowSize">Stream Window size</param>
@@ -313,9 +298,11 @@ namespace Waher.Networking.HTTP.HTTP2
 		public void SetNewWindowSize(int ConnectionWindowSize, int StreamWindowSize, bool Trigger)
 		{
 			int WindowSize = this.Stream is null ? ConnectionWindowSize : StreamWindowSize;
-			int Diff = WindowSize - this.outputWindowSize0;
-			this.outputWindowSize0 = WindowSize;
-			this.outputWindowSize += Diff;
+			long Diff = (long)WindowSize - this.initialWindowSize;
+
+			this.initialWindowSize = WindowSize;
+			this.outputWindowSize0 = (int)Math.Min(this.outputWindowSize0 + Diff, int.MaxValue);
+			this.outputWindowSize = (int)Math.Min(this.outputWindowSize + Diff, int.MaxValue);
 
 			if (this.hasProfiler)
 			{
@@ -324,16 +311,7 @@ namespace Waher.Networking.HTTP.HTTP2
 			}
 
 			if (Trigger)
-			{
-				if (!(this.root is null))
-					WindowSize = Math.Min(this.root.AvailableResources, WindowSize);
-
-				if (this.outputWindowSize > 0)
-				{
-					WindowSize = this.outputWindowSize;
-					this.TriggerPending(ref WindowSize);
-				}
-			}
+				this.flowControl.TriggerPendingLocked();
 		}
 
 		/// <summary>
@@ -349,7 +327,7 @@ namespace Waher.Networking.HTTP.HTTP2
 
 				while (!(RequestLoop is null))
 				{
-					RequestLoop.Value.Request.TrySetResult(-1);
+					RequestLoop.Value.Complete(-1);
 					RequestLoop = RequestLoop.Next;
 				}
 
@@ -415,7 +393,7 @@ namespace Waher.Networking.HTTP.HTTP2
 			}
 
 			Output.Append("maxFrameSize = ");
-			Output.AppendLine(this.outputMaxFrameSize.ToString());
+			Output.AppendLine(this.flowControl.RemoteSettings.MaxFrameSize.ToString());
 			Output.Append("windowSize0 = ");
 			Output.AppendLine(this.outputWindowSize0.ToString());
 			Output.Append("windowSize = ");

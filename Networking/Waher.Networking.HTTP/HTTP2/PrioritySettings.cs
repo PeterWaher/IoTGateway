@@ -8,12 +8,12 @@
 		/// <summary>
 		/// RFC 9218 priority settings.
 		/// </summary>
-		public int? Rfc9218Priority;
+		public int Rfc9218Priority;
 
 		/// <summary>
 		/// RFC 9218 incremental setting
 		/// </summary>
-		public bool? Rfc9218Incremental;
+		public bool Rfc9218Incremental;
 
 	}
 }

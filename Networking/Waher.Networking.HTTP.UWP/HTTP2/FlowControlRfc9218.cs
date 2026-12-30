@@ -82,18 +82,55 @@ namespace Waher.Networking.HTTP.HTTP2
 
 				lock (this.synchObj)
 				{
-					this.root.SetNewWindowSize(this.root.OutputWindowSize, Size, false);
+					// The settings do not affect the connection window (RFC 9113, §6.9.2).
 
-					foreach (LinkedList<PriorityNodeRfc9218> Nodes in this.priorities)
-					{
-						if (!(Nodes is null))
-						{
-							foreach (PriorityNodeRfc9218 Node in Nodes)
-								Node.SetNewWindowSize(this.root.OutputWindowSize, Size, true);
-						}
-					}
+					foreach (StreamRec Rec in this.streams.Values)
+						Rec.Node.SetNewWindowSize(this.root.OutputWindowSize, Size, false);
+
+					this.TriggerPendingLocked();
 				}
 			}
+		}
+
+		/// <summary>
+		/// Gives resources to the streams that wait for them, for as long as the client can receive more data on the connection.
+		/// </summary>
+		internal void TriggerPendingLocked()
+		{
+			int Left = this.root.AvailableResources;
+
+			for (int i = 0; i < priorityLevels && Left > 0; i++)
+			{
+				LinkedListNode<PriorityNodeRfc9218> Loop = this.priorities[i]?.First;
+
+				while (Left > 0 && !(Loop is null))
+				{
+					Loop.Value.TriggerPending(ref Left);
+					Loop = Loop.Next;
+				}
+			}
+		}
+
+		private bool TryGetRecLocked(int StreamId, out StreamRec Rec)
+		{
+			if (this.disposed)
+			{
+				Rec = null;
+				return false;
+			}
+
+			if (StreamId != this.lastNodeStreamId)
+			{
+				if (!this.streams.TryGetValue(StreamId, out Rec))
+					return false;
+
+				this.lastRec = Rec;
+				this.lastNodeStreamId = StreamId;
+			}
+			else
+				Rec = this.lastRec;
+
+			return true;
 		}
 
 		/// <summary>
@@ -104,30 +141,14 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>If a priority node was found with the corresponding ID.</returns>
 		public bool TryGetPriorityNode(int StreamId, out PriorityNodeRfc9218 Node)
 		{
-			if (this.disposed)
-			{
-				Node = null;
-				return false;
-			}
-
 			lock (this.synchObj)
 			{
-				if (StreamId != this.lastNodeStreamId)
-				{
-					if (!this.streams.TryGetValue(StreamId, out this.lastRec))
-					{
-						this.lastNodeStreamId = 0;
-						Node = null;
-						return false;
-					}
+				bool Result = this.TryGetRecLocked(StreamId, out StreamRec Rec);
 
-					this.lastNodeStreamId = StreamId;
-				}
+				Node = Rec?.Node;
 
-				Node = this.lastRec.Node;
+				return Result;
 			}
-
-			return true;
 		}
 
 		/// <summary>
@@ -138,30 +159,14 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>If a stream object was found with the corresponding ID.</returns>
 		public override bool TryGetStream(int StreamId, out Http2Stream Stream)
 		{
-			if (this.disposed)
-			{
-				Stream = null;
-				return false;
-			}
-
 			lock (this.synchObj)
 			{
-				if (StreamId != this.lastNodeStreamId)
-				{
-					if (!this.streams.TryGetValue(StreamId, out this.lastRec))
-					{
-						this.lastNodeStreamId = 0;
-						Stream = null;
-						return false;
-					}
+				bool Result = this.TryGetRecLocked(StreamId, out StreamRec Rec);
 
-					this.lastNodeStreamId = StreamId;
-				}
+				Stream = Rec?.Stream;
 
-				Stream = this.lastRec.Stream;
+				return Result;
 			}
-
-			return true;
 		}
 
 		/// <summary>
@@ -220,12 +225,11 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of window associated with stream. Negative = error</returns>
 		public override int AddStream(Http2Stream Stream, byte Weight, int StreamIdDependency, bool Exclusive)
 		{
-			if (this.disposed)
-				return -1;
-
 			lock (this.synchObj)
 			{
-				if (this.streams.Count >= this.RemoteSettings.MaxConcurrentStreams)
+				// What the client announces limits the streams opened by the server (RFC 9113, §5.1.2).
+
+				if (this.disposed || this.streams.Count >= this.LocalSettings.MaxConcurrentStreams)
 					return -1;
 
 				int Priority = Stream.Rfc9218Priority;
@@ -269,12 +273,9 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>If the stream could be updated.</returns>
 		public bool UpdatePriority(Http2Stream Stream, int? Rfc9218Priority, bool? Rfc9218Incremental)
 		{
-			if (this.disposed)
-				return false;
-
 			lock (this.synchObj)
 			{
-				if (!this.streams.TryGetValue(Stream.StreamId, out StreamRec Rec))
+				if (!this.TryGetRecLocked(Stream.StreamId, out StreamRec Rec))
 					return false;
 
 				if (Rfc9218Incremental.HasValue)
@@ -285,6 +286,8 @@ namespace Waher.Networking.HTTP.HTTP2
 					int Priority = Rfc9218Priority.Value;
 					if (Priority < 0 || Priority >= priorityLevels)
 						Priority = 3;
+
+					Rec.Stream.Rfc9218Priority = Priority;
 
 					if (Priority != Rec.Priority)
 					{
@@ -328,12 +331,9 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>If the stream could be found, and was removed.</returns>
 		public override bool RemoveStream(int StreamId)
 		{
-			if (this.disposed)
-				return false;
-
 			lock (this.synchObj)
 			{
-				if (!this.RemoveStreamLocked(StreamId))
+				if (this.disposed || !this.RemoveStreamLocked(StreamId))
 					return false;
 			}
 
@@ -357,7 +357,7 @@ namespace Waher.Networking.HTTP.HTTP2
 
 				if (this.lastNodeStreamId == StreamId)
 				{
-					this.lastNodeStreamId = 0;
+					this.lastNodeStreamId = -1;
 					this.lastRec = null;
 				}
 
@@ -380,23 +380,12 @@ namespace Waher.Networking.HTTP.HTTP2
 		public override Task<int> RequestResources(int StreamId, int RequestedResources,
 			CancellationToken? CancellationToken)
 		{
-			if (this.disposed)
-				return Task.FromResult(-1);
-
 			lock (this.synchObj)
 			{
-				if (StreamId != this.lastNodeStreamId)
-				{
-					if (!this.streams.TryGetValue(StreamId, out this.lastRec))
-					{
-						this.lastNodeStreamId = 0;
-						return Task.FromResult(-1);
-					}
-
-					this.lastNodeStreamId = StreamId;
-				}
-
-				return this.lastRec.Node.RequestAvailableResources(RequestedResources, CancellationToken);
+				if (this.TryGetRecLocked(StreamId, out StreamRec Rec))
+					return Rec.Node.RequestAvailableResources(RequestedResources, CancellationToken);
+				else
+					return Task.FromResult(-1);
 			}
 		}
 
@@ -409,23 +398,12 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public override int ReleaseStreamResources(int StreamId, int Resources)
 		{
-			if (this.disposed)
-				return -1;
-
 			lock (this.synchObj)
 			{
-				if (StreamId != this.lastNodeStreamId)
-				{
-					if (!this.streams.TryGetValue(StreamId, out this.lastRec))
-					{
-						this.lastNodeStreamId = 0;
-						return -1;
-					}
-
-					this.lastNodeStreamId = StreamId;
-				}
-
-				return this.lastRec.Node.ReleaseStreamResources(Resources);
+				if (this.TryGetRecLocked(StreamId, out StreamRec Rec))
+					return Rec.Node.ReleaseStreamResources(Resources);
+				else
+					return -1;
 			}
 		}
 
@@ -437,30 +415,14 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public override int ReleaseConnectionResources(int Resources)
 		{
-			if (this.disposed)
-				return -1;
-
 			lock (this.synchObj)
 			{
+				if (this.disposed)
+					return -1;
+
 				int Available = this.root.ReleaseConnectionResources(Resources);
 
-				int Left = Available;
-				for (int i = 0; i < priorityLevels; i++)
-				{
-					LinkedList<PriorityNodeRfc9218> Queue = this.priorities[i];
-					if (!(Queue is null))
-					{
-						foreach (PriorityNodeRfc9218 Node in Queue)
-						{
-							Node.TriggerPending(ref Left);
-							if (Left <= 0)
-								break;
-						}
-
-						if (Left <= 0)
-							break;
-					}
-				}
+				this.TriggerPendingLocked();
 
 				return Available;
 			}
@@ -471,18 +433,21 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// </summary>
 		public override void Dispose()
 		{
-			if (!this.disposed)
+			lock (this.synchObj)
 			{
-				this.disposed = true;
-				this.root?.Dispose();
-
-				foreach (LinkedList<PriorityNodeRfc9218> Nodes in this.priorities)
+				if (!this.disposed)
 				{
-					if (Nodes is null)
-						continue;
+					this.disposed = true;
+					this.root?.Dispose();
 
-					foreach (PriorityNodeRfc9218 Node in Nodes)
-						Node.Dispose();
+					foreach (LinkedList<PriorityNodeRfc9218> Nodes in this.priorities)
+					{
+						if (Nodes is null)
+							continue;
+
+						foreach (PriorityNodeRfc9218 Node in Nodes)
+							Node.Dispose();
+					}
 				}
 			}
 		}

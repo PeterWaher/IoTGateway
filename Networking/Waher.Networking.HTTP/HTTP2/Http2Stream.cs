@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
+using Waher.Events;
 using Waher.Networking.HTTP.WebSockets;
 using Waher.Runtime.Profiling;
 using Waher.Runtime.Temporary;
@@ -15,11 +16,18 @@ namespace Waher.Networking.HTTP.HTTP2
 	/// </summary>
 	public class Http2Stream : ICodecProgress
 	{
+		/// <summary>
+		/// Default priority (urgency) of a stream, as defined in RFC 9218.
+		/// </summary>
+		internal const int DefaultRfc9218Priority = 3;
+
 		private static readonly char[] invalidCharacters = new char[] { '\0', '\r', '\n' };	// RFC 9113, §8.2.1
 
 		private readonly int streamId;
 		private readonly HttpClientConnection connection;
 		private readonly int headerInputWindowSize;
+		private readonly int dataInputWindowSize0;
+		private readonly object synchObj = new object();
 		private HttpRequestHeader headers = null;
 		private MemoryStream buildingHeaders = null;
 		private TemporaryStream inputDataStream = null;
@@ -27,9 +35,14 @@ namespace Waher.Networking.HTTP.HTTP2
 		private WebSocket webSocket = null;
 		private ProfilerThread streamThread;
 		private string protocol = null;
-		private int rfc9218Priority = 3;
+		private int rfc9218Priority = DefaultRfc9218Priority;
 		private bool rfc9218Incremental = false;
 		private bool upgradedToWebSocket = false;
+		private bool requestReceived = false;       // If the request has been received, and passed on.
+		private bool storingData = false;           // If received data is being stored.
+		private bool endedByClient = false;         // If the client has ended its part of the stream.
+		private bool endedByServer = false;         // If the server has ended its part of the stream.
+		private bool isReset = false;               // If the client, or the server, has reset the stream.
 		private int headerBytesReceived = 0;
 		private long dataBytesReceived = 0;
 		private long dataBytesTransmitted = 0;
@@ -48,7 +61,8 @@ namespace Waher.Networking.HTTP.HTTP2
 			this.connection = null;
 			this.streamThread = null;
 			this.headerInputWindowSize = LocalSettings.MaxHeaderListSize;
-			this.dataInputWindowSize = LocalSettings.InitialStreamWindowSize;
+			this.dataInputWindowSize0 = LocalSettings.InitialStreamWindowSize;
+			this.dataInputWindowSize = this.dataInputWindowSize0;
 		}
 
 		/// <summary>
@@ -63,7 +77,8 @@ namespace Waher.Networking.HTTP.HTTP2
 			this.connection = Connection;
 			this.streamThread = StreamThread;
 			this.headerInputWindowSize = Connection.LocalSettings.MaxHeaderListSize;
-			this.dataInputWindowSize = this.connection.LocalSettings.InitialStreamWindowSize;
+			this.dataInputWindowSize0 = this.connection.LocalSettings.InitialStreamWindowSize;
+			this.dataInputWindowSize = this.dataInputWindowSize0;
 
 			this.streamThread?.NewState(this.state.ToString());
 		}
@@ -104,12 +119,12 @@ namespace Waher.Networking.HTTP.HTTP2
 		public long DataBytesTransmitted => this.dataBytesTransmitted;
 
 		/// <summary>
-		/// Data Input window size
+		/// Data Input window size, i.e. the number of bytes the client is currently permitted to send on the stream.
 		/// </summary>
 		public int DataInputWindowSize => this.dataInputWindowSize;
 
 		/// <summary>
-		/// Input data stream, if defined.
+		/// Input data stream, if defined. It belongs to the request, once the request has been received.
 		/// </summary>
 		public TemporaryStream InputDataStream => this.inputDataStream;
 
@@ -159,19 +174,49 @@ namespace Waher.Networking.HTTP.HTTP2
 			get => this.state;
 			internal set
 			{
-				if (this.state != value)
+				ProfilerThread StreamThread;
+
+				lock (this.synchObj)
 				{
+					if (this.state == value || this.state == StreamState.Closed)
+						return;
+
 					this.state = value;
-					this.streamThread?.NewState(this.state.ToString());
+					StreamThread = this.streamThread;
 
 					if (value == StreamState.Closed)
-					{
-						this.streamThread?.Stop();
 						this.streamThread = null;
-					}
+				}
+
+				StreamThread?.NewState(value.ToString());
+
+				if (value == StreamState.Closed)
+				{
+					StreamThread?.Stop();
+					this.DisposeInputData();
 				}
 			}
 		}
+
+		/// <summary>
+		/// If the client has ended its part of the stream.
+		/// </summary>
+		internal bool EndedByClient => this.endedByClient;
+
+		/// <summary>
+		/// If the server has ended its part of the stream.
+		/// </summary>
+		internal bool EndedByServer => this.endedByServer;
+
+		/// <summary>
+		/// If the client, or the server, has reset the stream.
+		/// </summary>
+		internal bool IsReset => this.isReset;
+
+		/// <summary>
+		/// If a CONNECT request has been received on the stream. Only DATA frames, and frames managing the stream, can be received after it.
+		/// </summary>
+		internal bool ConnectReceived => this.requestReceived && this.headers?.Method == "CONNECT";
 
 		/// <summary>
 		/// Builds headers from multiple frames.
@@ -363,28 +408,132 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <param name="Count">Number of data bytes.</param>
 		/// <returns>If data was received ok (true), or if data was more than allowed and therefore
 		/// rejected (false).</returns>
-		public async Task<bool> DataReceived(bool ConstantBuffer, byte[] Buffer, int Position, int Count)
+		public Task<bool> DataReceived(bool ConstantBuffer, byte[] Buffer, int Position, int Count)
 		{
-			this.dataBytesReceived += Count;
+			return this.DataReceived(ConstantBuffer, Buffer, Position, Count, 0);
+		}
 
-			if (this.dataBytesReceived > this.dataInputWindowSize)
+		/// <summary>
+		/// Reports data payload received on stream.
+		/// </summary>
+		/// <param name="ConstantBuffer">If the contents of the buffer remains constant (true),
+		/// or if the contents in the buffer may change after the call (false).</param>
+		/// <param name="Buffer">Buffer containing data payload.</param>
+		/// <param name="Position">Position into buffer where data payload starts.</param>
+		/// <param name="Count">Number of data bytes.</param>
+		/// <param name="Padding">Number of bytes in the frame used for padding. They also count as sent by the client
+		/// (RFC 9113, §6.9.1).</param>
+		/// <returns>If data was received ok (true), or if data was more than allowed and therefore
+		/// rejected (false).</returns>
+		internal async Task<bool> DataReceived(bool ConstantBuffer, byte[] Buffer, int Position, int Count, int Padding)
+		{
+			int NrProcessed = Padding;
+			bool TooMuch;
+
+			lock (this.synchObj)
+			{
+				TooMuch = Count + Padding > this.dataInputWindowSize;
+
+				if (!TooMuch)
+				{
+					this.dataInputWindowSize -= Count + Padding;
+					this.dataBytesReceived += Count;
+				}
+			}
+
+			if (TooMuch)
 			{
 				this.State = StreamState.Closed;
 				return false;
 			}
-			else if (this.upgradedToWebSocket)
+
+			if (Count > 0)
 			{
-				await this.webSocket.WebSocketDataReceived(ConstantBuffer, Buffer, Position, Count);
-				// Ignore web-socket errors.
-				return true;
+				if (!this.upgradedToWebSocket)
+				{
+					await this.StoreData(Buffer, Position, Count);
+					NrProcessed += Count;
+				}
+				else if (!this.webSocket.StreamDataReceived(ConstantBuffer, Buffer, Position, Count))
+					NrProcessed += Count;		// Ignored
 			}
-			else
+
+			// The client can replace what has been processed. A web-socket processes its data later, see ReturnInputWindow.
+
+			if (NrProcessed > 0 && !this.endedByClient)
+				this.connection?.FlowControl?.AddPendingIncrement(this, NrProcessed);
+
+			return true;
+		}
+
+		private async Task StoreData(byte[] Buffer, int Position, int Count)
+		{
+			lock (this.synchObj)
 			{
+				if (this.requestReceived || this.state == StreamState.Closed)
+					return;     // A client cannot send data to a web-socket until it has been accepted (RFC 6455, §4.1).
+
 				if (this.inputDataStream is null)
 					this.inputDataStream = new TemporaryStream();
 
+				this.storingData = true;
+			}
+
+			try
+			{
 				await this.inputDataStream.WriteAsync(Buffer, Position, Count);
-				return true;
+			}
+			finally
+			{
+				bool Closed;
+
+				lock (this.synchObj)
+				{
+					this.storingData = false;
+					Closed = this.state == StreamState.Closed;
+				}
+
+				if (Closed)
+					this.DisposeInputData();
+			}
+		}
+
+		/// <summary>
+		/// Removes received data, when the stream is closed before the request has been received. Large content is stored in a temporary file.
+		/// </summary>
+		private void DisposeInputData()
+		{
+			TemporaryStream Data;
+
+			lock (this.synchObj)
+			{
+				if (this.requestReceived || this.storingData)
+					return;     // Belongs to the request, or is disposed when the data has been stored.
+
+				Data = this.inputDataStream;
+				this.inputDataStream = null;
+			}
+
+			try
+			{
+				Data?.Dispose();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Called when the request has been received, and is passed on. If the stream is closed after this, the request can still be processed.
+		/// </summary>
+		/// <returns>Content of the request, if any. It belongs to the request from now on.</returns>
+		internal TemporaryStream RequestReceived()
+		{
+			lock (this.synchObj)
+			{
+				this.requestReceived = true;
+				return this.inputDataStream;
 			}
 		}
 
@@ -407,19 +556,53 @@ namespace Waher.Networking.HTTP.HTTP2
 		}
 
 		/// <summary>
-		/// Sets the output window size increment for stream, modified using the 
+		/// Sets the input window size increment for stream, modified using the
 		/// WINDOW_UPDATE frame.
 		/// </summary>
 		public bool SetInputWindowSizeIncrement(uint Increment)
 		{
-			long Size = this.dataInputWindowSize + Increment;
+			lock (this.synchObj)
+			{
+				long Size = this.dataInputWindowSize + Increment;
 
-			if (Size < 0 || Size > int.MaxValue - 1)
-				return false;
+				if (Size < 0 || Size > int.MaxValue)
+					return false;
 
-			this.dataInputWindowSize = (int)Size;
+				this.dataInputWindowSize = (int)Size;
+			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Number of bytes a web-socket can process, before the client should be permitted to replace them. If too many, the client has to wait.
+		/// </summary>
+		internal int InputWindowThreshold => Math.Max(this.dataInputWindowSize0 >> 1, 1);
+
+		/// <summary>
+		/// Permits the client to send more data on the stream, when data received by a web-socket has been processed.
+		/// </summary>
+		/// <param name="NrBytes">Number of bytes processed.</param>
+		internal async Task ReturnInputWindow(int NrBytes)
+		{
+			if (NrBytes <= 0 || this.endedByClient || this.isReset || this.state == StreamState.Closed)
+				return;
+
+			if (!this.SetInputWindowSizeIncrement((uint)NrBytes))
+				return;
+
+			try
+			{
+				await this.connection.SendHttp2Frame(FrameType.WindowUpdate, 0, true, this.streamId, this,
+					(byte)(NrBytes >> 24),
+					(byte)(NrBytes >> 16),
+					(byte)(NrBytes >> 8),
+					(byte)NrBytes);
+			}
+			catch (Exception)
+			{
+				// Connection closed.
+			}
 		}
 
 		/// <summary>
@@ -432,6 +615,9 @@ namespace Waher.Networking.HTTP.HTTP2
 		{
 			if (this.state == StreamState.Idle)
 				this.State = StreamState.Open;
+
+			if (!ExpectData)
+				this.connection.LastFrame(this);
 
 			int MaxFrameSize = this.connection.RemoteSettings.MaxFrameSize;
 			byte Flags = (byte)(ExpectData ? 0 : 1);    // END_STREAM
@@ -489,8 +675,13 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			this.dataBytesTransmitted += NrBytes;
 
-			if (Last && NrBytes == Count && this.webSocket is null)
-				this.State = StreamState.Closed;
+			if (Last && NrBytes == Count)
+			{
+				if (this.webSocket is null)
+					this.State = StreamState.Closed;
+				else
+					this.ServerEnded();
+			}
 
 			return NrBytes;
 		}
@@ -525,12 +716,150 @@ namespace Waher.Networking.HTTP.HTTP2
 			return true;
 		}
 
-		internal void Upgrade(WebSocket WebSocket)
+		/// <summary>
+		/// Upgrades the stream to a web-socket.
+		/// </summary>
+		/// <param name="WebSocket">Web-socket</param>
+		internal Task Upgrade(WebSocket WebSocket)
 		{
-			this.webSocket = WebSocket;
-			this.connection.Upgrade(WebSocket, false);
-			this.upgradedToWebSocket = true;
-			this.State = StreamState.Open;
+			bool Connected = this.connection.AddWebSocket(WebSocket);
+			bool Ended;
+
+			lock (this.synchObj)
+			{
+				this.webSocket = WebSocket;
+				this.upgradedToWebSocket = true;
+
+				Ended = this.endedByClient;
+
+				if (this.isReset || this.state == StreamState.Closed)
+					Connected = false;
+			}
+
+			// The client might have disconnected while the request was being processed.
+
+			if (!Connected)
+				return WebSocket.ReceptionEnded(true);
+			else if (Ended)
+				return WebSocket.ReceptionEnded(false);
+			else
+				return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Called when the client has ended its part of the stream.
+		/// </summary>
+		internal void ClientEnded()
+		{
+			WebSocket Socket;
+			StreamState NewState;
+
+			lock (this.synchObj)
+			{
+				this.endedByClient = true;
+				Socket = this.webSocket;
+				NewState = this.endedByServer ? StreamState.Closed : StreamState.HalfClosedRemote;
+			}
+
+			this.State = NewState;
+
+			if (!(Socket is null))
+				Task.Run(() => Socket.ReceptionEnded(false));
+		}
+
+		/// <summary>
+		/// Called when the client has reset the stream.
+		/// </summary>
+		internal void ClientReset()
+		{
+			WebSocket Socket;
+
+			lock (this.synchObj)
+			{
+				this.isReset = true;
+				Socket = this.webSocket;
+			}
+
+			this.State = StreamState.Closed;
+
+			if (!(Socket is null))
+				Task.Run(() => Socket.ReceptionEnded(true));
+		}
+
+		/// <summary>
+		/// Called when the server has ended its part of the stream of a web-socket.
+		/// </summary>
+		private void ServerEnded()
+		{
+			StreamState NewState;
+
+			lock (this.synchObj)
+			{
+				this.endedByServer = true;
+				NewState = this.endedByClient ? StreamState.Closed : StreamState.HalfClosedLocal;
+			}
+
+			this.State = NewState;
+		}
+
+		/// <summary>
+		/// Ends the server's part of the stream of a web-socket, or resets the stream.
+		/// </summary>
+		/// <param name="ErrorCode">Error code, if the stream is to be reset.</param>
+		internal async void End(Http2Error? ErrorCode)	// Starts parallel task
+		{
+			try
+			{
+				if (ErrorCode.HasValue)
+				{
+					int i = (int)ErrorCode.Value;
+
+					this.isReset = true;
+					this.State = StreamState.Closed;
+
+					await this.connection.SendHttp2Frame(FrameType.ResetStream, 0, false, this.streamId, this,
+						(byte)(i >> 24),
+						(byte)(i >> 16),
+						(byte)(i >> 8),
+						(byte)i);
+				}
+				else
+				{
+					this.ServerEnded();
+
+					await this.connection.SendHttp2Frame(FrameType.Data, 1, false, this.streamId, this);	// END_STREAM
+				}
+			}
+			catch (Exception)
+			{
+				// Connection closed.
+			}
+		}
+
+		/// <summary>
+		/// Called when the client has made an error on the stream.
+		/// </summary>
+		/// <param name="ErrorCode">Error code to return to the client.</param>
+		/// <returns>If the stream has been upgraded to a web-socket. The web-socket returns the error to the client in that case, after the
+		/// frame it is currently sending.</returns>
+		internal bool Abort(Http2Error ErrorCode)
+		{
+			WebSocket Socket;
+
+			lock (this.synchObj)
+			{
+				Socket = this.webSocket;
+
+				if (Socket is null)
+				{
+					this.isReset = true;
+					return false;
+				}
+			}
+
+			Task.Run(() => Socket.Abort(ErrorCode));
+
+			return true;
 		}
 
 		/// <summary>

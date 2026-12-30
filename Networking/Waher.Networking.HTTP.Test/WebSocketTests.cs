@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -976,6 +977,224 @@ namespace Waher.Networking.HTTP.Test
 			await Client.Send(WebSocketFrame.Ping, 1);      // Ignored
 			await Client.AssertClosedWithCode(WebSockets.WebSocketCloseStatus.ProtocolError);
 			await Client.AssertDisconnected();
+		}
+
+		/// <summary>
+		/// The maximum size is for a message, not for each one of its frames. Otherwise, a client can make the server store any amount of data.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_24_Size_Of_Fragmented_Message(string ProtocolVersion, bool Encryption)
+		{
+			TaskCompletionSource<int> Received = null;
+			byte[] Fragment = new byte[MaxBinarySize / 4];
+			Array.Fill(Fragment, (byte)'x');
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.BinaryReceived += (sender2, e2) =>
+				{
+					Received.TrySetResult((int)e2.Payload.Length);
+					return Task.CompletedTask;
+				};
+
+				return Task.CompletedTask;
+			};
+
+			// Text that is too long to be received as text is received as binary data.
+
+			foreach (WebSocketFrame Type in new WebSocketFrame[] { WebSocketFrame.Text, WebSocketFrame.Binary })
+			{
+				using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+
+				Received = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+				await Client.Send(Type, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, true, Fragment);
+
+				Assert.AreEqual(MaxBinarySize, await Received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+				Received = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+				await Client.Send(Type, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, Fragment);
+				await Client.Send(WebSocketFrame.Continuation, false, [(byte)'x']);
+
+				await Client.AssertClosedWithCode(WebSockets.WebSocketCloseStatus.TooBig);
+				Assert.IsFalse(Received.Task.IsCompleted);
+			}
+		}
+
+		/// <summary>
+		/// An event handler can send more than the client accepts at a time. Over HTTP/2, the client accepts more data in frames the server must
+		/// receive while the event handler waits.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1", false, false)]
+		[DataRow("2.0", false, false)]
+		[DataRow("2.0", false, true)]
+		[DataRow("1.1", true, false)]
+		[DataRow("2.0", true, false)]
+		[DataRow("2.0", true, true)]
+		public async Task Test_25_Large_Answer_From_Event_Handler(string ProtocolVersion, bool Encryption, bool NoRfc7540Priorities)
+		{
+			this.server.SetHttp2ConnectionSettings(true, 65535, 65535, 16384, 100, 8192, false, NoRfc7540Priorities, true, false);
+
+			byte[] Data = new byte[3000000];
+			Random.Shared.NextBytes(Data);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.TextReceived += (sender2, e2) => e2.Socket.Send(Data);
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+
+			await Client.Send(WebSocketFrame.Text);
+			await Client.Send(WebSocketFrame.Text);
+			await Client.Send(WebSocketFrame.Ping, 1);
+
+			await Client.AssertReceived(WebSocketFrame.Binary, Data);
+			await Client.AssertReceived(WebSocketFrame.Binary, Data);
+			await Client.AssertReceived(WebSocketFrame.Pong, 1);
+		}
+
+		/// <summary>
+		/// Over HTTP/2, web-sockets can share a connection. They must not have to wait for each other.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_26_Event_Handler_That_Waits(bool Encryption)
+		{
+			TaskCompletionSource Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.TextReceived += async (sender2, e2) =>
+				{
+					await Continue.Task;
+					await e2.Socket.Send(e2.Payload);
+				};
+
+				return Task.CompletedTask;
+			};
+
+			using HttpMessageInvoker Invoker = new(PrepareHandler());
+			using RawWebSocket Client1 = await RawWebSocket.Connect(Invoker, Encryption);
+			using RawWebSocket Client2 = await RawWebSocket.Connect(Invoker, Encryption);
+
+			await Client1.Send(WebSocketFrame.Text, (byte)'x');
+			await Client1.Send(WebSocketFrame.Ping, 1);
+			await Client2.Send(WebSocketFrame.Ping, 2);
+			await Client2.AssertReceived(WebSocketFrame.Pong, 2);
+
+			Continue.SetResult();
+
+			// Messages on the same web-socket are processed in order.
+
+			await Client1.AssertReceived(WebSocketFrame.Text, (byte)'x');
+			await Client1.AssertReceived(WebSocketFrame.Pong, 1);
+		}
+
+		/// <summary>
+		/// All web-sockets must be disposed, regardless of how they end, and also when several of them share a connection over HTTP/2.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_27_All_Are_Disposed(bool Encryption)
+		{
+			List<WebSockets.WebSocket> Connected = [];
+			List<WebSockets.WebSocket> Disposed = [];
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				e.Socket.Disposed += (sender2, e2) =>
+				{
+					lock (Disposed)
+					{
+						Disposed.Add((WebSockets.WebSocket)sender2);
+					}
+
+					return Task.CompletedTask;
+				};
+
+				lock (Connected)
+				{
+					Connected.Add(e.Socket);
+				}
+
+				return Task.CompletedTask;
+			};
+
+			async Task AssertDisposed(params int[] Indices)
+			{
+				for (int i = 0; i < 100; i++)
+				{
+					lock (Disposed)
+					{
+						if (Disposed.Count >= Indices.Length)
+							break;
+					}
+
+					await Task.Delay(50);
+				}
+
+				await Task.Delay(50);
+
+				lock (Disposed)
+				{
+					CollectionAssert.AreEquivalent(Array.ConvertAll(Indices, i => Connected[i]), Disposed);
+				}
+			}
+
+			NetworkStream Connection = null;
+			SocketsHttpHandler Handler = PrepareHandler();
+
+			Handler.ConnectCallback = async (Context, Cancel) =>
+			{
+				Socket Socket = new(SocketType.Stream, ProtocolType.Tcp);
+				await Socket.ConnectAsync(Context.DnsEndPoint, Cancel);
+				return Connection = new NetworkStream(Socket, true);
+			};
+
+			using HttpMessageInvoker Invoker = new(Handler);
+			RawWebSocket[] Clients = new RawWebSocket[6];
+
+			for (int i = 0; i < Clients.Length; i++)
+				Clients[i] = await RawWebSocket.Connect(Invoker, Encryption);
+
+			await Clients[0].Send(WebSocketFrame.Close);        // Closed by the client
+			await Clients[0].AssertReceived(WebSocketFrame.Close);
+			await AssertDisposed(0);
+
+			await Connected[1].Close();                         // Closed by the server
+			await Clients[1].AssertReceived(WebSocketFrame.Close);
+			await Clients[1].Send(WebSocketFrame.Close);
+			await AssertDisposed(0, 1);
+
+			await Clients[2].Send(Convert.FromHexString("8100"));       // Error
+			await Clients[2].AssertClosedWithCode(WebSockets.WebSocketCloseStatus.ProtocolError);
+			Clients[2].Dispose();
+			await AssertDisposed(0, 1, 2);
+
+			Clients[3].Dispose();                               // The stream is reset.
+			await AssertDisposed(0, 1, 2, 3);
+
+			await Clients[4].Send(WebSocketFrame.Ping, 1);      // The others are not affected.
+			await Clients[4].AssertReceived(WebSocketFrame.Pong, 1);
+
+			Connection.Dispose();                               // The client disconnects.
+			await AssertDisposed(0, 1, 2, 3, 4, 5);
 		}
 	}
 }

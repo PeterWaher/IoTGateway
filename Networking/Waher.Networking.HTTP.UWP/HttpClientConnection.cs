@@ -39,6 +39,7 @@ namespace Waher.Networking.HTTP
 		internal const int MaxInmemoryMessageSize = 1024 * 1024;        // 1 MB
 		internal const long MaxEntitySize = 10L * 1024 * 1024 * 1024;   // 10 GB
 
+		private readonly object synchObj = new object();
 		private Guid id = Guid.NewGuid();
 		private MemoryStream headerStream = null;
 		private Stream dataStream = null;
@@ -66,6 +67,9 @@ namespace Waher.Networking.HTTP
 		private int http2LastPermittedStreamId = int.MaxValue;
 		private int http2FramePos = 0;
 		private int http2BuildingHeadersOnStream = 0;
+		private Http2Stream http2RejectedStream = null;     // Decodes a header block that has been rejected.
+		private Http2Error http2RejectedCode = Http2Error.NoError;
+		private string http2RejectedReason = null;
 		private int http2InitialMaxFrameSize = int.MaxValue;
 		private readonly Profiler http2Profiler;
 		private readonly bool http2Profiling;
@@ -78,6 +82,8 @@ namespace Waher.Networking.HTTP
 		private HeaderReader http2HeaderReader = null;
 		private HeaderWriter http2HeaderWriter = null;
 		private Dictionary<int, PrioritySettings> rfc9218PrioritySettings = null;
+		private Dictionary<int, WebSocket> http2WebSockets = null;	// Web-sockets, by stream ID.
+		private int http2DataReceived = 0;                          // Size of DATA frames the client has not been permitted to replace yet.
 		private byte http2FrameFlags = 0;
 		private byte[] http2Frame = null;
 		private bool http1 = true;
@@ -796,34 +802,105 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public async Task DisposeAsync()
 		{
-			if (!this.disposed)
+			WebSocket[] WebSockets;
+
+			lock (this.synchObj)
 			{
+				if (this.disposed)
+					return;
+
 				this.disposed = true;
-
-				this.http2Profiler?.Stop();
-
-				if (!(this.webSocket is null))
-				{
-					await this.webSocket.DisposeAsync();
-					this.webSocket = null;
-				}
-
-				this.headerStream?.Dispose();
-				this.headerStream = null;
-
-				this.dataStream?.Dispose();
-				this.dataStream = null;
-
-				this.client?.DisposeWhenDone();
-				this.client = null;
-
-				this.http1Responded?.TrySetResult(false);
-
-				await this.server.Remove(this);
-
-				this.flowControl?.Dispose();
-				this.flowControl = null;
+				WebSockets = this.GetWebSocketsLocked(0);
 			}
+
+			this.http2Profiler?.Stop();
+
+			this.headerStream?.Dispose();
+			this.headerStream = null;
+
+			this.dataStream?.Dispose();
+			this.dataStream = null;
+
+			this.client?.DisposeWhenDone();
+			this.client = null;
+
+			this.http1Responded?.TrySetResult(false);
+
+			await this.server.Remove(this);
+
+			this.flowControl?.Dispose();
+			this.flowControl = null;
+
+			await EndWebSockets(WebSockets);
+
+			this.webSocket = null;
+		}
+
+		/// <summary>
+		/// Gets the web-sockets of the connection.
+		/// </summary>
+		/// <param name="LastStreamId">Only web-sockets on HTTP/2 streams with a higher ID than this are returned. If 0, all are returned.</param>
+		/// <returns>Array of web-sockets.</returns>
+		private WebSocket[] GetWebSocketsLocked(int LastStreamId)
+		{
+			List<WebSocket> Result = new List<WebSocket>();
+
+			if (LastStreamId == 0 && !(this.webSocket is null))
+				Result.Add(this.webSocket);
+
+			if (!(this.http2WebSockets is null))
+			{
+				foreach (KeyValuePair<int, WebSocket> P in this.http2WebSockets)
+				{
+					if (P.Key > LastStreamId)
+						Result.Add(P.Value);
+				}
+			}
+
+			return Result.ToArray();
+		}
+
+		/// <summary>
+		/// Ends web-sockets whose HTTP/2 streams have been removed.
+		/// </summary>
+		/// <param name="LastStreamId">Web-sockets on streams with a higher ID than this are ended.</param>
+		private void EndWebSockets(int LastStreamId)
+		{
+			WebSocket[] WebSockets;
+
+			lock (this.synchObj)
+			{
+				if (this.http2WebSockets is null)
+					return;
+
+				WebSockets = this.GetWebSocketsLocked(LastStreamId);
+			}
+
+			Task.Run(() => EndWebSockets(WebSockets));
+		}
+
+		/// <summary>
+		/// Ends web-sockets, when their client has disconnected.
+		/// </summary>
+		/// <param name="WebSockets">Web-sockets.</param>
+		private static Task EndWebSockets(WebSocket[] WebSockets)
+		{
+			int i, c = WebSockets.Length;
+
+			if (c == 0)
+				return Task.CompletedTask;
+			else if (c == 1)
+				return WebSockets[0].ReceptionEnded(true);
+
+			Task[] Tasks = new Task[c];
+
+			for (i = 0; i < c; i++)
+			{
+				WebSocket Socket = WebSockets[i];
+				Tasks[i] = Task.Run(() => Socket.ReceptionEnded(true));
+			}
+
+			return Task.WhenAll(Tasks);
 		}
 
 		internal Guid Id => this.id;
@@ -939,6 +1016,9 @@ namespace Waher.Networking.HTTP
 						StreamThread = this.CreateProfilerThread(this.http2StreamId);
 				}
 
+				if (this.http2FrameType == FrameType.Data)
+					this.http2DataReceived += Count;    // Also if ignored, or with padding (RFC 9113, §6.9).
+
 				if (this.http2StreamId > this.http2LastPermittedStreamId)
 				{
 					StreamThread?.Event("Ignored", "Stream ID higher than permitted.");
@@ -971,13 +1051,16 @@ namespace Waher.Networking.HTTP
 							if (this.HasSniffers)
 								this.Information(sb.ToString());
 #endif
+							if (Count == 0 && (this.http2FrameFlags & 1) != 0 && this.flowControl.HasBeenRemoved(this.http2StreamId))
+								break;	// The client ends its part of a stream the server has ended already.
+
 							if (this.http2StreamId <= this.http2LastCreatedStreamId)
 								return await this.ReturnHttp2Error(Http2Error.StreamClosed, this.http2StreamId, "Stream no longer under flow control.", StreamThread);
 							else
 								return await this.ReturnHttp2Error(Http2Error.ProtocolError, 0, "Stream not under flow control.", StreamThread);
 						}
 
-						if (Stream.State != StreamState.Open)
+						if (Stream.State != StreamState.Open && Stream.State != StreamState.HalfClosedLocal)
 						{
 #if INFO_IN_SNIFFERS
 							if (this.HasSniffers)
@@ -1010,22 +1093,26 @@ namespace Waher.Networking.HTTP
 							this.Information(sb.ToString());
 						}
 #endif
-						if (DataSize > 0)
+						if (Count > 0)
 						{
-							if (!await Stream.DataReceived(this.reader.ConstantBuffer, this.reader.Buffer, this.reader.Position, DataSize))
+							if (!await Stream.DataReceived(this.reader.ConstantBuffer, this.reader.Buffer, this.reader.Position, DataSize, Count - DataSize))
 								return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, this.http2StreamId, "Not sufficient resources available in stream.", StreamThread);
 
 							if (Stream.DataBytesReceived > (Stream.ContentLength ?? long.MaxValue))
 								return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, "Data exceeds Content-Length.", StreamThread);
 
-							this.flowControl?.AddPendingIncrement(Stream, DataSize);
+							if (Stream.DataBytesReceived > MaxEntitySize && !Stream.ConnectReceived)
+							{
+								Stream.State = StreamState.Closed;
+								return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, this.http2StreamId, "Content larger than maximum entity size.", StreamThread);
+							}
 						}
 
 						if (EndStream)
 						{
-							Stream.State = StreamState.HalfClosedRemote;
+							Stream.ClientEnded();
 
-							if (!Stream.UpgradedToWebSocket)
+							if (!Stream.ConnectReceived)
 							{
 								if (this.http2HeaderWriter is null)
 								{
@@ -1034,7 +1121,7 @@ namespace Waher.Networking.HTTP
 								}
 
 								if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
-									Stream.InputDataStream, Stream))
+									Stream.RequestReceived(), Stream))
 								{
 									return false;
 								}
@@ -1075,21 +1162,25 @@ namespace Waher.Networking.HTTP
 							if (this.http2StreamId != this.http2BuildingHeadersOnStream)
 								return await this.ReturnHttp2Error(Http2Error.ProtocolError, 0, "Building headers on stream " + this.http2BuildingHeadersOnStream.ToString(), StreamThread);
 
-							if (!this.flowControl.TryGetStream(this.http2StreamId, out Stream))
-								return await this.ReturnHttp2Error(Http2Error.StreamClosed, this.http2StreamId, "Stream not under flow control.", StreamThread);
+							if (!(this.http2RejectedStream is null))
+								Stream = this.http2RejectedStream;
+							else if (!this.flowControl.TryGetStream(this.http2StreamId, out Stream))
+								return await this.ReturnHttp2Error(Http2Error.StreamClosed, 0, "Stream not under flow control.", StreamThread);
 						}
 
 						if (Stream.State == StreamState.Idle)
 							Stream.State = StreamState.Open;
 						else if (Stream.State == StreamState.Open)
 							ResetHeader = false;
-						else if (Stream.State != StreamState.HalfClosedRemote || this.http2FrameType != FrameType.Continuation)
-							return await this.ReturnHttp2Error(Http2Error.StreamClosed, this.http2StreamId, "Stream state: " + Stream.State.ToString(), StreamThread);
+						else if (this.http2FrameType != FrameType.Continuation)
+							Stream = this.RejectHeaders(Http2Error.StreamClosed, "Stream state: " + Stream.State.ToString());
+						else if (Stream.State != StreamState.HalfClosedRemote)
+							return await this.ReturnHttp2Error(Http2Error.StreamClosed, 0, "Stream state: " + Stream.State.ToString(), StreamThread);
 
 						string s;
 						bool EndHeaders = (this.http2FrameFlags & 4) != 0;
 						uint StreamIdDependency = 0;    // Root
-						byte Weight = 16;               // Default weight, §5.3.5 RFC 7540
+						byte Weight = 15;               // Default weight (16, sent as 15), §5.3.5 RFC 7540
 						bool Priority = false;
 						bool Exclusive = false;
 
@@ -1124,8 +1215,8 @@ namespace Waher.Networking.HTTP
 									this.Information(sb.ToString());
 								}
 #endif
-								if (StreamIdDependency == this.http2StreamId)
-									return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, "Dependency unto itself prohibited.", StreamThread);
+								if (StreamIdDependency == this.http2StreamId && this.http2RejectedStream is null)
+									Stream = this.RejectHeaders(Http2Error.ProtocolError, "Dependency unto itself prohibited.");
 							}
 						}
 						else
@@ -1135,25 +1226,17 @@ namespace Waher.Networking.HTTP
 						if (HeaderSize < 0)
 							return await this.ReturnHttp2Error(Http2Error.ProtocolError, 0, "Padding length larger than available data in frame.", StreamThread);
 
-						if (StreamCreated)
+						if (!(this.http2RejectedStream is null))
 						{
-							if (!(this.rfc9218PrioritySettings is null) &&
-								this.rfc9218PrioritySettings.TryGetValue(this.http2StreamId, out PrioritySettings PrioritySettings))
-							{
-								this.rfc9218PrioritySettings.Remove(this.http2StreamId);
-
-								if (PrioritySettings.Rfc9218Priority.HasValue)
-									Stream.Rfc9218Priority = PrioritySettings.Rfc9218Priority.Value;
-
-								if (PrioritySettings.Rfc9218Incremental.HasValue)
-									Stream.Rfc9218Incremental = PrioritySettings.Rfc9218Incremental.Value;
-							}
-
+							// Only the header block is processed.
+						}
+						else if (StreamCreated)
+						{
 							int OutputWindow = this.flowControl.AddStream(Stream, Weight, (int)StreamIdDependency, Exclusive);
 							if (OutputWindow < 0)
-								return await this.ReturnHttp2Error(Http2Error.RefusedStream, this.http2StreamId, "Too many streams open.", StreamThread);
-
-							this.http2LastCreatedStreamId = this.http2StreamId;
+								Stream = this.RejectHeaders(Http2Error.RefusedStream, "Too many streams open.");
+							else
+								this.http2LastCreatedStreamId = this.http2StreamId;
 
 #if INFO_IN_SNIFFERS
 							if (this.HasSniffers)
@@ -1177,7 +1260,7 @@ namespace Waher.Networking.HTTP
 								FlowControlRfc7540_2.UpdatePriority(Stream, Weight, (int)StreamIdDependency, Exclusive);
 
 							if (EndHeaders && !EndStream && this.http2FrameType == FrameType.Headers)
-								return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, "Second headers frame on stream lacks END_STREAM.", StreamThread);
+								Stream = this.RejectHeaders(Http2Error.ProtocolError, "Second headers frame on stream lacks END_STREAM.");
 
 #if INFO_IN_SNIFFERS
 							if (this.HasSniffers)
@@ -1196,6 +1279,7 @@ namespace Waher.Networking.HTTP
 
 						if (EndHeaders)
 						{
+							string HeaderError = null;
 							byte[] Buf;
 							int Start;
 							int Count2;
@@ -1205,7 +1289,7 @@ namespace Waher.Networking.HTTP
 							if (Stream.IsBuildingHeaders)
 							{
 								if (!Stream.BuildHeaders(this.reader.Buffer, this.reader.Position, HeaderSize))
-									return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, this.http2StreamId, "Headers too large.", StreamThread);
+									return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, 0, "Headers too large.", StreamThread);
 
 								Buf = Stream.FinishBuildingHeaders();
 								Start = 0;
@@ -1241,6 +1325,9 @@ namespace Waher.Networking.HTTP
 
 								string Cookie = null;   // Ref: §8.1.2.5, RFC 7540
 
+								// If there is an error in the header, the rest of the header block still has to be decoded, as later requests on
+								// the connection can refer to it (RFC 9113, §4.3).
+
 								while (this.http2HeaderReader.HasMore)
 								{
 									if (!this.http2HeaderReader.ReadHeader(out string HeaderName, out string HeaderValue, out _))
@@ -1260,23 +1347,17 @@ namespace Waher.Networking.HTTP
 										else
 											Cookie += "; " + HeaderValue;
 									}
-									else
+									else if (HeaderError is null)
 									{
-										s = Stream.AddParsedHeader(HeaderName, HeaderValue);
-										if (!(s is null))
-											return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, s, StreamThread);
+										HeaderError = Stream.AddParsedHeader(HeaderName, HeaderValue);
 
 										if (this.http2Profiling && HeaderName == ":path")
 											this.flowControl.SetProfilerStreamLabel(this.http2StreamId, HeaderValue);
 									}
 								}
 
-								if (!string.IsNullOrEmpty(Cookie))
-								{
-									s = Stream.AddParsedHeader("cookie", Cookie);
-									if (!(s is null))
-										return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, s, StreamThread);
-								}
+								if (!string.IsNullOrEmpty(Cookie) && HeaderError is null)
+									HeaderError = Stream.AddParsedHeader("cookie", Cookie);
 							}
 							finally
 							{
@@ -1285,12 +1366,26 @@ namespace Waher.Networking.HTTP
 
 							if (this.HasSniffers)
 								this.ReceiveText(sb.ToString());
+
+							if (!(this.http2RejectedStream is null))
+							{
+								this.http2RejectedStream = null;
+								return await this.ReturnHttp2Error(this.http2RejectedCode, this.http2StreamId, this.http2RejectedReason, StreamThread);
+							}
+
+							if (!(HeaderError is null))
+								return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, HeaderError, StreamThread);
+
+							this.ApplyPriority(Stream);
 						}
 						else if (!Stream.BuildHeaders(this.reader.Buffer, this.reader.Position, HeaderSize))
-							return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, this.http2StreamId, "Headers too large.", StreamThread);
+							return await this.ReturnHttp2Error(Http2Error.EnhanceYourCalm, 0, "Headers too large.", StreamThread);
 
 						if (EndHeaders)
 						{
+							if (Stream.ConnectReceived)	// RFC 9113, §8.5
+								return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, "Headers received on connected stream.", StreamThread);
+
 							if (string.IsNullOrEmpty(Stream.Headers?.Method))
 								return await this.ReturnHttp2Error(Http2Error.ProtocolError, this.http2StreamId, "Missing method.", StreamThread);
 
@@ -1303,7 +1398,7 @@ namespace Waher.Networking.HTTP
 
 						if (EndStream)
 						{
-							Stream.State = StreamState.HalfClosedRemote;
+							Stream.ClientEnded();
 
 							if (this.http2HeaderWriter is null)
 							{
@@ -1313,7 +1408,7 @@ namespace Waher.Networking.HTTP
 
 							if (EndHeaders)
 							{
-								if (!await this.RequestReceived(Stream.Headers, Stream.InputDataStream, Stream))
+								if (!await this.RequestReceived(Stream.Headers, Stream.RequestReceived(), Stream))
 									return false;
 							}
 						}
@@ -1329,7 +1424,7 @@ namespace Waher.Networking.HTTP
 							{
 								// END_STREAM was set on the HEADERS frame, and the header block ends with this CONTINUATION frame.
 
-								if (!await this.RequestReceived(Stream.Headers, Stream.InputDataStream, Stream))
+								if (!await this.RequestReceived(Stream.Headers, Stream.RequestReceived(), Stream))
 									return false;
 							}
 							else if (Stream.Headers.Method == "CONNECT")
@@ -1339,12 +1434,11 @@ namespace Waher.Networking.HTTP
 									!(Resource is WebSocketListener WebSocketListener) ||
 									(!string.IsNullOrEmpty(SubPath) && !Resource.HandlesSubPaths))
 								{
-									this.flowControl.RemoveStream(Stream);
 									return await this.ReturnHttp2Error(Http2Error.Cancel, this.http2StreamId, "Unrecognized protocol, or not a web socket resource.", StreamThread);
 								}
 
 								if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
-									Stream.InputDataStream, Stream))
+									Stream.RequestReceived(), Stream))
 								{
 									return false;
 								}
@@ -1398,6 +1492,9 @@ namespace Waher.Networking.HTTP
 
 						this.LogError(Error.Value, s, false, StreamThread);
 						StreamThread?.NewState(StreamState.Closed.ToString());
+
+						if (this.flowControl.TryGetStream(this.http2StreamId, out Stream))
+							Stream.ClientReset();
 
 						if (!this.flowControl.RemoveStream(this.http2StreamId) &&
 							!this.flowControl.HasBeenRemoved(this.http2StreamId))
@@ -1533,6 +1630,7 @@ namespace Waher.Networking.HTTP
 						this.LogError(Error.Value, s, true, StreamThread);
 
 						this.flowControl?.GoingAway(this.http2LastPermittedStreamId);
+						this.EndWebSockets(this.http2LastPermittedStreamId);
 						break;
 
 					case FrameType.WindowUpdate:
@@ -1617,8 +1715,9 @@ namespace Waher.Networking.HTTP
 
 							s = this.reader.NextString(Encoding.ASCII);
 
-							int? Rfc9218Priority = null;
-							bool? Rfc9218Incremental = null;
+							int PrioritizedStreamId = (int)StreamIdDependency;
+							int Rfc9218Priority = Http2Stream.DefaultRfc9218Priority;     // The frame contains all parameters. Others have
+							bool Rfc9218Incremental = false;                              // their default values (RFC 9218, §7).
 
 							foreach (KeyValuePair<string, string> P in CommonTypes.ParseFieldValues(s))
 							{
@@ -1637,18 +1736,22 @@ namespace Waher.Networking.HTTP
 
 							if (this.flowControl is FlowControlRfc9218 FlowControlRfc9218)
 							{
-								if (this.flowControl.TryGetStream(this.http2StreamId, out Stream))
+								if (this.flowControl.TryGetStream(PrioritizedStreamId, out Stream))
 									FlowControlRfc9218.UpdatePriority(Stream, Rfc9218Priority, Rfc9218Incremental);
-								else if (this.http2StreamId > this.http2LastCreatedStreamId)
+								else if (PrioritizedStreamId > this.http2LastCreatedStreamId)
 								{
 									if (this.rfc9218PrioritySettings is null)
 										this.rfc9218PrioritySettings = new Dictionary<int, PrioritySettings>();
 
-									this.rfc9218PrioritySettings[this.http2StreamId] = new PrioritySettings()
+									if (this.rfc9218PrioritySettings.Count < this.localSettings.MaxConcurrentStreams ||
+										this.rfc9218PrioritySettings.ContainsKey(PrioritizedStreamId))
 									{
-										Rfc9218Priority = Rfc9218Priority,
-										Rfc9218Incremental = Rfc9218Incremental
-									};
+										this.rfc9218PrioritySettings[PrioritizedStreamId] = new PrioritySettings()
+										{
+											Rfc9218Priority = Rfc9218Priority,
+											Rfc9218Incremental = Rfc9218Incremental
+										};
+									}
 								}
 							}
 							break;
@@ -1723,29 +1826,27 @@ namespace Waher.Networking.HTTP
 
 		private async Task<bool> SendPendingWindowUpdates()
 		{
-			if (this.flowControl is null || !this.flowControl.HasPendingIncrements)
+			FlowControlConnection FlowControl = this.flowControl;
+			int Total = this.http2DataReceived;
+
+			if (FlowControl is null || Total == 0)
 				return true;
 
-			MemoryStream Output = null;
+			this.http2DataReceived = 0;
+
+			MemoryStream Output = new MemoryStream();
 			StringBuilder sb = null;
-			int Total = 0;
 			int i, j;
 
-			foreach (PendingWindowIncrement Increment in this.flowControl.GetPendingIncrements())
+			if (this.HasSniffers)
 			{
-				if (Output is null)
-				{
-					Output = new MemoryStream();
+				sb = new StringBuilder();
+				sb.Append("TX: WindowUpdate");
+			}
 
-					if (this.HasSniffers)
-					{
-						sb = new StringBuilder();
-						sb.Append("TX: WindowUpdate");
-					}
-				}
-
+			foreach (PendingWindowIncrement Increment in FlowControl.GetPendingIncrements())
+			{
 				i = Increment.NrBytes;
-				Total += i;
 
 				if (!Increment.Stream.SetInputWindowSizeIncrement((uint)i))
 					return false;
@@ -1766,7 +1867,7 @@ namespace Waher.Networking.HTTP
 				Output.WriteByte((byte)(i >> 8));
 				Output.WriteByte((byte)i);
 
-				if (this.HasSniffers)
+				if (!(sb is null))
 				{
 					sb.Append(", Stream ");
 					sb.Append(j);
@@ -1774,9 +1875,6 @@ namespace Waher.Networking.HTTP
 					sb.Append(i);
 				}
 			}
-
-			if (Total == 0)
-				return true;
 
 			Output.WriteByte(0);                // 4 bytes payload
 			Output.WriteByte(0);
@@ -1792,20 +1890,21 @@ namespace Waher.Networking.HTTP
 			Output.WriteByte((byte)(Total >> 8));
 			Output.WriteByte((byte)Total);
 
-			if (this.HasSniffers)
+			if (!(sb is null))
 			{
 				sb.Append(", Connection +");
 				sb.Append(Total);
 			}
 
-			if (this.client is null)
+			BinaryTcpClient Client = this.client;
+			if (Client is null)
 				return false;
 
 			byte[] Data = Output.ToArray();
-			if (!await this.client.SendAsync(true, Data, true))
+			if (!await Client.SendAsync(true, Data, true))
 				return false;
 
-			if (this.HasSniffers)
+			if (!(sb is null))
 			{
 #if INFO_IN_SNIFFERS
 				this.Information(sb.ToString());
@@ -1855,6 +1954,71 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
+		/// <summary>
+		/// Rejects the headers being received on the current stream. The header block still has to be decoded, as later requests on the
+		/// connection can refer to it (RFC 9113, §4.3). The error is returned to the client after that.
+		/// </summary>
+		/// <param name="ErrorCode">Error code to return.</param>
+		/// <param name="Reason">Reason</param>
+		/// <returns>Object that receives the headers. It is not under flow control.</returns>
+		private Http2Stream RejectHeaders(Http2Error ErrorCode, string Reason)
+		{
+			this.http2RejectedCode = ErrorCode;
+			this.http2RejectedReason = Reason;
+			this.http2RejectedStream = new Http2Stream(this.http2StreamId, this, null)
+			{
+				State = StreamState.Open
+			};
+
+			this.http2BuildingHeadersOnStream = this.http2StreamId;
+
+			if (this.http2StreamId > this.http2LastCreatedStreamId)
+				this.http2LastCreatedStreamId = this.http2StreamId;
+
+			this.flowControl.StreamRemoved(this.http2StreamId);     // Other frames might already have been sent on the stream.
+
+			return this.http2RejectedStream;
+		}
+
+		/// <summary>
+		/// Applies the priority of a request (RFC 9218), when its header has been received.
+		/// </summary>
+		/// <param name="Stream">Stream of request.</param>
+		private void ApplyPriority(Http2Stream Stream)
+		{
+			if (!(this.flowControl is FlowControlRfc9218 FlowControl))
+				return;
+
+			int Priority = Stream.Rfc9218Priority;
+			bool Incremental = Stream.Rfc9218Incremental;
+
+			if (!(this.rfc9218PrioritySettings is null) && this.rfc9218PrioritySettings.Count > 0)
+			{
+				// If the client sent PRIORITY_UPDATE before the request, it overrides what the header says (RFC 9218, §7).
+
+				if (this.rfc9218PrioritySettings.TryGetValue(Stream.StreamId, out PrioritySettings PrioritySettings))
+				{
+					Priority = PrioritySettings.Rfc9218Priority;
+					Incremental = PrioritySettings.Rfc9218Incremental;
+				}
+
+				// Streams with lower IDs that have not been opened, can no longer be opened (RFC 9113, §5.1.1).
+
+				LinkedList<int> ToRemove = new LinkedList<int>();
+
+				foreach (int StreamId in this.rfc9218PrioritySettings.Keys)
+				{
+					if (StreamId <= Stream.StreamId)
+						ToRemove.AddLast(StreamId);
+				}
+
+				foreach (int StreamId in ToRemove)
+					this.rfc9218PrioritySettings.Remove(StreamId);
+			}
+
+			FlowControl.UpdatePriority(Stream, Priority, Incremental);
+		}
+
 		internal async Task<bool> ReturnHttp2Error(Http2Error ErrorCode, int StreamId, string Reason, ProfilerThread StreamThread)
 		{
 			bool ConnectionError = StreamId == 0;
@@ -1888,6 +2052,14 @@ namespace Waher.Networking.HTTP
 			}
 			else
 			{
+				if (this.flowControl?.TryGetStream(StreamId, out Http2Stream Stream) ?? false)
+				{
+					if (Stream.Abort(ErrorCode))
+						return true;    // A web-socket ends its stream itself.
+
+					this.flowControl?.RemoveStream(Stream);
+				}
+
 				return await this.SendHttp2Frame(FrameType.ResetStream, 0, false, StreamId, null,
 					(byte)(i >> 24),
 					(byte)(i >> 16),
@@ -1923,17 +2095,19 @@ namespace Waher.Networking.HTTP
 			{
 				if (Last)
 				{
+					this.LastFrame(Stream);
+
 					if (!await this.SendHttp2Frame(FrameType.Data, 1, false, StreamId, Stream, Data, Offset, 0, DataEncoding))   // END_STREAM
 						return -1;
-
-					if (!Stream.UpgradedToWebSocket)
-						this.flowControl?.RemoveStream(Stream);
 				}
 
 				return 0;
 			}
 
-			if (this.flowControl is null || this.client is null)
+			FlowControlConnection FlowControl = this.flowControl;
+			BinaryTcpClient Client = this.client;
+
+			if (FlowControl is null || Client is null)
 				return -1;
 
 			int NrBytes;
@@ -1941,8 +2115,8 @@ namespace Waher.Networking.HTTP
 #if INFO_IN_SNIFFERS
 			if (this.HasSniffers)
 			{
-				Task<int> T = this.flowControl.RequestResources(StreamId, Count,
-					this.client.CurrentCancellationToken);
+				Task<int> T = FlowControl.RequestResources(StreamId, Count,
+					Client.CurrentCancellationToken);
 
 				if (!T.IsCompleted)
 				{
@@ -1957,17 +2131,20 @@ namespace Waher.Networking.HTTP
 			}
 			else
 			{
-				NrBytes = await this.flowControl.RequestResources(StreamId, Count,
-					this.client.CurrentCancellationToken);
+				NrBytes = await FlowControl.RequestResources(StreamId, Count,
+					Client.CurrentCancellationToken);
 			}
 #else
-			NrBytes = await this.flowControl.RequestResources(StreamId, Count,
-				this.client.CurrentCancellationToken);
+			NrBytes = await FlowControl.RequestResources(StreamId, Count,
+				Client.CurrentCancellationToken);
 #endif
 			if (NrBytes <= 0)
 				return NrBytes;
 			else if (NrBytes < Count)
 				Last = false;
+
+			if (Last)
+				this.LastFrame(Stream);
 
 			if (!await this.SendHttp2Frame(FrameType.Data, Last ? (byte)1 : (byte)0, false,
 				StreamId, Stream, Data, Offset, NrBytes, DataEncoding))
@@ -1975,10 +2152,18 @@ namespace Waher.Networking.HTTP
 				return -1;
 			}
 
-			if (Last && !Stream.UpgradedToWebSocket)
-				this.flowControl?.RemoveStream(Stream);
-
 			return NrBytes;
+		}
+
+		/// <summary>
+		/// Called before the last frame of a response is sent. The stream is removed before the client receives the frame, as the client can
+		/// open another stream when it does, also if it has as many streams open as it is permitted to have.
+		/// </summary>
+		/// <param name="Stream">Stream. A web-socket removes its stream itself.</param>
+		internal void LastFrame(Http2Stream Stream)
+		{
+			if (!Stream.UpgradedToWebSocket)
+				this.flowControl?.RemoveStream(Stream);
 		}
 
 		internal Task<bool> SendHttp2Frame(FrameType Type, byte Flags, bool Priority,
@@ -2008,10 +2193,11 @@ namespace Waher.Networking.HTTP
 			if (Count > 0)
 				Buffer.BlockCopy(Payload, Offset, Data, 9, Count);
 
-			if (this.client is null)
+			BinaryTcpClient Client = this.client;
+			if (Client is null)
 				return false;
 
-			if (!await this.client.SendAsync(true, Data, Priority))
+			if (!await Client.SendAsync(true, Data, Priority))
 				return false;
 
 			if (this.HasSniffers)
@@ -2779,18 +2965,74 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
-		internal void Upgrade(WebSocket Socket, bool ChangeReceptionHandler)
+		/// <summary>
+		/// Upgrades an HTTP/1.1 connection to a web-socket.
+		/// </summary>
+		/// <param name="Socket">Web-socket</param>
+		internal Task Upgrade(WebSocket Socket)
 		{
-			if (ChangeReceptionHandler)
-				this.client.OnReceivedReset(this.Client_OnReceivedWebSocket);
+			lock (this.synchObj)
+			{
+				if (!this.disposed)
+				{
+					this.webSocket = Socket;
+					this.client?.OnReceivedReset(this.Client_OnReceivedWebSocket);
 
-			this.webSocket = Socket;
+					return Task.CompletedTask;
+				}
+			}
+
+			return Socket.ReceptionEnded(true);
 		}
 
 		/// <summary>
-		/// If the connection has been upgraded to a web socket.
+		/// Adds a web-socket that is streamed over the HTTP/2 connection.
 		/// </summary>
-		public bool HasWebSocket => !(this.webSocket is null);
+		/// <param name="Socket">Web-socket</param>
+		/// <returns>If added. If not, the client has disconnected.</returns>
+		internal bool AddWebSocket(WebSocket Socket)
+		{
+			lock (this.synchObj)
+			{
+				if (this.disposed)
+					return false;
+
+				if (this.http2WebSockets is null)
+					this.http2WebSockets = new Dictionary<int, WebSocket>();
+
+				this.http2WebSockets[Socket.HttpStream.StreamId] = Socket;
+
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Removes a web-socket that is streamed over the HTTP/2 connection, and its stream.
+		/// </summary>
+		/// <param name="Socket">Web-socket</param>
+		internal void RemoveWebSocket(WebSocket Socket)
+		{
+			lock (this.synchObj)
+			{
+				this.http2WebSockets?.Remove(Socket.HttpStream.StreamId);
+			}
+
+			this.flowControl?.RemoveStream(Socket.HttpStream);
+		}
+
+		/// <summary>
+		/// If the connection has been upgraded to a web socket, or if web-sockets are streamed over it.
+		/// </summary>
+		public bool HasWebSocket
+		{
+			get
+			{
+				lock (this.synchObj)
+				{
+					return !(this.webSocket is null) || (this.http2WebSockets?.Count ?? 0) > 0;
+				}
+			}
+		}
 
 		/// <summary>
 		/// Checks if the connection is live.

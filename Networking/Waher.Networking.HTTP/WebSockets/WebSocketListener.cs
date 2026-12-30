@@ -74,12 +74,12 @@ namespace Waher.Networking.HTTP.WebSockets
 		public bool AllowsCONNECT => true;
 
 		/// <summary>
-		/// Maximum text payload size.
+		/// Maximum text payload size. The limit applies to the entire message, also if it is sent in several frames.
 		/// </summary>
 		public int MaximumTextPayloadSize => this.maximumTextPayloadSize;
 
 		/// <summary>
-		/// Maximum binary payload size.
+		/// Maximum binary payload size. The limit applies to the entire message, also if it is sent in several frames.
 		/// </summary>
 		public int MaximumBinaryPayloadSize => this.maximumBinaryPayloadSize;
 
@@ -169,12 +169,20 @@ namespace Waher.Networking.HTTP.WebSockets
 			if (!(WebSocketProtocol is null))
 				Response.SetHeader("Sec-WebSocket-Protocol", WebSocketProtocol);
 
-			Request.clientConnection.Upgrade(Socket, true);	// HTTP/1.1
+			await Request.clientConnection.Upgrade(Socket);	// HTTP/1.1
 
-			await Response.SendResponse();
+			try
+			{
+				await Response.SendResponse();
+			}
+			catch (Exception)
+			{
+				await Socket.DisposeAsync();
+				throw;
+			}
 
 			await this.Connected.Raise(this, new WebSocketEventArgs(Socket));
-			await Socket.ProcessPendingData();
+			await Socket.ApplicationReady();
 		}
 
 		/// <summary>
@@ -238,12 +246,20 @@ namespace Waher.Networking.HTTP.WebSockets
 			if (!(WebSocketProtocol is null))
 				Response.SetHeader("Sec-WebSocket-Protocol", WebSocketProtocol);
 
-			Stream.Upgrade(Socket);
+			await Stream.Upgrade(Socket);
 
-			await Response.SendResponse();
+			try
+			{
+				await Response.SendResponse();
+			}
+			catch (Exception)
+			{
+				await Socket.Abort(Http2Error.InternalError);
+				throw;
+			}
 
 			await this.Connected.Raise(this, new WebSocketEventArgs(Socket));
-			await Socket.ProcessPendingData();
+			await Socket.ApplicationReady();
 		}
 
 		/// <summary>

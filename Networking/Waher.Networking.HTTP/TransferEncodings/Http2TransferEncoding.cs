@@ -182,11 +182,10 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			}
 			else if (EndOfData && this.stream.State != StreamState.Closed)
 			{
+				this.clientConnection.LastFrame(this.stream);
+
 				if (!await this.clientConnection.SendHttp2Frame(FrameType.Data, 1, false, this.stream.StreamId, this.stream, Array.Empty<byte>()))
 					return false;
-
-				if (!this.stream.UpgradedToWebSocket)
-					this.clientConnection.FlowControl?.RemoveStream(this.stream);
 			}
 
 			return true;

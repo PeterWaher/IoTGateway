@@ -16,6 +16,8 @@ namespace Waher.Networking.HTTP.HTTP2
 	/// </summary>
 	public class PriorityNodeRfc7540 : IPriorityNode
 	{
+		private const int minFrameSize = 1024;
+
 		private LinkedList<PendingRequest> pendingRequests = null;
 		private LinkedList<PriorityNodeRfc7540> childNodes = null;
 		private PriorityNodeRfc7540 dependentOn;
@@ -25,14 +27,15 @@ namespace Waher.Networking.HTTP.HTTP2
 		private readonly IObservableLayer observable;
 		private readonly PriorityNodeRfc7540 root;
 		private readonly FlowControlRfc7540 flowControl;
-		private readonly int outputMaxFrameSize;
 		private readonly bool hasProfiler;
 		private readonly bool isStream;
-		private double resourceFraction = 1;
 		private int totalChildWeights = 0;
-		private int outputWindowSize0;
-		private int outputWindowSize;
-		private int outputWindowSizeFraction;
+		private int initialWindowSize;      // Size of the window, according to the settings.
+		private int outputWindowSize0;      // Largest size of the window.
+		private int outputWindowSize;       // Number of bytes the client can receive now. Can be negative (RFC 9113, §6.9.2).
+		private int searchId = 0;           // Last search for a waiting stream that found one in this branch of the tree.
+		private long virtualTime = 0;       // Start time of the child node that last received resources.
+		private long finishTime = 0;        // End of the resources the node last received, in the virtual time of its parent.
 		private byte weight;
 		private bool customWindowSize = false;
 		private bool disposed = false;
@@ -53,16 +56,15 @@ namespace Waher.Networking.HTTP.HTTP2
 			this.isStream = !(Stream is null);
 
 			if (this.isStream)
-				this.outputWindowSize0 = FlowControl.RemoteSettings.InitialStreamWindowSize;
+				this.initialWindowSize = FlowControl.RemoteSettings.InitialStreamWindowSize;
 			else
-				this.outputWindowSize0 = ConnectionSettings.DefaultHttp2InitialConnectionWindowSize;
+				this.initialWindowSize = ConnectionSettings.DefaultHttp2InitialConnectionWindowSize;
 
 			this.dependentOn = DependentNode;
 			this.root = Root;
 			this.Stream = Stream;
 			this.weight = Weight;
-			this.outputWindowSize = this.outputWindowSizeFraction = this.outputWindowSize0;
-			this.outputMaxFrameSize = FlowControl.RemoteSettings.MaxFrameSize;
+			this.outputWindowSize = this.outputWindowSize0 = this.initialWindowSize;
 			this.profiler = Profiler;
 			this.observable = Observable;
 			this.hasProfiler = !(this.profiler is null);
@@ -122,26 +124,68 @@ namespace Waher.Networking.HTTP.HTTP2
 				{
 					this.childNodes.AddLast(Child);
 					Child.dependentOn = this;
+					Child.finishTime = 0;
 					this.totalChildWeights += Child.Weight;
 				}
-
-				this.RecalculateChildFractions();
 			}
 		}
 
 		/// <summary>
-		/// Currently available resources
+		/// Currently available resources. For a stream, this is what remains of its share of the connection window. It can send more than
+		/// its share, if the client can receive it. It is therefore negative, if the stream has done so.
 		/// </summary>
 		public int AvailableResources
 		{
 			get
 			{
-				if (this.customWindowSize)
+				if (this.customWindowSize || !this.isStream)
 					return this.outputWindowSize;
 				else
-					return this.outputWindowSize + this.outputWindowSizeFraction - this.outputWindowSize0;
+					return this.outputWindowSize + this.OutputWindowSizeFraction - this.outputWindowSize0;
 			}
 		}
+
+		/// <summary>
+		/// Part of the connection window the node can use, in accordance with the weights in the tree.
+		/// </summary>
+		private double ResourceFraction
+		{
+			get
+			{
+				PriorityNodeRfc7540 Node = this;
+				PriorityNodeRfc7540 NodeParent;
+				double Result = 1;
+
+				while (!((NodeParent = Node.dependentOn) is null))
+				{
+					if (NodeParent.totalChildWeights > 0)
+						Result *= ((double)Node.weight) / NodeParent.totalChildWeights;
+
+					Node = NodeParent;
+				}
+
+				return Result;
+			}
+		}
+
+		/// <summary>
+		/// Share of the connection window, in number of bytes.
+		/// </summary>
+		private int OutputWindowSizeFraction
+		{
+			get
+			{
+				if (this.isStream)
+					return Math.Min(this.initialWindowSize, (int)Math.Floor(this.root.outputWindowSize0 * this.ResourceFraction));
+				else
+					return this.outputWindowSize0;
+			}
+		}
+
+		/// <summary>
+		/// If there are requests waiting for resources, and the window of the stream is not what they are waiting for.
+		/// </summary>
+		internal bool HasPending => this.outputWindowSize > 0 && !(this.pendingRequests?.First is null);
 
 		/// <summary>
 		/// Weight assigned to the node.
@@ -157,8 +201,6 @@ namespace Waher.Networking.HTTP.HTTP2
 						this.dependentOn.totalChildWeights += value - this.weight;
 
 					this.weight = value;
-
-					this.dependentOn?.RecalculateChildFractions();
 				}
 			}
 		}
@@ -202,10 +244,9 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			this.childNodes.AddLast(Child);
 			Child.dependentOn = this;
+			Child.finishTime = 0;
 
 			this.totalChildWeights += Child.Weight;
-
-			this.RecalculateChildFractions();
 		}
 
 		/// <summary>
@@ -226,76 +267,102 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			if (this.childNodes?.First is null)
 				this.childNodes = null;
-			else
-				this.RecalculateChildFractions();
 
 			return true;
 		}
 
-		private void RecalculateChildFractions()
+		/// <summary>
+		/// Marks the branch of the tree where the node is, during a search for a stream that waits for resources.
+		/// </summary>
+		/// <param name="SearchId">ID of search.</param>
+		internal void MarkBranch(int SearchId)
 		{
-			if (!(this.childNodes is null) && this.totalChildWeights > 0)
+			PriorityNodeRfc7540 Node = this;
+
+			while (!(Node is null) && Node.searchId != SearchId)
 			{
-				LinkedListNode<PriorityNodeRfc7540> Loop = this.childNodes.First;
-				PriorityNodeRfc7540 Child;
-				int MaxStreamWindow = this.flowControl.RemoteSettings.InitialStreamWindowSize;
-				int Size;
-
-				while (!(Loop is null))
-				{
-					Child = Loop.Value;
-
-					Child.resourceFraction = this.resourceFraction * Child.weight / this.totalChildWeights;
-
-					if (!Child.customWindowSize)
-					{
-						Size = (int)Math.Floor(this.outputWindowSize0 * Child.resourceFraction);
-						if (Child.isStream && Size > MaxStreamWindow)
-							Size = MaxStreamWindow;
-
-						Child.outputWindowSizeFraction = Size;
-					}
-
-#if INFO_IN_SNIFFERS
-					StringBuilder sb = new StringBuilder();
-					sb.Append("Stream ");
-					sb.Append((Child.Stream?.StreamId ?? 0).ToString());
-					sb.Append(" State: Available Resources = ");
-					sb.Append(Child.AvailableResources.ToString());
-
-					if (!Child.customWindowSize)
-					{
-						sb.Append(", New Max Size Fraction = ");
-						sb.Append(Child.outputWindowSizeFraction.ToString());
-					}
-
-					this.observable?.Information(sb.ToString());
-#endif
-					Loop = Loop.Next;
-				}
-			}
-		}
-
-		private void RecalculateChildWindows(int ConnectionWindowSize, int StreamWindowSize, bool Trigger)
-		{
-			if (!(this.childNodes is null) && this.totalChildWeights > 0)
-			{
-				LinkedListNode<PriorityNodeRfc7540> Loop = this.childNodes.First;
-				PriorityNodeRfc7540 Child;
-
-				while (!(Loop is null))
-				{
-					Child = Loop.Value;
-
-					Child.SetNewWindowSize(ConnectionWindowSize, Math.Min(StreamWindowSize,
-						(int)(ConnectionWindowSize * this.resourceFraction * Child.weight / this.totalChildWeights)), Trigger);
-					Loop = Loop.Next;
-				}
+				Node.searchId = SearchId;
+				Node = Node.dependentOn;
 			}
 		}
 
 		/// <summary>
-		/// Requests resources from the available pool of resources in the tree.
+		/// Finds the child node that is next to receive resources, among the marked ones. They receive resources in proportion to their
+		/// weights (RFC 7540, §5.3.2), using start-time fair queueing.
+		/// </summary>
+		/// <param name="SearchId">ID of search.</param>
+		/// <returns>Child node, or null if there is none.</returns>
+		internal PriorityNodeRfc7540 GetNextChild(int SearchId)
+		{
+			LinkedListNode<PriorityNodeRfc7540> Loop = this.childNodes?.First;
+			PriorityNodeRfc7540 Result = null;
+			long ResultStart = 0;
+			long Start;
+
+			while (!(Loop is null))
+			{
+				if (Loop.Value.searchId == SearchId)
+				{
+					Start = Math.Max(this.virtualTime, Loop.Value.finishTime);
+
+					if (Result is null || Start < ResultStart)
+					{
+						Result = Loop.Value;
+						ResultStart = Start;
+					}
+				}
+
+				Loop = Loop.Next;
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Called when the stream has received resources.
+		/// </summary>
+		/// <param name="NrBytes">Number of bytes that will be sent.</param>
+		private void ResourcesReceived(int NrBytes)
+		{
+			if (this.hasProfiler)
+			{
+				if (this.windowThread is null)
+					this.CheckProfilerThreads();
+
+				this.windowThread.NewSample(this.AvailableResources);
+				this.root.windowThread.NewSample(this.root.outputWindowSize);
+
+				this.outputWindowSize -= NrBytes;
+				this.root.outputWindowSize -= NrBytes;
+
+				this.windowThread.NewSample(this.AvailableResources);
+				this.root.windowThread.NewSample(this.root.outputWindowSize);
+
+				this.dataThread.NewSample(0);
+				this.dataThread.NewSample(NrBytes);
+			}
+			else
+			{
+				this.outputWindowSize -= NrBytes;
+				this.root.outputWindowSize -= NrBytes;
+			}
+
+			PriorityNodeRfc7540 Node = this;
+			PriorityNodeRfc7540 NodeParent;
+
+			while (!((NodeParent = Node.dependentOn) is null))
+			{
+				NodeParent.virtualTime = Math.Max(NodeParent.virtualTime, Node.finishTime);
+				Node.finishTime = NodeParent.virtualTime + NrBytes * 256L / (Node.weight + 1);    // Weights 1-256 are sent as 0-255.
+				Node = NodeParent;
+			}
+		}
+
+		/// <summary>
+		/// Requests resources from the available pool of resources in the tree. A stream only has to wait if the client cannot receive more
+		/// data, on the stream or on the connection. It does not wait because it has used its share, as others might not need theirs: A
+		/// client does not have to permit more data, before a larger part of its windows has been used. When streams wait, they receive
+		/// resources in proportion to their weights.
 		/// </summary>
 		/// <param name="RequestedResources">Requested amount of resources.</param>
 		/// <param name="CancellationToken">Optional Cancellation token</param>
@@ -306,7 +373,10 @@ namespace Waher.Networking.HTTP.HTTP2
 			int AvailableResources = this.AvailableResources;
 			int RootAvailableResources = this.root.AvailableResources;
 			int Available = Math.Min(RequestedResources,
-				Math.Min(RootAvailableResources, AvailableResources));
+				Math.Min(RootAvailableResources, this.outputWindowSize));
+
+			if (AvailableResources >= Math.Min(Available, minFrameSize))
+				Available = Math.Min(Available, AvailableResources);
 
 #if INFO_IN_SNIFFERS
 			StringBuilder sb = new StringBuilder();
@@ -326,48 +396,38 @@ namespace Waher.Networking.HTTP.HTTP2
 #endif
 			if (Available <= 0)
 			{
-				PendingRequest Request = new PendingRequest(RequestedResources);
+				PendingRequest Request = new PendingRequest(RequestedResources, CancellationToken);
 
 				if (this.pendingRequests is null)
 					this.pendingRequests = new LinkedList<PendingRequest>();
 
 				this.pendingRequests.AddLast(Request);
 
-				if (CancellationToken.HasValue && CancellationToken.Value.CanBeCanceled)
-					CancellationToken.Value.Register(() => Request.Request.TrySetException(new OperationCanceledException()));
-
-				return Request.Request.Task;
+				return Request.Task;
 			}
 			else
 			{
-				if (Available > this.outputMaxFrameSize)
-					Available = this.outputMaxFrameSize;
-
-				if (this.hasProfiler)
-				{
-					if (this.windowThread is null)
-						this.CheckProfilerThreads();
-
-					this.windowThread.NewSample(this.AvailableResources);
-					this.root.windowThread.NewSample(this.root.outputWindowSize);
-
-					this.outputWindowSize -= Available;
-					this.root.outputWindowSize -= Available;
-
-					this.windowThread.NewSample(this.AvailableResources);
-					this.root.windowThread.NewSample(this.root.outputWindowSize);
-
-					this.dataThread.NewSample(0);
-					this.dataThread.NewSample(Available);
-				}
-				else
-				{
-					this.outputWindowSize -= Available;
-					this.root.outputWindowSize -= Available;
-				}
+				Available = Math.Min(Available, this.flowControl.RemoteSettings.MaxFrameSize);
+				this.ResourcesReceived(Available);
 
 				return Task.FromResult(Available);
 			}
+		}
+
+		/// <summary>
+		/// Gives resources to the first request that waits for them. <see cref="HasPending"/> must be true, and the client must be able to
+		/// receive more data on the connection.
+		/// </summary>
+		internal void TriggerPending()
+		{
+			PendingRequest Request = this.pendingRequests.First.Value;
+			int NrBytes = Math.Min(Math.Min(Request.Requested, this.flowControl.RemoteSettings.MaxFrameSize),
+				Math.Min(this.root.outputWindowSize, this.outputWindowSize));
+
+			this.pendingRequests.RemoveFirst();
+
+			if (Request.Complete(NrBytes))
+				this.ResourcesReceived(NrBytes);
 		}
 
 		/// <summary>
@@ -378,9 +438,10 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public int ReleaseStreamResources(int Resources)
 		{
-			int NewSize = this.outputWindowSize + Resources;
-			if (NewSize < 0 || NewSize > int.MaxValue - 1)
+			if (this.outputWindowSize > int.MaxValue - Resources)
 				return -2;
+
+			int NewSize = this.outputWindowSize + Resources;    // Can still be negative.
 
 			if (this.hasProfiler)
 			{
@@ -420,74 +481,18 @@ namespace Waher.Networking.HTTP.HTTP2
 #endif
 			}
 
-			int RootAvailableResources = this.root.AvailableResources;
-			Resources = Math.Min(RootAvailableResources, this.AvailableResources);
-
 #if INFO_IN_SNIFFERS
 			sb.Append(", Available Resources = ");
-			sb.Append(Resources.ToString());
+			sb.Append(this.AvailableResources.ToString());
 			sb.Append(" (at root = ");
-			sb.Append(RootAvailableResources.ToString());
+			sb.Append(this.root.AvailableResources.ToString());
 			sb.Append(')');
 
 			this.observable?.Information(sb.ToString());
 #endif
-			this.TriggerPending(ref Resources);
+			this.flowControl.TriggerPendingLocked();
 
-			return this.outputWindowSize;
-		}
-
-		private void TriggerPending(ref int Resources)
-		{
-			LinkedList<KeyValuePair<int, PendingRequest>> ToRelease = null;
-			LinkedListNode<PendingRequest> Loop;
-			int i;
-
-			while (Resources > 0 && !((Loop = this.pendingRequests?.First) is null))
-			{
-				this.pendingRequests.RemoveFirst();
-
-				i = Loop.Value.Requested;
-
-				if (Resources < i)
-					i = Resources;
-
-				if (this.outputMaxFrameSize < i)
-					i = this.outputMaxFrameSize;
-
-				if (this.hasProfiler)
-				{
-					if (this.windowThread is null)
-						this.CheckProfilerThreads();
-
-					this.windowThread.NewSample(this.AvailableResources);
-					this.root.windowThread.NewSample(this.root.outputWindowSize);
-
-					this.outputWindowSize -= i;
-					this.root.outputWindowSize -= i;
-
-					this.windowThread.NewSample(this.AvailableResources);
-					this.root.windowThread.NewSample(this.root.outputWindowSize);
-				}
-				else
-				{
-					this.outputWindowSize -= i;
-					this.root.outputWindowSize -= i;
-				}
-
-				if (ToRelease is null)
-					ToRelease = new LinkedList<KeyValuePair<int, PendingRequest>>();
-
-				ToRelease.AddLast(new KeyValuePair<int, PendingRequest>(i, Loop.Value));
-
-				Resources -= i;
-			}
-
-			if (!(ToRelease is null))
-			{
-				foreach (KeyValuePair<int, PendingRequest> P in ToRelease)
-					P.Value.Request.TrySetResult(P.Key);
-			}
+			return Math.Max(this.outputWindowSize, 0);
 		}
 
 		/// <summary>
@@ -498,9 +503,10 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <returns>Size of current window. Negative = error</returns>
 		public int ReleaseConnectionResources(int Resources)
 		{
-			int NewSize = this.outputWindowSize + Resources;
-			if (NewSize < 0 || NewSize > int.MaxValue - 1)
+			if (this.outputWindowSize > int.MaxValue - Resources)
 				return -1;
+
+			int NewSize = this.outputWindowSize + Resources;
 
 			if (this.hasProfiler)
 			{
@@ -529,9 +535,6 @@ namespace Waher.Networking.HTTP.HTTP2
 			if (NewSize > this.outputWindowSize0)
 			{
 				this.outputWindowSize0 = NewSize;
-				this.customWindowSize = true;
-
-				this.RecalculateChildWindows(this.outputWindowSize0, this.outputWindowSizeFraction, true);
 
 #if INFO_IN_SNIFFERS
 				sb.Append(", New Max Size = ");
@@ -552,8 +555,7 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			this.observable?.Information(sb.ToString());
 #endif
-			Resources = NewSize;
-			this.TriggerPendingIfAvailbleDown(ref Resources);
+			this.flowControl.TriggerPendingLocked();
 
 			return NewSize;
 		}
@@ -564,7 +566,8 @@ namespace Waher.Networking.HTTP.HTTP2
 		public int OutputWindowSize => this.outputWindowSize0;
 
 		/// <summary>
-		/// Sets a new window size.
+		/// Sets a new initial window size of the node. The current window changes by the same number of bytes (RFC 9113, §6.9.2), and can
+		/// become negative. Child nodes are not affected.
 		/// </summary>
 		/// <param name="ConnectionWindowSize">Connection Window size</param>
 		/// <param name="StreamWindowSize">Stream Window size</param>
@@ -572,75 +575,39 @@ namespace Waher.Networking.HTTP.HTTP2
 		public void SetNewWindowSize(int ConnectionWindowSize, int StreamWindowSize, bool Trigger)
 		{
 			int WindowSize = this.isStream ? StreamWindowSize : ConnectionWindowSize;
-			int Diff = WindowSize - this.outputWindowSize0;
-			this.outputWindowSize0 = WindowSize;
+			long Diff = (long)WindowSize - this.initialWindowSize;
 
-			int Size = (int)Math.Floor(this.outputWindowSize0 * this.resourceFraction);
-			if (this.isStream)
-				Size = Math.Min(this.flowControl.RemoteSettings.InitialStreamWindowSize, Size);
+			if (this.hasProfiler)
+				this.windowThread?.NewSample(this.AvailableResources);
 
-			this.outputWindowSizeFraction = Size;
+			this.initialWindowSize = WindowSize;
+			this.outputWindowSize0 = (int)Math.Min(this.outputWindowSize0 + Diff, int.MaxValue);
+			this.outputWindowSize = (int)Math.Min(this.outputWindowSize + Diff, int.MaxValue);
 
 			if (this.hasProfiler)
 			{
-				this.windowThread?.NewSample(this.AvailableResources);
-
-				this.outputWindowSize += Diff;
-
 				this.windowThread?.Event("Settings");
 				this.windowThread?.NewSample(this.AvailableResources);
 			}
-			else
-				this.outputWindowSize += Diff;
-
-			this.RecalculateChildWindows(ConnectionWindowSize, StreamWindowSize, false);
 
 			if (Trigger)
-			{
-				if (!(this.root is null))
-					WindowSize = Math.Min(this.root.AvailableResources, WindowSize);
-
-				if (WindowSize > 0)
-					this.TriggerPendingIfAvailbleDown(ref WindowSize);
-			}
-		}
-
-		private void TriggerPendingIfAvailbleDown(ref int Resources)
-		{
-			this.TriggerPending(ref Resources);
-			if (Resources <= 0 || this.totalChildWeights <= 0)
-				return;
-
-			LinkedListNode<PriorityNodeRfc7540> ChildLoop = this.childNodes?.First;
-			PriorityNodeRfc7540 Child;
-			int Resources0 = Resources;
-			int Part;
-			int Delta;
-
-			while (Resources > 0 && !(ChildLoop is null))
-			{
-				Child = ChildLoop.Value;
-				Part = (Resources0 * Child.weight + this.totalChildWeights - 1) / this.totalChildWeights;
-
-				if (Part > 0)
-				{
-					Part = Delta = Math.Min(Child.AvailableResources, Math.Min(Part, Resources));
-					if (Part > 0)
-					{
-						Child.TriggerPendingIfAvailbleDown(ref Part);
-						Delta -= Part;
-						Resources -= Delta;
-					}
-				}
-
-				ChildLoop = ChildLoop.Next;
-			}
+				this.flowControl.TriggerPendingLocked();
 		}
 
 		/// <summary>
 		/// Disposes the node and its children, and releases any pending tasks.
 		/// </summary>
 		public void Dispose()
+		{
+			Stack<PriorityNodeRfc7540> ToDispose = new Stack<PriorityNodeRfc7540>();    // Clients decide how deep the tree is.
+
+			ToDispose.Push(this);
+
+			while (ToDispose.Count > 0)
+				ToDispose.Pop().Dispose(ToDispose);
+		}
+
+		private void Dispose(Stack<PriorityNodeRfc7540> ToDispose)
 		{
 			if (!this.disposed)
 			{
@@ -650,7 +617,7 @@ namespace Waher.Networking.HTTP.HTTP2
 
 				while (!(RequestLoop is null))
 				{
-					RequestLoop.Value.Request.TrySetResult(-1);
+					RequestLoop.Value.Complete(-1);
 					RequestLoop = RequestLoop.Next;
 				}
 
@@ -660,7 +627,7 @@ namespace Waher.Networking.HTTP.HTTP2
 
 				while (!(ChildLoop is null))
 				{
-					ChildLoop.Value.Dispose();
+					ToDispose.Push(ChildLoop.Value);
 					ChildLoop = ChildLoop.Next;
 				}
 
@@ -728,9 +695,9 @@ namespace Waher.Networking.HTTP.HTTP2
 			Output.Append("childNodes = ");
 			Output.AppendLine(this.childNodes?.Count.ToString() ?? "0");
 			Output.Append("maxFrameSize = ");
-			Output.AppendLine(this.outputMaxFrameSize.ToString());
+			Output.AppendLine(this.flowControl.RemoteSettings.MaxFrameSize.ToString());
 			Output.Append("resourceFraction = ");
-			Output.AppendLine(CommonTypes.Encode(this.resourceFraction));
+			Output.AppendLine(CommonTypes.Encode(this.ResourceFraction));
 			Output.Append("totalChildWeights = ");
 			Output.AppendLine(this.totalChildWeights.ToString());
 			Output.Append("windowSize0 = ");
@@ -738,7 +705,7 @@ namespace Waher.Networking.HTTP.HTTP2
 			Output.Append("windowSize = ");
 			Output.AppendLine(this.outputWindowSize.ToString());
 			Output.Append("windowSizeFraction = ");
-			Output.AppendLine(this.outputWindowSizeFraction.ToString());
+			Output.AppendLine(this.OutputWindowSizeFraction.ToString());
 			Output.Append("weight = ");
 			Output.AppendLine(this.weight.ToString());
 			Output.Append("AvailableResources = ");

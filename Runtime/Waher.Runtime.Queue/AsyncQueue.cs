@@ -386,6 +386,7 @@ namespace Waher.Runtime.Queue
 		private Task<T> DoWait(CancellationToken Cancel, int? Timeout)
 		{
 			EventHandler h = null;
+			bool NowDisposed = false;
 			Task<T> Result;
 			Item Record;
 
@@ -438,6 +439,7 @@ namespace Waher.Runtime.Queue
 					{
 						this.disposed = true;
 						this.terminatedTask.TrySetResult(true);
+						NowDisposed = true;
 					}
 					
 					Result = Task.FromResult(Record.Value);
@@ -445,6 +447,9 @@ namespace Waher.Runtime.Queue
 			}
 
 			h?.Raise(this, EventArgs.Empty);
+
+			if (NowDisposed)
+				this.RaiseDisposed();
 
 			return Result;
 		}
@@ -501,6 +506,7 @@ namespace Waher.Runtime.Queue
 		private bool TryGetItem(bool Remove, out T Item)
 		{
 			EventHandler h = null;
+			bool NowDisposed = false;
 			bool Result;
 
 			lock (this.synchObj)
@@ -531,6 +537,7 @@ namespace Waher.Runtime.Queue
 						{
 							this.disposed = true;
 							this.terminatedTask.TrySetResult(true);
+							NowDisposed = true;
 						}
 					}
 
@@ -539,6 +546,9 @@ namespace Waher.Runtime.Queue
 			}
 
 			h?.Raise(this, EventArgs.Empty);
+
+			if (NowDisposed)
+				this.RaiseDisposed();
 
 			return Result;
 		}
@@ -581,6 +591,9 @@ namespace Waher.Runtime.Queue
 		{
 			lock (this.synchObj)
 			{
+				if (this.disposed)
+					return this.terminatedTask.Task;
+
 				this.terminated = true;
 
 				if (this.queue.First is null)
@@ -608,7 +621,8 @@ namespace Waher.Runtime.Queue
 		}
 
 		/// <summary>
-		/// Event raised when queue has been disposed.
+		/// Event raised when queue has been disposed. If there are items left when <see cref="Terminate"/> is called, the queue is
+		/// disposed when the last one has been removed from it.
 		/// </summary>
 		public event EventHandler Disposed = null;
 

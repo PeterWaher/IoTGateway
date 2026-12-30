@@ -484,6 +484,9 @@ namespace Waher.Runtime.Queue.Test
 
 			using AsyncQueue<string> TestQueue = new();
 			ConcurrentQueue<string> Received = new();
+			int NrDisposed = 0;
+
+			TestQueue.Disposed += (Sender, e) => Interlocked.Increment(ref NrDisposed);
 
 			async Task Read()
 			{
@@ -505,6 +508,7 @@ namespace Waher.Runtime.Queue.Test
 			await Readers.WaitAsync(maxWait);
 
 			Assert.HasCount(NrWriters * NrItems, Received);
+			Assert.AreEqual(1, NrDisposed);
 
 			for (int Writer = 0; Writer < NrWriters; Writer++)
 			{
@@ -555,6 +559,98 @@ namespace Waher.Runtime.Queue.Test
 			await Task.WhenAll(Writer, Task.Run(Read)).WaitAsync(maxWait);
 
 			Assert.AreSequenceEqual(Enumerable.Range(0, NrItems).Select(i => i.ToString()), Received);
+		}
+
+		[TestMethod]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task Test_22_Disposed_OnlyOnce(bool TerminateFirst, bool TerminateAgain)
+		{
+			AsyncQueue<string> TestQueue = new();
+			int NrDisposed = 0;
+
+			TestQueue.Disposed += (Sender, e) => NrDisposed++;
+
+			Task Close(bool Terminate)
+			{
+				if (Terminate)
+					return TestQueue.Terminate();
+
+				TestQueue.Dispose();
+				return Task.CompletedTask;
+			}
+
+			await Close(TerminateFirst).WaitAsync(maxWait);
+			Assert.AreEqual(1, NrDisposed);
+
+			await Close(TerminateAgain).WaitAsync(maxWait);
+			Assert.AreEqual(1, NrDisposed);
+		}
+
+		/// <summary>
+		/// If there are items left when the queue is terminated, it is disposed when the last one has been removed from it.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_23_Disposed_ItemsLeft(bool UseTryGetItem)
+		{
+			using AsyncQueue<string> TestQueue = new();
+			List<string> Events = [];
+
+			TestQueue.OnEmpty += (Sender, e) => Events.Add("Empty");
+			TestQueue.Disposed += (Sender, e) => Events.Add("Disposed");
+
+			TestQueue.Queue("A");
+			TestQueue.Queue("B");
+
+			Task Terminated = TestQueue.Terminate();
+
+			async Task<string?> Read()
+			{
+				if (UseTryGetItem)
+					return TestQueue.TryGetItem(out string Item) ? Item : null;
+				else
+					return await TestQueue.Wait().WaitAsync(maxWait);
+			}
+
+			Assert.AreEqual("A", await Read());
+			Assert.IsTrue(TestQueue.TryPeekItem(out _));
+			Assert.IsEmpty(Events);
+
+			Assert.AreEqual("B", await Read());
+			Assert.AreEqual("Empty, Disposed", string.Join(", ", Events));
+
+			await Terminated.WaitAsync(maxWait);
+			await TestQueue.Terminate().WaitAsync(maxWait);
+			TestQueue.Dispose();
+			Assert.AreEqual("Empty, Disposed", string.Join(", ", Events));
+		}
+
+		/// <summary>
+		/// Items left when the queue was terminated are discarded, if it is disposed before they have been removed from it.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_24_Disposed_ItemsDiscarded()
+		{
+			AsyncQueue<string> TestQueue = new();
+			int NrDisposed = 0;
+
+			TestQueue.Disposed += (Sender, e) => NrDisposed++;
+
+			Task<bool> Forwarded = TestQueue.Forward("A");
+			Task Terminated = TestQueue.Terminate();
+
+			Assert.AreEqual(0, NrDisposed);
+			Assert.IsFalse(Terminated.IsCompleted);
+
+			TestQueue.Dispose();
+
+			await Terminated.WaitAsync(maxWait);
+			Assert.IsFalse(await Forwarded.WaitAsync(maxWait));
+			Assert.AreEqual(1, NrDisposed);
 		}
 	}
 }

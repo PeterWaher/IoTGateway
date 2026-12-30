@@ -557,5 +557,34 @@ namespace Waher.Networking.HTTP.Test
 			Received.SetResult();
 			Assert.AreEqual("Second", await Reader.ReadToEndAsync(Timeout.Token));
 		}
+
+		[TestMethod]
+		[DataRow("1.0")]
+		[DataRow("1.1")]
+		public async Task Test_21_Direct_Transfer(string Version)
+		{
+			// Content is sent without chunks, for instance events. As the client is not told the length, the content ends when the connection
+			// is closed.
+
+			this.server.Register("/direct", async (req, resp) =>
+			{
+				resp.ContentType = "text/event-stream";
+				resp.EnableDirectTransfer();
+
+				for (int i = 1; i <= 2; i++)
+				{
+					await resp.Write("data: " + i.ToString() + "\n\n");
+					await resp.Flush(false);
+				}
+			});
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send(Request("GET", "/direct", Version));
+			byte[] Content = await Connection.ReadUntilClosed();
+
+			Assert.Contains("\r\nConnection: close", Connection.LastHeader);
+			Assert.AreEqual("data: 1\n\ndata: 2\n\n", Encoding.UTF8.GetString(Content));
+		}
 	}
 }

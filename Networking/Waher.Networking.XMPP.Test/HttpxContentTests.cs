@@ -1,6 +1,7 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -193,6 +194,167 @@ namespace Waher.Networking.XMPP.Test
 		}
 
 		/// <summary>
+		/// A reverse proxy returns contents from another web server. All contents is received, whatever its size, and whether its size is
+		/// known in advance or not. Short contents is part of the response.
+		/// </summary>
+		/// <param name="Transport">How contents is sent.</param>
+		[TestMethod]
+		[DataRow(Messages)]
+		[DataRow(InBand)]
+		[DataRow(Socks5)]
+		public async Task Test_06_ReverseProxy(string Transport)
+		{
+			using TestWebServer WebServer = new();
+
+			this.Use(Transport);
+			this.webServer.Register(new HttpReverseProxyResource("/proxy", "127.0.0.1", WebServer.Port, string.Empty, false, timeout, false));
+
+			foreach (int Size in new int[] { 0, 1, 4095, 4096, 4097, 60000, 200000 })
+			{
+				foreach (bool SizeKnown in new bool[] { false, true })
+				{
+					string Case = Size + " bytes, size known: " + SizeKnown;
+					Result Result = await this.Get(Size, SizeKnown, 0, "/proxy/");
+
+					Assert.IsNotNull(Result, "No response, or contents not received: " + Case);
+					Assert.AreEqual(200, Result.StatusCode, Case);
+					Assert.IsTrue(Result.Complete, Case);
+					CollectionAssert.AreEqual(Contents(Size), Result.Contents, Case);
+
+					if (Size > 0)
+						Assert.AreEqual(Size <= 4096, Result.InResponse, Case);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The other web server breaks off early. The reverse proxy returns an error.
+		/// </summary>
+		/// <param name="Transport">How contents is sent.</param>
+		/// <param name="SizeKnown">If the size is known in advance.</param>
+		[TestMethod]
+		[DataRow(Messages, false)]
+		[DataRow(Messages, true)]
+		[DataRow(InBand, false)]
+		[DataRow(InBand, true)]
+		[DataRow(Socks5, false)]
+		[DataRow(Socks5, true)]
+		public async Task Test_07_ReverseProxyError(string Transport, bool SizeKnown)
+		{
+			using TestWebServer WebServer = new() { MaxBytes = 100000 };
+
+			this.Use(Transport);
+			this.webServer.Register(new HttpReverseProxyResource("/proxy", "127.0.0.1", WebServer.Port, string.Empty, false, timeout, false));
+
+			Result Result = await this.Get(200000, SizeKnown, 0, "/proxy/");
+
+			Assert.IsNotNull(Result);
+			Assert.AreEqual(500, Result.StatusCode);
+			Assert.IsTrue(Result.Complete);
+		}
+
+		/// <summary>
+		/// The other web server breaks off, when contents has already been returned. The contents received must not be mistaken for being
+		/// complete. The client is told at once, instead of having to wait.
+		/// </summary>
+		/// <param name="SizeKnown">If the size is known in advance.</param>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_08_ReverseProxyInterrupted(bool SizeKnown)
+		{
+			using TestWebServer WebServer = new() { MaxBytes = 2000000 };
+
+			this.Use(Socks5);
+			this.webServer.Register(new HttpReverseProxyResource("/proxy", "127.0.0.1", WebServer.Port, string.Empty, false, timeout, false));
+
+			Result Result = await this.Get(3000000, SizeKnown, 0, "/proxy/");
+
+			Assert.IsNotNull(Result);
+			Assert.AreEqual(200, Result.StatusCode);
+			Assert.IsFalse(Result.Complete);
+			Assert.IsTrue(Result.Contents.Length <= 2000000);
+		}
+
+		/// <summary>
+		/// A resource fails, when it has begun to return contents. The client is told at once.
+		/// </summary>
+		/// <param name="Size">Size of contents. Small contents is part of the response, which is then replaced by an error.</param>
+		/// <param name="ThrowsException">If the resource throws an exception, or returns it.</param>
+		[TestMethod]
+		[DataRow(1000, false)]
+		[DataRow(1000, true)]
+		[DataRow(200000, false)]
+		[DataRow(200000, true)]
+		public async Task Test_09_ResourceFails(int Size, bool ThrowsException)
+		{
+			this.Use(Socks5);
+			this.webServer.Register("/fails", async (Request, Response) =>
+			{
+				Response.ContentType = "application/octet-stream";
+				Response.ContentLength = Size;
+
+				await Response.Write(true, Contents(Size), 0, Size / 2);
+
+				if (ThrowsException)
+					throw new IOException("Failed.");
+
+				await Response.SendResponse(new IOException("Failed."));
+			}, true, true, false);
+
+			Result Result = await this.Get(Size, true, 0, "/fails/");
+
+			Assert.IsNotNull(Result);
+
+			if (Size <= 4096)
+				Assert.AreEqual(503, Result.StatusCode);
+			else
+			{
+				Assert.AreEqual(200, Result.StatusCode);
+				Assert.IsFalse(Result.Complete);
+			}
+		}
+
+		/// <summary>
+		/// The other web server is never silent, but it is too slow. The sender cannot see if the client is still there, and processes one
+		/// request at a time. The time for the entire response is therefore limited.
+		/// </summary>
+		/// <param name="SizeKnown">If the size is known in advance.</param>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_10_ReverseProxyTooSlow(bool SizeKnown)
+		{
+			using TestWebServer WebServer = new() { PauseMs = 50 };
+			Stopwatch Watch = Stopwatch.StartNew();
+
+			this.webServer.Register(new HttpReverseProxyResource("/proxy", "127.0.0.1", WebServer.Port, string.Empty, false,
+				TimeSpan.FromSeconds(1), false));
+
+			Result Result = await this.Get(10000, SizeKnown, 0, "/proxy/");		// Takes at least 5 seconds.
+
+			Assert.IsNotNull(Result);
+			Assert.AreEqual(500, Result.StatusCode);
+			Assert.IsTrue(Watch.Elapsed.TotalSeconds < 4);
+		}
+
+		/// <summary>
+		/// The other web server returns more contents than can be returned over XMPP.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_11_ReverseProxyTooLarge()
+		{
+			using TestWebServer WebServer = new() { AnnouncedSize = 3000000000 };
+
+			this.webServer.Register(new HttpReverseProxyResource("/proxy", "127.0.0.1", WebServer.Port, string.Empty, false, timeout, false));
+
+			Result Result = await this.Get(100, true, 0, "/proxy/");
+
+			Assert.IsNotNull(Result);
+			Assert.AreEqual(500, Result.StatusCode);
+		}
+
+		/// <summary>
 		/// Selects how contents is sent.
 		/// </summary>
 		private void Use(string Transport)
@@ -217,16 +379,18 @@ namespace Waher.Networking.XMPP.Test
 		{
 			public int StatusCode;
 			public bool Complete;
+			public bool InResponse;
 			public byte[] Contents;
 		}
 
-		private async Task<Result> Get(int Size, bool SizeKnown, int CallbackMs)
+		private async Task<Result> Get(int Size, bool SizeKnown, int CallbackMs, string Resource = "/data/")
 		{
 			TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
 			MemoryStream Received = null;
+			bool InResponse = false;
 			int StatusCode = 0;
 
-			await this.httpxClient.GET(Sender, "/data/" + Size + "/" + SizeKnown, async (_, e) =>
+			await this.httpxClient.GET(Sender, Resource + Size + "/" + SizeKnown, async (_, e) =>
 			{
 				if (CallbackMs > 0)
 					await Task.Delay(CallbackMs);
@@ -234,7 +398,9 @@ namespace Waher.Networking.XMPP.Test
 				Received = new MemoryStream();
 				StatusCode = e.StatusCode;
 
-				if (e.Data is not null)
+				InResponse = e.Data is not null;
+
+				if (InResponse)
 					Received.Write(e.Data, 0, e.Data.Length);
 
 				if (!e.HasData || e.Data is not null)
@@ -256,6 +422,7 @@ namespace Waher.Networking.XMPP.Test
 			{
 				StatusCode = StatusCode,
 				Complete = await Done.Task,
+				InResponse = InResponse,
 				Contents = Received?.ToArray() ?? []
 			};
 		}
@@ -332,6 +499,87 @@ namespace Waher.Networking.XMPP.Test
 			Task.Run(() => Transport.Receive("<iq type='result' id='" + Id + "' from='" + ProxyAddress + "' to='" + Sender + "'/>"));
 
 			return true;
+		}
+
+		/// <summary>
+		/// Web server. Requests contain the size of the contents, and if the size is returned in advance.
+		/// </summary>
+		private sealed class TestWebServer : IDisposable
+		{
+			private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+
+			public TestWebServer()
+			{
+				this.listener.Start();
+				Task.Run(this.Accept);
+			}
+
+			public int Port => ((IPEndPoint)this.listener.LocalEndpoint).Port;
+
+			/// <summary>
+			/// Connections are closed after this number of bytes.
+			/// </summary>
+			public int MaxBytes { get; set; } = int.MaxValue;
+
+			/// <summary>
+			/// If larger than zero, contents is sent in pieces of 100 bytes, with a pause after each one.
+			/// </summary>
+			public int PauseMs { get; set; } = 0;
+
+			/// <summary>
+			/// Size returned in advance, if it is not the size of the contents.
+			/// </summary>
+			public long? AnnouncedSize { get; set; } = null;
+
+			public void Dispose() => this.listener.Dispose();
+
+			private async Task Accept()
+			{
+				try
+				{
+					while (true)
+					{
+						using TcpClient Client = await this.listener.AcceptTcpClientAsync();
+						using StreamReader Reader = new(Client.GetStream(), Encoding.ASCII);
+						string[] Parts = (await Reader.ReadLineAsync()).Split(' ')[1].Split('/');
+
+						while (!string.IsNullOrEmpty(await Reader.ReadLineAsync()))
+							;
+
+						byte[] Bin = Contents(int.Parse(Parts[1]));
+						bool SizeKnown = bool.Parse(Parts[2]);
+						StringBuilder Header = new("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/octet-stream\r\n");
+
+						if (SizeKnown)
+							Header.Append("Content-Length: ").Append(this.AnnouncedSize ?? Bin.Length);
+						else
+							Header.Append("Transfer-Encoding: chunked");
+
+						Header.Append("\r\n\r\n");
+
+						if (!SizeKnown && Bin.Length > 0)
+							Header.Append(Bin.Length.ToString("x")).Append("\r\n");
+
+						await Client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(Header.ToString()));
+
+						int NrBytes = Math.Min(Bin.Length, this.MaxBytes);
+						int BlockSize = this.PauseMs > 0 ? 100 : Math.Max(1, NrBytes);
+
+						for (int i = 0; i < NrBytes; i += BlockSize)
+						{
+							await Client.GetStream().WriteAsync(Bin.AsMemory(i, Math.Min(BlockSize, NrBytes - i)));
+							await Task.Delay(this.PauseMs);
+						}
+
+						if (!SizeKnown && Bin.Length <= this.MaxBytes)
+							await Client.GetStream().WriteAsync(Encoding.ASCII.GetBytes((Bin.Length > 0 ? "\r\n" : string.Empty) + "0\r\n\r\n"));
+					}
+				}
+				catch (Exception)
+				{
+					// Closed.
+				}
+			}
 		}
 
 		/// <summary>

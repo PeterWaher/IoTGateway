@@ -408,6 +408,8 @@ namespace Waher.Networking.XMPP.HTTPX
 			{
 				if (Response is null || !Response.HeaderSent)
 					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, true, MaxChunkSize, PostResource);
+				else
+					await Response.DisposeAsync();		// Interrupts the response, if it is not complete.
 			}
 			finally
 			{

@@ -1354,15 +1354,10 @@ namespace Waher.Networking.HTTP
 							NrRead = await this.f.ReadAsync(this.Buffer, 0, (int)Math.Min(this.BlockSize, this.BytesLeft));
 
 							if (NrRead <= 0)
-							{
-								await this.Dispose();
-								return;
-							}
-							else
-							{
-								await this.Response.Write(false, this.Buffer, 0, NrRead);
-								this.BytesLeft -= NrRead;
-							}
+								throw new IOException("Unexpected end of file.");		// The file has become shorter.
+
+							await this.Response.Write(false, this.Buffer, 0, NrRead);
+							this.BytesLeft -= NrRead;
 						}
 
 						if (!(this.Next is null))
@@ -1404,10 +1399,7 @@ namespace Waher.Networking.HTTP
 				{
 					try
 					{
-						if (!this.Response.HeaderSent)
-							await this.Response.SendResponse(ex);
-						else
-							await this.Response.Flush(true);
+						await this.Response.SendResponse(ex);
 					}
 					catch (Exception)
 					{

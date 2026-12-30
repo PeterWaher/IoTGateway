@@ -35,9 +35,10 @@ namespace Waher.Networking.XMPP.HTTPX
 		private byte[] chunk = null;
 		private InBandBytestreams.OutgoingStream ibbOutput = null;
 		private P2P.SOCKS5.OutgoingStream socks5Output = null;
+		private P2P.SOCKS5.Socks5Client socks5Client = null;
 		private TemporaryStream tempFile;
 		private int pos;
-		private bool cancelled = false;
+		private volatile bool cancelled = false;
 		private byte[] tail = null;
 
 		public HttpxResponse(XmppClient Client, IEndToEndEncryption E2e, string Id, string To, string From, int MaxChunkSize,
@@ -163,10 +164,18 @@ namespace Waher.Networking.XMPP.HTTPX
 
 		private async Task InitiationCallback(object Sender, P2P.SOCKS5.StreamEventArgs e)
 		{
-			if (e.Ok)
-				await this.socks5Output.Opened(e.Stream);
-			else
+			if (!e.Ok)
+			{
 				await this.OnAbort(null, EventArgs.Empty);
+				return;
+			}
+
+			this.socks5Client = e.Stream;
+
+			if (this.cancelled)
+				await e.Stream.DisposeAsync();		// Interrupted, before the stream was opened.
+			else
+				await this.socks5Output.Opened(e.Stream);
 		}
 
 		private Task OnAbort(object Sender, EventArgs e)
@@ -508,6 +517,49 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			if (this.pos > 0)
 				await this.SendChunk(false);
+
+			return true;
+		}
+
+		/// <summary>
+		/// Is called when the response is interrupted. The client must not mistake the content it has received for being complete.
+		/// </summary>
+		/// <returns>If the transfer has been interrupted.</returns>
+		public override async Task<bool> InterruptAsync()
+		{
+			bool ResponseReturned = this.response is null;
+
+			this.Cancel();
+			this.response = null;
+
+			this.tempFile?.Dispose();
+			this.tempFile = null;
+
+			this.ibbOutput?.Dispose();
+			this.socks5Output?.Dispose();
+
+			try
+			{
+				// Without the end marker, the client knows that the content is incomplete. If content is sent in messages, or in-band, nothing
+				// tells the client. It has to wait, until its request times out.
+
+				if (!(this.socks5Client is null))
+					await this.socks5Client.DisposeAsync();
+
+				if (!ResponseReturned)
+				{
+					Exception ex = new StanzaErrors.InternalServerErrorException("Response interrupted.", null);
+
+					if (!(this.e2e is null))
+						await this.e2e.SendIqError(this.client, E2ETransmission.IgnoreIfNotE2E, this.id, this.to, ex);
+					else
+						await this.client.SendIqError(this.id, this.to, ex);
+				}
+			}
+			catch (Exception ex)
+			{
+				this.client.Exception(ex);
+			}
 
 			return true;
 		}

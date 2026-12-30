@@ -40,11 +40,15 @@ namespace Waher.Networking.HTTP
 		private string eTag = null;
 		private string statusMessage = "OK";
 		private long? contentLength = null;
+		private long contentWritten = 0;
 		private int statusCode = 200;
 		private bool responseSent = false;
 		private bool disposed = false;
 		private bool closeAfterResponse = false;
 		private bool clientLost = false;	// If the client has disconnected, while the response is being saved.
+		private bool headerSent = false;	// If the header had been sent, when the response was disposed.
+		private bool completed = false;		// If the response is complete, or has been interrupted.
+		private bool endedByClosing = false;	// If the content ends when the connection is closed.
 		private bool txText = false;
 
 		private TransferEncoding transferEncoding = null;
@@ -483,6 +487,24 @@ namespace Waher.Networking.HTTP
 		private bool ClosesConnection => this.closeAfterResponse && (this.statusCode < 100 || this.statusCode > 199);
 
 		/// <summary>
+		/// If the connection is kept open after this response. An HTTP/2 connection is used by other requests also.
+		/// </summary>
+		private bool KeepsConnection => !(this.http2Stream is null) || !(this.ClosesConnection || this.endedByClosing);
+
+		/// <summary>
+		/// If the client is told how much content to expect, and the resource has written less than that.
+		/// </summary>
+		private bool IsContentMissing => this.contentWritten < this.contentLength && !this.onlyHeader &&
+			(!(this.contentLengthEncoding is null) || this.transferEncoding is Http2TransferEncoding);
+
+		/// <summary>
+		/// If the client cannot receive the response, because it has disconnected, or cancelled the request. Is always false, if the response
+		/// is not sent over a connection of its own (for instance over XMPP).
+		/// </summary>
+		internal bool ClientGone => !(this.clientConnection is null) && (this.clientConnection.Disposed ||
+			(!(this.http2Stream is null) && !this.clientConnection.IsStreamOpen(this.http2Stream.StreamId)));
+
+		/// <summary>
 		/// Releases the unmanaged resources used by the System.IO.StreamWriter and optionally releases the managed resources.
 		/// </summary>
 		/// <exception cref="EncoderFallbackException">The current encoding does not support displaying half of a Unicode surrogate pair.</exception>
@@ -493,42 +515,116 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
-		/// Closes the connection and disposes of all resources.
+		/// Disposes of all resources. If the response has not been completed, it is interrupted, so that the client does not mistake it for a
+		/// complete response.
 		/// </summary>
 		public async Task DisposeAsync()
 		{
 			this.disposed = true;
-			this.IdempotencyRecord?.Interrupted();	// Has no effect, if the response is complete.
 
-			if (this.ClosesConnection && !(this.clientConnection is null))
+			// Content that ends when the connection is closed, for instance a stream of events, is ended by disposing of the response.
+
+			if ((this.HeaderSent && !this.endedByClosing) || (this.ClosesConnection && !(this.http2Stream is null)))
+				await this.Interrupt("Response disposed before it was complete.");		// Has no effect, if the response is complete.
+			else
+				this.IdempotencyRecord?.Interrupted();		// Has no effect, if the response is complete.
+
+			if (!this.KeepsConnection && !(this.clientConnection is null))
 			{
 				await this.clientConnection.DisposeAsync();
 				this.clientConnection = null;
 			}
 
+			this.EndResponse();
+
+			this.headerSent = this.HeaderSent;
+			this.transferEncoding?.Dispose();
+			this.transferEncoding = null;
+
+			this.httpRequest?.responded?.TrySetResult(this.KeepsConnection);
+		}
+
+		/// <summary>
+		/// Is called when nothing more will be sent, if the resource has not completed the response.
+		/// </summary>
+		private void EndResponse()
+		{
 			if (!this.responseSent)
 			{
 				this.responseSent = true;
 
 				if (!(this.httpServer is null) && !(this.httpRequest is null))
+					this.httpServer.RequestResponded(this.httpRequest, this.HeaderSent ? this.statusCode : 0);
+			}
+		}
+
+		/// <summary>
+		/// Interrupts a response that cannot be completed. The client must be able to see it, and must not wait for the rest. Over HTTP/2, the
+		/// stream is reset, which does not affect other requests on the connection. Otherwise, the connection is closed before the content
+		/// ends. If the response is complete, nothing happens.
+		/// </summary>
+		/// <param name="Reason">Reason for interrupting the response.</param>
+		internal async Task Interrupt(string Reason)
+		{
+			this.IdempotencyRecord?.Interrupted();		// Has no effect, if the response is complete.
+
+			if (this.completed || this.Interim)
+				return;
+
+			if (this.clientConnection is null)
+			{
+				if (!(this.transferEncoding is null) && await this.transferEncoding.InterruptAsync())
 				{
-					if (this.HeaderSent)
-						this.httpServer.RequestResponded(this.httpRequest, this.statusCode);
-					else
-						this.httpServer.RequestResponded(this.httpRequest, 0);
+					this.completed = true;
+					this.EndResponse();
 				}
+
+				return;
 			}
 
-			this.transferEncoding?.Dispose();
-			this.transferEncoding = null;
+			this.completed = true;
+			this.EndResponse();
 
-			this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
+			try
+			{
+				if (!(this.http2Stream is null))
+				{
+					if (this.clientConnection.IsStreamOpen(this.http2Stream.StreamId))
+					{
+						await this.clientConnection.ReturnHttp2Error(Http2Error.InternalError, this.http2Stream.StreamId, Reason,
+							this.http2Stream.StreamThread);
+					}
+				}
+				else if (this.HeaderSent && (this.onlyHeader || this.contentLengthEncoding?.BytesLeft == 0))
+				{
+					// The client has received everything it expects.
+
+					this.httpRequest?.responded?.TrySetResult(this.KeepsConnection);
+
+					if (!this.KeepsConnection)
+						await this.clientConnection.DisposeAsync();
+				}
+				else
+				{
+					this.clientConnection.Error(Reason);
+					this.httpRequest?.responded?.TrySetResult(false);
+
+					if (this.endedByClosing)
+						await this.clientConnection.ResetConnection();		// The client must not mistake it for the end of the content.
+					else
+						await this.clientConnection.DisposeAsync();
+				}
+			}
+			catch (Exception ex)
+			{
+				this.clientConnection.Exception(ex);
+			}
 		}
 
 		/// <summary>
 		/// Clears all buffers for the current writer and causes any buffered data to be written to the underlying stream.
 		/// </summary>
-		/// <param name="EndOfData">If no more data is expected.</param>
+		/// <param name="EndOfData">If no more data is expected. The response is not complete until <see cref="SendResponse()"/> is called.</param>
 		/// <exception cref="ObjectDisposedException">The current writer is closed.</exception>
 		/// <exception cref="IOException">An I/O error has occurred.</exception>
 		/// <exception cref="EncoderFallbackException">The current encoding does not support displaying half of a Unicode surrogate pair.</exception>
@@ -539,7 +635,9 @@ namespace Waher.Networking.HTTP
 
 			try
 			{
-				await this.transferEncoding.FlushAsync(EndOfData);
+				// Over HTTP/2, the end of the data also ends the response, and it would look complete to the client, if it is then interrupted.
+
+				await this.transferEncoding.FlushAsync(EndOfData && this.clientConnection is null);
 			}
 			catch (Exception ex) when (this.IsClientLost(ex))
 			{
@@ -563,7 +661,7 @@ namespace Waher.Networking.HTTP
 		/// <summary>
 		/// If the header has been sent.
 		/// </summary>
-		public bool HeaderSent => !(this.transferEncoding is null);
+		public bool HeaderSent => this.headerSent || !(this.transferEncoding is null);
 
 		/// <summary>
 		/// If the response has been sent.
@@ -639,6 +737,24 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public async Task SendResponse()
 		{
+			if (!this.responseSent && this.transferEncoding is null)
+			{
+				try
+				{
+					this.AssertContentAllowed(false);		// Before anything is changed, as an error can still be returned.
+				}
+				catch (Exception ex)
+				{
+					await this.SendResponse(ex);		// The client must get a response, even if the resource ignores the exception.
+					throw;
+				}
+			}
+
+			await this.DoSendResponse();
+		}
+
+		private async Task DoSendResponse()
+		{
 			try
 			{
 				if (!this.responseSent)
@@ -649,7 +765,7 @@ namespace Waher.Networking.HTTP
 
 					if (this.transferEncoding is null)
 						await this.StartSendResponse(false);
-					else
+					else if (!this.IsContentMissing)
 					{
 						this.CompleteRecord();		// The client can send the request again, as soon as it has received the end of the response.
 
@@ -657,14 +773,19 @@ namespace Waher.Networking.HTTP
 							await this.transferEncoding.ContentSentAsync();
 					}
 
+					if (this.IsContentMissing)
+						await this.Interrupt("Fewer bytes written than specified in Content-Length.");	// Otherwise, the client waits for the rest.
+					else
+						this.completed = true;
+
 					await this.OnResponseSent.Raise(this, EventArgs.Empty);
 				}
 
 				this.CompleteRecord();
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
-				this.IdempotencyRecord?.Interrupted();	// Has no effect, if the response is complete.
+				await this.Interrupt(ex.Message);
 				throw;
 			}
 			finally
@@ -679,18 +800,19 @@ namespace Waher.Networking.HTTP
 						this.clientConnection.FlowControl?.RemoveStream(Stream);
 					}
 
-					this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
+					this.httpRequest?.responded?.TrySetResult(this.KeepsConnection);
 
-					// Asynchronous resources do not have to dispose of the response. An HTTP/2 connection is used by other requests also.
+					// Asynchronous resources do not have to dispose of the response.
 
-					if (Stream is null && this.ClosesConnection && !(this.clientConnection is null))
+					if (!this.KeepsConnection && !(this.clientConnection is null))
 						await this.clientConnection.DisposeAsync();		// Closes the connection when everything has been sent.
 				}
 			}
 		}
 
 		/// <summary>
-		/// Sends an error response back to the client.
+		/// Sends an error response back to the client. If a response has already begun, it is too late to return an error. The response is then
+		/// interrupted instead, so that the client does not mistake it for a complete response.
 		/// </summary>
 		/// <param name="ex">Exception</param>
 		public async Task SendResponse(Exception ex)
@@ -700,7 +822,7 @@ namespace Waher.Networking.HTTP
 			if (this.HeaderSent)
 			{
 				this.clientConnection?.Error(ex.Message);
-				this.IdempotencyRecord?.Interrupted();
+				await this.Interrupt("Response interrupted.");
 			}
 			else
 			{
@@ -816,13 +938,14 @@ namespace Waher.Networking.HTTP
 						await this.Write(true, Content);
 					}
 
-					await this.SendResponse();
+					await this.DoSendResponse();
 				}
 				catch (Exception ex2)
 				{
 					this.clientConnection?.Error(ex.Message);
 					this.clientConnection?.Error(ex2.Message);
-					this.IdempotencyRecord?.Interrupted();
+
+					await this.Interrupt("Unable to return the error.");
 				}
 			}
 		}
@@ -831,6 +954,11 @@ namespace Waher.Networking.HTTP
 		{
 			if (this.transferEncoding is null)
 			{
+				if (this.headerSent)
+					return false;		// The response has been disposed.
+
+				this.AssertContentAllowed(ExpectContent);
+
 				if (this.http2Stream is null)
 				{
 					if (this.desiredTransferEncoding is null)
@@ -963,6 +1091,22 @@ namespace Waher.Networking.HTTP
 			this.statusCode != 204 && this.statusCode != 304;
 
 		/// <summary>
+		/// Checks that the status code permits the content of the response. This is done before the header is generated, so that an error can
+		/// be returned instead.
+		/// </summary>
+		/// <param name="ExpectContent">If the resource will write content.</param>
+		private void AssertContentAllowed(bool ExpectContent)
+		{
+			if ((ExpectContent || this.contentLength.HasValue) && !this.ContentAllowed && !(this.clientConnection is null))
+			{
+				throw new Exception("Content not allowed for status codes " + this.statusCode.ToString());
+
+				// When message bodies are required:
+				// http://stackoverflow.com/questions/299628/is-an-entity-body-allowed-for-an-http-delete-request
+			}
+		}
+
+		/// <summary>
 		/// If the response is interim: an informational (1xx) response, sent before the final response (RFC 9110, §15.2).
 		/// 101 (Switching Protocols) ends the HTTP/1.1 exchange on the connection, and is not used in HTTP/2.
 		/// </summary>
@@ -1032,14 +1176,6 @@ namespace Waher.Networking.HTTP
 				Output.Append("\r\nX-Content-Type-Options: nosniff");
 			}
 
-			if ((ExpectContent || this.contentLength.HasValue) && !this.ContentAllowed)
-			{
-				throw new Exception("Content not allowed for status codes " + this.statusCode.ToString());
-
-				// When message bodies are required:
-				// http://stackoverflow.com/questions/299628/is-an-entity-body-allowed-for-an-http-delete-request
-			}
-
 			IContentEncoding ContentEncoding = this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.contentLength.HasValue ? this.eTag : null);
 			bool Http10 = this.httpRequest?.Header?.HttpVersion < 1.1;
 
@@ -1055,8 +1191,8 @@ namespace Waher.Networking.HTTP
 					Output.Append("\r\nContent-Length: ");
 					Output.Append(this.contentLength.Value.ToString());
 				}
-				else if (Http10 && ExpectContent)
-					this.closeAfterResponse = true;		// Ends the content.
+				else if (ExpectContent)
+					this.closeAfterResponse = this.endedByClosing = true;		// The client is not told where the content ends.
 			}
 			else if (this.contentLength.HasValue && ContentEncoding is null)
 			{
@@ -1191,7 +1327,7 @@ namespace Waher.Networking.HTTP
 				// Chunks must not be sent to HTTP/1.0 clients (RFC 9112, §6.1). The content ends when the connection is closed (§6.3).
 
 				if (!this.onlyHeader)
-					this.closeAfterResponse = true;
+					this.closeAfterResponse = this.endedByClosing = true;
 
 				return new DirectOutputTransfer(Output, DefaultChunkSize, this.clientConnection, TxText, this.encoding);
 			}
@@ -1255,14 +1391,6 @@ namespace Waher.Networking.HTTP
 					w.WriteHeader("x-content-type-options", "nosniff", IndexMode.Indexed, true);
 				}
 
-				if ((ExpectContent || this.contentLength.HasValue) && !this.ContentAllowed)
-				{
-					throw new Exception("Content not allowed for status codes " + this.statusCode.ToString());
-
-					// When message bodies are required:
-					// http://stackoverflow.com/questions/299628/is-an-entity-body-allowed-for-an-http-delete-request
-				}
-
 				IContentEncoding ContentEncoding = this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.contentLength.HasValue ? this.eTag : null);
 
 				if (ContentEncoding is null && this.txText)
@@ -1289,6 +1417,8 @@ namespace Waher.Networking.HTTP
 						}
 						else
 						{
+							Http2TransferEncoding.ContentLength = null;		// The length of the compressed content is not known.
+
 							this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength,
 								this.contentLength.HasValue ? this.eTag : null);
 						}
@@ -1629,6 +1759,9 @@ namespace Waher.Networking.HTTP
 				}
 			}
 
+			if (!this.Interim)
+				this.contentWritten += Count;
+
 			if (!(Record is null) && !this.Interim)
 			{
 				Record.Write(Data, Offset, Count, this.contentLength);
@@ -1664,7 +1797,7 @@ namespace Waher.Networking.HTTP
 				// request on the connection, even if the resource has not finished processing (RFC 9112, §9.3.2).
 
 				if (!(this.contentLengthEncoding is null) && this.contentLengthEncoding.BytesLeft == 0)
-					this.httpRequest?.responded?.TrySetResult(!this.ClosesConnection);
+					this.httpRequest?.responded?.TrySetResult(this.KeepsConnection);
 			}
 
 			if (!(this.httpServer is null) && ((TP = DateTime.UtcNow) - this.lastPing).TotalSeconds >= 1)

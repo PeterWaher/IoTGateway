@@ -1,6 +1,10 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -20,6 +24,8 @@ namespace Waher.Networking.HTTP.Test
 	{
 		private const string BaseUrl = "http://localhost:8081";
 		private const string ProxyResource = "/Proxy";
+
+		private static readonly TimeSpan timeout = TimeSpan.FromSeconds(10);
 
 		private readonly List<HttpRequest> received = [];
 		private string receivedContent;
@@ -593,6 +599,529 @@ namespace Waher.Networking.HTTP.Test
 
 			foreach (HttpRequest Received in this.received)
 				Assert.AreEqual("\"1\"", Received.Header.IdempotencyField?.Value);
+		}
+
+		/// <summary>
+		/// Registers a proxy that forwards requests to one web server.
+		/// </summary>
+		private HttpReverseProxyResource RegisterFixedProxy(int Port, string RemoteFolder = "", int TimeoutMs = 10000)
+		{
+			HttpReverseProxyResource Result = new("/Fixed", "127.0.0.1", Port, RemoteFolder, false, TimeSpan.FromMilliseconds(TimeoutMs));
+
+			this.server.Register(Result);
+
+			return Result;
+		}
+
+		private static async Task<HttpResponseMessage> SendToFixedProxy(HttpClient Client, string Version, HttpMethod Method,
+			HttpContent Content = null)
+		{
+			using HttpRequestMessage Request = new(Method, BaseUrl + "/Fixed")
+			{
+				Version = new Version(Version),
+				VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+				Content = Content
+			};
+
+			return await Client.SendAsync(Request, HttpCompletionOption.ResponseHeadersRead).WaitAsync(timeout);
+		}
+
+		private static byte[] CreateContent(int Size)
+		{
+			byte[] Result = new byte[Size];
+			new Random(Size).NextBytes(Result);
+			return Result;
+		}
+
+		private class ContentOfUnknownSize(byte[] Content) : ByteArrayContent(Content)
+		{
+			protected override bool TryComputeLength(out long Length)
+			{
+				Length = 0;
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Registers a resource that returns the content it receives.
+		/// </summary>
+		private void RegisterEcho(string ResourceName, bool SizeKnown, Func<Task> Received = null)
+		{
+			this.server.Register(new AnyMethodResource(ResourceName, async (Request, Response) =>
+			{
+				if (Received is not null)
+					await Received();
+
+				Response.ContentType = "application/octet-stream";
+
+				if (SizeKnown)
+					Response.ContentLength = Request.DataStream?.Length ?? 0;
+
+				if (Request.HasData)
+				{
+					byte[] Buffer = new byte[10000];
+					int NrRead;
+
+					while ((NrRead = await Request.DataStream.ReadAsync(Buffer)) > 0)
+						await Response.Write(false, Buffer, 0, NrRead);
+				}
+
+				await Response.SendResponse();
+			}));
+		}
+
+		/// <summary>
+		/// Content is forwarded in blocks, in both directions.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1", true)]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", true)]
+		[DataRow("2.0", false)]
+		public async Task ReverseProxy_Test_18_Content(string Version, bool SizeKnown)
+		{
+			this.RegisterEcho("/Echo", SizeKnown);
+			this.RegisterFixedProxy(8081, "/Echo");
+
+			using HttpClient Client = CreateClient();
+
+			foreach (int Size in new int[] { 1, 65536, 65537, 1048576, 1048577, 3000000 })
+			{
+				byte[] Content = CreateContent(Size);
+
+				using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Post,
+					SizeKnown ? new ByteArrayContent(Content) : new ContentOfUnknownSize(Content));
+
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+				Assert.AreEqual(SizeKnown ? Size : null, Response.Content.Headers.ContentLength);
+				Assert.IsTrue(Content.SequenceEqual(await Response.Content.ReadAsByteArrayAsync()), Size.ToString() + " bytes");
+			}
+		}
+
+		/// <summary>
+		/// Content is forwarded when it arrives, for instance events. The client does not have to wait for the entire response.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_19_Events(string Version)
+		{
+			using SemaphoreSlim Received = new(0);
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+
+				for (int i = 0; i < 3; i++)
+				{
+					await RawWebServer.Send(Stream, "data: " + i.ToString() + "\n\n");
+					await Received.WaitAsync(timeout);
+				}
+			});
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+			using StreamReader Reader = new(await Response.Content.ReadAsStreamAsync());
+
+			for (int i = 0; i < 3; i++)
+			{
+				Assert.AreEqual("data: " + i.ToString(), await Reader.ReadLineAsync().WaitAsync(timeout));
+				Assert.AreEqual(string.Empty, await Reader.ReadLineAsync().WaitAsync(timeout));
+				Received.Release();
+			}
+
+			Assert.IsNull(await Reader.ReadLineAsync().WaitAsync(timeout));
+		}
+
+		/// <summary>
+		/// The proxy waits for the client. Otherwise, large responses would be kept in memory. If the client leaves, the web server is told.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_20_ClientDoesNotRead(string Version)
+		{
+			const int Size = 100000000;
+			TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			long NrSent = 0;
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Length: " + Size.ToString() + "\r\n\r\n");
+
+				try
+				{
+					byte[] Block = new byte[100000];
+
+					while (NrSent < Size)
+					{
+						await Stream.WriteAsync(Block);
+						Interlocked.Add(ref NrSent, Block.Length);
+					}
+
+					Done.TrySetResult(true);
+				}
+				catch (IOException)
+				{
+					Done.TrySetResult(false);
+				}
+			});
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+
+			using (HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get))
+			{
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+
+				await Task.Delay(1000);
+				Assert.IsLessThan(Size / 2, Interlocked.Read(ref NrSent));
+			}
+
+			Assert.IsFalse(await Done.Task.WaitAsync(timeout));
+		}
+
+		/// <summary>
+		/// The web server breaks off, when the client has already received a part of the content. The client must not mistake it for the entire
+		/// content.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.0", true)]
+		[DataRow("1.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", true)]
+		[DataRow("2.0", false)]
+		public async Task ReverseProxy_Test_21_WebServerBreaksOff(string Version, bool SizeKnown)
+		{
+			TaskCompletionSource Received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\n" + (SizeKnown ? "Content-Length: 20\r\n\r\n" : "Transfer-Encoding: chunked\r\n\r\n14\r\n"));
+				await RawWebServer.Send(Stream, "0123456789");
+				await Received.Task.WaitAsync(timeout);
+			});
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+			using Stream Content = await Response.Content.ReadAsStreamAsync();
+			byte[] Buffer = new byte[20];
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+
+			await Content.ReadExactlyAsync(Buffer, 0, 10).AsTask().WaitAsync(timeout);
+			Assert.AreEqual("0123456789", Encoding.ASCII.GetString(Buffer, 0, 10));
+			Received.SetResult();
+
+			await Assert.ThrowsAsync<IOException>(() => Content.ReadAsync(Buffer).AsTask().WaitAsync(timeout));
+		}
+
+		/// <summary>
+		/// The time limit is the longest time without any data from the web server. An entire response can take longer.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_22_LongResponse(string Version)
+		{
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n");
+
+				for (int i = 0; i < 10; i++)
+				{
+					await RawWebServer.Send(Stream, i.ToString());
+					await Task.Delay(300);
+				}
+			});
+
+			this.RegisterFixedProxy(WebServer.Port, TimeoutMs: 1500);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			Assert.AreEqual("0123456789", await Response.Content.ReadAsStringAsync());
+		}
+
+		/// <summary>
+		/// The web server stops sending, without closing the connection.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_23_SilentWebServer(string Version)
+		{
+			TaskCompletionSource<int> Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n01234");
+
+				try
+				{
+					Closed.TrySetResult(await Stream.ReadAsync(new byte[1]));
+				}
+				catch (IOException)
+				{
+					Closed.TrySetResult(0);
+				}
+			});
+
+			this.RegisterFixedProxy(WebServer.Port, TimeoutMs: 500);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			await Assert.ThrowsAsync<HttpRequestException>(() => Response.Content.ReadAsStringAsync().WaitAsync(timeout));
+			Assert.AreEqual(0, await Closed.Task.WaitAsync(timeout));
+		}
+
+		/// <summary>
+		/// If the number of simultaneous requests is limited, the others wait for their turn.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_24_RateLimit(string Version)
+		{
+			int NrNow = 0;
+			int MaxNr = 0;
+
+			this.RegisterEcho("/Echo", true, async () =>
+			{
+				lock (this.received)
+				{
+					MaxNr = Math.Max(MaxNr, ++NrNow);
+				}
+
+				await Task.Delay(100);
+
+				lock (this.received)
+				{
+					NrNow--;
+				}
+			});
+
+			HttpReverseProxyResource Proxy = this.RegisterFixedProxy(8081, "/Echo");
+			await Proxy.EnableRateLimit(2);
+
+			using HttpClient Client = CreateClient();
+
+			async Task Send(int Size)
+			{
+				byte[] Content = CreateContent(Size);
+				using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Post, new ByteArrayContent(Content));
+
+				Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+				Assert.IsTrue(Content.SequenceEqual(await Response.Content.ReadAsByteArrayAsync()));
+			}
+
+			await Task.WhenAll(Enumerable.Range(1, 8).Select(i => Send(i * 300000))).WaitAsync(timeout);
+			Assert.AreEqual(2, MaxNr);
+
+			await Proxy.DisableRateLimit().WaitAsync(timeout);
+			await Send(1000);
+		}
+
+		/// <summary>
+		/// Responses without content.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1", "GET", "204 No Content", null)]
+		[DataRow("1.1", "DELETE", "204 No Content", null)]
+		[DataRow("1.1", "GET", "304 Not Modified", "ETag: \"1\"\r\n")]
+		[DataRow("1.1", "GET", "200 OK", "Content-Length: 0\r\n")]
+		[DataRow("1.1", "HEAD", "200 OK", "Content-Length: 1000\r\n")]
+		[DataRow("2.0", "GET", "204 No Content", null)]
+		[DataRow("2.0", "DELETE", "204 No Content", null)]
+		[DataRow("2.0", "GET", "304 Not Modified", "ETag: \"1\"\r\n")]
+		[DataRow("2.0", "GET", "200 OK", "Content-Length: 0\r\n")]
+		[DataRow("2.0", "HEAD", "200 OK", "Content-Length: 1000\r\n")]
+		public async Task ReverseProxy_Test_25_NoContent(string Version, string Method, string Status, string HeaderField)
+		{
+			using RawWebServer WebServer = new((_, Stream) => RawWebServer.Send(Stream, "HTTP/1.1 " + Status + "\r\n" + HeaderField + "\r\n"));
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+
+			for (int i = 0; i < 3; i++)
+			{
+				using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, new HttpMethod(Method));
+
+				Assert.AreEqual(int.Parse(Status[..3]), (int)Response.StatusCode);
+				Assert.IsEmpty(await Response.Content.ReadAsByteArrayAsync().WaitAsync(timeout));
+
+				if (Method == "HEAD")
+					Assert.AreEqual(1000, Response.Content.Headers.ContentLength);
+			}
+		}
+
+		/// <summary>
+		/// The proxy does not support changes of protocol, for instance to web sockets. The client is told at once.
+		/// </summary>
+		[TestMethod]
+		public async Task ReverseProxy_Test_26_ProtocolUpgrade()
+		{
+			TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+				await Done.Task;
+			});
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send("GET /Fixed HTTP/1.1\r\nHost: localhost:8081\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+			KeyValuePair<int, string> Response = await Connection.ReadResponse();
+			Done.SetResult();
+
+			Assert.AreEqual(501, Response.Key);
+		}
+
+		/// <summary>
+		/// Large content is sent again, if the web server redirects the request.
+		/// </summary>
+		[TestMethod]
+		[DataRow(307)]
+		[DataRow(308)]
+		public async Task ReverseProxy_Test_27_RedirectedContent(int StatusCode)
+		{
+			this.RegisterRedirection(StatusCode, "/Echo");
+			this.RegisterEcho("/Echo", true);
+			this.RegisterFixedProxy(8081, "/Redirect");
+
+			using HttpClient Client = CreateClient();
+			byte[] Content = CreateContent(3000000);
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, "1.1", HttpMethod.Post, new ByteArrayContent(Content));
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			Assert.IsTrue(Content.SequenceEqual(await Response.Content.ReadAsByteArrayAsync()));
+			Assert.AreEqual(3000000, this.AssertOneReceived().ContentSize);
+		}
+
+		/// <summary>
+		/// Event handlers can read the content of requests and responses. They can replace the content of requests, and add header fields.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task ReverseProxy_Test_28_EventHandlers(bool Replace)
+		{
+			byte[] Content = CreateContent(3000000);
+			byte[] ForwardedContent = Replace ? CreateContent(2000000) : Content;
+			byte[] RequestContent = null;
+			byte[] ResponseContent = null;
+
+			this.RegisterRedirection(307, "/Echo");
+			this.RegisterEcho("/Echo", true);
+			HttpReverseProxyResource Proxy = this.RegisterFixedProxy(8081, "/Redirect");
+
+			Proxy.BeforeForwardRequest += async (_, e) =>
+			{
+				RequestContent = await e.Message.Content.ReadAsByteArrayAsync();
+
+				if (Replace)
+					e.Message.Content = new ByteArrayContent(ForwardedContent);
+
+				e.Message.Headers.Add("X-Request", "1");
+			};
+
+			Proxy.BeforeForwardResponse += async (_, e) =>
+			{
+				ResponseContent = await e.Message.Content.ReadAsByteArrayAsync();
+				e.Response.SetHeader("X-Response", "2");
+			};
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, "1.1", HttpMethod.Post, new ByteArrayContent(Content));
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			Assert.AreEqual("2", Response.Headers.GetValues("X-Response").Single());
+			Assert.IsTrue(ForwardedContent.SequenceEqual(await Response.Content.ReadAsByteArrayAsync()));
+			Assert.IsTrue(Content.SequenceEqual(RequestContent));
+			Assert.IsTrue(ForwardedContent.SequenceEqual(ResponseContent));
+			Assert.IsTrue(this.received.Single().Header.TryGetHeaderField("X-Request", out HttpField Field));
+			Assert.AreEqual("1", Field.Value);
+		}
+
+		/// <summary>
+		/// The proxy decompresses content. The length given by the web server is then not the length of what is forwarded.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_29_CompressedContent(string Version)
+		{
+			byte[] Content = new byte[500000];
+			using MemoryStream Compressed = new();
+
+			using (GZipStream Compressor = new(Compressed, CompressionLevel.Fastest))
+			{
+				Compressor.Write(Content);
+			}
+
+			byte[] CompressedContent = Compressed.ToArray();
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + CompressedContent.Length.ToString() + "\r\n\r\n");
+				await Stream.WriteAsync(CompressedContent);
+			});
+
+			this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+			Assert.IsEmpty(Response.Content.Headers.ContentEncoding);
+			Assert.IsNull(Response.Content.Headers.ContentLength);
+			Assert.IsTrue(Content.SequenceEqual(await Response.Content.ReadAsByteArrayAsync()));
+		}
+
+		/// <summary>
+		/// When the proxy is closed, it does not wait for responses that are being forwarded. They are interrupted.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1")]
+		[DataRow("2.0")]
+		public async Task ReverseProxy_Test_30_Closed(string Version)
+		{
+			TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			using RawWebServer WebServer = new(async (_, Stream) =>
+			{
+				await RawWebServer.Send(Stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n01234");
+				await Done.Task;
+			});
+
+			HttpReverseProxyResource Proxy = this.RegisterFixedProxy(WebServer.Port);
+
+			using HttpClient Client = CreateClient();
+			using HttpResponseMessage Response = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+			Stopwatch Watch = Stopwatch.StartNew();
+
+			Assert.AreEqual(HttpStatusCode.OK, Response.StatusCode);
+
+			await Proxy.DisposeAsync();
+			await Assert.ThrowsAsync<HttpRequestException>(() => Response.Content.ReadAsStringAsync().WaitAsync(timeout));
+			Done.SetResult();
+
+			Assert.IsLessThan(5, Watch.Elapsed.TotalSeconds);
+
+			using HttpResponseMessage Response2 = await SendToFixedProxy(Client, Version, HttpMethod.Get);
+			Assert.AreEqual(HttpStatusCode.ServiceUnavailable, Response2.StatusCode);
 		}
 	}
 }

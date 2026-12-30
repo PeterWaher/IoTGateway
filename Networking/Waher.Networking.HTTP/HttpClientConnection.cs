@@ -1494,7 +1494,7 @@ namespace Waher.Networking.HTTP
 						if (this.reader.BytesLeft > 0)
 							s += " (" + Encoding.UTF8.GetString(this.reader.NextBytes()) + ")";
 
-						this.LogError(Error.Value, s, false, StreamThread);
+						this.LogError(Error.Value, s, this.http2StreamId, StreamThread);
 						StreamThread?.NewState(StreamState.Closed.ToString());
 
 						if (this.flowControl.TryGetStream(this.http2StreamId, out Stream))
@@ -1631,7 +1631,7 @@ namespace Waher.Networking.HTTP
 						if (this.reader.BytesLeft > 0)
 							s += " (" + Encoding.UTF8.GetString(this.reader.NextBytes()) + ")";
 
-						this.LogError(Error.Value, s, true, StreamThread);
+						this.LogError(Error.Value, s, 0, StreamThread);
 
 						this.flowControl?.GoingAway(this.http2LastPermittedStreamId);
 						this.EndWebSockets(this.http2LastPermittedStreamId);
@@ -1932,7 +1932,7 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
-		private void LogError(Http2Error ErrorCode, string Reason, bool ConnectionError, ProfilerThread StreamThread)
+		private void LogError(Http2Error ErrorCode, string Reason, int StreamId, ProfilerThread StreamThread)
 		{
 			StreamThread?.Event(ErrorCode.ToString(), Reason);
 
@@ -1944,10 +1944,10 @@ namespace Waher.Networking.HTTP
 				sb.Append(": ");
 				sb.Append(Reason);
 
-				if (!ConnectionError)
+				if (StreamId != 0)
 				{
 					sb.Append(" (Stream ");
-					sb.Append(this.http2StreamId.ToString());
+					sb.Append(StreamId.ToString());
 					sb.Append(')');
 				}
 
@@ -2027,7 +2027,7 @@ namespace Waher.Networking.HTTP
 		{
 			bool ConnectionError = StreamId == 0;
 
-			this.LogError(ErrorCode, Reason, ConnectionError, StreamThread);
+			this.LogError(ErrorCode, Reason, StreamId, StreamThread);
 
 			int i = (int)ErrorCode;
 
@@ -2728,11 +2728,14 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception)
 					{
-						this.CloseConnection();
+						await this.InterruptResponse(Request, Response);
 					}
 				}
 				else
-					this.CloseConnection();
+				{
+					this.Error(ex.Message);
+					await this.InterruptResponse(Request, Response);
+				}
 			}
 			catch (System.NotImplementedException ex)
 			{
@@ -2746,11 +2749,11 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception)
 					{
-						this.CloseConnection();
+						await this.InterruptResponse(Request, Response);
 					}
 				}
 				else
-					this.CloseConnection();
+					await this.InterruptResponse(Request, Response);
 			}
 			catch (IOException ex)
 			{
@@ -2771,11 +2774,11 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception)
 					{
-						this.CloseConnection();
+						await this.InterruptResponse(Request, Response);
 					}
 				}
 				else
-					this.CloseConnection();
+					await this.InterruptResponse(Request, Response);
 			}
 			catch (XmlException ex)
 			{
@@ -2790,11 +2793,11 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception)
 					{
-						this.CloseConnection();
+						await this.InterruptResponse(Request, Response);
 					}
 				}
 				else
-					this.CloseConnection();
+					await this.InterruptResponse(Request, Response);
 			}
 			catch (Exception ex)
 			{
@@ -2808,16 +2811,35 @@ namespace Waher.Networking.HTTP
 					}
 					catch (Exception)
 					{
-						this.CloseConnection();
+						await this.InterruptResponse(Request, Response);
 					}
 				}
 				else
-					this.CloseConnection();
+					await this.InterruptResponse(Request, Response);
 			}
 			finally
 			{
 				Request.Dispose();
 			}
+		}
+
+		/// <summary>
+		/// Is called when the processing of a request fails, and it is too late to return an error. Other requests on an HTTP/2 connection are
+		/// not affected.
+		/// </summary>
+		/// <param name="Request">Request being processed.</param>
+		/// <param name="Response">Response, if any.</param>
+		private async Task InterruptResponse(HttpRequest Request, HttpResponse Response)
+		{
+			const string Reason = "Response interrupted.";
+			Http2Stream Stream = Request.Http2Stream;
+
+			if (!(Response is null) && this.webSocket is null && !(Stream?.UpgradedToWebSocket ?? false))
+				await Response.Interrupt(Reason);
+			else if (Stream is null)
+				this.CloseConnection();
+			else if (this.IsStreamOpen(Stream.StreamId))
+				await this.ReturnHttp2Error(Http2Error.InternalError, Stream.StreamId, Reason, Stream.StreamThread);
 		}
 
 		private void CloseConnection()
@@ -2826,6 +2848,25 @@ namespace Waher.Networking.HTTP
 			this.client = null;
 
 			this.http1Responded?.TrySetResult(false);
+		}
+
+		/// <summary>
+		/// Closes the connection, so that the client sees it as an error. If it is closed in the normal way, the client can mistake it for the
+		/// end of the content, if it has not been told how much content to expect.
+		/// </summary>
+		internal Task ResetConnection()
+		{
+#if !WINDOWS_UWP
+			try
+			{
+				this.client?.Client?.Client?.Close(0);
+			}
+			catch (Exception)
+			{
+				// Already closed.
+			}
+#endif
+			return this.DisposeAsync();
 		}
 
 		private async Task SendResponse(HttpRequest Request, HttpResponse Response, HttpException ex,

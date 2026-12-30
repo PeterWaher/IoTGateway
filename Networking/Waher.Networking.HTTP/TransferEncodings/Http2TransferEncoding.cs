@@ -101,12 +101,20 @@ namespace Waher.Networking.HTTP.TransferEncodings
 			if (NrBytes > 1000)
 				this.dataEncoding = null;
 
+			bool TooMany = this.contentLength.HasValue && NrBytes > this.contentLength.Value - this.contentTransmitted;
+
+			if (TooMany)
+				NrBytes = (int)(this.contentLength.Value - this.contentTransmitted);
+
 			this.contentTransmitted += NrBytes;
 			this.ended = (this.contentLength.HasValue && this.contentTransmitted >= this.contentLength.Value) || LastData;
 
 			int NrToWrite;
 			int NrWritten;
 			bool Last;
+
+			if (TooMany && NrBytes == 0)		// No content was announced.
+				await this.stream.TryWriteData(true, Array.Empty<byte>(), 0, 0, true, null);
 
 			while (NrBytes > 0)
 			{
@@ -148,6 +156,9 @@ namespace Waher.Networking.HTTP.TransferEncodings
 				Offset += NrWritten;
 				NrBytes -= NrWritten;
 			}
+
+			if (TooMany)
+				throw new Exception("More bytes written than specified in Content-Length.");
 
 			return true;
 		}

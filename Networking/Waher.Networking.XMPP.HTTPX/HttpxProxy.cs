@@ -632,17 +632,11 @@ namespace Waher.Networking.XMPP.HTTPX
 		/// <summary>
 		/// The contents is incomplete. The client must not believe it is complete, and it must not be cached.
 		/// </summary>
-		private async Task TransferInterrupted(ReadoutState State2)
+		private Task TransferInterrupted(ReadoutState State2)
 		{
 			State2.Dispose();
 
-			if (State2.Response.HeaderSent)
-			{
-				State2.Response.CloseAfterResponse = true;	// How clients are told a response is incomplete, once the header has been sent.
-				await State2.Response.DisposeAsync();
-			}
-			else
-				await State2.Response.SendResponse(new BadGatewayException("Transfer interrupted."));
+			return State2.Response.SendResponse(new BadGatewayException("Transfer interrupted."));	// Interrupts the response, if it has begun.
 		}
 
 		private async Task BinaryDataReceived(ReadoutState State2, bool Last, bool ConstantBuffer, byte[] Data)

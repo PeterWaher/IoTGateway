@@ -37,6 +37,16 @@ namespace Waher.Networking.HTTP.TransferEncodings
 		}
 
 		/// <summary>
+		/// Is called when the response is interrupted. <see cref="WaitUntilSent(int)"/> then throws an exception.
+		/// </summary>
+		/// <returns>If the transfer has been interrupted.</returns>
+		public override Task<bool> InterruptAsync()
+		{
+			this.task.TrySetException(new IOException("Response interrupted."));
+			return Task.FromResult(true);
+		}
+
+		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
 		/// </summary>
 		public override void Dispose()

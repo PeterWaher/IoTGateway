@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -24,6 +26,10 @@ namespace Waher.Networking.HTTP
 	/// <summary>
 	/// An HTTP Reverse proxy resource. Incoming requests are reverted to a another web server for processing. Responses
 	/// are returned asynchronously as they are received.
+	///
+	/// The timeout limits the time the remote web server can be silent. If a request is not received over an HTTP connection, but over XMPP
+	/// for instance, the proxy cannot see if the client disconnects, and other requests may have to wait. The timeout then limits the total
+	/// time to wait for the remote web server, and the size of the response is limited to 2 GB.
 	/// </summary>
 	public class HttpReverseProxyResource : HttpAsynchronousResource, IHttpGetMethod, IHttpGetRangesMethod,
 		IHttpPostMethod, IHttpPostRangesMethod, IHttpPutMethod, IHttpPutRangesMethod, IHttpOptionsMethod,
@@ -150,6 +156,27 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		private const int MaxRedirections = 50;
 
+		/// <summary>
+		/// Maximum number of bytes to read, before they are passed on.
+		/// </summary>
+		private const int BlockSize = 65536;
+
+		/// <summary>
+		/// Maximum number of bytes to read from the content of a request, before they are passed on. (Smaller blocks are sent more slowly.)
+		/// </summary>
+		private const int RequestBlockSize = 4 * BlockSize;
+
+		/// <summary>
+		/// Maximum number of bytes to read, before they are passed on, if the client does not use an HTTP connection, but XMPP for instance.
+		/// </summary>
+		private const int XmppBlockSize = 1024 * 1024;
+
+		/// <summary>
+		/// Maximum size of responses, if the client does not use an HTTP connection. The content may have to be stored, until the client has
+		/// received it.
+		/// </summary>
+		private const long XmppMaxSize = int.MaxValue;
+
 		private readonly HttpAuthenticationScheme[] authenticationSchemes;
 		private readonly TimeSpan timeout;
 		private readonly string baseUri;
@@ -161,9 +188,8 @@ namespace Waher.Networking.HTTP
 		private readonly bool authorization;
 		private readonly bool requiresLogin;
 		private readonly bool onlyAbsoluteUris;
-		private AsyncQueue<RequestRec> queue = null;
-		private AsyncProcessor<RequestRec> processor = null;
-		private bool rateLimit = false;
+		private readonly CancellationTokenSource closed = new CancellationTokenSource();
+		private AsyncProcessor<RequestRec> processor = null;	// Null, if there is no rate limit.
 
 		/// <summary>
 		/// An HTTP Reverse proxy resource (of absolute links). Incoming requests are reverted 
@@ -171,7 +197,7 @@ namespace Waher.Networking.HTTP
 		/// they are received.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="Sniffers">Sniffers</param>
 		public HttpReverseProxyResource(string ResourceName, TimeSpan Timeout, params ISniffer[] Sniffers)
 			: this(ResourceName, string.Empty, 0, string.Empty, true, Timeout,
@@ -185,7 +211,7 @@ namespace Waher.Networking.HTTP
 		/// they are received.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="UseProxySession">If the proxy resource should add a session requirement
 		/// as well. This allows the proxy resource to forward user infomration to underlying
 		/// services, etc. (Default=false)</param>
@@ -203,7 +229,7 @@ namespace Waher.Networking.HTTP
 		/// they are received.
 		/// </summary>
 		/// <param name="ResourceName">Name of resource.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="UseProxySession">If the proxy resource should add a session requirement
 		/// as well. This allows the proxy resource to forward user infomration to underlying
 		/// services, etc. (Default=false)</param>
@@ -227,7 +253,7 @@ namespace Waher.Networking.HTTP
 		/// <param name="Port">Port number of remote web server.</param>
 		/// <param name="RemoteFolder">Optional remote folder where remote content is hosted.</param>
 		/// <param name="Encryption">If encryption (https) should be used.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="Sniffers">Sniffers</param>
 		public HttpReverseProxyResource(string ResourceName, string RemoteHost, int Port,
 			string RemoteFolder, bool Encryption, TimeSpan Timeout, params ISniffer[] Sniffers)
@@ -245,7 +271,7 @@ namespace Waher.Networking.HTTP
 		/// <param name="Port">Port number of remote web server.</param>
 		/// <param name="RemoteFolder">Optional remote folder where remote content is hosted.</param>
 		/// <param name="Encryption">If encryption (https) should be used.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="UseProxySession">If the proxy resource should add a session requirement
 		/// as well. This allows the proxy resource to forward user infomration to underlying
 		/// services, etc. (Default=false)</param>
@@ -267,7 +293,7 @@ namespace Waher.Networking.HTTP
 		/// <param name="Port">Port number of remote web server.</param>
 		/// <param name="RemoteFolder">Optional remote folder where remote content is hosted.</param>
 		/// <param name="Encryption">If encryption (https) should be used.</param>
-		/// <param name="Timeout">Timeout threshold.</param>
+		/// <param name="Timeout">Maximum time to wait for the remote web server, when it does not send or accept any data.</param>
 		/// <param name="UseProxySession">If the proxy resource should add a session requirement
 		/// as well. This allows the proxy resource to forward user infomration to underlying
 		/// services, etc. (Default=false)</param>
@@ -558,22 +584,28 @@ namespace Waher.Networking.HTTP
 		/// <param name="Server">HTTP Server</param>
 		/// <param name="Request">HTTP Request</param>
 		/// <param name="Response">HTTP Response</param>
-		public override Task Execute(HttpServer Server, HttpRequest Request, HttpResponse Response)
+		public override async Task Execute(HttpServer Server, HttpRequest Request, HttpResponse Response)
 		{
-			if (this.rateLimit)
+			AsyncProcessor<RequestRec> Processor = this.processor;
+
+			if (!(Processor is null))
 			{
-				this.queue.Queue(new RequestRec()
+				RequestRec Rec = new RequestRec()
 				{
 					Resource = this,
 					Server = Server,
 					Request = Request,
 					Response = Response
-				});
+				};
 
-				return Task.CompletedTask;
+				if (await Processor.Forward(Rec))
+				{
+					await Rec.Wait();		// The content of the request is disposed of, when the method returns.
+					return;
+				}
 			}
-			else
-				return this.DoExecute(Server, Request, Response);
+
+			await this.DoExecute(Server, Request, Response);
 		}
 
 		/// <summary>
@@ -585,10 +617,7 @@ namespace Waher.Networking.HTTP
 		{
 			await this.DisableRateLimit();
 
-			this.queue = new AsyncQueue<RequestRec>();
 			this.processor = new AsyncProcessor<RequestRec>(MaxConcurrentRequests, this.ResourceName);
-			
-			this.rateLimit = true;
 		}
 
 		/// <summary>
@@ -596,19 +625,16 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public async Task DisableRateLimit()
 		{
-			this.rateLimit = false;
+			AsyncProcessor<RequestRec> Processor = this.processor;
+			this.processor = null;
 
-			if (!(this.processor is null))
+			if (!(Processor is null))
 			{
-				if (!this.processor.Idle)
-					await this.processor.WaitUntilIdle();
+				if (!Processor.Idle)
+					await Processor.WaitUntilIdle();
 
-				await this.processor.DisposeAsync();
-				this.processor = null;
+				await Processor.DisposeAsync();
 			}
-
-			this.queue?.Dispose();
-			this.queue = null;
 		}
 
 		/// <summary>
@@ -621,11 +647,16 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
-		/// Closes the connection and disposes of all resources.
+		/// Closes the proxy. Requests being processed are interrupted, as transfers may otherwise continue for a long time.
 		/// </summary>
-		public virtual Task DisposeAsync()
+		public virtual async Task DisposeAsync()
 		{
-			return this.DisableRateLimit();
+			AsyncProcessor<RequestRec> Processor = this.processor;
+			this.processor = null;
+			this.closed.Cancel();
+
+			if (!(Processor is null))
+				await Processor.DisposeAsync();
 		}
 
 		private class RequestRec : WorkItem
@@ -635,19 +666,140 @@ namespace Waher.Networking.HTTP
 			public HttpRequest Request;
 			public HttpResponse Response;
 
-			public override Task Execute(CancellationToken Cancel)
+			public override async Task Execute(CancellationToken Cancel)
 			{
 				if (this.Response.ResponseSent)
-					return Task.CompletedTask;
-				
-				return this.Resource.DoExecute(this.Server, this.Request, this.Response);
+					return;
+
+				if (this.Response.ClientGone)
+					await this.Response.DisposeAsync();
+				else
+					await this.Resource.DoExecute(this.Server, this.Request, this.Response);
+			}
+		}
+
+		/// <summary>
+		/// Limits the time the remote web server can be silent. The time starts again, every time it sends or accepts data. A transfer can
+		/// therefore take longer than the limit. Alternatively, the total time to wait for the remote web server is limited.
+		/// </summary>
+		private sealed class TimeLimit : IDisposable
+		{
+			private readonly CancellationTokenSource source;
+			private readonly CancellationToken cancel;
+			private readonly TimeSpan timeout;
+			private readonly Stopwatch total;		// Null, if only silence is limited.
+
+			public TimeLimit(TimeSpan Timeout, bool LimitTotal, CancellationToken Cancel)
+			{
+				this.source = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+				this.cancel = Cancel;
+				this.timeout = Timeout;
+				this.total = LimitTotal && Timeout > TimeSpan.Zero ? new Stopwatch() : null;
+			}
+
+			/// <summary>
+			/// Token that is cancelled when the time limit has been exceeded.
+			/// </summary>
+			public CancellationToken Token => this.source.Token;
+
+			/// <summary>
+			/// If the time limit has been exceeded.
+			/// </summary>
+			public bool Exceeded => this.source.IsCancellationRequested && !this.cancel.IsCancellationRequested;
+
+			/// <summary>
+			/// Starts to count the time, from the beginning. If the total time is limited, the counting continues instead.
+			/// </summary>
+			public void Start()
+			{
+				if (this.total is null)
+					this.source.CancelAfter(this.timeout);
+				else if (!this.total.IsRunning)
+				{
+					TimeSpan Left = this.timeout - this.total.Elapsed;
+
+					this.total.Start();
+					this.source.CancelAfter(Left > TimeSpan.Zero ? Left : TimeSpan.Zero);
+				}
+			}
+
+			/// <summary>
+			/// Stops counting the time, when the proxy does not wait for the remote web server.
+			/// </summary>
+			public void Stop()
+			{
+				this.total?.Stop();
+				this.source.CancelAfter(Timeout.InfiniteTimeSpan);
+			}
+
+			public void Dispose() => this.source.Dispose();
+		}
+
+		/// <summary>
+		/// Content of a request, passed on in blocks. Large content is not loaded into memory, as it has been stored in a temporary file. The
+		/// content can be sent several times, for instance if the remote web server redirects the request.
+		/// </summary>
+		private sealed class ForwardedContent : HttpContent
+		{
+			private readonly HttpReverseProxyResource proxy;
+			private readonly HttpRequest request;
+			private readonly Stream data;
+			private readonly TimeLimit limit;
+
+			public ForwardedContent(HttpReverseProxyResource Proxy, HttpRequest Request, TimeLimit Limit)
+			{
+				this.proxy = Proxy;
+				this.request = Request;
+				this.data = Request.DataStream;
+				this.limit = Limit;
+			}
+
+			/// <summary>
+			/// Creates a new object with the same content. (Requests dispose of their content objects, but not of the content of the client.)
+			/// </summary>
+			public ForwardedContent Copy() => new ForwardedContent(this.proxy, this.request, this.limit);
+
+			protected override async Task SerializeToStreamAsync(Stream Output, TransportContext Context)
+			{
+				byte[] Buffer = new byte[(int)Math.Min(this.data.Length, RequestBlockSize)];
+				DateTime LastPing = DateTime.UtcNow;
+				DateTime TP;
+				int NrBytes;
+
+				this.data.Position = 0;
+
+				while ((NrBytes = await this.data.ReadAsync(Buffer, 0, Buffer.Length)) > 0)
+				{
+					if (this.proxy.comLayer.HasSniffers)
+						this.proxy.comLayer.TransmitBinary(false, Buffer, 0, NrBytes);
+
+					await Output.WriteAsync(Buffer, 0, NrBytes);
+					this.limit.Start();
+
+					if (((TP = DateTime.UtcNow) - LastPing).TotalSeconds >= 1)
+					{
+						LastPing = TP;
+						this.request.Ping();
+					}
+				}
+			}
+
+			protected override bool TryComputeLength(out long Length)
+			{
+				Length = this.data.Length;
+				return true;
 			}
 		}
 
 		private async Task DoExecute(HttpServer Server, HttpRequest Request, HttpResponse Response)
 		{
+			TimeLimit Limit = new TimeLimit(this.timeout, Response.InternalClientConnection is null, this.closed.Token);
+			HttpResponseMessage ProxyResponse = null;
+
 			try
 			{
+				this.closed.Token.ThrowIfCancellationRequested();
+
 				string Method = Request.Header.Method.ToUpper();
 				bool HideLogin = this.onlyAbsoluteUris && this.requiresLogin;
 
@@ -742,16 +894,11 @@ namespace Waher.Networking.HTTP
 					sb.Clear();
 				}
 
-				byte[] Data;
-
-				if (Request.HasData)
-				{
-					Request.DataStream.Position = 0;
-					Data = await Request.DataStream.ReadAllAsync();
-				}
-				else
-					Data = null;
-
+				// If someone listens to the event, the entire answer is loaded, as the event handler may read it.
+				EventHandlerAsync<ProxyResponseEventArgs> BeforeForwardResponse = this.BeforeForwardResponse;
+				bool OnlyHeader = Method == "HEAD";
+				bool LoadAnswer = !(BeforeForwardResponse is null) && !OnlyHeader;
+				HttpCompletionOption Completion = LoadAnswer ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead;
 
 				HttpClientHandler Handler = WebGetter.GetClientHandler();
 				bool OnlyPublicAddresses = this.onlyAbsoluteUris && !this.AllowLocalAddresses;
@@ -768,7 +915,7 @@ namespace Waher.Networking.HTTP
 
 				using (HttpClient HttpClient = new HttpClient(Handler, true)
 				{
-					Timeout = this.timeout
+					Timeout = Timeout.InfiniteTimeSpan		// See TimeLimit
 				})
 				{
 					using (HttpRequestMessage ProxyRequest = new HttpRequestMessage()
@@ -795,8 +942,8 @@ namespace Waher.Networking.HTTP
 							Message.AppendLine();
 						}
 
-						if (!(Data is null))
-							ProxyRequest.Content = new ByteArrayContent(Data);
+						if (Request.HasData)
+							ProxyRequest.Content = new ForwardedContent(this, Request, Limit);
 
 						foreach (HttpField Field in Request.Header)
 						{
@@ -942,14 +1089,18 @@ namespace Waher.Networking.HTTP
 
 							this.comLayer.TransmitText(Message.ToString());
 							Message.Clear();
-
-							if (!(Data is null))
-								this.comLayer.TransmitBinary(false, Data);
 						}
 
-						HttpResponseMessage ProxyResponse = OnlyPublicAddresses ?
-							await this.SendToPublicServer(HttpClient, ProxyRequest, Handler.CookieContainer) :
-							await HttpClient.SendAsync(ProxyRequest);
+						Limit.Start();
+
+						ProxyResponse = OnlyPublicAddresses ?
+							await this.SendToPublicServer(HttpClient, ProxyRequest, Completion, Limit, Handler.CookieContainer) :
+							await HttpClient.SendAsync(ProxyRequest, Completion, Limit.Token);
+
+						Limit.Stop();
+
+						if (ProxyResponse.StatusCode == HttpStatusCode.SwitchingProtocols)
+							throw new NotImplementedException("The proxy does not support protocol upgrades, for instance to web sockets.");
 
 						Response.StatusCode = (int)ProxyResponse.StatusCode;
 						Response.StatusMessage = ProxyResponse.ReasonPhrase;
@@ -1029,9 +1180,12 @@ namespace Waher.Networking.HTTP
 							}
 						}
 
-						if (!(ProxyResponse.Content is null))
+						HttpContent Content = ProxyResponse.Content;
+						Stream ContentStream = null;
+
+						if (!(Content is null))
 						{
-							foreach (KeyValuePair<string, IEnumerable<string>> Header in ProxyResponse.Content.Headers)
+							foreach (KeyValuePair<string, IEnumerable<string>> Header in Content.Headers)
 							{
 								FieldName = Header.Key;
 
@@ -1058,29 +1212,26 @@ namespace Waher.Networking.HTTP
 								}
 							}
 
-							if (HasSniffers)
-								this.ReceiveText(Message.ToString());
+							if (Response.StatusCode != 204 && Response.StatusCode != 304)		// Must not have content, and no length.
+							{
+								Response.ContentLength = Content.Headers.ContentLength;
 
-							byte[] Bin = await ProxyResponse.Content.ReadAsByteArrayAsync();
-
-							if (HasSniffers)
-								this.ReceiveBinary(true, Bin);
-
-							Response.ContentLength = Bin.Length;
-
-							await this.BeforeForwardResponse.Raise(this, new ProxyResponseEventArgs(ProxyResponse, Request, Response), false);
-
-							await Response.Write(true, Bin);
+								if (LoadAnswer)
+									ContentStream = new MemoryStream(await Content.ReadAsByteArrayAsync());
+								else if (!OnlyHeader)
+									ContentStream = await Content.ReadAsStreamAsync();
+							}
 						}
+
+						if (HasSniffers)
+							this.ReceiveText(Message.ToString());
+
+						await BeforeForwardResponse.Raise(this, new ProxyResponseEventArgs(ProxyResponse, Request, Response), false);
+
+						if (ContentStream is null || await this.ReturnContent(ContentStream, Response, Limit))
+							await Response.SendResponse();
 						else
-						{
-							if (HasSniffers)
-								this.ReceiveText(Message.ToString());
-
-							await this.BeforeForwardResponse.Raise(this, new ProxyResponseEventArgs(ProxyResponse, Request, Response), false);
-						}
-
-						await Response.SendResponse();
+							await Response.DisposeAsync();
 					}
 				}
 			}
@@ -1097,6 +1248,14 @@ namespace Waher.Networking.HTTP
 			}
 			catch (Exception ex)
 			{
+				if (Limit.Exceeded)
+				{
+					ex = new TimeoutException("Timeout. The web server has not responded within " + this.timeout.TotalSeconds.ToString() +
+						" seconds.", ex);
+				}
+				else if (this.closed.IsCancellationRequested)
+					ex = new ServiceUnavailableException("The proxy has been closed.");
+
 				try
 				{
 					await Response.SendResponse(ex);
@@ -1105,6 +1264,82 @@ namespace Waher.Networking.HTTP
 				{
 					// Ignore
 				}
+			}
+			finally
+			{
+				ProxyResponse?.Dispose();
+				Limit.Dispose();
+			}
+		}
+
+		/// <summary>
+		/// Returns content from the remote web server to the client, in blocks. The next block is not read, until the client has accepted the
+		/// previous one.
+		/// </summary>
+		/// <param name="Content">Content from the remote web server.</param>
+		/// <param name="Response">Response to the client.</param>
+		/// <param name="Limit">Time limit for the remote web server.</param>
+		/// <returns>If all content has been returned (true), or if the client has disconnected (false).</returns>
+		private async Task<bool> ReturnContent(Stream Content, HttpResponse Response, TimeLimit Limit)
+		{
+			const string TooLarge = "The response is too large. It can only be returned over HTTP.";
+
+			// Over XMPP, blocks are filled before they are sent. Short content is then sent together with the header, and if the remote web server
+			// breaks off early, an error can still be returned.
+
+			bool OverXmpp = Response.InternalClientConnection is null;
+			byte[] Buffer = new byte[OverXmpp ? (int)Math.Min(Response.ContentLength ?? XmppBlockSize, XmppBlockSize) : BlockSize];
+			long NrReturned = 0;
+
+			if (OverXmpp && Response.ContentLength > XmppMaxSize)
+				throw new IOException(TooLarge);
+
+			while (true)
+			{
+				int NrBytes = 0;
+				int NrRead;
+
+				do
+				{
+					Limit.Start();
+					Task<int> Read = Content.ReadAsync(Buffer, NrBytes, Buffer.Length - NrBytes, Limit.Token);
+
+					if (!Read.IsCompleted && !OverXmpp && NrReturned > 0)
+					{
+						// The remote web server makes a pause. The client gets what has been received so far, for instance events.
+
+						Limit.Stop();
+						await Response.Flush(false);
+						Limit.Start();
+					}
+
+					NrRead = await Read;
+					Limit.Stop();
+
+					NrBytes += NrRead;
+				}
+				while (OverXmpp && NrRead > 0 && NrBytes < Buffer.Length);
+
+				if (NrBytes == 0)
+					return true;
+
+				if (OverXmpp && NrReturned + NrBytes > XmppMaxSize)
+					throw new IOException(TooLarge);
+
+				if (OverXmpp && NrRead == 0 && NrReturned == 0)
+					Response.ContentLength = NrBytes;		// Everything has been read. Short content is then sent together with the header.
+
+				if (this.comLayer.HasSniffers)
+					this.comLayer.ReceiveBinary(false, Buffer, 0, NrBytes);
+
+				await Response.Write(false, Buffer, 0, NrBytes);
+				NrReturned += NrBytes;
+
+				if (NrReturned == Response.ContentLength)
+					return true;
+
+				if (Response.ClientGone)
+					return false;
 			}
 		}
 
@@ -1117,50 +1352,50 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		/// <param name="HttpClient">HTTP client. Automatic redirection and automatic processing of cookies must be disabled.</param>
 		/// <param name="ProxyRequest">Request to send.</param>
+		/// <param name="Completion">If the content of the response should be loaded.</param>
+		/// <param name="Limit">Time limit for each web server.</param>
 		/// <param name="Cookies">Cookies to use. Cookies in the responses are added.</param>
 		/// <returns>Response.</returns>
 		/// <exception cref="ForbiddenException">If a web server does not have a public address.</exception>
 		private async Task<HttpResponseMessage> SendToPublicServer(HttpClient HttpClient, HttpRequestMessage ProxyRequest,
-			CookieContainer Cookies)
+			HttpCompletionOption Completion, TimeLimit Limit, CookieContainer Cookies)
 		{
 			HttpMethod Method = ProxyRequest.Method;
 			Uri RemoteUri = ProxyRequest.RequestUri;
-			byte[] Data = ProxyRequest.Content is null ? null : await ProxyRequest.Content.ReadAsByteArrayAsync();
+			Func<HttpContent> CreateContent = null;		// Requests dispose of their content. They need new objects, when they are sent again.
 			int NrRedirections = 0;
 
-			using (CancellationTokenSource Cancel = new CancellationTokenSource(this.timeout))
+			if (ProxyRequest.Content is ForwardedContent Content)
+				CreateContent = Content.Copy;
+			else if (!(ProxyRequest.Content is null))
 			{
-				try
+				byte[] Data = await ProxyRequest.Content.ReadAsByteArrayAsync();
+				CreateContent = () => new ByteArrayContent(Data);
+			}
+
+			while (true)
+			{
+				HttpResponseMessage ProxyResponse = await SendToPublicAddress(HttpClient, ProxyRequest, Method, RemoteUri,
+					CreateContent, Completion, Cookies, NrRedirections > 0, Limit.Token);
+
+				AddCookies(ProxyResponse, RemoteUri, Cookies);
+
+				Uri Location = GetRedirection(ProxyResponse, RemoteUri);
+				if (Location is null || ++NrRedirections > MaxRedirections)
+					return ProxyResponse;
+
+				if (RequiresGet(ProxyResponse, Method))
 				{
-					while (true)
-					{
-						HttpResponseMessage ProxyResponse = await SendToPublicAddress(HttpClient, ProxyRequest, Method, RemoteUri,
-							Data, Cookies, NrRedirections > 0, Cancel.Token);
-
-						AddCookies(ProxyResponse, RemoteUri, Cookies);
-
-						Uri Location = GetRedirection(ProxyResponse, RemoteUri);
-						if (Location is null || ++NrRedirections > MaxRedirections)
-							return ProxyResponse;
-
-						if (RequiresGet(ProxyResponse, Method))
-						{
-							Method = HttpMethod.Get;
-							Data = null;
-						}
-
-						ProxyResponse.Dispose();
-						RemoteUri = Location;
-
-						if (this.comLayer.HasSniffers)
-							this.comLayer.Information("Redirected to " + RemoteUri.ToString());
-					}
+					Method = HttpMethod.Get;
+					CreateContent = null;
 				}
-				catch (OperationCanceledException ex) when (Cancel.IsCancellationRequested)
-				{
-					throw new TimeoutException("Timeout. The web server did not send its response within " +
-						this.timeout.TotalSeconds.ToString() + " seconds.", ex);
-				}
+
+				ProxyResponse.Dispose();
+				RemoteUri = Location;
+				Limit.Start();
+
+				if (this.comLayer.HasSniffers)
+					this.comLayer.Information("Redirected to " + RemoteUri.ToString());
 			}
 		}
 
@@ -1171,14 +1406,16 @@ namespace Waher.Networking.HTTP
 		/// <param name="ProxyRequest">Original request, containing the headers to send.</param>
 		/// <param name="Method">Method to use.</param>
 		/// <param name="RemoteUri">URI of resource.</param>
-		/// <param name="Data">Content to send, or null if none.</param>
+		/// <param name="CreateContent">Creates the content to send. Null, if none.</param>
+		/// <param name="Completion">If the content of the response should be loaded.</param>
 		/// <param name="Cookies">Cookies to use.</param>
 		/// <param name="Redirected">If the request has been redirected.</param>
 		/// <param name="Cancel">Cancellation token.</param>
 		/// <returns>Response.</returns>
 		/// <exception cref="ForbiddenException">If the web server does not have a public address.</exception>
 		private async Task<HttpResponseMessage> SendToPublicAddress(HttpClient HttpClient, HttpRequestMessage ProxyRequest,
-			HttpMethod Method, Uri RemoteUri, byte[] Data, CookieContainer Cookies, bool Redirected, CancellationToken Cancel)
+			HttpMethod Method, Uri RemoteUri, Func<HttpContent> CreateContent, HttpCompletionOption Completion, CookieContainer Cookies,
+			bool Redirected, CancellationToken Cancel)
 		{
 			IPAddress[] Addresses = await GetPublicAddresses(RemoteUri);
 			string CookieHeader = Cookies.GetCookieHeader(RemoteUri);
@@ -1207,9 +1444,9 @@ namespace Waher.Networking.HTTP
 					if (!string.IsNullOrEmpty(CookieHeader))
 						Request.Headers.TryAddWithoutValidation("Cookie", CookieHeader);
 
-					if (!(Data is null))
+					if (!(CreateContent is null))
 					{
-						Request.Content = new ByteArrayContent(Data);
+						Request.Content = CreateContent();
 
 						foreach (KeyValuePair<string, IEnumerable<string>> Header in ProxyRequest.Content.Headers)
 						{
@@ -1239,7 +1476,7 @@ namespace Waher.Networking.HTTP
 #endif
 					try
 					{
-						return await HttpClient.SendAsync(Request, Cancel);
+						return await HttpClient.SendAsync(Request, Completion, Cancel);
 					}
 					catch (HttpRequestException ex) when (ex.InnerException is SocketException && i < NrAddresses - 1)
 					{

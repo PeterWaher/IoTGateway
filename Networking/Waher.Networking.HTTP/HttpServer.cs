@@ -2578,8 +2578,18 @@ namespace Waher.Networking.HTTP
 					new KeyValuePair<string, object>("From", Info.ClientAddress),
 					new KeyValuePair<string, object>("Method", Info.Method));
 
-				if (!(Info.Request.Response?.ResponseSent ?? true))
-					return Info.Request.Response.SendResponse(new TooManyRequestsException());
+				HttpResponse Response = Info.Request.Response;
+
+				if (!(Response?.ResponseSent ?? true))
+				{
+					if (!Response.HeaderSent)
+						return Response.SendResponse(new TooManyRequestsException());
+
+					// A response that has begun is not interrupted. It can be a stream of events, which can be silent for a long time.
+
+					Response.InternalClientConnection?.Error("HTTP request timed out.");
+					Info.Request.idempotencyRecord?.Interrupted();
+				}
 			}
 
 			return Task.CompletedTask;

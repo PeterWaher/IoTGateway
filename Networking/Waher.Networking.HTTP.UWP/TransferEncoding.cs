@@ -104,6 +104,16 @@ namespace Waher.Networking.HTTP
 		public abstract Task<bool> ContentSentAsync();
 
 		/// <summary>
+		/// Is called when the response is interrupted, if it is not sent over an HTTP connection. The client must not mistake the content it
+		/// has received for being complete.
+		/// </summary>
+		/// <returns>If the transfer has been interrupted.</returns>
+		public virtual Task<bool> InterruptAsync()
+		{
+			return Task.FromResult(false);
+		}
+
+		/// <summary>
 		/// <see cref="IDisposable.Dispose"/>
 		/// </summary>
 		public virtual void Dispose()

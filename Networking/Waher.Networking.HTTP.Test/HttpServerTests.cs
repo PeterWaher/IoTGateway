@@ -2079,7 +2079,7 @@ namespace Waher.Networking.HTTP.Test
 			this.Setup(true, "HTTP_58.xml", false, false, false, false);
 
 			int Executions = 0;
-			this.server.Register("/test58.txt", null, async (req, resp) =>
+			this.server.Register("/test58a.txt", null, async (req, resp) =>
 			{
 				Interlocked.Increment(ref Executions);
 				resp.StatusCode = 204;
@@ -2087,19 +2087,31 @@ namespace Waher.Networking.HTTP.Test
 				await Assert.ThrowsAsync<Exception>(resp.SendResponse);
 			}, false);
 
-			using HttpClient Client1 = this.CreateIdempotentClient();
-			using HttpClient Client2 = this.CreateIdempotentClient();
-			Client1.Timeout = TimeSpan.FromSeconds(1);
+			this.server.Register("/test58b.txt", null, async (req, resp) =>
+			{
+				Interlocked.Increment(ref Executions);
+				resp.ContentType = "text/plain";
+				resp.ContentLength = 100;
+				await resp.Write("Only a part of the content.");
+				await resp.SendResponse(new Exception("Unable to continue."));
+			}, false);
 
-			if (this.ProtocolVersion == HttpVersion.Version10)
-				await Assert.ThrowsAsync<HttpRequestException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));	// The connection is closed.
-			else
-				await Assert.ThrowsAsync<OperationCanceledException>(() => Send(Client1, HttpMethod.Post, "/test58.txt", Key(1)));
+			using HttpClient Client = this.CreateIdempotentClient();
 
-			string Retry = await Send(Client2, HttpMethod.Post, "/test58.txt", Key(1));
+			for (int i = 0; i < 2; i++)
+			{
+				string Error = await Send(Client, HttpMethod.Post, "/test58a.txt", Key(1));
+				Assert.StartsWith("500 ", Error);
+				Assert.Contains("Content not allowed", Error);
+				Assert.AreEqual(1, Executions);
+			}
+
+			await Assert.ThrowsAsync<HttpRequestException>(() => Send(Client, HttpMethod.Post, "/test58b.txt", Key(2)));
+
+			string Retry = await Send(Client, HttpMethod.Post, "/test58b.txt", Key(2));
 			Assert.StartsWith("422 ", Retry);
 			Assert.Contains("Response is not available", Retry);
-			Assert.AreEqual(1, Executions);
+			Assert.AreEqual(2, Executions);
 		}
 
 		private HttpClient CreateIdempotentClient(string Token = "Token")

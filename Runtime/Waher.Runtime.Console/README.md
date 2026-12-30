@@ -1,4 +1,4 @@
-# Waher.Runtime.Console
+﻿# Waher.Runtime.Console
 
 Queue and serialize console input and output from multiple threads. This helps avoid deadlocks when console access is locked.
 
@@ -23,5 +23,6 @@ await ConsoleOut.WriteLineAsync("Ready");
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Runtime/Waher.Runtime.Console)
+- [Tests and examples](https://github.com/PeterWaher/IoTGateway/tree/master/Runtime/Waher.Runtime.Console.Test)
 - [Report an issue](https://github.com/PeterWaher/IoTGateway/issues)
 - [License](https://github.com/PeterWaher/IoTGateway/blob/master/LICENSE.txt)

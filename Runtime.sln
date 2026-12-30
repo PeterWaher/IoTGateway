@@ -63,6 +63,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Runtime.Geo.Test", "R
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Runtime.Cache.Test", "Runtime\Waher.Runtime.Cache.Test\Waher.Runtime.Cache.Test.csproj", "{9C5D77EB-ADB6-465B-87DC-623DD56AEEA6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Runtime.Queue.Test", "Runtime\Waher.Runtime.Queue.Test\Waher.Runtime.Queue.Test.csproj", "{181D8D28-F3E0-497D-AE74-F5A9CA33DE12}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Waher.Runtime.Console.Test", "Runtime\Waher.Runtime.Console.Test\Waher.Runtime.Console.Test.csproj", "{8B92B0EE-9F3C-4CAD-AD68-2BC7F59685C2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -189,6 +193,14 @@ Global
 		{9C5D77EB-ADB6-465B-87DC-623DD56AEEA6}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9C5D77EB-ADB6-465B-87DC-623DD56AEEA6}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9C5D77EB-ADB6-465B-87DC-623DD56AEEA6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{181D8D28-F3E0-497D-AE74-F5A9CA33DE12}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{181D8D28-F3E0-497D-AE74-F5A9CA33DE12}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{181D8D28-F3E0-497D-AE74-F5A9CA33DE12}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{181D8D28-F3E0-497D-AE74-F5A9CA33DE12}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B92B0EE-9F3C-4CAD-AD68-2BC7F59685C2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B92B0EE-9F3C-4CAD-AD68-2BC7F59685C2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B92B0EE-9F3C-4CAD-AD68-2BC7F59685C2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B92B0EE-9F3C-4CAD-AD68-2BC7F59685C2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

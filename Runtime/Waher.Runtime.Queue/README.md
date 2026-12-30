@@ -1,4 +1,4 @@
-# Waher.Runtime.Queue
+﻿# Waher.Runtime.Queue
 
 Pass work between tasks using an asynchronous FIFO queue with multiple producers and consumers. `AsyncProcessor` provides a worker-based alternative for processing tasks.
 
@@ -25,5 +25,6 @@ string item = await queue.Wait();
 ## Documentation and feedback
 
 - [Project source](https://github.com/PeterWaher/IoTGateway/tree/master/Runtime/Waher.Runtime.Queue)
+- [Tests and examples](https://github.com/PeterWaher/IoTGateway/tree/master/Runtime/Waher.Runtime.Queue.Test)
 - [Report an issue](https://github.com/PeterWaher/IoTGateway/issues)
 - [License](https://github.com/PeterWaher/IoTGateway/blob/master/LICENSE.txt)

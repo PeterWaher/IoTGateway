@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Windows;
 using Waher.Events;
 
 namespace Waher.IoTGateway.Setup.Windows.Shared
@@ -101,5 +102,11 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 		/// of the user, as the installation itself is performed with administrator privileges.
 		/// </summary>
 		public Action<Event>? InstallationEvent { get; set; }
+
+		/// <summary>
+		/// Optional method that creates an introduction to the product. It is shown below the result, when an instance has been installed or
+		/// updated.
+		/// </summary>
+		public Func<UIElement>? Introduction { get; set; }
 	}
 }

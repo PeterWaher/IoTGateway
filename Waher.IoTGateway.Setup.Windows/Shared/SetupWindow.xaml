@@ -1,4 +1,4 @@
-<Window x:Class="Waher.IoTGateway.Setup.Windows.Shared.SetupWindow"
+﻿<Window x:Class="Waher.IoTGateway.Setup.Windows.Shared.SetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shared="clr-namespace:Waher.IoTGateway.Setup.Windows.Shared"
@@ -322,6 +322,7 @@
 							<Button Name="OpenLogButton" Style="{StaticResource PrimaryButton}" Margin="0,0,10,10" Command="{Binding OpenLog}" Content="Open log file"/>
 							<Button Name="OverviewButton" Style="{StaticResource SecondaryButton}" Margin="0,0,10,10" Command="{Binding ShowOverview}" Content="Show installations"/>
 						</WrapPanel>
+						<ContentPresenter Name="ResultIntroduction" Margin="0,16,0,0"/>
 					</StackPanel>
 				</ScrollViewer>
 

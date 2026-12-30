@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -767,7 +767,7 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 
 				this.StopProgress();
 				this.ShowResult("Nothing has been changed", "Windows needs your permission before the installer can make changes to this computer. You " +
-					"can try again when you are ready.", "\uE711", "InformationBrush", string.Empty, false);
+					"can try again when you are ready.", "\uE711", "InformationBrush", string.Empty, false, false);
 				return;
 			}
 			catch (Exception ex)
@@ -785,7 +785,7 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 			if (Errors)
 			{
 				this.ShowResult(Type == OperationType.Uninstall ? "The uninstallation was not completed" : "The installation was not completed",
-					"There were errors. The installation log shows what happened.", "\uE711", "ErrorBrush", string.Empty, true);
+					"There were errors. The installation log shows what happened.", "\uE711", "ErrorBrush", string.Empty, true, false);
 			}
 			else
 			{
@@ -793,17 +793,17 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 				{
 					case OperationType.Install:
 						this.ShowResult(Name + " has been installed", "The service has been started. The next step is to configure it, which you do in your browser.",
-							"\uE73E", "SuccessBrush", Link, false);
+							"\uE73E", "SuccessBrush", Link, false, true);
 						break;
 
 					case OperationType.Update:
 						this.ShowResult(Name + " has been updated", "The application files have been reinstalled, and the service has been started again.",
-							"\uE73E", "SuccessBrush", Link, false);
+							"\uE73E", "SuccessBrush", Link, false, true);
 						break;
 
 					default:
 						this.ShowResult(Name + " has been uninstalled", "The service, the application files and the data of the instance have been removed.",
-							"\uE73E", "SuccessBrush", Link, false);
+							"\uE73E", "SuccessBrush", Link, false, false);
 						break;
 				}
 			}
@@ -1018,8 +1018,11 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 		/// <param name="BrushKey">Color representing the result.</param>
 		/// <param name="Link">Optional link to the instance.</param>
 		/// <param name="Errors">If there were errors.</param>
-		private void ShowResult(string Title, string Text, string Icon, string BrushKey, string Link, bool Errors)
+		/// <param name="Introduce">If the introduction to the product is to be shown, if there is one.</param>
+		private void ShowResult(string Title, string Text, string Icon, string BrushKey, string Link, bool Errors, bool Introduce)
 		{
+			UIElement? Introduction = Introduce ? this.product.Introduction?.Invoke() : null;
+
 			this.ResultTitle = Title;
 			this.ResultText = Text;
 			this.ResultLink = Link;
@@ -1028,10 +1031,13 @@ namespace Waher.IoTGateway.Setup.Windows.Shared
 			this.ResultCircle.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, BrushKey);
 			this.ContinueButton.Visibility = string.IsNullOrEmpty(Link) ? Visibility.Collapsed : Visibility.Visible;
 			this.OpenLogButton.Visibility = Errors ? Visibility.Visible : Visibility.Collapsed;
+			this.ResultIntroduction.Content = Introduction;
+			this.ResultIntroduction.Visibility = Introduction is null ? Visibility.Collapsed : Visibility.Visible;
 
 			if (Errors)
 				this.LogToggle.IsChecked = true;
 
+			this.ResultView.ScrollToTop();
 			this.ShowView(this.ResultView);
 			this.Activate();
 		}

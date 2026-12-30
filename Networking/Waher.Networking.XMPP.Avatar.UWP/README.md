@@ -1,4 +1,4 @@
-# Waher.Networking.XMPP.Avatar.UWP
+﻿# Waher.Networking.XMPP.Avatar.UWP
 
 Manage user avatars with the XMPP client. Retrieve an avatar by bare JID or update the local avatar.
 
@@ -44,6 +44,8 @@ using Waher.Networking.XMPP.Avatar;
 var avatars = new AvatarClient(client);
 var avatar = await avatars.GetAvatarAsync("contact@example.org");
 ```
+
+The last argument of `UpdateLocalAvatarAsync` controls if a copy of the avatar is stored on the broker. Anyone who can reach the broker can get the copy, also when your client is not connected. Use `UpdateAvatarOnBrokerAsync` to store or remove the copy later, without changing the avatar.
 
 ## Documentation and feedback
 

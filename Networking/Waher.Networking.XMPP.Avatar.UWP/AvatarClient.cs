@@ -181,7 +181,7 @@ namespace Waher.Networking.XMPP.Avatar
 		/// <param name="Binary">Binary encoding of the image.</param>
 		/// <param name="Width">Width of avatar, in pixels. 0 = Not known.</param>
 		/// <param name="Height">Height of avatar, in pixels. 0 = Not known.</param>
-		/// <param name="StoreOnBroker">If the avatar should be stored on the broker.</param>
+		/// <param name="StoreOnBroker">If the avatar should be stored on the broker. If false, an avatar stored earlier is removed.</param>
 		public async Task UpdateLocalAvatarAsync(string ContentType, byte[] Binary, int Width, int Height, bool StoreOnBroker)
 		{
 			Avatar Avatar;
@@ -209,24 +209,55 @@ namespace Waher.Networking.XMPP.Avatar
 
 			if (!(this.client is null) && this.client.State == XmppState.Connected)
 			{
-				if (StoreOnBroker)
-				{
-					StringBuilder Request = new StringBuilder();
-					Request.Append("<query xmlns='storage:client:avatar'><data mimetype='");
-					Request.Append(XML.Encode(ContentType));
-					Request.Append("'>");
-
-					if (!(Binary is null))
-						Request.Append(Convert.ToBase64String(Binary));
-
-					Request.Append("</data></query>");
-
-					await this.client.SendIqSet(this.client.BareJID, Request.ToString(), null, null);
-				}
+				await this.UpdateAvatarOnBroker(Avatar, StoreOnBroker);
 
 				if (!(this.pep is null))
 					this.StartPublishing(Avatar);
 			}
+		}
+
+		/// <summary>
+		/// Stores the local avatar on the broker, or removes it from the broker, without changing the avatar. Anyone can get an avatar stored on the
+		/// broker, also when the client is not connected. Nothing is done, if the client is not connected.
+		/// </summary>
+		/// <param name="StoreOnBroker">If the avatar should be stored on the broker. If false, an avatar stored earlier is removed.</param>
+		public async Task UpdateAvatarOnBrokerAsync(bool StoreOnBroker)
+		{
+			await this.avatarLoaded;
+
+			if (!(this.client is null) && this.client.State == XmppState.Connected)
+				await this.UpdateAvatarOnBroker(this.localAvatar, StoreOnBroker);
+		}
+
+		private Task UpdateAvatarOnBroker(Avatar Avatar, bool StoreOnBroker)
+		{
+			byte[] Binary = StoreOnBroker ? Avatar?.Binary : null;
+			bool Store = !(Binary is null) && Binary.Length > 0;
+			string BareJid = this.client.BareJID;
+			StringBuilder Request = new StringBuilder();
+
+			Request.Append("<query xmlns='storage:client:avatar'><data");
+
+			if (Store)
+			{
+				Request.Append(" mimetype='");
+				Request.Append(XML.Encode(Avatar.ContentType));
+				Request.Append("'>");
+				Request.Append(Convert.ToBase64String(Binary));
+				Request.Append("</data></query>");
+			}
+			else
+				Request.Append("/></query>");   // An empty element removes the avatar.
+
+			return this.client.SendIqSet(BareJid, Request.ToString(), (Sender, e) =>
+			{
+				// Brokers that cannot store avatars have none to remove.
+
+				if (Store && !e.Ok)
+					Log.Warning("Avatar not stored on broker. " + e.ErrorText, BareJid);
+
+				return Task.CompletedTask;
+			}, null);
 		}
 
 		/// <summary>
@@ -672,6 +703,11 @@ namespace Waher.Networking.XMPP.Avatar
 						break;
 					}
 				}
+
+				// The avatar stored on the broker can be an earlier one.
+
+				if (E.NamespaceURI == "storage:client:avatar" && !(Bin is null) && !SameHash(Hashes.ComputeSHA1HashString(Bin), Hash))
+					return;
 
 				await this.AvatarReceived(Jid, Hash, ContentType, Bin, 0, 0, false, false);
 			}

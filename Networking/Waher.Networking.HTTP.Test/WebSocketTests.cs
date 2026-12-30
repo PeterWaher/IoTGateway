@@ -60,7 +60,7 @@ namespace Waher.Networking.HTTP.Test
 			this.server.ConnectionProfiled += async (sender, e) =>
 			{
 				string Uml = e.Profiler.ExportPlantUml(TimeUnit.MilliSeconds);
-				await Files.WriteAllTextAsync(Path.ChangeExtension(SnifferFileName, "uml"), Uml);
+				await HttpServerTestsBase.SaveProfile(Path.ChangeExtension(SnifferFileName, "uml"), Uml);
 			};
 
 			this.webSocketListener = new WebSocketListener("/ws", false, MaxTextSize, MaxBinarySize, "chat");

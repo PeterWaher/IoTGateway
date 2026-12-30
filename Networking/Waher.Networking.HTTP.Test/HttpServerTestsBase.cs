@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
 using Waher.Events.Console;
@@ -16,6 +17,8 @@ namespace Waher.Networking.HTTP.Test
 {
 	public abstract class HttpServerTestsBase : IUserSource
 	{
+		private static readonly SemaphoreSlim savingProfile = new(1);
+
 		protected HttpServer server;
 		private ConsoleEventSink sink = null;
 		private XmlFileSniffer xmlSniffer = null;
@@ -46,10 +49,10 @@ namespace Waher.Networking.HTTP.Test
 
 			this.server.ConnectionProfiled += async (sender, e) =>
 			{
-				await Files.WriteAllTextAsync(Path.ChangeExtension(SnifferFileName, ".uml"),
+				await SaveProfile(Path.ChangeExtension(SnifferFileName, ".uml"),
 					e.Profiler.ExportPlantUml(Runtime.Profiling.TimeUnit.MilliSeconds));
 
-				await Files.WriteAllTextAsync(Path.ChangeExtension(SnifferFileName, "2.uml"),
+				await SaveProfile(Path.ChangeExtension(SnifferFileName, "2.uml"),
 					e.FlowControl?.ExportPlantUml(out _) ?? string.Empty);
 			};
 
@@ -89,6 +92,24 @@ namespace Waher.Networking.HTTP.Test
 				Log.Unregister(this.sink);
 				await this.sink.DisposeAsync();
 				this.sink = null;
+			}
+		}
+
+		/// <summary>
+		/// Saves the profile of a connection. All connections of a test use the same files, and several can be closed at the same time.
+		/// </summary>
+		/// <param name="FileName">Name of file.</param>
+		/// <param name="Uml">Profile, as PlantUML.</param>
+		internal static async Task SaveProfile(string FileName, string Uml)
+		{
+			await savingProfile.WaitAsync();
+			try
+			{
+				await Files.WriteAllTextAsync(FileName, Uml);
+			}
+			finally
+			{
+				savingProfile.Release();
 			}
 		}
 

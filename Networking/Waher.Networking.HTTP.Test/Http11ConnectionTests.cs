@@ -9,6 +9,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Networking.HTTP.Authentication;
+using Waher.Networking.Sniffers;
+using Waher.Networking.Sniffers.Model;
 
 namespace Waher.Networking.HTTP.Test
 {
@@ -488,6 +490,72 @@ namespace Waher.Networking.HTTP.Test
 			Assert.DoesNotContain("Content-Encoding", Connection.LastHeader);
 
 			await AssertClosesAfterResponse(Connection, 200, "Hello");
+		}
+
+		[TestMethod]
+		public async Task Test_19_Http10_Large_Content_In_Sniffers()
+		{
+			// Sniffers only show short content as text. Content of unknown length must therefore be collected before it is sent, also
+			// when it is not sent in chunks. Otherwise, each piece that is written is shown as text, however long the content is.
+
+			const int NrPieces = 1000;
+			string Piece = new('a', 1000);
+
+			this.server.Register("/large", async (req, resp) =>
+			{
+				resp.ContentType = "text/plain";
+
+				for (int i = 0; i < NrPieces; i++)
+					await resp.Write(Piece);
+			});
+
+			InMemorySniffer Sniffer = new("Test");
+			this.server.Add(Sniffer);
+
+			using RawConnection Connection = await RawConnection.Connect(8081);
+
+			await Connection.Send(Request("GET", "/large", "1.0"));
+			byte[] Content = await Connection.ReadUntilClosed();
+
+			Assert.HasCount(NrPieces * Piece.Length, Content);
+			Assert.IsTrue(Array.TrueForAll(Content, b => b == 'a'));
+
+			await Sniffer.FlushAsync();
+
+			int NrCharacters = Sniffer.ToArray().OfType<SnifferTxText>().Sum(Event => Event.Text.Length);
+			Assert.IsLessThan(5000, NrCharacters);
+		}
+
+		[TestMethod]
+		[DataRow("1.0")]
+		[DataRow("1.1")]
+		public async Task Test_20_Flushed_Content(string Version)
+		{
+			// Content that is flushed is sent at once, and not when the response is complete.
+
+			TaskCompletionSource Received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			using CancellationTokenSource Timeout = new(10000);
+
+			this.server.Register("/flushed", async (req, resp) =>
+			{
+				resp.ContentType = "text/plain";
+				await resp.Write("First");
+				await resp.Flush(false);
+				await Received.Task.WaitAsync(Timeout.Token);
+				await resp.Write("Second");
+			});
+
+			using HttpClient Client = new();
+			using HttpRequestMessage Message = new(HttpMethod.Get, "http://127.0.0.1:8081/flushed") { Version = new Version(Version) };
+			using HttpResponseMessage Response = await Client.SendAsync(Message, HttpCompletionOption.ResponseHeadersRead, Timeout.Token);
+			using StreamReader Reader = new(await Response.Content.ReadAsStreamAsync(Timeout.Token));
+			char[] First = new char[5];
+
+			Assert.AreEqual(5, await Reader.ReadBlockAsync(First, Timeout.Token));
+			Assert.AreEqual("First", new string(First));
+
+			Received.SetResult();
+			Assert.AreEqual("Second", await Reader.ReadToEndAsync(Timeout.Token));
 		}
 	}
 }

@@ -1193,7 +1193,7 @@ namespace Waher.Networking.HTTP
 				if (!this.onlyHeader)
 					this.closeAfterResponse = true;
 
-				return new DirectOutputTransfer(Output, this.clientConnection, TxText, this.encoding);
+				return new DirectOutputTransfer(Output, DefaultChunkSize, this.clientConnection, TxText, this.encoding);
 			}
 			else
 			{

@@ -1,12 +1,16 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Waher.Events;
+using Waher.Networking.XMPP.Events;
 using Waher.Persistence;
 using Waher.Persistence.Files;
 using Waher.Security;
+using Waher.Security.E2EE;
 
 [assembly: TestDataSourceDiscovery(TestDataSourceDiscoveryOption.DuringDiscovery)]
 
@@ -1023,6 +1027,164 @@ namespace Waher.Networking.XMPP.Test
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// The recipient cannot read the request, as it does not have the keys of the sender, or has
+		/// new keys itself. Keys are exchanged, and the request is sent again. It is executed once.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false, false, false)]
+		[DataRow(false, true, false)]
+		[DataRow(true, false, false)]
+		[DataRow(true, true, false)]
+		[DataRow(false, false, true)]
+		[DataRow(true, true, true)]
+		public async Task Test_07_IQ_RequestNotReadable(bool NewKeys, bool Set, bool P2p)
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, P2p);
+
+				if (NewKeys)
+				{
+					this.endpointSecurity2.GenerateNewKey();
+					this.endpointSecurity2.GenerateNewKey();	// Twice, as the previous keys can still be used.
+				}
+				else
+					Assert.IsTrue(this.endpointSecurity2.RemovePeerPkiInfo(this.client1.FullJID));
+
+				int NrExecuted = 0;
+				IqResultEventArgs Response = await this.SendRequest(Set, (Sender, e) =>
+				{
+					NrExecuted++;
+					return e.IqResult("<test xmlns='testns'>World</test>");
+				});
+
+				Assert.IsTrue(Response.Ok, Response.ErrorText);
+				Assert.IsTrue(Response.UsesE2eEncryption);
+				Assert.AreEqual("World", Response.FirstElement?.InnerText);
+				Assert.AreEqual(1, NrExecuted);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// The sender is informed, if the response cannot be read. The request is not sent again, as
+		/// it has been executed.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_08_IQ_ResponseNotReadable()
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				int NrExecuted = 0;
+				IqResultEventArgs Response = await this.SendRequest(false, (Sender, e) =>
+				{
+					NrExecuted++;
+					this.endpointSecurity2.GenerateNewKey();
+					this.endpointSecurity2.GenerateNewKey();
+					return e.IqResult("<test xmlns='testns'>World</test>");
+				});
+
+				Assert.IsFalse(Response.Ok);
+				Assert.IsInstanceOfType<StanzaErrors.UndefinedConditionException>(Response.StanzaError);
+				Assert.AreEqual(1, NrExecuted);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// The sender is informed, if a request or a message cannot be sent, as the recipient does not
+		/// return any keys.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_09_NoKeys()
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				this.endpointSecurity2.Dispose();
+				this.endpointSecurity1.RemovePeerPkiInfo(this.client2.FullJID);
+
+				foreach (string Namespace in E2eEndpoint.NamespacesIoTHarmonizationE2E)
+				{
+					this.client2.RegisterIqSetHandler("synchE2e", Namespace, (Sender, e) =>
+						e.IqResult("<synchE2e xmlns='" + Namespace + "'/>"), false);
+				}
+
+				int NrExecuted = 0;
+				IqResultEventArgs Response = await this.SendRequest(false, (Sender, e) =>
+				{
+					NrExecuted++;
+					return e.IqResult("<test xmlns='testns'>World</test>");
+				});
+
+				Assert.IsFalse(Response.Ok);
+				Assert.IsInstanceOfType<StanzaErrors.FeatureNotImplementedException>(Response.StanzaError);
+				Assert.AreEqual(0, NrExecuted);
+
+				TaskCompletionSource<bool> Sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+				await this.endpointSecurity1.SendMessage(this.client1, E2ETransmission.AssertE2E,
+					QoSLevel.Unacknowledged, MessageType.Normal, string.Empty, this.client2.FullJID,
+					"<test xmlns='testns'>Hello</test>", string.Empty, string.Empty, string.Empty,
+					string.Empty, string.Empty, (Sender, e) =>
+					{
+						Sent.TrySetResult(e.Ok);
+						return Task.CompletedTask;
+					}, null);
+
+				Assert.IsFalse(await Sent.Task.WaitAsync(TimeSpan.FromSeconds(15)));
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		private async Task<IqResultEventArgs> SendRequest(bool Set, EventHandlerAsync<IqEventArgs> Handler)
+		{
+			const string Xml = "<test xmlns='testns'>Hello</test>";
+			TaskCompletionSource<IqResultEventArgs> Response = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Task Callback(object Sender, IqResultEventArgs e)
+			{
+				Response.TrySetResult(e);
+				return Task.CompletedTask;
+			}
+
+			// The client does not repeat the request by itself, if the response takes time.
+
+			if (Set)
+			{
+				this.client2.RegisterIqSetHandler("test", "testns", Handler, true);
+				await this.endpointSecurity1.SendIqSet(this.client1, E2ETransmission.AssertE2E,
+					this.client2.FullJID, Xml, Callback, null, 10000, 0);
+			}
+			else
+			{
+				this.client2.RegisterIqGetHandler("test", "testns", Handler, true);
+				await this.endpointSecurity1.SendIqGet(this.client1, E2ETransmission.AssertE2E,
+					this.client2.FullJID, Xml, Callback, null, 10000, 0);
+			}
+
+			return await Response.Task.WaitAsync(TimeSpan.FromSeconds(15));
 		}
 
 	}

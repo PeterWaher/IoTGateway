@@ -1247,7 +1247,8 @@ namespace Waher.Networking.XMPP.P2P
 				Tuple<string, string> T = this.Decrypt(Client, e.Id, e.Response.GetAttribute("type"), e.From, e.To, E, Cipher);
 				if (T is null)
 				{
-					Client.Error("Unable to decrypt or verify response.");
+					await ReportRequestFailed(Client, e.Id, e.From, Callback, State,
+						new UndefinedConditionException("Unable to decrypt or verify response.", null));
 					return;
 				}
 
@@ -1279,7 +1280,6 @@ namespace Waher.Networking.XMPP.P2P
 			else if (!e.Ok && this.IsForbidden(e.ErrorElement))
 			{
 				E2ETransmission E2ETransmission = (E2ETransmission)P[2];
-				string Id = (string)P[3];
 				string To = (string)P[4];
 				string Xml = (string)P[5];
 				string Type = (string)P[6];
@@ -1300,7 +1300,10 @@ namespace Waher.Networking.XMPP.P2P
 					{
 						if (e2.Ok)
 						{
-							await this.SendIq(Client, E2ETransmission, Id, To, Xml, Type, Callback, State,
+							// The request is sent as a new request, with a new ID. Recipients remember responses returned, and would
+							// return the same error again, if they receive a request with the same ID.
+
+							await this.SendIq(Client, E2ETransmission, null, To, Xml, Type, Callback, State,
 								RetryTimeout, NrRetries, DropOff, MaxRetryTimeout, true);
 						}
 						else
@@ -1317,6 +1320,35 @@ namespace Waher.Networking.XMPP.P2P
 				e.State = State;
 				await Callback.Raise(Sender, e);
 			}
+		}
+
+		/// <summary>
+		/// Reports to the sender of a request that it failed, when there is no error from the recipient to report.
+		/// </summary>
+		/// <param name="Client">XMPP Client used to send the request.</param>
+		/// <param name="Id">ID of request.</param>
+		/// <param name="To">Recipient of request.</param>
+		/// <param name="Callback">Method to call.</param>
+		/// <param name="State">State object to pass on to <paramref name="Callback"/>.</param>
+		/// <param name="Reason">Why the request failed.</param>
+		private static Task ReportRequestFailed(XmppClient Client, string Id, string To, EventHandlerAsync<IqResultEventArgs> Callback,
+			object State, StanzaExceptionException Reason)
+		{
+			StringBuilder Xml = new StringBuilder();
+
+			Xml.Append("<iq xmlns='");
+			Xml.Append(XmppClient.NamespaceClient);
+			Xml.Append("' type='error' id='");
+			Xml.Append(XML.Encode(Id));
+			Xml.Append("' from='");
+			Xml.Append(XML.Encode(To));
+			Xml.Append("'>");
+			Xml.Append(Client.ExceptionToXmppXml(Reason));
+			Xml.Append("</iq>");
+
+			XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
+
+			return Callback.Raise(Client, new IqResultEventArgs(Doc.DocumentElement, Id, Client.FullJID, To, false, State));
 		}
 
 		private bool IsForbidden(XmlElement E)
@@ -1379,7 +1411,7 @@ namespace Waher.Networking.XMPP.P2P
 			Tuple<string, string> T = this.Decrypt(Client, e.Id, e.IQ.GetAttribute("type"), e.From, e.To, e.Query, Cipher);
 			if (T is null)
 			{
-				await e.IqError(new ForbiddenException("Unable to decrypt or verify message.", e.IQ));
+				await ReturnUnableToDecrypt(Client, e);
 				return;
 			}
 
@@ -1413,7 +1445,7 @@ namespace Waher.Networking.XMPP.P2P
 			Tuple<string, string> T = this.Decrypt(Client, e.Id, e.IQ.GetAttribute("type"), e.From, e.To, e.Query, Cipher);
 			if (T is null)
 			{
-				await e.IqError(new ForbiddenException("Unable to decrypt or verify message.", e.IQ));
+				await ReturnUnableToDecrypt(Client, e);
 				return;
 			}
 
@@ -1424,6 +1456,19 @@ namespace Waher.Networking.XMPP.P2P
 
 			IqEventArgs e2 = new IqEventArgs(Client, this, EndpointReference, Cipher, Doc.DocumentElement, e.Id, e.To, e.From);
 			await Client.ProcessIqSet(e2);
+		}
+
+		/// <summary>
+		/// Returns an error to the sender of a request that cannot be decrypted or verified. In contrast to other responses, it is not
+		/// remembered by the client. The sender can synchronize E2E information, and send the request again. Earlier versions do this using
+		/// the same ID, and would receive the same error again, even if the request can be decrypted.
+		/// </summary>
+		/// <param name="Client">XMPP Client that received the request.</param>
+		/// <param name="e">Encrypted request.</param>
+		private static Task ReturnUnableToDecrypt(XmppClient Client, IqEventArgs e)
+		{
+			string Xml = Client.ExceptionToXmppXml(new ForbiddenException("Unable to decrypt or verify message.", e.IQ));
+			return Client.SendIq(e.Id, e.From, Xml, "error", null, null, 0, 0, false, 0);
 		}
 
 		/// <summary>
@@ -1625,6 +1670,8 @@ namespace Waher.Networking.XMPP.P2P
 				await Client.SendMessage(QoS, Type, Id, To, CustomXml, Body, Subject, Language,
 					ThreadId, ParentThreadId, DeliveryCallback, State);
 			}
+			else if (!(DeliveryCallback is null))
+				await DeliveryCallback.Raise(Client, new DeliveryEventArgs(State, false));
 			else
 				throw new InvalidOperationException("End-to-End Encryption not available between " + Client.FullJID + " and " + To + ".");
 		}
@@ -1935,7 +1982,8 @@ namespace Waher.Networking.XMPP.P2P
 		/// E2E information is first synchronized, and the operation retried, before conceding failure.</param>
 		/// <returns>ID of IQ stanza, if none provided in <paramref name="Id"/>.</returns>
 		/// <exception cref="ObjectDisposedException">If endpoint security object has been disposed.</exception>
-		/// <exception cref="InvalidOperationException">If E2E transmission is asserted, but no E2E-encrypted channel could be established.</exception>
+		/// <exception cref="InvalidOperationException">If E2E transmission is asserted, but no E2E-encrypted channel could be established, and
+		/// there is no callback method to report the error to.</exception>
 		protected Task<uint> SendIq(XmppClient Client, E2ETransmission E2ETransmission, string Id, string To, string Xml,
 			string Type, EventHandlerAsync<IqResultEventArgs> Callback, object State, int RetryTimeout, int NrRetries, bool DropOff,
 			int MaxRetryTimeout, bool PkiSynchronized)
@@ -1965,7 +2013,8 @@ namespace Waher.Networking.XMPP.P2P
 		/// <param name="DeliveryCallback">Optional callback called when request has been sent.</param>
 		/// <returns>ID of IQ stanza, if none provided in <paramref name="Id"/>.</returns>
 		/// <exception cref="ObjectDisposedException">If endpoint security object has been disposed.</exception>
-		/// <exception cref="InvalidOperationException">If E2E transmission is asserted, but no E2E-encrypted channel could be established.</exception>
+		/// <exception cref="InvalidOperationException">If E2E transmission is asserted, but no E2E-encrypted channel could be established, and
+		/// there is no callback method to report the error to.</exception>
 		protected async Task<uint> SendIq(XmppClient Client, E2ETransmission E2ETransmission, string Id, string To, string Xml,
 			string Type, EventHandlerAsync<IqResultEventArgs> Callback, object State, int RetryTimeout, int NrRetries, bool DropOff,
 			int MaxRetryTimeout, bool PkiSynchronized, EventHandlerAsync<DeliveryEventArgs> DeliveryCallback)
@@ -2019,7 +2068,7 @@ namespace Waher.Networking.XMPP.P2P
 					else
 					{
 						if (!(DeliveryCallback is null))
-							await DeliveryCallback.Raise(Sender, new DeliveryEventArgs(Sender, true));
+							await DeliveryCallback.Raise(Sender, new DeliveryEventArgs(State, false));
 
 						await Callback.Raise(Sender, e);
 					}
@@ -2033,7 +2082,22 @@ namespace Waher.Networking.XMPP.P2P
 					NrRetries, DropOff, MaxRetryTimeout, DeliveryCallback);
 			}
 			else
-				throw new InvalidOperationException("End-to-End Encryption not available between " + Client.FullJID + " and " + To + ".");
+			{
+				string Reason = "End-to-End Encryption not available between " + Client.FullJID + " and " + To + ".";
+
+				if (Callback is null)
+					throw new InvalidOperationException(Reason);
+
+				// E2E information has been synchronized in the background. The sender of the request waits for a response, and would not
+				// catch an exception.
+
+				if (!(DeliveryCallback is null))
+					await DeliveryCallback.Raise(Client, new DeliveryEventArgs(State, false));
+
+				await ReportRequestFailed(Client, Id, To, Callback, State, new FeatureNotImplementedException(Reason, null));
+
+				return uint.TryParse(Id, out uint SeqNr) ? SeqNr : 0;
+			}
 		}
 
 		/// <summary>

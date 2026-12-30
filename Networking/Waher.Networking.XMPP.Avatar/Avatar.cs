@@ -14,6 +14,7 @@ namespace Waher.Networking.XMPP.Avatar
 		private string objectId = null;
 		private string bareJid = string.Empty;
 		private string hash = string.Empty;
+		private string publishedHash = null;
 		private string contentType = string.Empty;
 		private byte[] binary = null;
 		private int width = 0;
@@ -90,6 +91,17 @@ namespace Waher.Networking.XMPP.Avatar
 		{
 			get => this.hash;
 			set => this.hash = value;
+		}
+
+		/// <summary>
+		/// Hash digest of the avatar in the last personal event that has been published or received. It differs from <see cref="Hash"/>, if the avatar
+		/// has been changed since, without being published. If null, no personal event is known.
+		/// </summary>
+		[DefaultValueNull]
+		public string PublishedHash
+		{
+			get => this.publishedHash;
+			set => this.publishedHash = value;
 		}
 
 		/// <summary>

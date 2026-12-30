@@ -5156,6 +5156,9 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Adds an item to the roster. If an item with the same Bare JID is found in the roster, that item is updated.
+		/// 
+		/// The item is available in the client, and <see cref="OnRosterItemAdded"/> or <see cref="OnRosterItemUpdated"/> is raised, when the
+		/// server informs the client about the change.
 		/// </summary>
 		/// <param name="Item">Item to add.</param>
 		public Task AddRosterItem(RosterItem Item)
@@ -5165,21 +5168,22 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Adds an item to the roster. If an item with the same Bare JID is found in the roster, that item is updated.
+		/// 
+		/// The item is available in the client, and <see cref="OnRosterItemAdded"/> or <see cref="OnRosterItemUpdated"/> is raised, when the
+		/// server informs the client about the change. This can be after the callback method has been called.
 		/// </summary>
 		/// <param name="Item">Item to add.</param>
-		/// <param name="Callback">Callback method to call, when roster has been updated. Can be null.</param>
+		/// <param name="Callback">Callback method to call, when the server has updated the roster, or refused to. Can be null.</param>
 		/// <param name="State">State object to pass on to the callback method.</param>
 		public Task AddRosterItem(RosterItem Item, EventHandlerAsync<IqResultEventArgs> Callback, object State)
 		{
+			// The item is not registered here, but in RosterPushHandler, when the server informs the client about the change. The server
+			// knows the state of the subscription, and can refuse the change.
+
 			lock (this.synchObject)
 			{
-				if (this.roster.TryGetValue(this.BareJID, out RosterItem RosterItem))
-				{
-					Item.PendingSubscription = RosterItem.PendingSubscription;
-					Item.State = RosterItem.State;
-				}
-
-				this.roster[this.BareJID] = Item;
+				if (this.roster.TryGetValue(Item.BareJid, out RosterItem Prev))
+					Prev.ChangedByClient = true;
 			}
 
 			StringBuilder Xml = new StringBuilder();
@@ -5197,6 +5201,9 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Updates an item in the roster.
+		/// 
+		/// The item is updated in the client at once. <see cref="OnRosterItemUpdated"/> is raised when the server informs the client about the
+		/// change.
 		/// </summary>
 		/// <param name="BareJID">Bare JID of the roster item.</param>
 		/// <param name="Name">New name for the item.</param>
@@ -5209,6 +5216,9 @@ namespace Waher.Networking.XMPP
 
 		/// <summary>
 		/// Updates an item in the roster.
+		/// 
+		/// The item is updated in the client at once. <see cref="OnRosterItemUpdated"/> is raised when the server informs the client about the
+		/// change.
 		/// </summary>
 		/// <param name="BareJID">Bare JID of the roster item.</param>
 		/// <param name="Name">New name for the item.</param>
@@ -5227,6 +5237,7 @@ namespace Waher.Networking.XMPP
 
 				RosterItem.Name = Name;
 				RosterItem.Groups = Groups;
+				RosterItem.ChangedByClient = true;
 			}
 
 			StringBuilder Xml = new StringBuilder();
@@ -5943,7 +5954,7 @@ namespace Waher.Networking.XMPP
 				{
 					if (this.roster.TryGetValue(Item.BareJid, out RosterItem Prev))
 					{
-						if (Item.Equals(Prev))
+						if (Item.Equals(Prev) && !Prev.ChangedByClient)
 						{
 							h = null;
 							this.Information("Roster item identical to previous.");
@@ -5973,7 +5984,8 @@ namespace Waher.Networking.XMPP
 		public event EventHandlerAsync<RosterItem> OnRosterItemAdded = null;
 
 		/// <summary>
-		/// Event raised when an item has been updated in the roster.
+		/// Event raised when an item has been updated in the roster. If nothing has changed, it is only raised if the client itself asked for
+		/// the update.
 		/// </summary>
 		public event EventHandlerAsync<RosterItem> OnRosterItemUpdated = null;
 

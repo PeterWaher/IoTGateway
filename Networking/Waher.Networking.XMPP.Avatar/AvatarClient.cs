@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Images;
@@ -24,13 +25,17 @@ namespace Waher.Networking.XMPP.Avatar
 	public class AvatarClient : XmppExtension
 	{
 		private readonly Dictionary<string, Avatar> contactAvatars = new Dictionary<string, Avatar>(StringComparer.CurrentCultureIgnoreCase);
-		private readonly Dictionary<string, bool> requestingAvatar = new Dictionary<string, bool>();
+		private readonly Dictionary<string, string> requestingAvatar = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+		private readonly SemaphoreSlim synchronization = new SemaphoreSlim(1, 1);
+		private readonly object publishSynchObject = new object();
 		private readonly PepClient pep;
+		private readonly Task avatarLoaded;
 		private IEndToEndEncryption e2e;
 		private Avatar localAvatar = null;
 		private Task avatarPublished = Task.CompletedTask;
+		private string refusedHash = null;
 		private Avatar defaultAvatar = null;
-		private bool includeAvatarInPresence = true;
+		private bool? includeAvatarInPresence = null;
 
 		/// <summary>
 		/// Provides help with managing avatars.
@@ -72,6 +77,7 @@ namespace Waher.Networking.XMPP.Avatar
 		{
 			this.pep = PepClient;
 			this.e2e = E2E;
+			this.avatarLoaded = Task.Run(() => this.LoadAvatar());
 
 			// XEP-0008: IQ-Based Avatars: http://xmpp.org/extensions/xep-0008.html
 			Client.RegisterIqGetHandler("query", "jabber:iq:avatar", this.QueryAvatarHandler, false);
@@ -89,8 +95,6 @@ namespace Waher.Networking.XMPP.Avatar
 				typeof(AvatarClient).Assembly);
 
 			this.defaultAvatar = new Avatar(Client.BareJID.ToLower(), ImageCodec.ContentTypePng, Bin, 64, 64);
-
-			Task.Run(() => this.LoadAvatar());
 		}
 
 		/// <summary>
@@ -122,10 +126,23 @@ namespace Waher.Networking.XMPP.Avatar
 
 		private async Task LoadAvatar()
 		{
-			this.includeAvatarInPresence = await RuntimeSettings.GetAsync("IncludeAvatarInPresence", true);
+			if (!Database.HasProvider)
+				return;
 
-			this.localAvatar = await Database.FindFirstDeleteRest<Avatar>(
-				new FilterFieldEqualTo("BareJid", this.client.BareJID.ToLower()));
+			try
+			{
+				bool Include = await RuntimeSettings.GetAsync("IncludeAvatarInPresence", true);
+
+				if (!this.includeAvatarInPresence.HasValue)     // The property can have been set in the meantime.
+					this.includeAvatarInPresence = Include;
+
+				this.localAvatar = await Database.FindFirstDeleteRest<Avatar>(
+					new FilterFieldEqualTo("BareJid", this.client.BareJID.ToLower()));
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		/// <summary>
@@ -133,7 +150,7 @@ namespace Waher.Networking.XMPP.Avatar
 		/// </summary>
 		public bool IncludeAvatarInPresence
 		{
-			get => this.includeAvatarInPresence;
+			get => this.includeAvatarInPresence ?? true;
 
 			set
 			{
@@ -145,7 +162,7 @@ namespace Waher.Networking.XMPP.Avatar
 					{
 						try
 						{
-							await RuntimeSettings.SetAsync("IncludeAvatarInPresence", this.includeAvatarInPresence);
+							await RuntimeSettings.SetAsync("IncludeAvatarInPresence", this.IncludeAvatarInPresence);
 						}
 						catch (Exception ex)
 						{
@@ -157,7 +174,8 @@ namespace Waher.Networking.XMPP.Avatar
 		}
 
 		/// <summary>
-		/// Updates the local avatar.
+		/// Updates the local avatar. It is published as a personal event, if there is a client for personal events. If the client is not connected, it
+		/// is published when the client connects, if the avatar is included in presence stanzas.
 		/// </summary>
 		/// <param name="ContentType">Content-Type of the avatar image.</param>
 		/// <param name="Binary">Binary encoding of the image.</param>
@@ -166,18 +184,27 @@ namespace Waher.Networking.XMPP.Avatar
 		/// <param name="StoreOnBroker">If the avatar should be stored on the broker.</param>
 		public async Task UpdateLocalAvatarAsync(string ContentType, byte[] Binary, int Width, int Height, bool StoreOnBroker)
 		{
-			if (this.localAvatar is null)
-			{
-				this.localAvatar = new Avatar(this.client.BareJID.ToLower(), ContentType, Binary, Width, Height);
-				await Database.Insert(this.localAvatar);
-			}
-			else
-			{
-				this.localAvatar.Binary = Binary;
-				this.localAvatar.ContentType = ContentType;
-				this.localAvatar.Hash = Binary is null ? string.Empty : Hashes.ComputeSHA1HashString(Binary);
+			Avatar Avatar;
 
-				await StoreAvatar(this.localAvatar);
+			await this.avatarLoaded;
+
+			await this.synchronization.WaitAsync();
+			try
+			{
+				Avatar = new Avatar(this.client.BareJID.ToLower(), ContentType,
+					Binary is null ? string.Empty : Hashes.ComputeSHA1HashString(Binary), Binary, Width, Height)
+				{
+					ObjectId = this.localAvatar?.ObjectId,
+					PublishedHash = this.localAvatar?.PublishedHash
+				};
+
+				await StoreAvatar(Avatar);
+
+				this.localAvatar = Avatar;      // The previous avatar is still used, if the new one cannot be stored.
+			}
+			finally
+			{
+				this.synchronization.Release();
 			}
 
 			if (!(this.client is null) && this.client.State == XmppState.Connected)
@@ -198,25 +225,7 @@ namespace Waher.Networking.XMPP.Avatar
 				}
 
 				if (!(this.pep is null))
-				{
-					List<UserAvatarImage> Images = new List<UserAvatarImage>();     // Empty, if the avatar is removed.
-
-					if (!(Binary is null))
-					{
-						Images.Add(new UserAvatarImage()
-						{
-							ContentType = ContentType,
-							Data = Binary,
-							Width = Width,
-							Height = Height
-						});
-					}
-
-					// This method might be called while the client processes a stanza, so it cannot wait for responses from the server.
-
-					Task Previous = this.avatarPublished;
-					this.avatarPublished = Task.Run(() => this.PublishAvatar(Images.ToArray(), Previous));
-				}
+					this.StartPublishing(Avatar);
 			}
 		}
 
@@ -245,23 +254,99 @@ namespace Waher.Networking.XMPP.Avatar
 		/// <summary>
 		/// If a Bare JID is the Bare JID of the local client.
 		/// </summary>
-		/// <param name="BareJid">Bare JID</param>
+		/// <param name="BareJid">Bare JID. If empty, the local client is meant.</param>
 		/// <returns>If the Bare JID belongs to the local client.</returns>
 		private bool IsLocal(string BareJid)
 		{
-			return string.Compare(BareJid, this.client.BareJID, true) == 0;
+			return string.IsNullOrEmpty(BareJid) || string.Compare(BareJid, this.client.BareJID, true) == 0;
 		}
 
-		private async Task PublishAvatar(UserAvatarImage[] Images, Task Previous)
+		private static bool SameHash(string Hash1, string Hash2)
+		{
+			return string.Equals(Hash1, Hash2, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// Publishes the local avatar as a personal event. This is done in the background, since the client might be processing a stanza, in which
+		/// case it cannot wait for responses from the server.
+		/// </summary>
+		/// <param name="Avatar">Avatar to publish. If null, the local avatar is published, unless it has been published already.</param>
+		private void StartPublishing(Avatar Avatar)
+		{
+			lock (this.publishSynchObject)
+			{
+				Task Previous = this.avatarPublished;
+				this.avatarPublished = Task.Run(() => this.PublishAvatar(Avatar, Previous));
+			}
+		}
+
+		private async Task PublishAvatar(Avatar Avatar, Task Previous)
 		{
 			try
 			{
 				await Previous;     // The last avatar must be published last.
-				await this.pep.Publish(Images);
+
+				if (Avatar is null)
+				{
+					await this.avatarLoaded;
+
+					Avatar = this.localAvatar;
+
+					if (Avatar is null || !this.IncludeAvatarInPresence || SameHash(Avatar.Hash, Avatar.PublishedHash) ||
+						SameHash(Avatar.Hash, this.refusedHash))
+					{
+						return;
+					}
+				}
+
+				List<UserAvatarImage> Images = new List<UserAvatarImage>();     // Empty, if the avatar is removed.
+
+				if (!(Avatar.Binary is null))
+				{
+					Images.Add(new UserAvatarImage()
+					{
+						ContentType = Avatar.ContentType,
+						Data = Avatar.Binary,
+						Width = Avatar.Width,
+						Height = Avatar.Height
+					});
+				}
+
+				await this.pep.Publish(Images.ToArray());
+				await this.SetPublishedHash(this.client.BareJID, Avatar.Hash);
 			}
 			catch (Exception ex)
 			{
+				// An avatar the server refuses is not published again every time the client connects.
+
+				if (this.client.State == XmppState.Connected)
+					this.refusedHash = Avatar?.Hash;
+
 				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Registers what avatar the last personal event contains.
+		/// </summary>
+		/// <param name="BareJid">Bare JID of the client, or the contact, that published the avatar.</param>
+		/// <param name="Hash">Hash of the avatar.</param>
+		private async Task SetPublishedHash(string BareJid, string Hash)
+		{
+			await this.synchronization.WaitAsync();
+			try
+			{
+				Avatar Avatar = await this.FindAvatarLocked(BareJid, null);
+
+				if (!(Avatar is null) && !SameHash(Avatar.PublishedHash, Hash))
+				{
+					Avatar.PublishedHash = Hash;
+					await StoreAvatar(Avatar);
+				}
+			}
+			finally
+			{
+				this.synchronization.Release();
 			}
 		}
 
@@ -291,13 +376,30 @@ namespace Waher.Networking.XMPP.Avatar
 
 		private async Task Client_OnStateChanged(object Sender, XmppState NewState)
 		{
-			if (NewState == XmppState.StreamOpened &&
-				!(this.localAvatar is null) &&
-				this.localAvatar.BareJid != this.client.BareJID)
+			if (NewState == XmppState.StreamOpened)
 			{
-				this.localAvatar.BareJid = this.client.BareJID;
-				await StoreAvatar(this.localAvatar);
+				string BareJid = this.client.BareJID.ToLower();
+
+				await this.synchronization.WaitAsync();
+				try
+				{
+					Avatar Avatar = this.localAvatar;
+
+					if (!(Avatar is null) && Avatar.BareJid != BareJid)
+					{
+						Avatar.BareJid = BareJid;
+						Avatar.PublishedHash = null;    // Not published using the new address.
+
+						await StoreAvatar(Avatar);
+					}
+				}
+				finally
+				{
+					this.synchronization.Release();
+				}
 			}
+			else if (NewState == XmppState.Connected && !(this.pep is null))
+				this.StartPublishing(null);     // The avatar can have been changed when the client was not connected.
 		}
 
 		private enum AvatarType
@@ -320,205 +422,229 @@ namespace Waher.Networking.XMPP.Avatar
 
 		private async Task Client_OnPresence(object Sender, PresenceEventArgs e)
 		{
-			// The server also sends the client its own presence. The local avatar must not be processed as the avatar of a contact,
-			// since its record in the database would be deleted when the avatar changes.
+			// The server also sends the client its own presence. The local avatar must not be processed as the avatar of a contact.
 
-			if (e.Type == PresenceType.Available && e.Presence.HasChildNodes && !this.IsLocal(e.FromBareJID))
+			if (e.Type != PresenceType.Available || this.IsLocal(e.FromBareJID))
+				return;
+
+			AvatarType Type = GetAnnouncedAvatar(e, out string Hash, out bool InMuc);
+			if (Type == AvatarType.None)
+				return;
+
+			string FullJID = e.From;
+			string Jid = InMuc ? FullJID : e.FromBareJID;   // Occupants of a room share the Bare JID of the room.
+
+			if (string.IsNullOrEmpty(Hash))
 			{
-				AvatarType Type = AvatarType.None;
-				string Hash = null;
-				bool InMuc = false;
-
-				foreach (XmlNode N in e.Presence.ChildNodes)
+				lock (this.contactAvatars)
 				{
-					if (!(N is XmlElement E))
-						continue;
-
-					switch (E.LocalName)
-					{
-						case "x":
-							switch (E.NamespaceURI)
-							{
-								case "jabber:x:avatar":
-									Hash = E.InnerText;
-									Type = AvatarType.Xep0008;
-									break;
-
-								case "vcard-temp:x:update":
-									XmlElement E2 = E["photo"];
-									if (!(E2 is null))
-									{
-										Hash = E2.InnerText;
-										Type = AvatarType.Xep0153;
-									}
-									break;
-
-								default:
-									if (E.NamespaceURI.StartsWith("http://jabber.org/protocol/muc"))
-										InMuc = true;
-									break;
-							}
-							break;
-
-						case "occupant-id":
-							InMuc = true;
-							break;
-					}
+					this.contactAvatars.Remove(Jid);
 				}
 
-				if (Type != AvatarType.None)
+				return;
+			}
+
+			Avatar Avatar = await this.FindAvatar(Jid, Hash);
+
+			if (SameHash(Avatar?.Hash, Hash))
+			{
+				this.CancelRequest(Jid);
+				return;
+			}
+
+			if (!this.BeginRequest(Jid, Hash))
+				return;
+
+			try
+			{
+				switch (Type)
 				{
-					Avatar Avatar;
-					string FullJID = e.From;
-					string BareJID = e.FromBareJID;
-					bool LoadAvatar = false;
-					bool CheckDatabase = false;
-
-					lock (this.contactAvatars)
-					{
-						if (this.contactAvatars.TryGetValue(BareJID, out Avatar))
+					case AvatarType.Xep0008:
+						if (this.e2e is null)
 						{
-							if (string.IsNullOrEmpty(Hash))
-								this.contactAvatars.Remove(BareJID);
-							else if (Avatar is null || Avatar.Hash != Hash)
-							{
-								if (!(Avatar is null))
-									this.contactAvatars[BareJID] = null;
-
-								LoadAvatar = true;
-							}
+							await this.client.SendIqGet(FullJID, "<query xmlns='jabber:iq:avatar'/>",
+								this.AvatarResponse, new object[] { Jid, Hash });
 						}
 						else
 						{
-							if (!string.IsNullOrEmpty(Hash))
-								LoadAvatar = CheckDatabase = true;
+							await this.e2e.SendIqGet(this.client, E2ETransmission.NormalIfNotE2E,
+								FullJID, "<query xmlns='jabber:iq:avatar'/>", this.AvatarResponse,
+								new object[] { Jid, Hash });
 						}
-					}
+						break;
 
-					if (LoadAvatar)
-					{
-						try
-						{
-							if (!(Avatar is null))
-								await Database.Delete(Avatar);
-							else
+					case AvatarType.Xep0153:
+						await this.client.SendIqGet(Jid, "<vCard xmlns='vcard-temp'/>",
+							(Sender2, e2) =>
 							{
-								if (CheckDatabase)
-								{
-									IEnumerable<Avatar> Avatars = await Database.Find<Avatar>(new FilterFieldEqualTo("BareJid", BareJID.ToLower()));
+								if (this.EndRequest(Jid, Hash))
+									Task.Run(() => this.ParseVCard(e2, Hash, false, InMuc));
 
-									foreach (Avatar Avatar2 in Avatars)
-									{
-										if (Avatar is null && (Hash is null || Hash == Avatar2.Hash))
-											Avatar = Avatar2;
-										else
-											await Database.Delete(Avatar2);
-									}
-
-									if (!(Avatar is null))
-									{
-										lock (this.contactAvatars)
-										{
-											this.contactAvatars[BareJID] = Avatar;
-										}
-
-										LoadAvatar = false;
-									}
-								}
-							}
-
-
-							if (LoadAvatar)
-							{
-								lock (this.requestingAvatar)
-								{
-									if (this.requestingAvatar.ContainsKey(BareJID))
-										LoadAvatar = false;
-									else
-										this.requestingAvatar[BareJID] = true;
-								}
-							}
-
-							if (LoadAvatar)
-							{
-								switch (Type)
-								{
-									case AvatarType.Xep0008:
-										if (this.e2e is null)
-										{
-											await this.client.SendIqGet(FullJID, "<query xmlns='jabber:iq:avatar'/>",
-												this.AvatarResponse, new object[] { BareJID, Hash });
-										}
-										else
-										{
-											await this.e2e.SendIqGet(this.client, E2ETransmission.NormalIfNotE2E,
-												FullJID, "<query xmlns='jabber:iq:avatar'/>", this.AvatarResponse,
-												new object[] { BareJID, Hash });
-										}
-										break;
-
-									case AvatarType.Xep0153:
-										await this.client.SendIqGet(InMuc ? FullJID : BareJID, "<vCard xmlns='vcard-temp'/>",
-											(Sender2, e2) =>
-											{
-												lock (this.requestingAvatar)
-												{
-													this.requestingAvatar.Remove(BareJID);
-												}
-
-												Task.Run(() => this.ParseVCard(e2, InMuc));
-
-												return Task.CompletedTask;
-											}, null);
-										break;
-
-									default:
-										lock (this.requestingAvatar)
-										{
-											this.requestingAvatar.Remove(BareJID);
-										}
-										break;
-								}
-							}
-						}
-						catch (Exception ex)
-						{
-							Log.Exception(ex);
-						}
-					}
+								return Task.CompletedTask;
+							}, null);
+						break;
 				}
+			}
+			catch (Exception ex)
+			{
+				this.EndRequest(Jid, Hash);
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Gets the avatar announced in a presence stanza.
+		/// </summary>
+		/// <param name="e">Presence.</param>
+		/// <param name="Hash">Hash of the avatar. Null or empty, if there is no avatar.</param>
+		/// <param name="InMuc">If the presence comes from an occupant in a Multi-user chat room.</param>
+		/// <returns>Type of avatar, or <see cref="AvatarType.None"/> if the stanza does not contain information about avatars.</returns>
+		private static AvatarType GetAnnouncedAvatar(PresenceEventArgs e, out string Hash, out bool InMuc)
+		{
+			AvatarType Type = AvatarType.None;
+
+			Hash = null;
+			InMuc = false;
+
+			foreach (XmlNode N in e.Presence.ChildNodes)
+			{
+				if (!(N is XmlElement E))
+					continue;
+
+				switch (E.LocalName)
+				{
+					case "x":
+						switch (E.NamespaceURI)
+						{
+							case "jabber:x:avatar":
+								Hash = E.InnerText.Trim();
+								Type = AvatarType.Xep0008;
+								break;
+
+							case "vcard-temp:x:update":
+								XmlElement E2 = E["photo"];
+								if (!(E2 is null))
+								{
+									Hash = E2.InnerText.Trim();
+									Type = AvatarType.Xep0153;
+								}
+								break;
+
+							default:
+								if (E.NamespaceURI.StartsWith("http://jabber.org/protocol/muc"))
+									InMuc = true;
+								break;
+						}
+						break;
+
+					case "occupant-id":
+						InMuc = true;
+						break;
+				}
+			}
+
+			return Type;
+		}
+
+		/// <summary>
+		/// Checks if an avatar that was stored on the server earlier, as a personal event or in a vCard, has been replaced by another since. The
+		/// connected clients of a contact then announce other avatars in their presence.
+		/// </summary>
+		/// <param name="BareJid">Bare JID of the contact, or the local client.</param>
+		/// <param name="Hash">Hash of the avatar.</param>
+		/// <returns>If the avatar has been replaced.</returns>
+		private bool IsReplaced(string BareJid, string Hash)
+		{
+			if (this.IsLocal(BareJid))
+				return !SameHash(this.localAvatar?.Hash, this.localAvatar?.PublishedHash);
+
+			RosterItem Item = this.client.GetRosterItem(BareJid);
+			bool Result = false;
+
+			if (!(Item is null))
+			{
+				foreach (PresenceEventArgs Presence in Item.Resources)
+				{
+					GetAnnouncedAvatar(Presence, out string Announced, out bool _);
+
+					if (SameHash(Announced, Hash))
+						return false;
+
+					if (!string.IsNullOrEmpty(Announced))
+						Result = true;
+				}
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Registers a request for an avatar. It replaces a request for another avatar of the same JID.
+		/// </summary>
+		/// <param name="Jid">JID of the contact.</param>
+		/// <param name="Hash">Hash of the avatar.</param>
+		/// <returns>If the avatar should be requested. If false, it has already been requested.</returns>
+		private bool BeginRequest(string Jid, string Hash)
+		{
+			lock (this.requestingAvatar)
+			{
+				if (this.requestingAvatar.TryGetValue(Jid, out string Requested) && SameHash(Requested, Hash))
+					return false;
+
+				this.requestingAvatar[Jid] = Hash;
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Unregisters a request for an avatar.
+		/// </summary>
+		/// <param name="Jid">JID of the contact.</param>
+		/// <param name="Hash">Hash of the avatar.</param>
+		/// <returns>If the avatar should be used. If false, the contact has announced another avatar since it was requested.</returns>
+		private bool EndRequest(string Jid, string Hash)
+		{
+			lock (this.requestingAvatar)
+			{
+				if (!this.requestingAvatar.TryGetValue(Jid, out string Requested) || !SameHash(Requested, Hash))
+					return false;
+
+				this.requestingAvatar.Remove(Jid);
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Makes the client ignore an avatar being requested.
+		/// </summary>
+		/// <param name="Jid">JID of the contact.</param>
+		private void CancelRequest(string Jid)
+		{
+			lock (this.requestingAvatar)
+			{
+				this.requestingAvatar.Remove(Jid);
 			}
 		}
 
 		private async Task AvatarResponse(object Sender, IqResultEventArgs e2)
 		{
 			object[] P = (object[])e2.State;
-			string BareJID = (string)P[0];
+			string Jid = (string)P[0];
 			string Hash = (string)P[1];
 
-			lock (this.requestingAvatar)
-			{
-				this.requestingAvatar.Remove(BareJID);
-			}
-
 			if (e2.Ok)
-				await this.ParseAvatar(BareJID, Hash, e2.FirstElement);
+				await this.ParseAvatar(Jid, Hash, e2.FirstElement);
 			else
 			{
-				await this.Client.SendIqGet(BareJID, "<query xmlns='storage:client:avatar'/>",
-					async (sender3, e3) =>
-					{
-						if (e3.Ok)
-							await this.ParseAvatar(BareJID, Hash, e3.FirstElement);
-						else
-							await this.ParseAvatar(BareJID, Hash, null);
-					}, null);
+				await this.Client.SendIqGet(Jid, "<query xmlns='storage:client:avatar'/>",
+					(Sender3, e3) => this.ParseAvatar(Jid, Hash, e3.Ok ? e3.FirstElement : null), null);
 			}
 		}
 
-		private async Task ParseAvatar(string BareJid, string Hash, XmlElement E)
+		private async Task ParseAvatar(string Jid, string Hash, XmlElement E)
 		{
-			if (!(E is null) && E.LocalName == "query" && (E.NamespaceURI == "jabber:iq:avatar" || E.NamespaceURI == "storage:client:avatar"))
+			if (this.EndRequest(Jid, Hash) && !(E is null) && E.LocalName == "query" &&
+				(E.NamespaceURI == "jabber:iq:avatar" || E.NamespaceURI == "storage:client:avatar"))
 			{
 				XmlElement E2;
 				byte[] Bin = null;
@@ -547,68 +673,95 @@ namespace Waher.Networking.XMPP.Avatar
 					}
 				}
 
-				Avatar OldAvatar;
-				Avatar NewAvatar;
-				bool IsNew = true;
-
-				lock (this.contactAvatars)
-				{
-					if (this.contactAvatars.TryGetValue(BareJid, out OldAvatar))
-					{
-						if (!(OldAvatar is null) && AreEqual(OldAvatar.Binary, Bin))
-							IsNew = false;
-						else
-							this.contactAvatars.Remove(BareJid);
-					}
-
-					if (IsNew)
-					{
-						if (!(Bin is null))
-						{
-							if (string.IsNullOrEmpty(Hash))
-								NewAvatar = new Avatar(BareJid.ToLower(), ContentType, Bin, 0, 0);
-							else
-								NewAvatar = new Avatar(BareJid.ToLower(), ContentType, Hash, Bin, 0, 0);
-
-							this.contactAvatars[BareJid] = NewAvatar;
-						}
-						else
-							this.contactAvatars[BareJid] = NewAvatar = null;
-					}
-					else
-						NewAvatar = null;
-				}
-
-				if (!(OldAvatar is null))
-				{
-					if (!IsNew)
-					{
-						if (OldAvatar.Hash != Hash)
-						{
-							OldAvatar.Hash = Hash;
-							await Database.Update(OldAvatar);
-							return;
-						}
-					}
-
-					await Database.Delete(OldAvatar);
-
-					await this.AvatarRemoved.Raise(this, new AvatarEventArgs(BareJid, OldAvatar));
-				}
-
-				if (!(NewAvatar is null))
-				{
-					await Database.Insert(NewAvatar);
-
-					await this.AvatarAdded.Raise(this, new AvatarEventArgs(BareJid, NewAvatar));
-				}
-
-				await this.AvatarUpdated.Raise(this, new AvatarEventArgs(BareJid, NewAvatar));
+				await this.AvatarReceived(Jid, Hash, ContentType, Bin, 0, 0, false, false);
 			}
+		}
+
+		/// <summary>
+		/// Stores an avatar that has been received, and reports it, if the picture is new. The same avatar can be received several times, for instance
+		/// if a contact both announces it in its presence, and publishes it as a personal event.
+		/// </summary>
+		/// <param name="Jid">JID of the contact. Can also be the Bare JID of the local client, if the account is used by several programs.</param>
+		/// <param name="Hash">Hash of the avatar, as announced.</param>
+		/// <param name="ContentType">Content-Type of the avatar image.</param>
+		/// <param name="Binary">Binary encoding of the image. If there is none, any previous avatar is still used.</param>
+		/// <param name="Width">Width of avatar, in pixels. 0 = Not known.</param>
+		/// <param name="Height">Height of avatar, in pixels. 0 = Not known.</param>
+		/// <param name="Published">If the avatar was published as a personal event.</param>
+		/// <param name="Stored">If the avatar was stored on the server earlier. If it has been replaced since, any previous avatar is still used.</param>
+		private async Task AvatarReceived(string Jid, string Hash, string ContentType, byte[] Binary, int Width, int Height, bool Published, bool Stored)
+		{
+			if (Binary is null || Binary.Length == 0)
+				return;
+
+			bool Local = this.IsLocal(Jid);
+			Avatar Previous;
+			Avatar Avatar;
+
+			if (Local)
+			{
+				await this.avatarLoaded;
+				Jid = this.client.BareJID;
+			}
+
+			await this.synchronization.WaitAsync();
+			try
+			{
+				bool Replaced = Stored && this.IsReplaced(Jid, Hash);
+
+				Previous = await this.FindAvatarLocked(Jid, Replaced ? null : Hash);
+
+				if (Replaced && !(Previous is null))
+				{
+					if (Published)
+					{
+						Previous.PublishedHash = Hash;
+						await StoreAvatar(Previous);
+					}
+
+					return;
+				}
+
+				Avatar = new Avatar(Jid.ToLower(), ContentType, Hash, Binary, Width, Height)
+				{
+					ObjectId = Previous?.ObjectId,
+					PublishedHash = Published ? Hash : Previous?.PublishedHash
+				};
+
+				await StoreAvatar(Avatar);
+
+				if (Local)
+					this.localAvatar = Avatar;
+				else
+				{
+					lock (this.contactAvatars)
+					{
+						this.contactAvatars[Jid] = Avatar;
+					}
+				}
+			}
+			finally
+			{
+				this.synchronization.Release();
+			}
+
+			if (!(Previous is null))
+			{
+				if (AreEqual(Previous.Binary, Binary))
+					return;
+
+				await this.AvatarRemoved.Raise(this, new AvatarEventArgs(Jid, Previous));
+			}
+
+			await this.AvatarAdded.Raise(this, new AvatarEventArgs(Jid, Avatar));
+			await this.AvatarUpdated.Raise(this, new AvatarEventArgs(Jid, Avatar));
 		}
 
 		private static bool AreEqual(byte[] Bin1, byte[] Bin2)
 		{
+			if (Bin1 is null || Bin2 is null)
+				return Bin1 is null && Bin2 is null;
+
 			int i, c = Bin1.Length;
 			if (Bin2.Length != c)
 				return false;
@@ -645,39 +798,73 @@ namespace Waher.Networking.XMPP.Avatar
 		/// <returns>Avatar</returns>
 		public async Task<Avatar> GetAvatarAsync(string BareJid)
 		{
-			Avatar Result;
+			if (this.IsLocal(BareJid))
+				return this.localAvatar ?? this.defaultAvatar;
+			else
+				return await this.FindAvatar(BareJid, null) ?? this.defaultAvatar;
+		}
 
-			if (string.IsNullOrEmpty(BareJid) || string.Compare(BareJid, this.client.BareJID, true) == 0)
+		/// <summary>
+		/// Finds an avatar, in memory or in the database.
+		/// </summary>
+		/// <param name="Jid">JID of the contact, or the local client.</param>
+		/// <param name="Hash">Hash of the current avatar, or null if not known.</param>
+		/// <returns>Avatar, or null if there is none. It can be another avatar than the current, if that one has not been received.</returns>
+		private async Task<Avatar> FindAvatar(string Jid, string Hash)
+		{
+			await this.synchronization.WaitAsync();
+			try
 			{
-				if (this.localAvatar is null)
-					return this.defaultAvatar;
-				else
-					return this.localAvatar;
+				return await this.FindAvatarLocked(Jid, Hash);
 			}
+			finally
+			{
+				this.synchronization.Release();
+			}
+		}
+
+		private async Task<Avatar> FindAvatarLocked(string Jid, string Hash)
+		{
+			if (this.IsLocal(Jid))
+				return this.localAvatar;
+
+			Avatar Result;
 
 			lock (this.contactAvatars)
 			{
-				if (this.contactAvatars.TryGetValue(BareJid, out Result))
-					return Result ?? this.defaultAvatar;
+				if (this.contactAvatars.TryGetValue(Jid, out Result) && (Hash is null || SameHash(Result.Hash, Hash)))
+					return Result;
 			}
 
-			IEnumerable<Avatar> Avatars = await Database.Find<Avatar>(new FilterFieldEqualTo("BareJid", BareJid.ToLower()));
+			Result = null;
 
-			foreach (Avatar Avatar in Avatars)
+			// Earlier versions could store several avatars for the same contact. All but one are deleted, when it is known which one is current.
+
+			foreach (Avatar Avatar in await Database.Find<Avatar>(new FilterFieldEqualTo("BareJid", Jid.ToLower())))
 			{
-				lock (this.contactAvatars)
+				if (Result is null)
+					Result = Avatar;
+				else if (!(Hash is null))
 				{
-					if (this.contactAvatars.TryGetValue(BareJid, out Result))
-						return Result;
-					else
+					if (SameHash(Avatar.Hash, Hash))
 					{
-						this.contactAvatars[BareJid] = Avatar;
-						return Avatar;
+						await Database.Delete(Result);
+						Result = Avatar;
 					}
+					else
+						await Database.Delete(Avatar);
 				}
 			}
 
-			return this.defaultAvatar;
+			if (!(Result is null))
+			{
+				lock (this.contactAvatars)
+				{
+					this.contactAvatars[Jid] = Result;
+				}
+			}
+
+			return Result;
 		}
 
 		/// <summary>
@@ -709,20 +896,26 @@ namespace Waher.Networking.XMPP.Avatar
 		private async Task Client_OnRosterItemRemoved(object _, RosterItem Item)
 		{
 			string BareJid = Item.BareJid;
-			Avatar Avatar;
 
-			lock (this.contactAvatars)
+			if (this.IsLocal(BareJid))
+				return;
+
+			this.CancelRequest(BareJid);
+
+			await this.synchronization.WaitAsync();
+			try
 			{
-				if (this.contactAvatars.TryGetValue(BareJid, out Avatar))
+				lock (this.contactAvatars)
+				{
 					this.contactAvatars.Remove(BareJid);
-				else
-					Avatar = null;
-			}
+				}
 
-			if (!(Avatar is null) && !string.IsNullOrEmpty(Avatar.ObjectId))
-				await Database.Delete(Avatar);
-			else
 				await Database.Delete<Avatar>(new FilterFieldEqualTo("BareJid", BareJid.ToLower()));
+			}
+			finally
+			{
+				this.synchronization.Release();
+			}
 		}
 
 		/// <summary>
@@ -760,10 +953,10 @@ namespace Waher.Networking.XMPP.Avatar
 		/// <param name="InMuc">If avatar relates to an occupant in a Multi-user chat room.</param>
 		public Task ParseVCard(IqResultEventArgs e, bool InMuc)
 		{
-			return this.ParseVCard(e, false, InMuc);
+			return this.ParseVCard(e, null, false, InMuc);
 		}
 
-		private async Task ParseVCard(IqResultEventArgs e, bool RaiseEvent, bool InMuc)
+		private async Task ParseVCard(IqResultEventArgs e, string AnnouncedHash, bool RaiseEvent, bool InMuc)
 		{
 			XmlElement E;
 
@@ -771,8 +964,6 @@ namespace Waher.Networking.XMPP.Avatar
 			{
 				if (e.Ok && !((E = e.FirstElement) is null) && E.LocalName == "vCard" && E.NamespaceURI == "vcard-temp")
 				{
-					Avatar Avatar = null;
-
 					foreach (XmlNode N in E.ChildNodes)
 					{
 						if (N.LocalName == "PHOTO")
@@ -796,27 +987,13 @@ namespace Waher.Networking.XMPP.Avatar
 
 							if (!string.IsNullOrEmpty(ContentType) && !(Data is null))
 							{
-								string Jid = InMuc ? e.From : XmppClient.GetBareJID(e.From).ToLower();
-								Avatar = new Avatar(Jid, ContentType, Data, 0, 0);
+								string Jid = InMuc ? e.From : XmppClient.GetBareJID(e.From);
+								string Hash = AnnouncedHash ?? Hashes.ComputeSHA1HashString(Data);
 
-								if (!InMuc && this.IsLocal(Jid))
-								{
-									if (!(this.localAvatar is null))
-										continue;   // The local avatar takes precedence over the avatar in the vCard.
+								if (this.IsLocal(Jid) && !(this.localAvatar is null))
+									continue;   // The local avatar takes precedence over the avatar in the vCard.
 
-									this.localAvatar = Avatar;
-								}
-								else
-								{
-									lock (this.contactAvatars)
-									{
-										this.contactAvatars[Jid] = Avatar;
-									}
-								}
-
-								await Database.Insert(Avatar);
-
-								await this.AvatarAdded.Raise(this, new AvatarEventArgs(Jid, Avatar));
+								await this.AvatarReceived(Jid, Hash, ContentType, Data, 0, 0, false, AnnouncedHash is null);
 							}
 						}
 					}
@@ -846,7 +1023,7 @@ namespace Waher.Networking.XMPP.Avatar
 
 		private Task Client_CustomPresenceXml(object Sender, CustomPresenceEventArgs e)
 		{
-			if (this.includeAvatarInPresence)
+			if (this.IncludeAvatarInPresence)
 			{
 				e.Stanza.Append("<x xmlns='jabber:x:avatar'><hash>");
 
@@ -873,46 +1050,37 @@ namespace Waher.Networking.XMPP.Avatar
 				}
 			}
 
-			if (!(Best is null))
+			if (string.IsNullOrEmpty(Best?.Id))
+				return;
+
+			string BareJid = e.FromBareJID;
+			string Hash = Best.Id;
+
+			if (this.IsLocal(BareJid) && string.Compare(e.ReplyTo, this.client.FullJID, true) == 0)
+				return;     // Published by this client.
+
+			Avatar Avatar = await this.FindAvatar(BareJid, null);
+
+			// The server stores the last event, and sends it every time the client, or the contact, connects. It has only news the first time. The
+			// avatar can have been changed since, without being published.
+
+			if (SameHash(Avatar?.PublishedHash, Hash))
+				return;
+
+			if (SameHash(Avatar?.Hash, Hash))
 			{
-				Avatar Avatar = await this.GetAvatarAsync(e.FromBareJID);
-
-				if (Avatar is null || Avatar.Hash != Best.Id)
-				{
-					e.GetUserAvatarData(Best, async (sender2, e2) =>
-					{
-						if (e2.Ok && !(e2.AvatarImage is null))
-						{
-							EventHandlerAsync<AvatarEventArgs> h;
-
-							if (Avatar is null || Avatar?.ObjectId is null)
-							{
-								Avatar = new Avatar(e.FromBareJID, e2.AvatarImage.ContentType, e2.AvatarImage.Data,
-									e2.AvatarImage.Width, e2.AvatarImage.Height)
-								{
-									Hash = Best.Id
-								};
-
-								await Database.Insert(Avatar);
-
-								h = this.AvatarAdded;
-							}
-							else
-							{
-								Avatar.Hash = Best.Id;
-								Avatar.ContentType = e2.AvatarImage.ContentType;
-								Avatar.Binary = e2.AvatarImage.Data;
-
-								await Database.Update(Avatar);
-
-								h = this.AvatarUpdated;
-							}
-
-							await h.Raise(this, new AvatarEventArgs(e.FromBareJID, Avatar));
-						}
-					}, null);
-				}
+				await this.SetPublishedHash(BareJid, Hash);
+				return;
 			}
+
+			await this.pep.GetUserAvatarData(BareJid, Best, async (sender2, e2) =>
+			{
+				if (e2.Ok && !(e2.AvatarImage is null))
+				{
+					await this.AvatarReceived(BareJid, Hash, e2.AvatarImage.ContentType, e2.AvatarImage.Data, e2.AvatarImage.Width,
+						e2.AvatarImage.Height, true, e.Delay.HasValue);
+				}
+			}, null);
 		}
 
 	}

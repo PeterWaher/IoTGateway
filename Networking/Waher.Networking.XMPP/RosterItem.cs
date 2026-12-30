@@ -80,6 +80,7 @@ namespace Waher.Networking.XMPP
 		private PendingSubscription pendingSubscription;
 		private PresenceEventArgs lastPresence = null;
 		private string name;
+		private bool changedByClient = false;
 
 		/// <summary>
 		/// Maintains information about an item in the roster.
@@ -101,7 +102,7 @@ namespace Waher.Networking.XMPP
 		/// <param name="Prev">Inherit resources from the previous roster item.</param>
 		internal RosterItem(string BareJID, string Name, string[] Groups, RosterItem Prev)
 		{
-			this.groups = Groups;
+			this.groups = Groups ?? Array.Empty<string>();
 			this.state = SubscriptionState.Unknown;
 			this.bareJid = BareJID;
 			this.name = Name;
@@ -185,7 +186,7 @@ namespace Waher.Networking.XMPP
 		public string[] Groups
 		{
 			get => this.groups;
-			internal set => this.groups = value;
+			internal set => this.groups = value ?? Array.Empty<string>();
 		}
 
 		/// <summary>
@@ -267,7 +268,14 @@ namespace Waher.Networking.XMPP
 		public SubscriptionState State
 		{
 			get => this.state;
-			internal set => this.state = value;
+			internal set
+			{
+				if (this.state != value)
+				{
+					this.state = value;
+					this.changedByClient = true;
+				}
+			}
 		}
 
 		/// <summary>
@@ -290,7 +298,24 @@ namespace Waher.Networking.XMPP
 		public PendingSubscription PendingSubscription
 		{
 			get => this.pendingSubscription;
-			internal set => this.pendingSubscription = value;
+			internal set
+			{
+				if (this.pendingSubscription != value)
+				{
+					this.pendingSubscription = value;
+					this.changedByClient = true;
+				}
+			}
+		}
+
+		/// <summary>
+		/// If the client has changed the item itself, or asked the server to change it, since the server last informed the client about it. If so,
+		/// an event is raised the next time the server informs the client, even if nothing differs.
+		/// </summary>
+		internal bool ChangedByClient
+		{
+			get => this.changedByClient;
+			set => this.changedByClient = value;
 		}
 
 		/// <summary>
@@ -382,7 +407,7 @@ namespace Waher.Networking.XMPP
 					this.lastPresence = e;
 
 					if (this.pendingSubscription == PendingSubscription.Subscribe)
-						this.pendingSubscription = PendingSubscription.None;    // Might be out of synch.
+						this.PendingSubscription = PendingSubscription.None;    // Might be out of synch.
 				}
 			}
 
@@ -454,7 +479,7 @@ namespace Waher.Networking.XMPP
 			if (this.state != Item.state ||
 				this.pendingSubscription != Item.pendingSubscription ||
 				this.bareJid != Item.bareJid ||
-				this.name != Item.bareJid ||
+				this.name != Item.name ||
 				(c = this.groups.Length) != Item.groups.Length)
 			{
 				return false;
@@ -478,7 +503,7 @@ namespace Waher.Networking.XMPP
 			Result *= 33;
 			Result |= this.bareJid.GetHashCode();
 			Result *= 33;
-			Result |= this.name.GetHashCode();
+			Result |= this.name?.GetHashCode() ?? 0;
 
 			foreach (string Group in this.groups)
 			{

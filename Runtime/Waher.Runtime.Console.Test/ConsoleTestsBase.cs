@@ -149,6 +149,7 @@
 			Writer.WriteLine(Characters);
 			Writer.WriteLine(Characters, 1, 2);
 			Writer.WriteLine((object)ConsoleColor.Red);
+			Writer.WriteLine((object?)null);
 			Writer.WriteLine("{0}", 1);
 			Writer.WriteLine("{0},{1}", 1, 2);
 			Writer.WriteLine("{0},{1},{2}", 1, 2, 3);

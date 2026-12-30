@@ -532,8 +532,7 @@ namespace Waher.Runtime.Console
 		/// <param name="value">Value to be written.</param>
 		public static void WriteLine(object value)
 		{
-			if (!(value is null))
-				WriteLine(value.ToString());
+			WriteLine(value?.ToString());
 		}
 
 		/// <summary>

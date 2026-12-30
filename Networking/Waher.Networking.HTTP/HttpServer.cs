@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 #if WINDOWS_UWP
 using Windows.Networking;
@@ -31,6 +32,7 @@ using Waher.Networking.Sniffers;
 using Waher.Runtime.Cache;
 using Waher.Runtime.IO;
 using Waher.Script;
+using Waher.Script.Objects;
 using Waher.Security;
 
 namespace Waher.Networking.HTTP
@@ -63,6 +65,21 @@ namespace Waher.Networking.HTTP
 		/// </summary>
 		public const int DefaultBufferSize = 16384;
 
+		/// <summary>
+		/// Default maximum size of the content of a request from a client that has not logged in (32 MB).
+		/// </summary>
+		public const long DefaultMaxAnonymousContentSize = 32 * 1024 * 1024;
+
+		/// <summary>
+		/// Maximum size of the content of requests kept in memory at the same time (128 MB).
+		/// </summary>
+		private const long maxContentInMemory = 128 * 1024 * 1024;
+
+		/// <summary>
+		/// Maximum size of posted content that clients that have not logged in can leave in their sessions (64 MB).
+		/// </summary>
+		private const long maxPostedContent = 64 * 1024 * 1024;
+
 		private static readonly RandomNumberGenerator rnd = RandomNumberGenerator.Create();
 
 #if WINDOWS_UWP
@@ -84,6 +101,16 @@ namespace Waher.Networking.HTTP
 		private readonly IdempotencyCache idempotentRequests = new IdempotencyCache(64 * 1024 * 1024);
 		private readonly IdempotencyCache senderIdempotentRequests = new IdempotencyCache(16 * 1024 * 1024);
 		private readonly IdempotencyCache unverifiedIdempotentRequests = new IdempotencyCache(16 * 1024 * 1024);
+		private readonly object contentSynch = new object();
+		private readonly Queue<KeyValuePair<WeakReference<PostedInformation>, long>> postedContent = new Queue<KeyValuePair<WeakReference<PostedInformation>, long>>();
+		private long maxAnonymousContentSize = DefaultMaxAnonymousContentSize;
+		private long? maxAnonymousContentStored = null;
+		private long contentInMemory = 0;
+		private long postedContentSize = 0;
+		private long anonymousContentStored = 0;
+		private long anonymousContentLimit = 0;								// Calculated, if no limit has been set.
+		private DateTime anonymousContentLimitCalculated = DateTime.MinValue;
+		private DateTime anonymousContentRefused = DateTime.MinValue;		// When it was last logged.
 		private string resourceOverride = null;
 		private Regex resourceOverrideFilter = null;
 		private readonly object statSynch = new object();
@@ -2934,6 +2961,331 @@ namespace Waher.Networking.HTTP
 
 			return new NotImplementedException(ProblemDetails("Idempotency-Key is not supported", Detail), problemDetailsContentType,
 				new KeyValuePair<string, string>("Cache-Control", "no-store"));
+		}
+
+		#endregion
+
+		#region Content of requests
+
+		/// <summary>
+		/// Maximum size of the content of a request, in bytes, if the client has not logged in. Default is 32 MB. Resources can have other limits,
+		/// see <see cref="HttpResource.GetMaxContentSize(HttpRequest, ref bool)"/>.
+		/// </summary>
+		public long MaxAnonymousContentSize
+		{
+			get => this.maxAnonymousContentSize;
+			set
+			{
+				if (value < 0)
+					throw new ArgumentOutOfRangeException(nameof(value), "The maximum size cannot be negative.");
+
+				this.maxAnonymousContentSize = value;
+			}
+		}
+
+		/// <summary>
+		/// Maximum number of bytes stored at the same time, for requests with large content from clients that have not logged in. If null (default),
+		/// a quarter of the free disk space can be used. If more is received, the requests are refused with 503 (Service Unavailable).
+		/// </summary>
+		public long? MaxAnonymousContentStored
+		{
+			get => this.maxAnonymousContentStored;
+			set
+			{
+				if (value < 0)
+					throw new ArgumentOutOfRangeException(nameof(value), "The maximum number of bytes cannot be negative.");
+
+				this.maxAnonymousContentStored = value;
+			}
+		}
+
+		/// <summary>
+		/// Number of bytes currently stored, for requests with large content from clients that have not logged in.
+		/// </summary>
+		public long AnonymousContentStored
+		{
+			get
+			{
+				lock (this.contentSynch)
+				{
+					return this.anonymousContentStored;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Counts content of requests that is kept in memory, until the requests have been processed.
+		/// </summary>
+		/// <param name="NrBytes">Number of bytes. Negative, if content has been removed from memory.</param>
+		/// <returns>If more can be kept in memory. If not, large content is to be stored in files instead.</returns>
+		internal bool ContentInMemory(long NrBytes)
+		{
+			return Interlocked.Add(ref this.contentInMemory, NrBytes) <= maxContentInMemory;
+		}
+
+		/// <summary>
+		/// Counts content that is to be stored for a client that has not logged in.
+		/// </summary>
+		/// <param name="NrBytes">Number of bytes.</param>
+		/// <returns>If the content can be stored. If so, <see cref="AnonymousContentRemoved(long)"/> must be called when it is removed.</returns>
+		internal bool TryCountAnonymousContent(long NrBytes)
+		{
+			long Stored;
+			long Max;
+
+			lock (this.contentSynch)
+			{
+				Stored = this.anonymousContentStored;
+				Max = this.maxAnonymousContentStored ?? this.GetAnonymousContentLimitLocked();
+
+				if (Stored + NrBytes <= Max)
+				{
+					this.anonymousContentStored += NrBytes;
+					return true;
+				}
+
+				DateTime Now = DateTime.UtcNow;
+				if (Math.Abs((Now - this.anonymousContentRefused).TotalMinutes) < 1)
+					return false;
+
+				this.anonymousContentRefused = Now;
+			}
+
+			Log.Warning("Requests with large content are refused, unless the clients have logged in, as too much content is being received.",
+				new KeyValuePair<string, object>("Stored", Stored),
+				new KeyValuePair<string, object>("Max", Max));
+
+			return false;
+		}
+
+		/// <summary>
+		/// Is called when content counted by <see cref="TryCountAnonymousContent(long)"/> has been removed.
+		/// </summary>
+		/// <param name="NrBytes">Number of bytes.</param>
+		internal void AnonymousContentRemoved(long NrBytes)
+		{
+			lock (this.contentSynch)
+			{
+				this.anonymousContentStored -= NrBytes;
+			}
+		}
+
+		/// <summary>
+		/// Is called when a client that has not logged in has posted content that is kept in its session, until a page uses it. The content can be
+		/// left there, for instance if the client does not follow the redirection to the page. It is therefore removed, when enough content has been
+		/// posted after it.
+		/// </summary>
+		/// <param name="Posted">Posted content.</param>
+		/// <param name="Size">Size of the content, in bytes.</param>
+		internal void AnonymousContentPosted(PostedInformation Posted, long Size)
+		{
+			Size += 1024;	// Small content also needs memory.
+
+			lock (this.contentSynch)
+			{
+				this.postedContent.Enqueue(new KeyValuePair<WeakReference<PostedInformation>, long>(new WeakReference<PostedInformation>(Posted), Size));
+				this.postedContentSize += Size;
+
+				while (this.postedContentSize > maxPostedContent && this.postedContent.Count > 1)
+				{
+					KeyValuePair<WeakReference<PostedInformation>, long> Oldest = this.postedContent.Dequeue();
+
+					this.postedContentSize -= Oldest.Value;
+
+					if (Oldest.Key.TryGetTarget(out PostedInformation OldestPosted))
+						OldestPosted.DecodedContent = ObjectValue.Null;
+				}
+			}
+		}
+
+		private long GetAnonymousContentLimitLocked()
+		{
+			DateTime Now = DateTime.UtcNow;
+
+			if (Math.Abs((Now - this.anonymousContentLimitCalculated).TotalSeconds) >= 1)
+			{
+				this.anonymousContentLimitCalculated = Now;
+
+				try
+				{
+					// What has been stored already is not included in the free space.
+					this.anonymousContentLimit = (new DriveInfo(Path.GetTempPath()).AvailableFreeSpace + this.anonymousContentStored) / 4;
+				}
+				catch (Exception)
+				{
+					this.anonymousContentLimit = 1024 * 1024 * 1024;	// Not known, for instance if the folder is on another computer.
+				}
+			}
+
+			return this.anonymousContentLimit;
+		}
+
+		/// <summary>
+		/// If a client has to log in, to access a resource.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="AuthenticationSchemes">Authentication schemes of the resource.</param>
+		/// <returns>If a login is required.</returns>
+		public static bool RequiresLogin(HttpRequest Request, HttpAuthenticationScheme[] AuthenticationSchemes)
+		{
+			return !(AuthenticationSchemes is null) &&
+				AuthenticationSchemes.Length > 0 &&
+				Request.Header.Method != "OPTIONS";
+		}
+
+		/// <summary>
+		/// Checks if a client has logged in, when it accesses a resource that requires it. If so, <see cref="HttpRequest.User"/> is set.
+		///
+		/// The login is checked before large content is stored, and when all content has been received.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="Resource">Resource being accessed.</param>
+		/// <param name="AuthenticationSchemes">Authentication schemes of the resource.</param>
+		/// <returns>Error to return, if the client is not permitted to log in at the moment, or null otherwise.</returns>
+		public async Task<HttpException> CheckLogin(HttpRequest Request, HttpResource Resource, HttpAuthenticationScheme[] AuthenticationSchemes)
+		{
+			if (!(Request.loginResource is null))
+			{
+				// Credentials in the request are only checked once, as some, for instance digests, can only be used once. Sessions are checked
+				// again, as they can have ended while the content was received.
+
+				Request.RenewSession();
+
+				if (Request.loginResource == Resource && !(Request.Header.Authorization is null))
+					return Request.loginError;
+
+				Request.User = null;
+			}
+
+			Request.loginResource = Resource;
+			Request.loginError = await this.GetLoginError(Request);
+
+			if (Request.loginError is null)
+			{
+				foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
+				{
+					if (!Scheme.CanBeUsed(Request))
+						continue;
+
+					if (Scheme.UserSessions && Request.Session is null)
+						Request.GetSessionFromCookie();
+
+					IUser User = await Scheme.IsAuthenticated(Request);
+					if (!(User is null))
+					{
+						Request.User = User;
+						break;
+					}
+				}
+			}
+
+			return Request.loginError;
+		}
+
+		/// <summary>
+		/// Checks if a client has been blocked, because of failed attempts to log in. Only the addresses of clients that are connected to the web
+		/// server are checked, not clients using other transports, such as XMPP.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <returns>Error to return, or null, if the client is permitted to log in.</returns>
+		private async Task<HttpException> GetLoginError(HttpRequest Request)
+		{
+			if (this.loginAuditor is null || Request.clientConnection is null)
+				return null;
+
+			DateTime? Next = await this.loginAuditor.GetEarliestLoginOpportunity(Request.RemoteEndPoint, "HTTP");
+			if (!Next.HasValue)
+				return null;
+
+			StringBuilder sb = new StringBuilder();
+
+			if (Next.Value == DateTime.MaxValue)
+			{
+				sb.Append("This endpoint (");
+				sb.Append(Request.RemoteEndPoint);
+				sb.Append(") has been blocked from the system.");
+
+				return new ForbiddenException(sb.ToString());
+			}
+
+			sb.Append("Too many failed login attempts in a row registered. Try again in ");
+
+			TimeSpan Span = Next.Value - DateTime.Now;
+			double d;
+
+			if ((d = Span.TotalDays) >= 1)
+			{
+				d = Math.Ceiling(d);
+				sb.Append(d.ToString());
+				sb.Append(" day");
+			}
+			else if ((d = Span.TotalHours) >= 1)
+			{
+				d = Math.Ceiling(d);
+				sb.Append(d.ToString());
+				sb.Append(" hour");
+			}
+			else
+			{
+				d = Math.Ceiling(Span.TotalMinutes);
+				sb.Append(d.ToString());
+				sb.Append(" minute");
+			}
+
+			if (d > 1)
+				sb.Append('s');
+
+			sb.Append(". Remote Endpoint: ");
+			sb.Append(Request.RemoteEndPoint);
+
+			return new TooManyRequestsException(sb.ToString());
+		}
+
+		/// <summary>
+		/// Gets the challenges to return with 401 (Unauthorized), when a client has to log in.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <param name="AuthenticationSchemes">Authentication schemes of the resource.</param>
+		/// <returns>Header fields</returns>
+		public static KeyValuePair<string, string>[] GetChallenges(HttpRequest Request, HttpAuthenticationScheme[] AuthenticationSchemes)
+		{
+			List<KeyValuePair<string, string>> Challenges = new List<KeyValuePair<string, string>>();
+
+			foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
+			{
+				if (!Scheme.CanBeUsed(Request))
+					continue;
+
+				foreach (string Challenge in Scheme.GetChallenges(Request))
+					Challenges.Add(new KeyValuePair<string, string>("WWW-Authenticate", Challenge));
+			}
+
+			return Challenges.ToArray();
+		}
+
+		/// <summary>
+		/// If the client sending a request has logged in, either to access the resource, or in the session.
+		/// </summary>
+		/// <param name="Request">HTTP Request</param>
+		/// <returns>If the client has logged in.</returns>
+		internal bool IsLoggedIn(HttpRequest Request)
+		{
+			if (IsAuthenticated(Request.User))
+				return true;
+
+			string SessionId = Request.Header.Cookie?[HttpResource.HttpSessionID];
+			SessionVariables Session = string.IsNullOrEmpty(SessionId) ? null : this.GetSession(SessionId, false);
+
+			if (!(Session is null))
+			{
+				foreach (Variable v in Session)		// Different login pages use variables with different names.
+				{
+					if (v.ValueObject is IUser User && IsAuthenticated(User))
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		#endregion

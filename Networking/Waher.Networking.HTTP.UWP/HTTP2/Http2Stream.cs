@@ -30,6 +30,7 @@ namespace Waher.Networking.HTTP.HTTP2
 		private readonly object synchObj = new object();
 		private HttpRequestHeader headers = null;
 		private MemoryStream buildingHeaders = null;
+		private HttpRequest request = null;			// Created when content is received.
 		private TemporaryStream inputDataStream = null;
 		private StreamState state = StreamState.Idle;
 		private WebSocket webSocket = null;
@@ -39,7 +40,6 @@ namespace Waher.Networking.HTTP.HTTP2
 		private bool rfc9218Incremental = false;
 		private bool upgradedToWebSocket = false;
 		private bool requestReceived = false;       // If the request has been received, and passed on.
-		private bool storingData = false;           // If received data is being stored.
 		private bool endedByClient = false;         // If the client has ended its part of the stream.
 		private bool endedByServer = false;         // If the server has ended its part of the stream.
 		private bool isReset = false;               // If the client, or the server, has reset the stream.
@@ -124,7 +124,8 @@ namespace Waher.Networking.HTTP.HTTP2
 		public int DataInputWindowSize => this.dataInputWindowSize;
 
 		/// <summary>
-		/// Input data stream, if defined. It belongs to the request, once the request has been received.
+		/// Input data stream, if defined. It belongs to the request, once the request has been received. Large content is not stored, if the
+		/// request will be refused.
 		/// </summary>
 		public TemporaryStream InputDataStream => this.inputDataStream;
 
@@ -468,34 +469,28 @@ namespace Waher.Networking.HTTP.HTTP2
 
 		private async Task StoreData(byte[] Buffer, int Position, int Count)
 		{
+			TemporaryStream Data;
+
 			lock (this.synchObj)
 			{
 				if (this.requestReceived || this.state == StreamState.Closed)
 					return;     // A client cannot send data to a web-socket until it has been accepted (RFC 6455, §4.1).
 
 				if (this.inputDataStream is null)
-					this.inputDataStream = new TemporaryStream();
-
-				this.storingData = true;
-			}
-
-			try
-			{
-				await this.inputDataStream.WriteAsync(Buffer, Position, Count);
-			}
-			finally
-			{
-				bool Closed;
-
-				lock (this.synchObj)
 				{
-					this.storingData = false;
-					Closed = this.state == StreamState.Closed;
+					if (this.connection is null)
+						this.inputDataStream = new TemporaryStream();	// Testing
+					else
+					{
+						this.request = this.connection.CreateRequest(this.headers, this);
+						this.inputDataStream = this.request.GetContentStream();
+					}
 				}
 
-				if (Closed)
-					this.DisposeInputData();
+				Data = this.inputDataStream;
 			}
+
+			await Data.WriteAsync(Buffer, Position, Count);		// If the stream is closed meanwhile, the data is removed when it has been written.
 		}
 
 		/// <summary>
@@ -507,8 +502,8 @@ namespace Waher.Networking.HTTP.HTTP2
 
 			lock (this.synchObj)
 			{
-				if (this.requestReceived || this.storingData)
-					return;     // Belongs to the request, or is disposed when the data has been stored.
+				if (this.requestReceived)
+					return;     // Belongs to the request.
 
 				Data = this.inputDataStream;
 				this.inputDataStream = null;
@@ -527,13 +522,13 @@ namespace Waher.Networking.HTTP.HTTP2
 		/// <summary>
 		/// Called when the request has been received, and is passed on. If the stream is closed after this, the request can still be processed.
 		/// </summary>
-		/// <returns>Content of the request, if any. It belongs to the request from now on.</returns>
-		internal TemporaryStream RequestReceived()
+		/// <returns>Request, with its content, or null, if no content has been received.</returns>
+		internal HttpRequest RequestReceived()
 		{
 			lock (this.synchObj)
 			{
 				this.requestReceived = true;
-				return this.inputDataStream;
+				return this.request;
 			}
 		}
 

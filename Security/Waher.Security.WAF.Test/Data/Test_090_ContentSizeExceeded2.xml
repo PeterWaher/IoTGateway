@@ -1,0 +1,7 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<Root xmlns="http://waher.se/Schema/WAF.xsd">
+	<ContentSizeExceeded limit="2000">
+		<RateLimited/>
+	</ContentSizeExceeded>
+	<Allow/>
+</Root>

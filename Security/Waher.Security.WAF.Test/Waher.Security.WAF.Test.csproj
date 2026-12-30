@@ -1,4 +1,4 @@
-<Project Sdk="MSTest.Sdk/4.4.0">
+﻿<Project Sdk="MSTest.Sdk/4.4.0">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -13,6 +13,12 @@
 
   <ItemGroup>
     <Content Include="Data\Special\Test_001_WebSockets.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Data\Test_091_BytesExceeded3.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Data\Test_090_ContentSizeExceeded2.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Data\Test_089_SeeOther.xml">

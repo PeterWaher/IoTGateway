@@ -29,6 +29,7 @@ namespace Waher.Networking.HTTP
 		private readonly Http2Stream http2Stream;
 		private string subPath = string.Empty;
 		private Stream dataStream;
+		private RequestContentStream content = null;			// Receives the content, if it is received after the request has been created.
 		private IUser user = null;
 		private SessionVariables session = null;
 		private HttpResource resource = null;
@@ -38,6 +39,9 @@ namespace Waher.Networking.HTTP
 		internal HttpClientConnection clientConnection = null;
 		internal TaskCompletionSource<bool> responded = null;	// HTTP/1.x: Completed when the request has been responded to, with true, if the connection is kept open.
 		internal IdempotencyRecord idempotencyRecord = null;	// Where the response is saved, if the request has an Idempotency-Key.
+		internal HttpResource loginResource = null;				// Resource for which the login has been checked.
+		internal HttpException loginError = null;				// Why the client was not permitted to log in.
+		internal bool contentReceived = false;					// If the content has been received, stored or not.
 		internal bool tempSession = false;
 		internal bool defaultEncrypted = false;
 
@@ -114,6 +118,86 @@ namespace Waher.Networking.HTTP
 		/// If the request has data.
 		/// </summary>
 		public bool HasData => !(this.dataStream is null);
+
+		/// <summary>
+		/// Number of bytes of content received with the request. The content is not stored if the request is refused.
+		/// <see cref="HasData"/> is then false, and <see cref="ContentError"/> contains the reason.
+		/// </summary>
+		public long ContentSize => this.content?.Size ?? this.dataStream?.Length ?? 0;
+
+		/// <summary>
+		/// Why the content of the request has not been stored, or null, if it has, or if there is none. The error is to be returned to the client.
+		/// </summary>
+		public HttpException ContentError => this.content?.Error;
+
+		/// <summary>
+		/// Receives content of the request, if the request was created without it. Small content is kept in memory. Before more is stored, the
+		/// request is checked. If it will be refused, for instance because the client has to log in first, its content is not stored.
+		/// Call <see cref="EndOfContent()"/> when all content has been received.
+		/// </summary>
+		/// <param name="Data">Buffer containing content.</param>
+		/// <param name="Offset">Offset into buffer, where the content starts.</param>
+		/// <param name="Count">Number of bytes.</param>
+		public Task ContentReceived(byte[] Data, int Offset, int Count)
+		{
+			return this.GetContentStream().WriteAsync(Data, Offset, Count);
+		}
+
+		/// <summary>
+		/// Is called when all content has been received using <see cref="ContentReceived(byte[], int, int)"/>. The content then becomes
+		/// available, if it has been stored. If not, <see cref="ContentError"/> contains the reason.
+		/// </summary>
+		public void EndOfContent()
+		{
+			this.contentReceived = true;
+			this.decoded = null;
+
+			if (this.content?.Complete() ?? false)
+				this.dataStream = this.content;
+		}
+
+		/// <summary>
+		/// Is called when all content has been received in another stream.
+		/// </summary>
+		/// <param name="Data">Stream containing the content. It belongs to the request from now on.</param>
+		internal void EndOfContent(Stream Data)
+		{
+			this.contentReceived = true;
+			this.dataStream = Data;
+			this.dataStream.Position = 0;
+		}
+
+		/// <summary>
+		/// Gets the stream receiving the content of the request.
+		/// </summary>
+		/// <returns>Stream</returns>
+		internal RequestContentStream GetContentStream()
+		{
+			if (this.content is null)
+				this.content = new RequestContentStream(this);
+
+			return this.content;
+		}
+
+		/// <summary>
+		/// Creates the request again, to receive its content after 100 (Continue). The result of the login is kept, as some logins, for instance
+		/// digests, can only be used once.
+		/// </summary>
+		/// <returns>New request object.</returns>
+		internal HttpRequest Continue()
+		{
+			return new HttpRequest(this.server, this.header, null, this.remoteEndPoint, this.localEndPoint, this.defaultEncrypted, this.http2Stream)
+			{
+				clientConnection = this.clientConnection,
+				resource = this.resource,
+				subPath = this.subPath,
+				user = this.user,
+				session = this.session,
+				tempSession = this.tempSession,
+				loginResource = this.loginResource,
+				loginError = this.loginError
+			};
+		}
 
 		/// <summary>
 		/// HTTP Server receiving the request.
@@ -353,6 +437,8 @@ namespace Waher.Networking.HTTP
 		{
 			this.dataStream?.Dispose();
 			this.dataStream = null;
+
+			this.content?.Dispose();	// If the content is not available: it is being received, or has not been stored.
 		}
 
 		/// <summary>
@@ -386,6 +472,19 @@ namespace Waher.Networking.HTTP
 			}
 
 			return this.session;
+		}
+
+		/// <summary>
+		/// Gets the session variables again, if they were used before the content of the request was received. The session can have ended
+		/// since then.
+		/// </summary>
+		internal void RenewSession()
+		{
+			if (!(this.session is null) && !this.tempSession)
+			{
+				this.session = null;
+				this.GetSessionFromCookie();
+			}
 		}
 
 		/// <summary>

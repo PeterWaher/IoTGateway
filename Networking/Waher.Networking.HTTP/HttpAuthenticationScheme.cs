@@ -92,6 +92,29 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
+		/// Checks if the authentication scheme can be used by a request, i.e. if the connection is encrypted, if required.
+		///
+		/// Requests that are not received by the web server, such as requests received over XMPP, have no web connection whose
+		/// encryption can be checked.
+		/// </summary>
+		/// <param name="Request">Request object.</param>
+		/// <returns>If the authentication scheme can be used.</returns>
+		internal bool CanBeUsed(HttpRequest Request)
+		{
+			if (!this.requireEncryption || Request.clientConnection is null)
+				return true;
+
+			if (!Request.Encrypted)
+				return false;
+
+#if !WINDOWS_UWP
+			if (this.minStrength > Request.CipherStrength)
+				return false;
+#endif
+			return true;
+		}
+
+		/// <summary>
 		/// Gets available challenges for the authenticating client to respond to.
 		/// </summary>
 		/// <param name="Request">Request object.</param>

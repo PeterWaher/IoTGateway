@@ -20,8 +20,6 @@ using Waher.Networking.HTTP.WebSockets;
 using Waher.Networking.Sniffers;
 using Waher.Runtime.IO;
 using Waher.Runtime.Profiling;
-using Waher.Runtime.Temporary;
-using Waher.Security;
 #if WINDOWS_UWP
 using Windows.Networking.Sockets;
 #endif
@@ -37,12 +35,14 @@ namespace Waher.Networking.HTTP
 		internal const byte LF = 10;
 		internal const int MaxHeaderSize = 65536;
 		internal const int MaxInmemoryMessageSize = 1024 * 1024;        // 1 MB
+		private const int maxSmallContentSize = 65536;
 		internal const long MaxEntitySize = 10L * 1024 * 1024 * 1024;   // 10 GB
 
 		private readonly object synchObj = new object();
 		private Guid id = Guid.NewGuid();
 		private MemoryStream headerStream = null;
-		private Stream dataStream = null;
+		private Stream dataStream = null;							// Receives small HTTP/1.x content.
+		private HttpRequest request = null;							// Receives other HTTP/1.x content.
 		private TransferEncoding transferEncoding = null;
 		private readonly HttpServer server;
 		private BinaryTcpClient client;
@@ -73,7 +73,6 @@ namespace Waher.Networking.HTTP
 		private int http2InitialMaxFrameSize = int.MaxValue;
 		private readonly Profiler http2Profiler;
 		private readonly bool http2Profiling;
-		private readonly ILoginAuditor loginAuditor;
 		private readonly IWebApplicationFirewall webApplicationFirewall;
 		private FrameType http2FrameType = 0;
 		private ConnectionSettings localSettings = null;
@@ -102,7 +101,6 @@ namespace Waher.Networking.HTTP
 			this.encrypted = Encrypted;
 			this.port = Port;
 
-			this.loginAuditor = Server.LoginAuditor;
 			this.webApplicationFirewall = Server.WebApplicationFirewall;
 
 			if (this.http2Profiling = Profiler)
@@ -331,7 +329,7 @@ namespace Waher.Networking.HTTP
 
 						if (this.header.ContentLength is null && this.header.TransferEncoding is null)
 						{
-							if (!await this.RequestReceived())
+							if (!await this.RequestReceived(false))
 								return false;
 
 							return await this.BinaryHeader1Received(ConstantBuffer, Data, i + 1, c - i - 1);
@@ -341,7 +339,7 @@ namespace Waher.Networking.HTTP
 					}
 
 					if (!this.header.HasMessageBody)
-						return await this.RequestReceived();
+						return await this.RequestReceived(false);
 
 					return true;
 				}
@@ -373,7 +371,7 @@ namespace Waher.Networking.HTTP
 
 		private async Task<bool> BinaryData1Received(bool ConstantBuffer, byte[] Data, int Offset, int NrRead)
 		{
-			if (this.dataStream is null)
+			if (this.transferEncoding is null)
 			{
 				bool IsText = false;
 
@@ -385,8 +383,10 @@ namespace Waher.Networking.HTTP
 				{
 					if (TransferEncoding.Value == "chunked")
 					{
-						this.dataStream = new TemporaryStream();
-						this.transferEncoding = new ChunkedTransferEncoding(new BinaryOutputStream(this.dataStream), null, IsText, null);
+						if (this.request is null)
+							this.request = this.CreateRequest(this.header, null);
+
+						this.transferEncoding = new ChunkedTransferEncoding(new BinaryOutputStream(this.request.GetContentStream()), null, IsText, null);
 					}
 					else
 					{
@@ -408,12 +408,19 @@ namespace Waher.Networking.HTTP
 							return !this.http1; // Closes only if HTTP 1 or 1.1
 						}
 
-						if (l <= MaxInmemoryMessageSize)
-							this.dataStream = new MemoryStream((int)l);
-						else
-							this.dataStream = new TemporaryStream();
+						Stream Content;
 
-						this.transferEncoding = new ContentLengthEncoding(new BinaryOutputStream(this.dataStream), l, null, IsText, null);
+						if (l <= maxSmallContentSize && l <= this.server.MaxAnonymousContentSize && this.request is null)
+							Content = this.dataStream = new MemoryStream((int)l);
+						else
+						{
+							if (this.request is null)
+								this.request = this.CreateRequest(this.header, null);
+
+							Content = this.request.GetContentStream();
+						}
+
+						this.transferEncoding = new ContentLengthEncoding(new BinaryOutputStream(Content), l, null, IsText, null);
 					}
 					else
 					{
@@ -455,7 +462,7 @@ namespace Waher.Networking.HTTP
 					Offset += NrAccepted;
 					NrRead -= NrAccepted;
 
-					if (!await this.RequestReceived())
+					if (!await this.RequestReceived(true))
 						return false;
 
 					if (NrRead > 0)
@@ -464,10 +471,10 @@ namespace Waher.Networking.HTTP
 						return true;
 				}
 			}
-			else if (this.dataStream.Position > MaxEntitySize)
+			else if (this.request?.ContentSize > MaxEntitySize)
 			{
-				this.dataStream.Dispose();
-				this.dataStream = null;
+				this.request?.Dispose();
+				this.request = null;
 
 				await this.SendResponse(null, null, new HttpException(413, "Request Entity Too Large",
 					"Maximum Entity Size: " + MaxEntitySize.ToString()), this.http1);
@@ -821,6 +828,9 @@ namespace Waher.Networking.HTTP
 			this.dataStream?.Dispose();
 			this.dataStream = null;
 
+			this.request?.Dispose();
+			this.request = null;
+
 			this.client?.DisposeWhenDone();
 			this.client = null;
 
@@ -1120,11 +1130,8 @@ namespace Waher.Networking.HTTP
 										this.localSettings.HeaderTableSize);
 								}
 
-								if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
-									Stream.RequestReceived(), Stream))
-								{
+								if (!await this.RequestReceived(Stream))
 									return false;
-								}
 							}
 						}
 						break;
@@ -1408,7 +1415,7 @@ namespace Waher.Networking.HTTP
 
 							if (EndHeaders)
 							{
-								if (!await this.RequestReceived(Stream.Headers, Stream.RequestReceived(), Stream))
+								if (!await this.RequestReceived(Stream))
 									return false;
 							}
 						}
@@ -1424,7 +1431,7 @@ namespace Waher.Networking.HTTP
 							{
 								// END_STREAM was set on the HEADERS frame, and the header block ends with this CONTINUATION frame.
 
-								if (!await this.RequestReceived(Stream.Headers, Stream.RequestReceived(), Stream))
+								if (!await this.RequestReceived(Stream))
 									return false;
 							}
 							else if (Stream.Headers.Method == "CONNECT")
@@ -1437,11 +1444,8 @@ namespace Waher.Networking.HTTP
 									return await this.ReturnHttp2Error(Http2Error.Cancel, this.http2StreamId, "Unrecognized protocol, or not a web socket resource.", StreamThread);
 								}
 
-								if (!await this.RequestReceived(Stream.Headers ?? new HttpRequestHeader(2.0),
-									Stream.RequestReceived(), Stream))
-								{
+								if (!await this.RequestReceived(Stream))
 									return false;
-								}
 							}
 							else if (Stream.Headers.Expect?.Continue100 ?? false)
 							{
@@ -2336,37 +2340,74 @@ namespace Waher.Networking.HTTP
 			}
 		}
 
-		private async Task<bool> RequestReceived()
+		/// <summary>
+		/// Creates a request, whose content has not been received.
+		/// </summary>
+		/// <param name="Header">Header of request.</param>
+		/// <param name="Http2Stream">HTTP/2 stream, or null if HTTP/1.x.</param>
+		/// <returns>Request object.</returns>
+		internal HttpRequest CreateRequest(HttpRequestHeader Header, Http2Stream Http2Stream)
 		{
-			HttpRequestHeader Header = this.header;
+			BinaryTcpClient Client = this.client;	// null, if the connection has been closed.
+
+			return new HttpRequest(this.server, Header, null, Client?.RemoteEndPoint ?? string.Empty, Client?.LocalEndPoint ?? string.Empty, Http2Stream)
+			{
+				clientConnection = this
+			};
+		}
+
+		/// <summary>
+		/// Is called when an HTTP/1.x request has been received.
+		/// </summary>
+		/// <param name="ContentReceived">If its content has been received. If false, the request has no content, or content is to come after
+		/// 100 (Continue).</param>
+		private Task<bool> RequestReceived(bool ContentReceived)
+		{
+			HttpRequest Request = this.request ?? this.CreateRequest(this.header, null);
 			Stream DataStream = this.dataStream;
 
 			// Cleared before the request is processed: a request waiting for its content, after 100 (Continue), sets
-			// the header again.
+			// the header and the request again.
 			this.header = null;
+			this.request = null;
 			this.dataStream = null;
 			this.transferEncoding = null;
 
-			return await this.RequestReceived(Header, DataStream, null);
+			if (ContentReceived)
+			{
+				if (DataStream is null)
+					Request.EndOfContent();
+				else
+					Request.EndOfContent(DataStream);
+			}
+
+			return this.RequestReceived(Request);
 		}
 
-		private async Task<bool> RequestReceived(HttpRequestHeader Header, Stream DataStream, Http2Stream Http2Stream)
+		/// <summary>
+		/// Is called when an HTTP/2 request has been received.
+		/// </summary>
+		/// <param name="Stream">HTTP/2 stream.</param>
+		private Task<bool> RequestReceived(Http2Stream Stream)
 		{
-			HttpRequest Request = new HttpRequest(this.server, Header, DataStream,
-				this.client.RemoteEndPoint, this.client.LocalEndPoint, Http2Stream);
-			Request.clientConnection = this;
+			HttpRequest Request = Stream.RequestReceived() ?? this.CreateRequest(Stream.Headers ?? new HttpRequestHeader(2.0), Stream);
 
+			Request.EndOfContent();
+
+			return this.RequestReceived(Request);
+		}
+
+		private async Task<bool> RequestReceived(HttpRequest Request)
+		{
 			bool? Queued = await this.QueueRequest(Request);
 
-			if (Queued.HasValue)
-			{
-				if (!Queued.Value && !(DataStream is null))
-					DataStream.Dispose();
-
-				return Queued.Value;
-			}
-			else
+			if (!Queued.HasValue)
 				return true;
+
+			if (!Queued.Value)
+				Request.Dispose();
+
+			return Queued.Value;
 		}
 
 		/// <summary>
@@ -2392,7 +2433,7 @@ namespace Waher.Networking.HTTP
 
 			try
 			{
-				if (this.client is null)
+				if (this.disposed || this.client is null)
 				{
 					Request.Dispose();
 					return false;
@@ -2480,130 +2521,28 @@ namespace Waher.Networking.HTTP
 				this.server.RequestReceived(Request, this.client.RemoteEndPoint, Resource, SubPath);
 
 				HttpAuthenticationScheme[] AuthenticationSchemes = Resource.GetAuthenticationSchemes(Request);
-				if (!(AuthenticationSchemes is null) &&
-					AuthenticationSchemes.Length > 0 &&
-					Request.Header.Method != "OPTIONS")
+				if (HttpServer.RequiresLogin(Request, AuthenticationSchemes))
 				{
-					if (!(this.loginAuditor is null))
+					HttpException LoginError = await this.server.CheckLogin(Request, Resource, AuthenticationSchemes);
+					if (!(LoginError is null))
 					{
-						DateTime? Next = await this.loginAuditor.GetEarliestLoginOpportunity(Request.RemoteEndPoint, "HTTP");
-
-						if (Next.HasValue)
-						{
-							StringBuilder sb = new StringBuilder();
-							DateTime TP = Next.Value;
-							DateTime Today = DateTime.Today;
-							HttpException Error;
-
-							if (Next.Value == DateTime.MaxValue)
-							{
-								sb.Append("This endpoint (");
-								sb.Append(Request.RemoteEndPoint);
-								sb.Append(") has been blocked from the system.");
-
-								Error = new ForbiddenException(sb.ToString());
-							}
-							else
-							{
-								sb.Append("Too many failed login attempts in a row registered. Try again in ");
-
-								TimeSpan Span = TP - DateTime.Now;
-								double d;
-
-								if ((d = Span.TotalDays) >= 1)
-								{
-									d = Math.Ceiling(d);
-									sb.Append(d.ToString());
-									sb.Append(" day");
-								}
-								else if ((d = Span.TotalHours) >= 1)
-								{
-									d = Math.Ceiling(d);
-									sb.Append(d.ToString());
-									sb.Append(" hour");
-								}
-								else
-								{
-									d = Math.Ceiling(Span.TotalMinutes);
-									sb.Append(d.ToString());
-									sb.Append(" minute");
-								}
-
-								if (d > 1)
-									sb.Append('s');
-
-								sb.Append(". Remote Endpoint: ");
-								sb.Append(Request.RemoteEndPoint);
-
-								Error = new TooManyRequestsException(sb.ToString());
-							}
-
-							await this.SendResponse(Request, null, Error, this.http1);
-							Request.Dispose();
-							return true;
-						}
-					}
-
-					bool Encrypted = this.client.IsEncrypted;
-#if !WINDOWS_UWP
-					int Strength = Encrypted ? this.client.CipherStrength : 0;
-
-					if (Encrypted &&
-						this.client.KeyExchangeStrength > 0 &&
-						this.client.KeyExchangeStrength < Strength)
-					{
-						Strength = this.client.KeyExchangeStrength;
-					}
-#endif
-					foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
-					{
-						if (Scheme.RequireEncryption)
-						{
-							if (!Encrypted)
-								continue;
-#if !WINDOWS_UWP
-							if (Scheme.MinStrength > Strength)
-								continue;
-#endif
-						}
-
-						if (Scheme.UserSessions && Request.Session is null)
-							Request.GetSessionFromCookie();
-
-						IUser User = await Scheme.IsAuthenticated(Request);
-						if (!(User is null))
-						{
-							Request.User = User;
-							break;
-						}
+						await this.SendResponse(Request, null, LoginError, this.http1);
+						Request.Dispose();
+						return true;
 					}
 
 					if (Request.User is null)
 					{
-						List<KeyValuePair<string, string>> Challenges = new List<KeyValuePair<string, string>>();
-
-						foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
-						{
-							if (Scheme.RequireEncryption)
-							{
-								if (!Encrypted)
-									continue;
-#if !WINDOWS_UWP
-								if (Scheme.MinStrength > Strength)
-									continue;
-#endif
-							}
-
-							foreach (string Challenge in Scheme.GetChallenges(Request))
-								Challenges.Add(new KeyValuePair<string, string>("WWW-Authenticate", Challenge));
-						}
-
 						await this.SendResponse(Request, null, new HttpException(401, UnauthorizedException.StatusMessage, Request,
-							(await Resource.DefaultErrorContent(401)) ?? "Unauthorized access prohibited."), ContentUnread, Challenges.ToArray());
+							(await Resource.DefaultErrorContent(401)) ?? "Unauthorized access prohibited."), ContentUnread,
+							HttpServer.GetChallenges(Request, AuthenticationSchemes));
 						Request.Dispose();
 						return !ContentUnread;
 					}
 				}
+
+				if (!(Request.ContentError is null))
+					throw Request.ContentError;		// Large content is checked before it is stored. This content was not.
 
 				Resource.Validate(Request);
 
@@ -2625,7 +2564,12 @@ namespace Waher.Networking.HTTP
 
 						if (ContentUnread)
 						{
+							HttpRequest ContinuedRequest = Request.Continue();
+
+							ContinuedRequest.GetContentStream().CheckSize();
+
 							this.header = Request.Header;	// The content is read as the content of this request.
+							this.request = ContinuedRequest;
 
 							Request.Header.continue100Sent = true;
 
@@ -2710,7 +2654,7 @@ namespace Waher.Networking.HTTP
 		/// <returns>If content is to come.</returns>
 		private static bool ContentToCome(HttpRequest Request)
 		{
-			if (Request.HasData || !(Request.Http2Stream is null))
+			if (Request.contentReceived || !(Request.Http2Stream is null))
 				return false;
 			else
 				return (Request.Header.ContentLength?.ContentLength ?? 0) > 0 || !(Request.Header.TransferEncoding is null);

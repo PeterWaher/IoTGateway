@@ -415,6 +415,26 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
+		/// Gets the maximum size of the content of a request to the resource. The size of files is not limited, if the folder accepts them.
+		/// </summary>
+		/// <param name="Request">Request sending the content.</param>
+		/// <param name="KnownClient">If the client has logged in.</param>
+		/// <returns>Maximum size, in bytes.</returns>
+		/// <exception cref="HttpException">If the request is refused.</exception>
+		public override long GetMaxContentSize(HttpRequest Request, ref bool KnownClient)
+		{
+			switch (Request.Header.Method)
+			{
+				case "PUT":
+				case "PATCH":
+					return long.MaxValue;		// The request has been validated: the folder accepts files from this client.
+
+				default:
+					return base.GetMaxContentSize(Request, ref KnownClient);
+			}
+		}
+
+		/// <summary>
 		/// Checks a string to see if it contains invalid file characters.
 		/// </summary>
 		/// <param name="s">String to check.</param>
@@ -1858,12 +1878,17 @@ namespace Waher.Networking.HTTP
 				return;
 			}
 
-			Session.LastPost = new PostedInformation()
+			PostedInformation Posted = new PostedInformation()
 			{
 				DecodedContent = Expression.Encapsulate(Content.Decoded),
 				Resource = Request.SubPath,
 				Referer = Referer
 			};
+
+			Session.LastPost = Posted;
+
+			if (!Request.Server.IsLoggedIn(Request))
+				Request.Server.AnonymousContentPosted(Posted, Request.ContentSize);
 
 			if (!string.IsNullOrEmpty(Referer) &&
 				Uri.TryCreate(Referer, UriKind.RelativeOrAbsolute, out Uri RefererUri) &&

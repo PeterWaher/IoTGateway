@@ -249,15 +249,14 @@ namespace Waher.Networking.XMPP.HTTPX
 									break;
 
 								case "chunkedBase64":
-									TemporaryStream File = new TemporaryStream();
 									string StreamId = XML.Attribute((XmlElement)N2, "streamId");
 
 									Header ??= new HttpRequestHeader(Method, Resource, Version, HttpxGetter.HttpxUriScheme,
 										this.server.VanityResources, HeaderFields.ToArray());
 
 									Record = new ServerChunkRecord(this, Client, e.Id, e.From, e.To,
-										new HttpRequest(this.server, Header, File, e.From, e.To, e.UsesE2eEncryption),
-										e.E2eEncryption, e.E2eReference, File, MaxChunkSize, Sipub, Ibb, Socks5, Jingle, PostResource);
+										new HttpRequest(this.server, Header, null, e.From, e.To, e.UsesE2eEncryption),
+										e.E2eEncryption, e.E2eReference, MaxChunkSize, Sipub, Ibb, Socks5, Jingle, PostResource);
 
 									PendingRecord = await HttpxChunks.Add(e.From + " " + StreamId, Record);
 
@@ -316,44 +315,27 @@ namespace Waher.Networking.XMPP.HTTPX
 
 					this.server.RequestReceived(Request, From, Resource, SubPath);
 
+					Request.SubPath = SubPath;
+
 					AuthenticationSchemes = Resource.GetAuthenticationSchemes(Request);
-					if (!(AuthenticationSchemes is null) && AuthenticationSchemes.Length > 0 && Request.Header.Method != "OPTIONS")
+					if (HttpServer.RequiresLogin(Request, AuthenticationSchemes))
 					{
-						foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
-						{
-							if (Scheme.UserSessions && Request.Session is null)
-							{
-								string HttpSessionID = HttpResource.GetSessionId(Request, Request.Response);
-
-								if (!string.IsNullOrEmpty(HttpSessionID))
-									Request.Session = this.server.GetSession(HttpSessionID);
-							}
-
-							IUser User = await Scheme.IsAuthenticated(Request);
-							if (!(User is null))
-							{
-								Request.User = User;
-								break;
-							}
-						}
+						HttpException LoginError = await this.server.CheckLogin(Request, Resource, AuthenticationSchemes);
+						if (!(LoginError is null))
+							throw LoginError;
 
 						if (Request.User is null)
 						{
-							List<KeyValuePair<string, string>> Challenges = new List<KeyValuePair<string, string>>();
-
-							foreach (HttpAuthenticationScheme Scheme in AuthenticationSchemes)
-							{
-								foreach (string Challenge in Scheme.GetChallenges(Request))
-									Challenges.Add(new KeyValuePair<string, string>("WWW-Authenticate", Challenge));
-							}
-
-							await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 401, "Unauthorized", false, MaxChunkSize, Challenges.ToArray());
+							await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, 401, "Unauthorized", false, MaxChunkSize,
+								HttpServer.GetChallenges(Request, AuthenticationSchemes));
 							Request.Dispose();
 							return;
 						}
 					}
 
-					Request.SubPath = SubPath;
+					if (!(Request.ContentError is null))
+						throw Request.ContentError;		// Large content is checked before it is stored. This content was not.
+
 					Resource.Validate(Request);
 
 					if (!(Request.Header.Expect is null))
@@ -390,6 +372,17 @@ namespace Waher.Networking.XMPP.HTTPX
 				await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, !Result, MaxChunkSize, PostResource);
 			}
 
+			Request.Dispose();
+		}
+
+		/// <summary>
+		/// Refuses a request, if its content has not been received correctly.
+		/// </summary>
+		internal async Task Refuse(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
+			string EndpointReference, int MaxChunkSize, string PostResource, HttpException Reason)
+		{
+			this.server.RequestReceived(Request, From, null, null);
+			await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, Reason, true, MaxChunkSize, PostResource);
 			Request.Dispose();
 		}
 

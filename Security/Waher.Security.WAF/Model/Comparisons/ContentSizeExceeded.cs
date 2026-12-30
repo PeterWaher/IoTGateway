@@ -49,11 +49,10 @@ namespace Waher.Security.WAF.Model.Comparisons
 		/// <returns>Result to return, if any.</returns>
 		public override Task<WafResult?> Review(ProcessingState State)
 		{
-			if (State.Request.HasData)
-			{
-				long Size = State.Request.DataStream.Length;
+			long Size = State.Request.ContentSize;	// Includes content the server has refused to store.
+
+			if (Size > 0 || State.Request.HasData)
 				return this.Review(State, Size);
-			}
 			else
 				return Task.FromResult<WafResult?>(null);
 		}

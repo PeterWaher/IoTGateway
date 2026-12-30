@@ -144,7 +144,7 @@ namespace Waher.Networking.XMPP.Contracts
 		private readonly Dictionary<string, PeerReviewState> peerReviews = new Dictionary<string, PeerReviewState>();
 		private readonly PublicKeyRecords publicKeys = new PublicKeyRecords();
 		private readonly Dictionary<string, KeyEventArgs> matchingKeys = new Dictionary<string, KeyEventArgs>();
-		private readonly Cache<string, KeyValuePair<byte[], bool>> contentPerPid = new Cache<string, KeyValuePair<byte[], bool>>(int.MaxValue, TimeSpan.FromDays(1), TimeSpan.FromDays(1));
+		private readonly Cache<string, PetitionedContent> contentPerPid = new Cache<string, PetitionedContent>(int.MaxValue, TimeSpan.FromDays(1), TimeSpan.FromDays(1));
 		private EndpointSecurity keys;
 		private DateTime keysTimestamp = DateTime.MinValue;
 		private SymmetricCipherAlgorithms preferredEncryptionAlgorithm = DefaultCipherAlgorithm;
@@ -209,6 +209,19 @@ namespace Waher.Networking.XMPP.Contracts
 
 				this.keys = Array.Empty<IE2eEndpoint>();
 			}
+		}
+
+		private sealed class PetitionedContent
+		{
+			public PetitionedContent(byte[] Content, bool PeerReview)
+			{
+				this.Content = Content;
+				this.PeerReview = PeerReview;
+			}
+
+			public byte[] Content { get; }
+			public bool PeerReview { get; }
+			public bool Failed { get; set; }
 		}
 
 		#region Construction
@@ -889,7 +902,7 @@ namespace Waher.Networking.XMPP.Contracts
 				? E2eEndpoint.IoTHarmonizationE2ECurrent
 				: State.KeyNamespace;
 
-			byte[] PrivateKey = State.PrivateKey;
+			byte[] PrivateKey = State.GetPrivateKey();
 
 			if (PrivateKey is null || !E2eEndpoint.TryGetEndpoint(State.KeyName,
 				KeyNamespace, out IE2eEndpoint Template))
@@ -922,12 +935,12 @@ namespace Waher.Networking.XMPP.Contracts
 			bool Updated = !AreEqual(State.PublicKey, Endpoint.PublicKey) ||
 				State.KeyName != KeyName ||
 				State.KeyNamespace != KeyNamespace ||
-				!AreEqual(State.HasPrivateKey ? State.PrivateKey : null, PrivateKey);
+				!AreEqual(State.GetPrivateKey(), PrivateKey);
 
 			State.PublicKey = Clone(Endpoint.PublicKey);
 			State.KeyName = KeyName;
 			State.KeyNamespace = KeyNamespace;
-			State.PrivateKey = Clone(PrivateKey);
+			State.SetPrivateKey(Clone(PrivateKey));
 
 			return Updated;
 		}
@@ -1209,7 +1222,7 @@ namespace Waher.Networking.XMPP.Contracts
 					Output.WriteAttributeString("keyNamespace", State.KeyNamespace);
 
 				Output.WriteAttributeString("hasPrivateKey", CommonTypes.Encode(State.HasPrivateKey));
-				Output.WriteAttributeString("privateKey", Convert.ToBase64String(State.PrivateKey));
+				Output.WriteAttributeString("privateKey", Convert.ToBase64String(State.GetPrivateKey()));
 				Output.WriteEndElement();
 			}
 
@@ -1385,7 +1398,7 @@ namespace Waher.Networking.XMPP.Contracts
 							IdState.PublicKey = PublicKey;
 							IdState.KeyName = KeyName;
 							IdState.KeyNamespace = KeyNamespace;
-							IdState.PrivateKey = PrivateKey;
+							IdState.SetPrivateKey(PrivateKey);
 
 							await Database.Update(IdState);
 						}
@@ -8054,16 +8067,40 @@ namespace Waher.Networking.XMPP.Contracts
 		private async Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId,
 			string Purpose, bool PeerReview, string ApplicationId, string ContextXml, string[] Properties, string[] Attachments)
 		{
-			if (this.contentPerPid.TryGetValue(PetitionId, out KeyValuePair<byte[], bool> Rec))
+			if (this.contentPerPid.TryGetValue(PetitionId, out PetitionedContent Rec))
 			{
-				if (Convert.ToBase64String(Content) == Convert.ToBase64String(Rec.Key) && PeerReview == Rec.Value)
+				if (Convert.ToBase64String(Content) != Convert.ToBase64String(Rec.Content) || PeerReview != Rec.PeerReview)
+					throw new InvalidOperationException("Petition ID must be unique for outstanding petitions.");
+
+				if (!Rec.Failed)
 					return;
 
-				throw new InvalidOperationException("Petition ID must be unique for outstanding petitions.");
+				Rec.Failed = false;
+			}
+			else
+			{
+				Rec = new PetitionedContent(Content, PeerReview);
+				this.contentPerPid[PetitionId] = Rec;
 			}
 
-			this.contentPerPid[PetitionId] = new KeyValuePair<byte[], bool>(Content, PeerReview);
+			try
+			{
+				await this.SendSignaturePetitionAsync(Address, LegalId, Content, PetitionId, Purpose, PeerReview, ApplicationId,
+					ContextXml, Properties, Attachments);
+			}
+			catch (Exception)
+			{
+				// The petition can be sent again. The content is still remembered: If there was no answer in time, the petition
+				// may have been received anyway, and a response can follow.
 
+				Rec.Failed = true;
+				throw;
+			}
+		}
+
+		private async Task SendSignaturePetitionAsync(string Address, string LegalId, byte[] Content, string PetitionId,
+			string Purpose, bool PeerReview, string ApplicationId, string ContextXml, string[] Properties, string[] Attachments)
+		{
 			StringBuilder Xml = new StringBuilder();
 			byte[] Nonce = this.RandomBytes(32);
 
@@ -8363,13 +8400,13 @@ namespace Waher.Networking.XMPP.Contracts
 				}
 			}
 
-			if (!this.contentPerPid.TryGetValue(PetitionId, out KeyValuePair<byte[], bool> P))
+			if (!this.contentPerPid.TryGetValue(PetitionId, out PetitionedContent P))
 			{
 				this.client.Warning("Petition ID not recognized: " + PetitionId + ".  Response ignored.");
 				return;
 			}
 
-			EventHandlerAsync<SignaturePetitionResponseEventArgs> h = P.Value ? this.PetitionedPeerReviewIDResponseReceived : this.PetitionedSignatureResponseReceived;
+			EventHandlerAsync<SignaturePetitionResponseEventArgs> h = P.PeerReview ? this.PetitionedPeerReviewIDResponseReceived : this.PetitionedSignatureResponseReceived;
 
 			if (Response)
 			{
@@ -8383,7 +8420,7 @@ namespace Waher.Networking.XMPP.Contracts
 				{
 					int i, c = Content.Length;
 
-					if (c != P.Key.Length)
+					if (c != P.Content.Length)
 					{
 						this.client.Warning("Content length does not match original petition. Response ignored.");
 						return;
@@ -8391,7 +8428,7 @@ namespace Waher.Networking.XMPP.Contracts
 
 					for (i = 0; i < c; i++)
 					{
-						if (Content[i] != P.Key[i])
+						if (Content[i] != P.Content[i])
 						{
 							this.client.Warning("Content does not match original petition. Response ignored.");
 							return;
@@ -8405,7 +8442,7 @@ namespace Waher.Networking.XMPP.Contracts
 					return;
 				}
 
-				bool? Result = this.ValidateSignature(Identity, P.Key, Signature);
+				bool? Result = this.ValidateSignature(Identity, P.Content, Signature);
 				if (!Result.HasValue)
 				{
 					this.client.Warning("Unable to validate signature. Response ignored.");

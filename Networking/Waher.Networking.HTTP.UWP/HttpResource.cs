@@ -319,6 +319,23 @@ namespace Waher.Networking.HTTP
 		}
 
 		/// <summary>
+		/// Gets the maximum size of the content of a request to the resource. This method is called before more than 1 MB of content is stored, and
+		/// before 100 (Continue) is returned to the client. The request has been validated, and the client has logged in, if the resource
+		/// requires it. The content of the request is not available.
+		/// </summary>
+		/// <param name="Request">Request sending the content.</param>
+		/// <param name="KnownClient">If the client has logged in. Resources that identify clients in other ways can set it to true. Content from other
+		/// clients is counted. If too much is received at the same time, the requests are refused.</param>
+		/// <returns>Maximum size, in bytes. The default is <see cref="HttpServer.MaxAnonymousContentSize"/>, if the client has not logged in.</returns>
+		/// <exception cref="HttpException">If the request is refused.</exception>
+		public virtual long GetMaxContentSize(HttpRequest Request, ref bool KnownClient)
+		{
+			// Clients of a proxy can have logged in on the other server, which has limits of its own.
+
+			return KnownClient || this.Proxy ? long.MaxValue : Request.Server.MaxAnonymousContentSize;
+		}
+
+		/// <summary>
 		/// Gets the session ID used for a request.
 		/// </summary>
 		/// <param name="Request">Request object.</param>

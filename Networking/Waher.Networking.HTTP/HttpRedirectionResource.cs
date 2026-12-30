@@ -202,22 +202,32 @@ namespace Waher.Networking.HTTP
 		/// <param name="Server">HTTP Server</param>
 		/// <param name="Request">HTTP Request</param>
 		/// <param name="Response">HTTP Response</param>
-		public override async Task Execute(HttpServer Server, HttpRequest Request, HttpResponse Response)
+		public override Task Execute(HttpServer Server, HttpRequest Request, HttpResponse Response)
 		{
-			if (this.includeSubPaths)
-			{
-				if (this.permanent)
-					await Response.SendResponse(new PermanentRedirectException(this.location + Request.SubPath));
-				else
-					await Response.SendResponse(new TemporaryRedirectException(this.location + Request.SubPath));
-			}
+			return Response.SendResponse(this.GetRedirection(Request));
+		}
+
+		private HttpException GetRedirection(HttpRequest Request)
+		{
+			string Location = this.includeSubPaths ? this.location + Request.SubPath : this.location;
+
+			if (this.permanent)
+				return new PermanentRedirectException(Location);
 			else
-			{
-				if (this.permanent)
-					await Response.SendResponse(new PermanentRedirectException(this.location));
-				else
-					await Response.SendResponse(new TemporaryRedirectException(this.location));
-			}
+				return new TemporaryRedirectException(Location);
+		}
+
+		/// <summary>
+		/// Gets the maximum size of the content of a request to the resource. As the content is not used, the client is redirected instead of
+		/// storing large content.
+		/// </summary>
+		/// <param name="Request">Request sending the content.</param>
+		/// <param name="KnownClient">If the client has logged in.</param>
+		/// <returns>Never returns.</returns>
+		/// <exception cref="HttpException">Redirects the client.</exception>
+		public override long GetMaxContentSize(HttpRequest Request, ref bool KnownClient)
+		{
+			throw this.GetRedirection(Request);
 		}
 	}
 }

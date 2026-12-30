@@ -15,6 +15,13 @@ namespace Waher.Networking.XMPP.HTTPX
 {
 	internal static class HttpxChunks
 	{
+		// Chunks waiting for earlier chunks, or for the request or response they belong to, are kept in memory. Anybody can send them.
+
+		private const long maxBytesWaitingPerStream = 32 * 1024 * 1024;
+		private const long maxBytesWaiting = 128 * 1024 * 1024;
+		private const int chunkOverhead = 1024;
+
+		private static long nrBytesWaiting = 0;
 		private static readonly Dictionary<XmppClient, int> registrationsPerClient = new Dictionary<XmppClient, int>();
 		private static readonly SemaphoreSlim chunkSynchObj = new SemaphoreSlim(1);
 		private static readonly Cache<string, ChunkRecord> chunkedStreams;
@@ -62,6 +69,51 @@ namespace Waher.Networking.XMPP.HTTPX
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// Checks if a chunk can be kept in memory, until it can be processed.
+		/// </summary>
+		/// <param name="NrBytes">Size of chunk.</param>
+		/// <param name="NrBytesInStream">Number of bytes waiting in the stream.</param>
+		/// <returns>If the chunk can wait.</returns>
+		internal static bool TryWait(long NrBytes, ref long NrBytesInStream)
+		{
+			NrBytes += chunkOverhead;
+
+			if (NrBytesInStream + NrBytes > maxBytesWaitingPerStream)
+				return false;
+
+			if (Interlocked.Add(ref nrBytesWaiting, NrBytes) > maxBytesWaiting)
+			{
+				Interlocked.Add(ref nrBytesWaiting, -NrBytes);
+				return false;
+			}
+
+			NrBytesInStream += NrBytes;
+			return true;
+		}
+
+		/// <summary>
+		/// Is called when a chunk no longer waits.
+		/// </summary>
+		/// <param name="NrBytes">Size of chunk.</param>
+		/// <param name="NrBytesInStream">Number of bytes waiting in the stream.</param>
+		internal static void StopWaiting(long NrBytes, ref long NrBytesInStream)
+		{
+			NrBytes += chunkOverhead;
+			NrBytesInStream -= NrBytes;
+			Interlocked.Add(ref nrBytesWaiting, -NrBytes);
+		}
+
+		/// <summary>
+		/// Is called when no chunks in a stream wait any longer.
+		/// </summary>
+		/// <param name="NrBytesInStream">Number of bytes waiting in the stream.</param>
+		internal static void StopWaiting(ref long NrBytesInStream)
+		{
+			Interlocked.Add(ref nrBytesWaiting, -NrBytesInStream);
+			NrBytesInStream = 0;
 		}
 
 		private static async Task CacheItem_Removed(object Sender, CacheItemEventArgs<string, ChunkRecord> e)
@@ -138,11 +190,10 @@ namespace Waher.Networking.XMPP.HTTPX
 			await chunkSynchObj.WaitAsync();
 			try
 			{
-				if (!chunkedStreams.TryGetValue(Key, out ChunkRecord OldRec) ||
-					!(OldRec is PendingChunkRecord PendingRec))
-				{
-					PendingRec = null;
-				}
+				chunkedStreams.TryGetValue(Key, out ChunkRecord OldRec);
+
+				PendingChunkRecord PendingRec = OldRec as PendingChunkRecord;
+				PendingRec?.KeepUntilReplayed();	// The record is disposed, when it is replaced.
 
 				chunkedStreams[Key] = Rec;
 

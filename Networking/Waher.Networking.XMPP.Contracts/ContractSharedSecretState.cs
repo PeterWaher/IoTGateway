@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using Waher.Networking.XMPP.P2P.SymmetricCiphers;
 using Waher.Persistence;
@@ -139,7 +139,7 @@ namespace Waher.Networking.XMPP.Contracts
 
 		private static void AssertAllowed()
 		{
-			if (!(approvedSources is null))
+			if (!(approvedSources is null) && !DatabaseAccess.IsSavingObject())
 				Assert.CallFromSource(approvedSources);
 		}
 

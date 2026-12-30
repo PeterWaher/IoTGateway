@@ -76,19 +76,24 @@ namespace Waher.Networking.HTTP.TransferEncodings
 				{
 					case 0:     // Chunk size
 						if (b >= '0' && b <= '9')
-						{
-							this.chunkSize <<= 4;
-							this.chunkSize |= (b - '0');
-						}
+							j = b - '0';
 						else if (b >= 'A' && b <= 'F')
-						{
-							this.chunkSize <<= 4;
-							this.chunkSize |= (b - 'A' + 10);
-						}
+							j = b - 'A' + 10;
 						else if (b >= 'a' && b <= 'f')
+							j = b - 'a' + 10;
+						else
+							j = -1;
+
+						if (j >= 0)
 						{
+							if (this.chunkSize > (int.MaxValue >> 4))
+							{
+								this.invalidEncoding = true;		// Too large. Must not be mistaken for another size.
+								return 0x100000000UL;
+							}
+
 							this.chunkSize <<= 4;
-							this.chunkSize |= (b - 'a' + 10);
+							this.chunkSize |= j;
 						}
 						else if (b == '\n')
 						{
@@ -167,7 +172,7 @@ namespace Waher.Networking.HTTP.TransferEncodings
 				}
 			}
 
-			return (uint)(i - Offset);
+			return (uint)NrRead;
 		}
 
 		/// <summary>

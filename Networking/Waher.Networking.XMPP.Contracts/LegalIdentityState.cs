@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using Waher.Persistence;
 using Waher.Persistence.Attributes;
@@ -132,6 +132,26 @@ namespace Waher.Networking.XMPP.Contracts
 		}
 
 		/// <summary>
+		/// Gets the private key snapshot, for use within the library. The caller is not checked: Methods giving callers access to keys
+		/// or signatures check them before the first asynchronous call. If that call has to wait, the caller is no longer available on
+		/// the stack.
+		/// </summary>
+		/// <returns>Private key, or null if none.</returns>
+		internal byte[] GetPrivateKey()
+		{
+			return this.privateKey;
+		}
+
+		/// <summary>
+		/// Sets the private key snapshot, for use within the library. The caller is not checked. See <see cref="GetPrivateKey"/>.
+		/// </summary>
+		/// <param name="PrivateKey">Private key.</param>
+		internal void SetPrivateKey(byte[] PrivateKey)
+		{
+			this.privateKey = PrivateKey;
+		}
+
+		/// <summary>
 		/// State of the legal identity.
 		/// </summary>
 		public IdentityState State
@@ -172,7 +192,7 @@ namespace Waher.Networking.XMPP.Contracts
 
 		private static void AssertAllowed()
 		{
-			if (!(approvedSources is null))
+			if (!(approvedSources is null) && !DatabaseAccess.IsSavingObject())
 				Assert.CallFromSource(approvedSources);
 		}
 

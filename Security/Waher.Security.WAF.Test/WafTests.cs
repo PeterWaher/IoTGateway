@@ -1621,5 +1621,36 @@ namespace Waher.Security.WAF.Test
 			await this.Get(Resource, ExpectedStatusCode, Encrypted);
 		}
 
+		/// <summary>
+		/// The server does not store content that is too large. The firewall sees its size anyway.
+		/// </summary>
+		[TestMethod]
+		[DataRow("/P", 1000, 200, false)]
+		[DataRow("/P", 1500, 413, false)]
+		[DataRow("/P", 2500, 429, false)]
+		public async Task Test_090_ContentSizeExceeded2(string Resource, int Size,
+			int ExpectedStatusCode, bool Encrypted)
+		{
+			this.server.MaxAnonymousContentSize = 1200;
+			await this.Post(Resource, new string('a', Size), ExpectedStatusCode, Encrypted);
+		}
+
+		/// <summary>
+		/// The bytes are counted, whether the server stores them or not.
+		/// </summary>
+		[TestMethod]
+		[DataRow("/P", 1000, 200, 429, false)]
+		[DataRow("/P", 1500, 413, 429, false)]
+		public async Task Test_091_BytesExceeded3(string Resource, int Size,
+			int ExpectedStatusCode1, int ExpectedStatusCode2, bool Encrypted)
+		{
+			this.server.MaxAnonymousContentSize = 1200;
+
+			for (int NrBytes = Size; NrBytes <= 4000; NrBytes += Size)
+				await this.Post(Resource, new string('a', Size), ExpectedStatusCode1, Encrypted);
+
+			await this.Post(Resource, new string('a', Size), ExpectedStatusCode2, Encrypted);
+		}
+
 	}
 }

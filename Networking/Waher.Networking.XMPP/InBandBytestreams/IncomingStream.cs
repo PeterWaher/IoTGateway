@@ -1,9 +1,7 @@
 ﻿using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
-using Waher.Runtime.Threading;
-using Waher.Runtime.Temporary;
-using Waher.Runtime.IO;
 
 namespace Waher.Networking.XMPP.InBandBytestreams
 {
@@ -33,15 +31,16 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 	/// </summary>
 	public class IncomingStream : IDisposable
 	{
+		private const int MaxQueueLength = 16;
+
+		private readonly SemaphoreSlim queue = new SemaphoreSlim(MaxQueueLength);
+		private readonly object syncObject = new object();
+		private Task last = Task.CompletedTask;
 		private EventHandlerAsync<DataReceivedEventArgs> dataCallback;
 		private EventHandlerAsync<StreamClosedEventArgs> closeCallback;
-		private TemporaryStream tempStream = null;
-		private MultiReadSingleWriteObject syncObject;
 		private readonly object state;
 		private int expectedSeq = 0;
-		private int baseSeq = 0;
 		private readonly int blockSize;
-		private bool upperEnd = false;
 
 		/// <summary>
 		/// Class managing the reception of an in-band bytestream.
@@ -53,7 +52,6 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		public IncomingStream(EventHandlerAsync<DataReceivedEventArgs> DataCallback,
 			EventHandlerAsync<StreamClosedEventArgs> CloseCallback, object State, int BlockSize)
 		{
-			this.syncObject = new MultiReadSingleWriteObject(this);
 			this.dataCallback = DataCallback;
 			this.closeCallback = CloseCallback;
 			this.state = State;
@@ -65,118 +63,73 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		/// </summary>
 		public void Dispose()
 		{
-			this.tempStream?.Dispose();
-			this.tempStream = null;
-
-			this.syncObject?.Dispose();
-			this.syncObject = null;
-		}
-
-		internal int BaseSeq
-		{
-			get => this.baseSeq;
-			set => this.baseSeq = value;
-		}
-
-		internal bool UpperEnd
-		{
-			get => this.upperEnd;
-			set => this.upperEnd = value;
+			this.dataCallback = null;
+			this.closeCallback = null;
 		}
 
 		internal int BlockSize => this.blockSize;
 
-		internal bool BlocksMissing
+		/// <summary>
+		/// Performs work related to the stream, when the work queued before it has been performed. The recipient of the data can take a long
+		/// time to process it. The XMPP client must be able to process other stanzas meanwhile. The caller only has to wait, if the sender
+		/// sends many blocks without waiting for the recipient.
+		/// </summary>
+		/// <param name="Work">Work to perform.</param>
+		internal async Task Enqueue(Func<Task> Work)
 		{
-			get { return !(this.tempStream is null); }
+			await this.queue.WaitAsync();
+
+			lock (this.syncObject)
+			{
+				Task Previous = this.last;
+
+				this.last = Task.Run(async () =>
+				{
+					await Previous;
+
+					try
+					{
+						await Work();
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
+					finally
+					{
+						this.queue.Release();
+					}
+				});
+			}
 		}
 
+		/// <summary>
+		/// Is called when a block has been received.
+		/// </summary>
+		/// <param name="ConstantBuffer">If the contents of the buffer remains constant (true),
+		/// or if the contents in the buffer may change after the call (false).</param>
+		/// <param name="Data">Binary data in block.</param>
+		/// <param name="Seq">Sequence number of block.</param>
+		/// <returns>If the stream can continue. If false, blocks are missing before this one, and the stream must be closed.</returns>
 		internal async Task<bool> DataReceived(bool ConstantBuffer, byte[] Data, int Seq)
 		{
-			TemporaryStream File;
-
-			if (!await this.syncObject.TryBeginWrite(10000))
-				throw new TimeoutException();
-
-			try
+			lock (this.syncObject)
 			{
+				if (Seq < 0x10000)
+					Seq = this.expectedSeq + (short)(Seq - this.expectedSeq);	// Sequence numbers start again at 0, after 65535.
+
 				if (Seq < this.expectedSeq)
-					return false;   // Probably a retry
-				else if (Seq > this.expectedSeq)
-				{
-					long ExpectedPos = (Seq - this.expectedSeq) * this.blockSize;
+					return true;	// Probably a retry
 
-					if (this.tempStream is null)
-						this.tempStream = new TemporaryStream();
+				if (Seq > this.expectedSeq)
+					return false;
 
-					if (this.tempStream.Length < ExpectedPos)
-					{
-						byte[] Block = new byte[this.blockSize];
-						int Len;
-
-						this.tempStream.Position = this.tempStream.Length;
-
-						while (this.tempStream.Length < ExpectedPos)
-						{
-							Len = (int)Math.Min(ExpectedPos - this.tempStream.Length, this.blockSize);
-							await this.tempStream.WriteAsync(Block, 0, Len);
-						}
-					}
-					else
-						this.tempStream.Position = ExpectedPos;
-
-					await this.tempStream.WriteAsync(Data, 0, Data.Length);
-
-					return true;
-				}
-				else
-				{
-					File = this.tempStream;
-					this.tempStream = null;
-					this.expectedSeq++;
-				}
-			}
-			finally
-			{
-				await this.syncObject.EndWrite();
+				this.expectedSeq++;
 			}
 
-			if (!(File is null))
-			{
-				try
-				{
-					byte[] Buf = null;
-					long NrBytes = File.Length;
-					int c;
-
-					File.Position = 0;
-					while (NrBytes > 0)
-					{
-						c = (int)Math.Min(NrBytes, this.blockSize);
-
-						if (Buf is null || c != Buf.Length)
-							Buf = new byte[c];
-
-						await File.ReadAllAsync(Buf, 0, c);
-						NrBytes -= c;
-
-						await this.DataReceived(false, Buf);
-					}
-				}
-				finally
-				{
-					File.Dispose();
-				}
-			}
-
-			await this.DataReceived(ConstantBuffer, Data);
+			await this.dataCallback.Raise(this, new DataReceivedEventArgs(ConstantBuffer, Data, this.state));
 
 			return true;
-		}
-
-		private Task DataReceived(bool ConstantBuffer, byte[] Bin)
-		{
-			return this.dataCallback.Raise(this, new DataReceivedEventArgs(ConstantBuffer, Bin, this.state));
 		}
 
 		internal Task Closed(CloseReason Reason)

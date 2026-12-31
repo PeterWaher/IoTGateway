@@ -110,7 +110,7 @@ namespace Waher.Networking.XMPP.HTTPX
 				this.request.EndOfContent();
 
 				await this.server.Process(this.client, this.id, this.from, this.to, this.request, this.e2e, this.e2eReference, this.maxChunkSize,
-					this.postResource, this.ibb, this.s5);
+					this.postResource, this.ibb, this.s5, null);
 			}
 		}
 

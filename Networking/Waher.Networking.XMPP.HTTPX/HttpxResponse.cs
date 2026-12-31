@@ -4,21 +4,34 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Binary;
 using Waher.Content.Xml;
 using Waher.Networking.HTTP;
+using Waher.Networking.XMPP.Events;
 using Waher.Runtime.Temporary;
 using Waher.Security;
 using Waher.Security.E2EE;
 
 namespace Waher.Networking.XMPP.HTTPX
 {
+	/// <summary>
+	/// Returns a response over XMPP. Large content is sent separately from the response, at the rate the recipient receives it. Only a small part
+	/// of it is stored meanwhile.
+	/// </summary>
 	internal class HttpxResponse : TransferEncoding
 	{
+		private const int Socks5BlockSize = 49152;
+		private const int MaxBytesWaiting = 2 * Socks5BlockSize;	// Content sent in messages, or posted to the recipient, is not included.
+		private const int BytesPerPing = 65536;						// If content is sent in messages.
+		private const int MaxPings = 4;
+		private const int MaxWaitEndedMs = 600000;
+
 		private readonly static Dictionary<string, HttpxResponse> activeStreams = new Dictionary<string, HttpxResponse>();
 
+		private readonly TaskCompletionSource<bool> ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		private StringBuilder response = new StringBuilder();
 		private readonly XmppClient client;
 		private readonly IEndToEndEncryption e2e;
@@ -33,12 +46,15 @@ namespace Waher.Networking.XMPP.HTTPX
 		private int nr = 0;
 		private string streamId = null;
 		private byte[] chunk = null;
-		private InBandBytestreams.OutgoingStream ibbOutput = null;
-		private P2P.SOCKS5.OutgoingStream socks5Output = null;
-		private P2P.SOCKS5.Socks5Client socks5Client = null;
-		private TemporaryStream tempFile;
+		private SemaphoreSlim pings = null;					// If content is sent in messages.
+		private int nrBytesSincePing = 0;
+		private OutgoingByteStream stream = null;			// If content is sent in a stream.
+		private PostBackContent postBack = null;			// If content is posted to the recipient.
+		private HttpRequest request = null;
+		private DateTime lastPing = DateTime.UtcNow;
 		private int pos;
 		private volatile bool cancelled = false;
+		private bool contentSent = false;
 		private byte[] tail = null;
 
 		public HttpxResponse(XmppClient Client, IEndToEndEncryption E2e, string Id, string To, string From, int MaxChunkSize,
@@ -54,6 +70,18 @@ namespace Waher.Networking.XMPP.HTTPX
 			this.from = From;
 			this.maxChunkSize = MaxChunkSize;
 		}
+
+		/// <summary>
+		/// Is completed when the XMPP client can process the next stanza, even if the response is not complete. It can be null.
+		/// </summary>
+		public TaskCompletionSource<bool> NextStanza { get; set; }
+
+		/// <summary>
+		/// How long to wait for the recipient to receive the next block of content, in milliseconds, before the response is interrupted.
+		/// </summary>
+		public int RecipientTimeoutMs { get; set; } = 120000;
+
+		private string Key => this.from + " " + this.streamId;
 
 		private void AssertNotCancelled()
 		{
@@ -103,9 +131,11 @@ namespace Waher.Networking.XMPP.HTTPX
 			{
 				if (this.chunked.Value)
 				{
+					this.request = Response.Request;
+
 					if (!string.IsNullOrEmpty(this.postResource))
 					{
-						this.tempFile = new TemporaryStream();
+						this.postBack = new PostBackContent(XmppClient.GetBareJID(this.to), !(this.e2e is null));
 						this.response.Append("<data><sha256");
 						this.response.Append(" e2e='");
 						this.response.Append(CommonTypes.Encode(!(this.e2e is null)));
@@ -114,6 +144,11 @@ namespace Waher.Networking.XMPP.HTTPX
 					else
 					{
 						this.streamId = Guid.NewGuid().ToString().Replace("-", string.Empty);
+
+						lock (activeStreams)
+						{
+							activeStreams[this.Key] = this;		// The recipient can cancel the transfer, as soon as it has received the response.
+						}
 
 						if (!(this.socks5Proxy is null))
 						{
@@ -124,10 +159,11 @@ namespace Waher.Networking.XMPP.HTTPX
 							this.response.Append("'/></data>");
 							await this.ReturnResponse();
 
-							this.socks5Output = new P2P.SOCKS5.OutgoingStream(this.streamId, this.from, this.to, 49152, this.e2e);
-							this.socks5Output.OnAbort += this.OnAbort;
+							P2P.SOCKS5.OutgoingStream Output = new P2P.SOCKS5.OutgoingStream(this.streamId, this.from, this.to, Socks5BlockSize, this.e2e);
 
-							await this.socks5Proxy.InitiateSession(this.to, this.streamId, this.InitiationCallback, null);
+							this.SetStream(Output);
+
+							await this.socks5Proxy.InitiateSession(this.to, this.streamId, this.InitiationCallback, Output);
 						}
 						else if (!(this.ibbClient is null))
 						{
@@ -136,46 +172,59 @@ namespace Waher.Networking.XMPP.HTTPX
 							this.response.Append("'/></data>");
 							await this.ReturnResponse();
 
-							this.ibbOutput = await this.ibbClient.OpenStream(this.to, this.maxChunkSize, this.streamId, this.e2e);
-							this.ibbOutput.OnAbort += this.OnAbort;
+							this.SetStream(await this.ibbClient.OpenStream(this.to, this.maxChunkSize, this.streamId, this.e2e));
 						}
 						else
 						{
 							this.chunk = new byte[this.maxChunkSize];
+							this.pings = new SemaphoreSlim(MaxPings);
 
 							this.response.Append("<data><chunkedBase64 streamId='");
 							this.response.Append(this.streamId);
 							this.response.Append("'/></data>");
 							await this.ReturnResponse();
 						}
-
-						lock (activeStreams)
-						{
-							activeStreams[this.from + " " + this.streamId] = this;
-						}
 					}
+
+					this.NextStanza?.TrySetResult(true);
 				}
 				else
 					this.response.Append("<data><base64>");
 			}
 			else
+			{
 				await this.ReturnResponse();
+
+				this.contentSent = true;
+				this.End();
+			}
 		}
 
-		private async Task InitiationCallback(object Sender, P2P.SOCKS5.StreamEventArgs e)
+		private void SetStream(OutgoingByteStream Stream)
 		{
-			if (!e.Ok)
+			Stream.MaxBytesWaiting = MaxBytesWaiting;
+			Stream.RecipientTimeoutMs = this.RecipientTimeoutMs;
+			Stream.OnAbort += this.OnAbort;
+
+			lock (activeStreams)
 			{
-				await this.OnAbort(null, EventArgs.Empty);
-				return;
+				if (!this.cancelled)
+				{
+					this.stream = Stream;
+					return;
+				}
 			}
 
-			this.socks5Client = e.Stream;
+			Stream.Dispose();
+			this.AssertNotCancelled();
+		}
 
-			if (this.cancelled)
-				await e.Stream.DisposeAsync();		// Interrupted, before the stream was opened.
+		private Task InitiationCallback(object Sender, P2P.SOCKS5.StreamEventArgs e)
+		{
+			if (e.Ok)
+				return ((P2P.SOCKS5.OutgoingStream)e.State).Opened(e.Stream);
 			else
-				await this.socks5Output.Opened(e.Stream);
+				return this.OnAbort(Sender, EventArgs.Empty);
 		}
 
 		private Task OnAbort(object Sender, EventArgs e)
@@ -184,26 +233,100 @@ namespace Waher.Networking.XMPP.HTTPX
 			return Task.CompletedTask;
 		}
 
+		/// <summary>
+		/// Is called when all content has been written. The method does not wait for the recipient, as it can be called while the XMPP client
+		/// processes a stanza. The recipient could then not reply. Use <see cref="WaitEnded"/> to wait.
+		/// </summary>
 		public override async Task<bool> ContentSentAsync()
 		{
-			await this.ReturnResponse();
+			this.AssertNotCancelled();
+			this.contentSent = true;
 
-			if (this.chunked.HasValue && this.chunked.Value && !string.IsNullOrEmpty(this.streamId))
+			if (!(this.postBack is null))
 			{
-				lock (activeStreams)
-				{
-					activeStreams.Remove(this.from + " " + this.streamId);
-				}
+				PostBackContent Content = this.postBack;
+				this.postBack = null;
 
-				if (!(this.socks5Output is null))
-					await this.socks5Output.Close();
-				else if (!(this.ibbOutput is null))
-					await this.ibbOutput.Close();
+				Task _ = Task.Run(() => this.PostContent(Content));
+			}
+			else if (!(this.stream is null))
+			{
+				await this.stream.Close();
+
+				Task _ = this.WaitStreamClosed();
+			}
+			else
+			{
+				if (string.IsNullOrEmpty(this.streamId))
+					await this.ReturnResponse();
 				else
 					await this.SendChunk(true);
+
+				this.End();
 			}
 
 			return true;
+		}
+
+		private async Task WaitStreamClosed()
+		{
+			await this.stream.WaitClosed();		// Aborts the stream, if the recipient does not receive the rest.
+			this.End();
+		}
+
+		private async Task PostContent(PostBackContent Content)
+		{
+			try
+			{
+				Content.Stream.Position = 0;
+
+				this.response.Append(Convert.ToBase64String(Hashes.ComputeSHA256Hash(Content.Stream)));
+				this.response.Append("</sha256></data>");
+
+				await SendPost(this.to, Content, this.postResource, this.client, this.e2e);
+				await this.ReturnResponse();
+			}
+			catch (Exception ex)
+			{
+				this.client.Exception(ex);
+			}
+			finally
+			{
+				Content.Dispose();
+				this.End();
+			}
+		}
+
+		/// <summary>
+		/// Is called when nothing more will be sent.
+		/// </summary>
+		private void End()
+		{
+			if (!string.IsNullOrEmpty(this.streamId))
+			{
+				lock (activeStreams)
+				{
+					activeStreams.Remove(this.Key);
+				}
+			}
+
+			this.ended.TrySetResult(true);
+		}
+
+		/// <summary>
+		/// Waits until everything has been sent, or until the response has been interrupted. Resources can return before their responses are
+		/// complete. If such a response never ends, the method only waits for ten minutes.
+		/// </summary>
+		public async Task WaitEnded()
+		{
+			if (!this.ended.Task.IsCompleted)
+			{
+				using (CancellationTokenSource Cancel = new CancellationTokenSource())
+				{
+					await Task.WhenAny(this.ended.Task, Task.Delay(MaxWaitEndedMs, Cancel.Token));
+					Cancel.Cancel();
+				}
+			}
 		}
 
 		private async Task ReturnResponse()
@@ -215,32 +338,12 @@ namespace Waher.Networking.XMPP.HTTPX
 				StringBuilder Resp = this.response;
 				this.response = null;
 
-				if (this.chunked.HasValue)
+				if (this.chunked.HasValue && !this.chunked.Value)
 				{
-					if (this.chunked.Value)
-					{
-						if (string.IsNullOrEmpty(this.streamId) && !string.IsNullOrEmpty(this.postResource))
-						{
-							this.tempFile.Position = 0;
+					if (!(this.tail is null))
+						Resp.Append(Convert.ToBase64String(this.tail));
 
-							byte[] Digest = Hashes.ComputeSHA256Hash(this.tempFile);
-							TemporaryStream Data = this.tempFile;
-
-							Resp.Append(Convert.ToBase64String(Digest));
-							Resp.Append("</sha256></data>");
-
-							await SendPost(this.to, Data, this.postResource, this.client, this.e2e);
-
-							this.tempFile = null;
-						}
-					}
-					else
-					{
-						if (!(this.tail is null))
-							Resp.Append(Convert.ToBase64String(this.tail));
-
-						Resp.Append("</base64></data>");
-					}
+					Resp.Append("</base64></data>");
 				}
 
 				Resp.Append("</resp>");
@@ -252,7 +355,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 		}
 
-		private static async Task SendPost(string To, TemporaryStream File, string Resource, XmppClient Client,
+		private static async Task SendPost(string To, PostBackContent Content, string Resource, XmppClient Client,
 			IEndToEndEncryption E2e)
 		{
 			TemporaryStream Encrypted = null;
@@ -264,9 +367,9 @@ namespace Waher.Networking.XMPP.HTTPX
 					Timeout = TimeSpan.FromMilliseconds(InternetContent.DefaultTimeout)
 				})
 				{
-					long DataLen = File.Length;
+					long DataLen = Content.Stream.Length;
 
-					File.Position = 0;
+					Content.Stream.Position = 0;
 
 					using (HttpRequestMessage Request = new HttpRequestMessage()
 					{
@@ -280,7 +383,7 @@ namespace Waher.Networking.XMPP.HTTPX
 						{
 							Encrypted = new TemporaryStream();
 
-							IE2eEndpoint EndpointReference = await E2e.Encrypt(Resource, "POST", Client.FullJID, To, File, Encrypted);
+							IE2eEndpoint EndpointReference = await E2e.Encrypt(Resource, "POST", Client.FullJID, To, Content.Stream, Encrypted);
 							if (EndpointReference is null)
 							{
 								Client.Error("Unable to encrypt response back to recipient.");
@@ -310,14 +413,13 @@ namespace Waher.Networking.XMPP.HTTPX
 
 							Request.Headers.Add("Referer", Referer = sb.ToString());
 
-							File.Dispose();
-							File = Encrypted;
+							Content.SetEncrypted(Encrypted);
 							Encrypted = null;
 
-							File.Position = 0;
+							Content.Stream.Position = 0;
 						}
 
-						Request.Content = new StreamContent(File);
+						Request.Content = new StreamContent(Content.Stream);
 						Request.Content.Headers.ContentType = new MediaTypeHeaderValue(BinaryCodec.DefaultContentType);
 						Request.Content.Headers.Add("Origin", To);
 						Request.Headers.Add("From", Client.FullJID);
@@ -350,7 +452,7 @@ namespace Waher.Networking.XMPP.HTTPX
 								else
 									Msg.Append(", Bytes: ");
 
-								Msg.Append(File.Length.ToString());
+								Msg.Append(Content.Stream.Length.ToString());
 							}
 
 							Client.Error(Msg.ToString());
@@ -364,7 +466,6 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 			finally
 			{
-				File.Dispose();
 				Encrypted?.Dispose();
 			}
 		}
@@ -380,12 +481,23 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			if (this.chunked.HasValue && this.chunked.Value)
 			{
-				if (!(this.tempFile is null))
-					await this.tempFile.WriteAsync(Buffer, Offset, NrBytes); 
-				else if (!(this.socks5Output is null))
-					await this.socks5Output.Write(Buffer, Offset, NrBytes);
-				else if (!(this.ibbOutput is null))
-					await this.ibbOutput.Write(Buffer, Offset, NrBytes);
+				if (!(this.postBack is null) || !(this.stream is null))
+				{
+					while (NrBytes > 0)
+					{
+						int NrBytesNow = Math.Min(NrBytes, Socks5BlockSize);
+
+						if (!(this.postBack is null))
+							await this.postBack.Write(Buffer, Offset, NrBytesNow);
+						else
+							await this.stream.Write(Buffer, Offset, NrBytesNow);
+
+						Offset += NrBytesNow;
+						NrBytes -= NrBytesNow;
+
+						this.PingRequest();
+					}
+				}
 				else
 				{
 					int NrLeft = this.maxChunkSize - this.pos;
@@ -450,15 +562,32 @@ namespace Waher.Networking.XMPP.HTTPX
 			return true;
 		}
 
+		/// <summary>
+		/// The recipient can take a long time to receive content. The request must not time out meanwhile.
+		/// </summary>
+		private void PingRequest()
+		{
+			DateTime TP = DateTime.UtcNow;
+
+			if (TP.Subtract(this.lastPing).TotalSeconds >= 1)
+			{
+				this.lastPing = TP;
+				this.request?.Ping();
+			}
+		}
+
 		private async Task SendChunk(bool Last)
 		{
 			if (this.client.State != XmppState.Connected)
 				this.Cancel();
 
 			this.AssertNotCancelled();
+			this.PingRequest();
+
+			if (this.nrBytesSincePing >= BytesPerPing && !Last)
+				await this.PingRecipient();
 
 			StringBuilder Xml = new StringBuilder();
-			string Key = this.from + " " + this.streamId;
 
 			Xml.Append("<chunk xmlns='");
 			Xml.Append(HttpxClient.Namespace);
@@ -469,14 +598,6 @@ namespace Waher.Networking.XMPP.HTTPX
 
 			if (Last)
 				Xml.Append("' last='true");
-			else
-			{
-				lock (activeStreams)
-				{
-					if (!activeStreams.ContainsKey(Key))    // Has already been removed, if Last=true
-						throw new IOException("Chunked stream not open.");
-				}
-			}
 
 			Xml.Append("'>");
 
@@ -501,7 +622,44 @@ namespace Waher.Networking.XMPP.HTTPX
 			await Task.WhenAny(ChunkSent.Task, Task.Delay(1000));    // Limit read speed to rate at which messages can be sent to the network.
 
 			this.nr++;
+			this.nrBytesSincePing += this.pos;
 			this.pos = 0;
+		}
+
+		/// <summary>
+		/// The recipient does not acknowledge messages. If it receives them slower than they are sent, they wait in the memory of the XMPP server.
+		/// Pings are therefore sent between them. When a ping is answered, the recipient has received all messages sent before it. If too many
+		/// pings are unanswered, the method waits.
+		/// </summary>
+		private async Task PingRecipient()
+		{
+			Task<bool> Answered = this.pings.WaitAsync(this.RecipientTimeoutMs);
+
+			await Task.WhenAny(Answered, this.ended.Task);
+
+			if (Answered.IsCompleted && !Answered.Result)
+				this.Cancel();		// The recipient does not receive anything.
+
+			this.AssertNotCancelled();
+			this.nrBytesSincePing = 0;
+
+			await this.client.SendIqGet(this.to, "<ping xmlns='" + XmppClient.NamespacePing + "'/>", this.PingAnswered, null, MaxWaitEndedMs, 0);
+		}
+
+		private Task PingAnswered(object Sender, IqResultEventArgs e)
+		{
+			if (e.StanzaError is StanzaErrors.ItemNotFoundException ||
+				e.StanzaError is StanzaErrors.RecipientUnavailableException ||
+				e.StanzaError is StanzaErrors.GoneException ||
+				e.StanzaError is StanzaErrors.RemoteServerNotFoundException ||
+				e.StanzaError is StanzaErrors.RemoteServerTimeoutException)
+			{
+				this.Cancel();		// The recipient has left. If it does not support pings, it returns other errors.
+			}
+
+			this.pings.Release();
+
+			return Task.CompletedTask;
 		}
 
 		private Task MessageSent(object Sender, DeliveryEventArgs e)
@@ -513,8 +671,6 @@ namespace Waher.Networking.XMPP.HTTPX
 
 		public override async Task<bool> FlushAsync(bool EndOfData)
 		{
-			await this.ReturnResponse();
-
 			if (this.pos > 0)
 				await this.SendChunk(false);
 
@@ -529,23 +685,14 @@ namespace Waher.Networking.XMPP.HTTPX
 		{
 			bool ResponseReturned = this.response is null;
 
+			// If a SOCKS5 connection is closed without the end marker, the client knows that the content is incomplete. If content is sent in
+			// messages, or in-band, nothing tells the client. It has to wait, until its request times out.
+
 			this.Cancel();
 			this.response = null;
 
-			this.tempFile?.Dispose();
-			this.tempFile = null;
-
-			this.ibbOutput?.Dispose();
-			this.socks5Output?.Dispose();
-
 			try
 			{
-				// Without the end marker, the client knows that the content is incomplete. If content is sent in messages, or in-band, nothing
-				// tells the client. It has to wait, until its request times out.
-
-				if (!(this.socks5Client is null))
-					await this.socks5Client.DisposeAsync();
-
 				if (!ResponseReturned)
 				{
 					Exception ex = new StanzaErrors.InternalServerErrorException("Response interrupted.", null);
@@ -564,41 +711,61 @@ namespace Waher.Networking.XMPP.HTTPX
 			return true;
 		}
 
-		public void Cancel()
+		/// <summary>
+		/// Stops sending content, and releases what is stored. If the resource writes more content, it gets an <see cref="IOException"/>.
+		/// </summary>
+		private void Cancel()
 		{
-			this.cancelled = true;
-
-			if (this.chunked.HasValue && this.chunked.Value && !string.IsNullOrEmpty(this.streamId))
+			lock (activeStreams)
 			{
-				lock (activeStreams)
-				{
-					activeStreams.Remove(this.from + " " + this.streamId);
-				}
+				this.cancelled = true;
 			}
+
+			this.stream?.Dispose();
+			this.postBack?.Dispose();
+
+			this.End();
 		}
 
 		public static void CancelChunkedTransfer(string To, string From, string StreamId)
 		{
-			string Key = From + " " + StreamId;
+			HttpxResponse Response;
 
 			lock (activeStreams)
 			{
-				if (activeStreams.TryGetValue(Key, out HttpxResponse Response))
+				if (!activeStreams.TryGetValue(From + " " + StreamId, out Response) || Response.to != To)
+					return;
+			}
+
+			Response.Cancel();
+		}
+
+		/// <summary>
+		/// Cancels all transfers of an XMPP client.
+		/// </summary>
+		/// <param name="Client">XMPP client sending the content.</param>
+		public static void CancelTransfers(XmppClient Client)
+		{
+			LinkedList<HttpxResponse> Responses = new LinkedList<HttpxResponse>();
+
+			lock (activeStreams)
+			{
+				foreach (HttpxResponse Response in activeStreams.Values)
 				{
-					if (Response.to == To)
-					{
-						activeStreams.Remove(Key);
-						Response.cancelled = true;
-					}
+					if (Response.client == Client)
+						Responses.AddLast(Response);
 				}
 			}
+
+			foreach (HttpxResponse Response in Responses)
+				Response.Cancel();
 		}
 
 		/// <inheritdoc/>
 		public override void Dispose()
 		{
-			this.tempFile?.Dispose();
-			this.tempFile = null;
+			if (!this.contentSent)
+				this.Cancel();
 
 			base.Dispose();
 		}

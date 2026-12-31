@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content.Xml;
@@ -23,9 +25,12 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		/// </summary>
 		public const string Namespace = "http://jabber.org/protocol/ibb";
 
+		private const int MaxRefusedMs = 3000;
+
 		private Cache<string, IncomingStream> cache = null;
 		private Dictionary<string, OutgoingStream> output = new Dictionary<string, OutgoingStream>();
 		private readonly object synchObject = new object();
+		private TaskCompletionSource<bool> streamExpected = NewSignal();
 		private readonly int maxBlockSize;
 
 		/// <summary>
@@ -59,21 +64,22 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				this.cache = null;
 			}
 
-			if (!(this.output is null))
-			{
-				OutgoingStream[] ToDispose;
+			OutgoingStream[] ToDispose = null;
 
-				lock (this.synchObject)
+			lock (this.synchObject)
+			{
+				if (!(this.output is null))
 				{
 					ToDispose = new OutgoingStream[this.output.Count];
 					this.output.Values.CopyTo(ToDispose, 0);
-					this.output.Clear();
+					this.output = null;
 				}
+			}
 
+			if (!(ToDispose is null))
+			{
 				foreach (OutgoingStream Output in ToDispose)
 					Output.Dispose();
-
-				this.output = null;
 			}
 
 			base.Dispose();
@@ -101,13 +107,18 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		/// </summary>
 		/// <param name="To">Recipient of stream.</param>
 		/// <param name="BlockSize">Block size.</param>
-		/// <param name="StreamId">Desired stream ID. If null or empty, one will be created.</param>
+		/// <param name="StreamId">Desired stream ID. If null or empty, one will be created. If provided, the stream is assumed to have been
+		/// announced to the recipient, for instance in the response to a request.</param>
 		/// <param name="E2E">End-to-end encryption interface, if such is to be used.</param>
 		/// <returns>Outgoing stream.</returns>
 		public async Task<OutgoingStream> OpenStream(string To, int BlockSize, string StreamId, IEndToEndEncryption E2E)
 		{
+			Stopwatch Announced = null;
+
 			if (string.IsNullOrEmpty(StreamId))
 				StreamId = Hashes.BinaryToString(XmppClient.GetRandomBytes(16));
+			else
+				Announced = Stopwatch.StartNew();
 
 			OutgoingStream Result = new OutgoingStream(this.client, To, StreamId, BlockSize, E2E);
 
@@ -119,6 +130,14 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 				}
 			};
 
+			lock (this.synchObject)
+			{
+				if (this.output is null)
+					throw new ObjectDisposedException(nameof(IbbClient));
+
+				this.output[StreamId] = Result;
+			}
+
 			StringBuilder Xml = new StringBuilder();
 
 			Xml.Append("<open xmlns='");
@@ -129,27 +148,57 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			Xml.Append(XML.Encode(StreamId));
 			Xml.Append("' stanza='iq'/>");
 
-			await this.client.SendIqSet(To, Xml.ToString(), async (Sender, e) =>
+			try
+			{
+				await this.RequestOpen(Result, Xml.ToString(), Announced, 10);
+			}
+			catch (Exception)
+			{
+				Result.Dispose();
+				throw;
+			}
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Asks the recipient to open a stream. If it has been announced, the question can arrive before the recipient has processed the
+		/// announcement. Older recipients then refuse the stream at once. They are asked again, for a while.
+		/// </summary>
+		/// <param name="Stream">Stream</param>
+		/// <param name="Xml">Request</param>
+		/// <param name="Announced">Time since the stream was announced, or null, if it has not been announced.</param>
+		/// <param name="DelayMs">Time to wait, before asking again.</param>
+		private Task RequestOpen(OutgoingStream Stream, string Xml, Stopwatch Announced, int DelayMs)
+		{
+			return this.client.SendIqSet(Stream.To, Xml, async (Sender, e) =>
 			{
 				if (e.Ok)
 				{
-					lock (this.synchObject)
-					{
-						if (!(this.output is null))
-							this.output[StreamId] = Result;
-					}
-
-					await Result.Opened(e);
+					await Stream.Opened(e);
+					return;
 				}
-				else
+
+				if (e.StanzaError is NotAcceptableException && !(Announced is null) && Announced.ElapsedMilliseconds < MaxRefusedMs)
 				{
-					await Result.Abort();
-					Result.Dispose();
+					await Task.Delay(DelayMs);
+
+					if (!Stream.Aborted)
+					{
+						try
+						{
+							await this.RequestOpen(Stream, Xml, Announced, 2 * DelayMs);
+							return;
+						}
+						catch (Exception ex)
+						{
+							Log.Exception(ex);
+						}
+					}
 				}
 
+				await Stream.Abort();
 			}, null);
-
-			return Result;
 		}
 
 		private async Task OpenHandler(object Sender, IqEventArgs e)
@@ -183,6 +232,20 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		}
 
 		/// <summary>
+		/// Can be called when a stream has been announced, for instance in the response to a request. The request to open the stream can be
+		/// processed before that. It is then checked again at once, and not after a delay.
+		/// </summary>
+		public void StreamExpected()
+		{
+			Interlocked.Exchange(ref this.streamExpected, NewSignal()).TrySetResult(true);
+		}
+
+		private static TaskCompletionSource<bool> NewSignal()
+		{
+			return new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		}
+
+		/// <summary>
 		/// Streams can be announced in responses to requests. Such responses are processed in parallel with incoming requests. A request to
 		/// open a stream can therefore be processed before the response that announces it. If a stream is not expected, the question is
 		/// repeated for a while, before the stream is refused.
@@ -191,8 +254,17 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		{
 			try
 			{
+				Task Expected = this.streamExpected.Task;
 				int Delay = 10;
 				int TotalDelay = 0;
+
+				await this.OnOpen.Raise(this, e2, false);
+
+				if (e2.DataCallback is null || e2.CloseCallback is null)
+				{
+					await Task.WhenAny(Expected, Task.Delay(Delay));		// The response is normally processed at this moment.
+					await this.OnOpen.Raise(this, e2, false);
+				}
 
 				while (e2.DataCallback is null || e2.CloseCallback is null)
 				{
@@ -234,47 +306,45 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		{
 			string StreamId = XML.Attribute(e.Query, "sid");
 			string Key = e.From + " " + StreamId;
-			IncomingStream Input;
-			OutgoingStream Output;
-			bool BlocksMissing = false;
-
-			lock (this.synchObject)
-			{
-				if (this.cache is null)
-					Input = null;
-				else if (this.cache.TryGetValue(Key, out Input))
-				{
-					BlocksMissing = Input.BlocksMissing;	// Not known after the stream has been removed.
-					this.cache.Remove(Key);
-				}
-				else
-					Input = null;
-			}
+			IncomingStream Input = this.RemoveInput(Key);
 
 			if (Input is null)
 			{
+				OutgoingStream Output = null;
+
 				lock (this.synchObject)
 				{
-					if (!this.output.TryGetValue(StreamId, out Output))
+					if (!(this.output?.TryGetValue(StreamId, out Output) ?? false))
 						throw new ItemNotFoundException("Stream not recognized.", e.Query);
-
-					this.output.Remove(StreamId);
 				}
 
 				await Output.Abort();
-				Output.Dispose();
+				await e.IqResult(string.Empty);
 			}
 			else
 			{
-				if (BlocksMissing)
-					await Input.Closed(CloseReason.Aborted);
-				else
+				await Input.Enqueue(async () =>
+				{
 					await Input.Closed(CloseReason.Done);
-
-				Input.Dispose();
+					await e.IqResult(string.Empty);
+				});
 			}
+		}
 
-			await e.IqResult(string.Empty);
+		/// <summary>
+		/// Removes an incoming stream. The caller must close it.
+		/// </summary>
+		/// <param name="Key">Key of stream.</param>
+		/// <returns>Stream, or null if not found.</returns>
+		private IncomingStream RemoveInput(string Key)
+		{
+			lock (this.synchObject)
+			{
+				if (!(this.cache is null) && this.cache.TryGetValue(Key, out IncomingStream Input) && this.cache.Remove(Key))
+					return Input;
+				else
+					return null;
+			}
 		}
 
 		private void AssertCacheCreated()
@@ -317,8 +387,6 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 					break;
 			}
 
-			e.Value.Dispose();
-
 			return Task.CompletedTask;
 		}
 
@@ -328,54 +396,44 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 		/// </summary>
 		public event EventHandlerAsync<ValidateStreamEventArgs> OnOpen = null;
 
-		private async Task DataHandler(object Sender, IqEventArgs e)
+		private Task DataHandler(object Sender, IqEventArgs e)
 		{
-			if (await this.HandleIncomingData(e.Query, e.From))
-				await e.IqResult(string.Empty);
-			else
+			if (!this.TryGetInput(e.Query, e.From, out IncomingStream Input))
 				throw new ItemNotFoundException("Stream not recognized.", e.Query);
+
+			return Input.Enqueue(async () =>
+			{
+				if (await this.HandleIncomingData(Input, e.Query, e.From))
+					await e.IqResult(string.Empty);
+				else
+					await e.IqError(new ItemNotFoundException("Stream not recognized.", e.Query));
+			});
 		}
 
 		private Task DataHandler(object Sender, MessageEventArgs e)
 		{
-			return this.HandleIncomingData(e.Content, e.From);
+			if (!this.TryGetInput(e.Content, e.From, out IncomingStream Input))
+				return Task.CompletedTask;
+
+			return Input.Enqueue(() => this.HandleIncomingData(Input, e.Content, e.From));
 		}
 
-		private async Task<bool> HandleIncomingData(XmlElement Data, string From)
+		private bool TryGetInput(XmlElement Data, string From, out IncomingStream Input)
 		{
-			if (Data is null)
-				return false;
-
-			int Seq = XML.Attribute(Data, "seq", 0);
-			string StreamId = XML.Attribute(Data, "sid");
-			string Key = From + " " + StreamId;
-			IncomingStream Input;
-
 			lock (this.synchObject)
 			{
-				if (this.cache is null)
-					return false;
-
-				if (!this.cache.TryGetValue(Key, out Input))
-					return false;
+				if (!(Data is null) && !(this.cache is null))
+					return this.cache.TryGetValue(From + " " + XML.Attribute(Data, "sid"), out Input);
 			}
 
-			if (Seq < 0x10000)
-			{
-				if (Seq < 0x8000)
-					Seq += Input.BaseSeq;
-				else if (Seq >= 0xf000)
-				{
-					if (!Input.UpperEnd)
-					{
-						Input.BaseSeq += 0x10000;
-						Input.UpperEnd = true;
-					}
-				}
-				else if (Seq < 0xa000)
-					Input.UpperEnd = false;
-			}
+			Input = null;
+			return false;
+		}
 
+		private async Task<bool> HandleIncomingData(IncomingStream Input, XmlElement Data, string From)
+		{
+			int Seq = XML.Attribute(Data, "seq", 0);
+			string StreamId = XML.Attribute(Data, "sid");
 			byte[] Bin;
 
 			try
@@ -386,7 +444,17 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 			}
 			catch (Exception)
 			{
-				this.cache.Remove(Key);
+				Bin = null;
+			}
+
+			if (Bin is null || !await Input.DataReceived(true, Bin, Seq))
+			{
+				// The data is invalid, or blocks are missing. What follows cannot be used.
+
+				if (this.RemoveInput(From + " " + StreamId) is null)
+					return false;		// Has already been closed.
+
+				await Input.Closed(CloseReason.Aborted);
 
 				StringBuilder Xml = new StringBuilder();
 
@@ -400,8 +468,6 @@ namespace Waher.Networking.XMPP.InBandBytestreams
 
 				return false;
 			}
-
-			await Input.DataReceived(true, Bin, Seq);
 
 			return true;
 		}

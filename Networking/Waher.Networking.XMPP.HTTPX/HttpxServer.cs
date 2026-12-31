@@ -29,6 +29,9 @@ namespace Waher.Networking.XMPP.HTTPX
 		private P2P.SOCKS5.Socks5Proxy socks5Proxy = null;
 		private readonly int maxChunkSize;
 		private readonly HashSet<XmppClient> additionalClients = new HashSet<XmppClient>();
+		private readonly HashSet<string> requests = new HashSet<string>();
+		private readonly RequestLimiter limiter = new RequestLimiter();
+		private int recipientTimeoutMs = 120000;
 		private bool requiresE2e = false;
 
 		/// <summary>
@@ -101,6 +104,8 @@ namespace Waher.Networking.XMPP.HTTPX
 			Client.UnregisterIqSetHandler("req", HttpxClient.Namespace, this.ReqReceived, true);
 			Client.UnregisterIqGetHandler("req", HttpxClient.Namespace, this.ReqReceived, false);
 			Client.UnregisterMessageHandler("cancel", HttpxClient.Namespace, this.CancelReceived, false);
+
+			HttpxResponse.CancelTransfers(Client);
 		}
 
 		/// <summary>
@@ -121,6 +126,17 @@ namespace Waher.Networking.XMPP.HTTPX
 		{
 			get => this.requiresE2e;
 			set => this.requiresE2e = value;
+		}
+
+		/// <summary>
+		/// Large content is sent in streams, at the rate the recipient receives it. Only a small part of it is stored meanwhile. If the
+		/// recipient does not receive any more content during this time, in milliseconds, the transfer is interrupted. The default value is
+		/// two minutes.
+		/// </summary>
+		public int RecipientTimeoutMs
+		{
+			get => this.recipientTimeoutMs;
+			set => this.recipientTimeoutMs = value;
 		}
 
 		/// <summary>
@@ -261,7 +277,21 @@ namespace Waher.Networking.XMPP.HTTPX
 									PendingRecord = await HttpxChunks.Add(e.From + " " + StreamId, Record);
 
 									if (!(PendingRecord is null))
-										await PendingRecord.Replay(Record);     // Chunks received before the request.
+									{
+										// Chunks received before the request. Receiving the last chunk executes the request.
+
+										Task _ = Task.Run(async () =>
+										{
+											try
+											{
+												await PendingRecord.Replay(Record);
+											}
+											catch (Exception ex)
+											{
+												Client.Exception(ex);
+											}
+										});
+									}
 
 									return;
 
@@ -289,12 +319,88 @@ namespace Waher.Networking.XMPP.HTTPX
 			Header ??= new HttpRequestHeader(Method, Resource, Version, HttpxGetter.HttpxUriScheme,
 				this.server.VanityResources, HeaderFields.ToArray());
 
-			await this.Process(Client, e.Id, e.From, e.To, new HttpRequest(this.server, Header, DataStream, e.From, e.To, e.UsesE2eEncryption),
+			await this.ReceiveRequest(Client, e.Id, e.From, e.To, new HttpRequest(this.server, Header, DataStream, e.From, e.To, e.UsesE2eEncryption),
 				e.E2eEncryption, e.E2eReference, MaxChunkSize, PostResource, Ibb, Socks5);
 		}
 
-		internal async Task Process(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
+		/// <summary>
+		/// Processes a request received in one stanza. The XMPP client does not process the next stanza until the method returns. Short
+		/// responses are sent first, so that requests are processed in order. The method does not wait for large content to be sent. It takes
+		/// time, and the recipient may have to reply on the same connection, before more can be sent.
+		/// </summary>
+		private async Task ReceiveRequest(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
 			string EndpointReference, int MaxChunkSize, string PostResource, bool Ibb, bool Socks5)
+		{
+			TaskCompletionSource<bool> NextStanza = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+			string Key = From + " " + Id;
+
+			lock (this.requests)
+			{
+				if (!this.requests.Add(Key))
+				{
+					Request.Dispose();		// The sender repeats a request that is being processed. It will get the response.
+					return;
+				}
+			}
+
+			Task Processing = Task.Run(async () =>
+			{
+				try
+				{
+					await this.Process(Client, Id, From, To, Request, E2e, EndpointReference, MaxChunkSize, PostResource, Ibb, Socks5, NextStanza);
+				}
+				catch (Exception ex) when (NextStanza.Task.IsCompleted)
+				{
+					Client.Exception(ex);
+				}
+				finally
+				{
+					lock (this.requests)
+					{
+						this.requests.Remove(Key);
+					}
+				}
+			});
+
+			await await Task.WhenAny(Processing, NextStanza.Task);
+		}
+
+		/// <summary>
+		/// Processes a request, and waits until its response has been sent. If the XMPP client can process the next stanza before that,
+		/// NextStanza is completed, if provided.
+		/// </summary>
+		internal async Task Process(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
+			string EndpointReference, int MaxChunkSize, string PostResource, bool Ibb, bool Socks5, TaskCompletionSource<bool> NextStanza)
+		{
+			string Sender = XmppClient.GetBareJID(From);
+
+			if (!this.limiter.TryEnter(Sender, Request.ContentSize, out Task Turn))
+			{
+				this.server.RequestReceived(Request, From, null, null);
+				await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, TooManyRequestsException.Code,
+					TooManyRequestsException.StatusMessage, false, MaxChunkSize, new KeyValuePair<string, string>("Retry-After", "60"));
+				Request.Dispose();
+				return;
+			}
+
+			try
+			{
+				if (!(Turn is null))
+				{
+					NextStanza?.TrySetResult(true);
+					await Turn;
+				}
+
+				await this.ProcessRequest(Client, Id, From, To, Request, E2e, EndpointReference, MaxChunkSize, PostResource, Ibb, Socks5, NextStanza);
+			}
+			finally
+			{
+				this.limiter.Leave(Sender);
+			}
+		}
+
+		private async Task ProcessRequest(XmppClient Client, string Id, string From, string To, HttpRequest Request, IEndToEndEncryption E2e,
+			string EndpointReference, int MaxChunkSize, string PostResource, bool Ibb, bool Socks5, TaskCompletionSource<bool> NextStanza)
 		{
 			HttpAuthenticationScheme[] AuthenticationSchemes;
 			bool Result;
@@ -356,7 +462,8 @@ namespace Waher.Networking.XMPP.HTTPX
 						}
 					}
 
-					await this.ExecuteRequest(Client, E2e, EndpointReference, Id, From, To, MaxChunkSize, PostResource, Ibb, Socks5, Request, Resource);
+					await this.ExecuteRequest(Client, E2e, EndpointReference, Id, From, To, MaxChunkSize, PostResource, Ibb, Socks5, Request, Resource,
+						NextStanza);
 					return;
 				}
 				else
@@ -369,7 +476,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			catch (Exception ex)
 			{
 				Result = (Request.Header.Expect is null || !Request.Header.Expect.Continue100 || Request.HasData);
-				await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, !Result, MaxChunkSize, PostResource);
+				await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, !Result, MaxChunkSize, PostResource, NextStanza);
 			}
 
 			Request.Dispose();
@@ -382,39 +489,58 @@ namespace Waher.Networking.XMPP.HTTPX
 			string EndpointReference, int MaxChunkSize, string PostResource, HttpException Reason)
 		{
 			this.server.RequestReceived(Request, From, null, null);
-			await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, Reason, true, MaxChunkSize, PostResource);
+			await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, Reason, true, MaxChunkSize, PostResource, null);
 			Request.Dispose();
 		}
 
 		private async Task ExecuteRequest(XmppClient Client, IEndToEndEncryption E2e, string EndpointReference, string Id, string From, string To,
-			int MaxChunkSize, string PostResource, bool Ibb, bool Socks5, HttpRequest Request, HttpResource Resource)
+			int MaxChunkSize, string PostResource, bool Ibb, bool Socks5, HttpRequest Request, HttpResource Resource,
+			TaskCompletionSource<bool> NextStanza)
 		{
 			HttpResponse Response = null;
+			HttpxResponse Output;
 
 			try
 			{
 				P2P.SOCKS5.Socks5Proxy Socks5Proxy = Socks5 ? this.socks5Proxy : null;
-				InBandBytestreams.IbbClient IbbClient = Ibb && Socks5Proxy is null ? this.ibbClient : null;
 
 				if (!(Socks5Proxy is null) && !Socks5Proxy.HasProxy)
-					Socks5Proxy = null;     // No proxy has been found. Contents is sent in messages instead, which all clients support.
+					Socks5Proxy = null;     // No proxy has been found.
 
-				Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, From, To, MaxChunkSize, PostResource,
-					IbbClient, Socks5Proxy), this.server, Request);
+				// If there is no stream both support, contents is sent in messages instead, which all clients support. This is also done if the
+				// request was received on an additional client. In-band streams are opened by the main client, and might not reach the recipient.
+
+				InBandBytestreams.IbbClient IbbClient = Ibb && Socks5Proxy is null && this.ibbClient?.Client == Client ? this.ibbClient : null;
+
+				Output = new HttpxResponse(Client, E2e, Id, From, To, MaxChunkSize, PostResource, IbbClient, Socks5Proxy)
+				{
+					RecipientTimeoutMs = this.recipientTimeoutMs,
+					NextStanza = NextStanza
+				};
+
+				Response = new HttpResponse(Output, this.server, Request);
 
 				await this.server.ExecuteRequest(Resource, Request, Response, XmppClient.GetBareJID(From));
 			}
 			catch (Exception ex)
 			{
 				if (Response is null || !Response.HeaderSent)
-					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, true, MaxChunkSize, PostResource);
+				{
+					await this.SendQuickResponse(Client, Request, E2e, EndpointReference, Id, From, To, ex, true, MaxChunkSize, PostResource,
+						NextStanza);
+				}
 				else
 					await Response.DisposeAsync();		// Interrupts the response, if it is not complete.
+
+				return;
 			}
 			finally
 			{
 				Request.Dispose();
 			}
+
+			NextStanza?.TrySetResult(true);		// Resources can return before their responses are complete.
+			await Output.WaitEnded();
 		}
 
 		private Task SendQuickResponse(XmppClient Client, HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
@@ -439,9 +565,15 @@ namespace Waher.Networking.XMPP.HTTPX
 		}
 
 		private Task SendQuickResponse(XmppClient Client, HttpRequest Request, IEndToEndEncryption E2e, string EndpointReference, string Id, string To,
-			string From, Exception Exception, bool CloseAfterTransmission, int MaxChunkSize, string PostResource)
+			string From, Exception Exception, bool CloseAfterTransmission, int MaxChunkSize, string PostResource,
+			TaskCompletionSource<bool> NextStanza)
 		{
-			HttpResponse Response = new HttpResponse(new HttpxResponse(Client, E2e, Id, To, From, MaxChunkSize, PostResource, null, null), this.server, Request);
+			HttpxResponse Output = new HttpxResponse(Client, E2e, Id, To, From, MaxChunkSize, PostResource, null, null)
+			{
+				RecipientTimeoutMs = this.recipientTimeoutMs,
+				NextStanza = NextStanza		// Error pages can be large.
+			};
+			HttpResponse Response = new HttpResponse(Output, this.server, Request);
 
 			if (CloseAfterTransmission)
 				Response.SetHeader("Connection", "close");

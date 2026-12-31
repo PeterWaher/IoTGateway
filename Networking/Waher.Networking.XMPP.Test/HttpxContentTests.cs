@@ -48,7 +48,7 @@ namespace Waher.Networking.XMPP.Test
 
 			this.proxy = new TestProxy();
 			this.asker = Connect(Transport1, Transport2, Asker, (_) => false);
-			this.sender = Connect(Transport2, Transport1, Sender, (Xml) => this.Activate(Transport2, Xml));
+			this.sender = Connect(Transport2, Transport1, Sender, (Xml) => Activate(this.proxy, Transport2, Xml));
 
 			this.webServer = new HttpServer([], [], null);
 			this.webServer.Register("/data", Data, true, true, false);
@@ -126,19 +126,35 @@ namespace Waher.Networking.XMPP.Test
 		}
 
 		/// <summary>
-		/// If the sender has not found a SOCKS5 proxy, contents is sent in messages.
+		/// The sender has not found a SOCKS5 proxy. Contents is sent in an in-band stream instead, if both support it, or else in messages.
 		/// </summary>
+		/// <param name="InBandSupported">If both support in-band streams.</param>
 		[TestMethod]
-		public async Task Test_03_NoProxy()
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_03_NoProxy(bool InBandSupported)
 		{
+			bool InBandUsed = false;
+
 			this.Use(Socks5);
 			this.httpxServer.Socks5Proxy.Use(null, 0, null);
+
+			if (InBandSupported)
+			{
+				this.Use(InBand);
+				this.httpxClient.IbbClient.OnOpen += (_, e) =>
+				{
+					InBandUsed = true;
+					return Task.CompletedTask;
+				};
+			}
 
 			Result Result = await this.Get(60000, true, 0);
 
 			Assert.IsNotNull(Result);
 			Assert.IsTrue(Result.Complete);
 			CollectionAssert.AreEqual(Contents(60000), Result.Contents);
+			Assert.AreEqual(InBandSupported, InBandUsed);
 		}
 
 		/// <summary>
@@ -316,8 +332,8 @@ namespace Waher.Networking.XMPP.Test
 		}
 
 		/// <summary>
-		/// The other web server is never silent, but it is too slow. The sender cannot see if the client is still there, and processes one
-		/// request at a time. The time for the entire response is therefore limited.
+		/// The other web server is never silent, but it is too slow. While the sender waits for it, it cannot see if the client is still there.
+		/// The time to wait for the entire response is therefore limited.
 		/// </summary>
 		/// <param name="SizeKnown">If the size is known in advance.</param>
 		[TestMethod]
@@ -460,7 +476,7 @@ namespace Waher.Networking.XMPP.Test
 		/// <param name="To">Transport of the other client.</param>
 		/// <param name="FullJid">Full address of the client.</param>
 		/// <param name="Intercept">Is called for each stanza sent. If it returns true, the stanza is not forwarded.</param>
-		private static XmppClient Connect(NestingTests.TestTransport From, NestingTests.TestTransport To, string FullJid, Predicate<string> Intercept)
+		internal static XmppClient Connect(NestingTests.TestTransport From, NestingTests.TestTransport To, string FullJid, Predicate<string> Intercept)
 		{
 			object SynchObj = new();
 			Task Last = Task.CompletedTask;
@@ -488,14 +504,14 @@ namespace Waher.Networking.XMPP.Test
 		/// <summary>
 		/// The sender asks the proxy to activate a stream.
 		/// </summary>
-		private bool Activate(NestingTests.TestTransport Transport, string Xml)
+		internal static bool Activate(TestProxy Proxy, NestingTests.TestTransport Transport, string Xml)
 		{
 			if (!Xml.Contains("<activate>"))
 				return false;
 
 			string Id = Regex.Match(Xml, "<iq[^>]* id='(?'Id'[^']*)'").Groups["Id"].Value;
 
-			this.proxy.Activate();
+			Proxy.Activate();
 			Task.Run(() => Transport.Receive("<iq type='result' id='" + Id + "' from='" + ProxyAddress + "' to='" + Sender + "'/>"));
 
 			return true;
@@ -585,7 +601,7 @@ namespace Waher.Networking.XMPP.Test
 		/// <summary>
 		/// SOCKS5 proxy, which connects two connections with each other when activated.
 		/// </summary>
-		private sealed class TestProxy : IDisposable
+		internal sealed class TestProxy : IDisposable
 		{
 			private readonly TcpListener listener = new(IPAddress.Loopback, 0);
 			private readonly Dictionary<string, NetworkStream> waiting = [];

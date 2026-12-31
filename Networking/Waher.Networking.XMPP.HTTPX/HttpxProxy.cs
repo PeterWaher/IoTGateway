@@ -550,6 +550,8 @@ namespace Waher.Networking.XMPP.HTTPX
 		{
 			ReadoutState State2 = (ReadoutState)e.State;
 
+			State2.From = e.From;
+
 			State2.Response.StatusCode = e.StatusCode;
 			State2.Response.StatusMessage = e.StatusMessage;
 
@@ -619,14 +621,14 @@ namespace Waher.Networking.XMPP.HTTPX
 			}
 		}
 
-		private Task ResponseData(object Sender, HttpxResponseDataEventArgs e)
+		private async Task ResponseData(object Sender, HttpxResponseDataEventArgs e)
 		{
 			ReadoutState State2 = (ReadoutState)e.State;
 
-			if (e.Ok)
-				return this.BinaryDataReceived(State2, e.Last, e.ConstantBuffer, e.Data);
-			else
-				return this.TransferInterrupted(State2);
+			if (!e.Ok)
+				await this.TransferInterrupted(State2);
+			else if (!await this.BinaryDataReceived(State2, e.Last, e.ConstantBuffer, e.Data) && !e.Last && Sender is HttpxClient HttpxClient)
+				await HttpxClient.CancelTransfer(State2.From, e.StreamId);		// The client has left. The rest is not needed.
 		}
 
 		/// <summary>
@@ -639,16 +641,28 @@ namespace Waher.Networking.XMPP.HTTPX
 			return State2.Response.SendResponse(new BadGatewayException("Transfer interrupted."));	// Interrupts the response, if it has begun.
 		}
 
-		private async Task BinaryDataReceived(ReadoutState State2, bool Last, bool ConstantBuffer, byte[] Data)
+		/// <summary>
+		/// Sends content to the client.
+		/// </summary>
+		/// <returns>If the client can receive more content. If false, it has left.</returns>
+		private async Task<bool> BinaryDataReceived(ReadoutState State2, bool Last, bool ConstantBuffer, byte[] Data)
 		{
+			bool Sent;
+
 			try
 			{
 				await State2.Response.Write(ConstantBuffer, Data);
+				Sent = !State2.Response.ClientGone;
 			}
 			catch (Exception)
 			{
+				Sent = false;
+			}
+
+			if (!Sent)
+			{
 				State2.Dispose();
-				return;
+				return false;
 			}
 
 			State2.TempOutput?.Write(Data, 0, Data.Length);
@@ -658,6 +672,8 @@ namespace Waher.Networking.XMPP.HTTPX
 				await State2.Response.SendResponse();
 				this.AddToCacheAsync(State2);
 			}
+
+			return true;
 		}
 
 		private async void AddToCacheAsync(ReadoutState State)
@@ -694,6 +710,7 @@ namespace Waher.Networking.XMPP.HTTPX
 			public bool Cacheable = false;
 			public HttpResponse Response;
 			public string ETag = null;
+			public string From = null;
 			public string BareJid = null;
 			public string LocalResource = null;
 			public string ContentType = null;

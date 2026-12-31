@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using Waher.Content;
@@ -22,8 +24,11 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		/// </summary>
 		public const string Namespace = "http://jabber.org/protocol/bytestreams";
 
+		private const int MaxRefusedMs = 3000;
+
 		private readonly Dictionary<string, Socks5Client> streams = new Dictionary<string, Socks5Client>();
 		private readonly IEndToEndEncryption e2e;
+		private TaskCompletionSource<bool> streamExpected = NewSignal();
 		private bool hasProxy = false;
 		private string jid = null;
 		private string host = null;
@@ -228,7 +233,8 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		/// Initiates a mediated SOCKS5 session with another.
 		/// </summary>
 		/// <param name="DestinationJid">JID of destination.</param>
-		/// <param name="StreamId">Stream ID to use.</param>
+		/// <param name="StreamId">Stream ID to use. If null or empty, one will be created. If provided, the stream is assumed to have been
+		/// announced to the recipient, for instance in the response to a request.</param>
 		/// <param name="InstantiateSocks5Client">If a SOCKS5 client should be instantiated when activated (true, default), or
 		/// if the caller instantiates the SOCKS5 client (false).</param>
 		/// <param name="Callback">Method to call when initiation attempt completes.</param>
@@ -236,6 +242,8 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		public async Task InitiateSession(string DestinationJid, string StreamId, bool InstantiateSocks5Client,
 			EventHandlerAsync<StreamEventArgs> Callback, object State)
 		{
+			Stopwatch Announced = string.IsNullOrEmpty(StreamId) ? null : Stopwatch.StartNew();
+
 			if (!this.hasProxy)
 			{
 				await this.Callback(Callback, State, false, null, null);
@@ -286,17 +294,27 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 				callback = Callback,
 				state = State,
 				proxy = this,
-				instantiateSocks5Client = InstantiateSocks5Client
+				instantiateSocks5Client = InstantiateSocks5Client,
+				xml = Xml.ToString(),
+				announced = Announced
 			};
 
+			await this.RequestInitiation(Rec);
+		}
+
+		private Task RequestInitiation(InitiationRec Rec)
+		{
 			if (!(this.e2e is null))
-				await this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, DestinationJid, Xml.ToString(), this.InitiationResponse, Rec);
+				return this.e2e.SendIqSet(this.client, E2ETransmission.NormalIfNotE2E, Rec.destinationJid, Rec.xml, this.InitiationResponse, Rec);
 			else
-				await this.client.SendIqSet(DestinationJid, Xml.ToString(), this.InitiationResponse, Rec);
+				return this.client.SendIqSet(Rec.destinationJid, Rec.xml, this.InitiationResponse, Rec);
 		}
 
 		private class InitiationRec
 		{
+			public string xml;
+			public Stopwatch announced;		// Time since the stream was announced to the recipient. Null, if it has not been announced.
+			public int delayMs = 10;
 			public string destinationJid;
 			public string streamId;
 			public object state;
@@ -392,7 +410,28 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 					await this.Callback(Rec.callback, Rec.state, false, null, Rec.streamId);
 			}
 			else
+			{
+				// The request can arrive before the recipient has processed the announcement of the stream. Older recipients then refuse the
+				// stream at once. They are asked again, for a while.
+
+				if (e.StanzaError is NotAcceptableException && !(Rec.announced is null) && Rec.announced.ElapsedMilliseconds < MaxRefusedMs)
+				{
+					await Task.Delay(Rec.delayMs);
+					Rec.delayMs *= 2;
+
+					try
+					{
+						await this.RequestInitiation(Rec);
+						return;
+					}
+					catch (Exception ex)
+					{
+						Log.Exception(ex);
+					}
+				}
+
 				await this.Callback(Rec.callback, Rec.state, false, null, Rec.streamId);
+			}
 		}
 
 		private async Task ActivationResponse(object Sender, IqResultEventArgs e)
@@ -466,6 +505,20 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		}
 
 		/// <summary>
+		/// Can be called when a stream has been announced, for instance in the response to a request. The request to open the stream can be
+		/// processed before that. It is then checked again at once, and not after a delay.
+		/// </summary>
+		public void StreamExpected()
+		{
+			Interlocked.Exchange(ref this.streamExpected, NewSignal()).TrySetResult(true);
+		}
+
+		private static TaskCompletionSource<bool> NewSignal()
+		{
+			return new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		}
+
+		/// <summary>
 		/// Streams can be announced in responses to requests. Such responses are processed in parallel with incoming requests. A request to
 		/// open a stream can therefore be processed before the response that announces it. If a stream is not expected, the question is
 		/// repeated for a while, before the stream is refused.
@@ -474,8 +527,17 @@ namespace Waher.Networking.XMPP.P2P.SOCKS5
 		{
 			try
 			{
+				Task Expected = this.streamExpected.Task;
 				int Delay = 10;
 				int TotalDelay = 0;
+
+				await this.OnOpen.Raise(this, e2, false);
+
+				if (e2.DataCallback is null || e2.CloseCallback is null)
+				{
+					await Task.WhenAny(Expected, Task.Delay(Delay));		// The response is normally processed at this moment.
+					await this.OnOpen.Raise(this, e2, false);
+				}
 
 				while (e2.DataCallback is null || e2.CloseCallback is null)
 				{

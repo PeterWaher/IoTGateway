@@ -501,7 +501,7 @@ namespace Waher.Networking.HTTP
 		/// If the client cannot receive the response, because it has disconnected, or cancelled the request. Is always false, if the response
 		/// is not sent over a connection of its own (for instance over XMPP).
 		/// </summary>
-		internal bool ClientGone => !(this.clientConnection is null) && (this.clientConnection.Disposed ||
+		public bool ClientGone => !(this.clientConnection is null) && (this.clientConnection.Disposed ||
 			(!(this.http2Stream is null) && !this.clientConnection.IsStreamOpen(this.http2Stream.StreamId)));
 
 		/// <summary>

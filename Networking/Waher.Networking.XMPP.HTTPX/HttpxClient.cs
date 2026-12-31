@@ -770,6 +770,7 @@ namespace Waher.Networking.XMPP.HTTPX
 											e.To, false, null, null);
 
 										PendingRecord = await HttpxChunks.Add(e.From + " " + StreamId, Record);
+										this.ibbClient?.StreamExpected();
 
 										DisposeResponse = false;
 										HasData = true;
@@ -786,6 +787,7 @@ namespace Waher.Networking.XMPP.HTTPX
 											e.To, E2e, e.E2eReference, e.E2eSymmetricCipher);
 
 										PendingRecord = await HttpxChunks.Add(e.From + " " + StreamId, Record);
+										this.socks5Proxy?.StreamExpected();
 
 										DisposeResponse = false;
 										HasData = true;

@@ -43,7 +43,7 @@ Domain:=!GW.HasDomain ? (x:=Before(After(GW.GetUrl("/"),"://"),"/");if contains(
 			<div>
 				<p>Password:</p>
 				<input id="Password" type="password" style="max-width:20em" onkeydown="CheckEnter(event)" />
-				<input id="Nonce" type="hidden" value="{{LoginNonce:=Base64Encode(Waher.IoTGateway.Gateway.NextBytes(32))}}" />
+				<input id="Nonce" type="hidden" data-refresh-nosave value="{{LoginNonce:=Base64Encode(Waher.IoTGateway.Gateway.NextBytes(32))}}" />
 			</div>
 			<button id="LoginButton" type="button" onclick="DoLogin('{{HtmlAttributeEncode(ReturnTo.Replace("\\","\\\\").Replace("'","\\'"))}}','{{Waher.IoTGateway.Gateway.Domain}}')">Login</button>
 		</form>

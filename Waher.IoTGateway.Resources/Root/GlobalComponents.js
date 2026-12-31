@@ -1,4 +1,4 @@
-function NativeHeaderHandler()
+﻿function NativeHeaderHandler()
 {
     const header = document.getElementById("native-header");
     const menu = header?.children[0]?.children[1];
@@ -275,6 +275,7 @@ function PopupHandler()
     const KEYCODE_TAB = 9;
 
     const popupStack = [];
+    let popupCount = 0;
 
     const popupContainer = document.getElementById(POPUP_CONTAINER_ID)
     popupContainer.tabIndex = "-1"
@@ -431,7 +432,9 @@ function PopupHandler()
 
     function Popup(html, popupArgs)
     {
-        const uuid = crypto.randomUUID()
+        // The ID only has to be unique on this page. crypto.randomUUID cannot be used, since
+        // browsers only provide it on encrypted pages, and on localhost.
+        const uuid = "popup-" + ++popupCount
         return {
             uuid: uuid,
             userActionPromise: new Promise((resolve, reject) =>

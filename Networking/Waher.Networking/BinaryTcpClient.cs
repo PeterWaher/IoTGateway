@@ -35,9 +35,9 @@ namespace Waher.Networking
 		private const int BufferSize = 65536;
 
 		private readonly ChunkedList<Rec> outputQueue = new ChunkedList<Rec>();
+		private readonly ChunkedList<Rec> waitingQueue = new ChunkedList<Rec>();	// Packets waiting for room in the output queue.
 		private ChunkedList<TaskCompletionSource<bool>> idleQueue = null;
 		private ChunkedList<TaskCompletionSource<bool>> cancelledQueue = null;
-		private ChunkedList<TaskCompletionSource<bool>> waitingQueue = null;
 #if WINDOWS_UWP
 		private readonly MemoryBuffer memoryBuffer = new MemoryBuffer(BufferSize);
 		private readonly StreamSocket client;
@@ -76,6 +76,7 @@ namespace Waher.Networking
 			public byte[] Data;
 			public int Offset;
 			public int Count;
+			public bool Priority;
 			public EventHandlerAsync<DeliveryEventArgs> Callback;
 			public object State;
 			public TaskCompletionSource<bool> Task;
@@ -1275,6 +1276,7 @@ namespace Waher.Networking
 					Data = Buffer,
 					Offset = Offset,
 					Count = Count,
+					Priority = Priority,
 					Callback = Callback,
 					State = State,
 					Task = Task
@@ -1287,6 +1289,7 @@ namespace Waher.Networking
 					Data = new byte[Count],
 					Offset = 0,
 					Count = Count,
+					Priority = Priority,
 					Callback = Callback,
 					State = State,
 					Task = Task
@@ -1295,83 +1298,75 @@ namespace Waher.Networking
 				System.Buffer.BlockCopy(Buffer, Offset, Item.Data, 0, Count);
 			}
 
-			TaskCompletionSource<bool> Wait;
+			bool Closed = false;
+			bool Waits = false;
+			bool StartSending = false;
 
-			while (true)
+			lock (this.synchObj)
 			{
-				Wait = null;
-
-				lock (this.synchObj)
+				if (this.disposing || this.disposed)
 				{
-					if (this.disposing || this.disposed)
-					{
-						Task.TrySetResult(false);
-						this.sending = false;
-						break;
-					}
-
-					if (!this.connected)
-					{
-						Task.TrySetResult(false);
-						break;
-					}
-
-					if (this.sending)
-					{
-						if (this.outputQueueSize > 0 && this.outputQueueSize + Count > this.maxOutputQueueSize)
-						{
-							// Senders must continue in the order they started to wait, or their packets could change places.
-							Wait = new TaskCompletionSource<bool>();
-
-							if (this.waitingQueue is null)
-								this.waitingQueue = new ChunkedList<TaskCompletionSource<bool>>();
-
-							this.waitingQueue.AddLastItem(Wait);
-						}
-						else
-						{
-							if (Priority)
-								this.outputQueue.AddFirstItem(Item);
-							else
-								this.outputQueue.Add(Item);
-
-							this.outputQueueSize += Count;
-							return;
-						}
-					}
-					else
-					{
-						this.outputQueue.Add(Item);
-						this.outputQueueSize += Count;
-						this.sending = true;
-					}
+					this.sending = false;
+					Closed = true;
 				}
-
-				if (Wait is null)
+				else if (!this.connected)
+					Closed = true;
+				else if (!this.sending)
 				{
-					this.SendTask();
-					return;
+					this.QueueLocked(Item);
+					this.sending = true;
+					StartSending = true;
 				}
+				else if (this.HasRoomLocked(Count) && (Priority || !this.waitingQueue.HasFirstItem))
+					this.QueueLocked(Item);
 				else
 				{
-					this.Information("Limiting output...");
+					// A packet that has to wait for room keeps its place. If a later one was queued before it, they would change places.
 
-					await Wait.Task;
-					continue;
+					if (Priority)
+						this.waitingQueue.AddFirstItem(Item);
+					else
+						this.waitingQueue.Add(Item);
+
+					Waits = true;
 				}
 			}
 
-			// The packet was not queued, as the connection is closed. The callback is still called,
-			// so that a sender waiting for it is not left waiting.
-			if (!(Callback is null))
-				await Callback.Raise(this, new DeliveryEventArgs(State, false));
+			if (StartSending)
+				this.SendTask();
+			else if (Waits)
+				this.Information("Limiting output...");
+			else if (Closed)
+			{
+				// The packet was not queued, as the connection is closed. The callback is still called,
+				// so that a sender waiting for it is not left waiting.
+
+				Task.TrySetResult(false);
+
+				if (!(Callback is null))
+					await Callback.Raise(this, new DeliveryEventArgs(State, false));
+			}
+		}
+
+		private bool HasRoomLocked(int Count)
+		{
+			return this.outputQueueSize == 0 || this.outputQueueSize + Count <= this.maxOutputQueueSize;
+		}
+
+		private void QueueLocked(Rec Item)
+		{
+			if (Item.Priority)
+				this.outputQueue.AddFirstItem(Item);
+			else
+				this.outputQueue.Add(Item);
+
+			this.outputQueueSize += Item.Count;
 		}
 
 		private async void SendTask()
 		{
 			bool DoDispose = false;
 			Rec Rec = null;
-			TaskCompletionSource<bool>[] ReleaseWaiting = null;
 			bool CancelOutput = false;
 
 			try
@@ -1403,11 +1398,8 @@ namespace Waher.Networking
 						Rec = this.outputQueue.RemoveFirst();
 						this.outputQueueSize -= Rec.Count;
 
-						if (this.waitingQueue?.HasFirstItem ?? false)
-						{
-							ReleaseWaiting = this.waitingQueue.ToArray();
-							this.waitingQueue.Clear();
-						}
+						while (this.waitingQueue.HasFirstItem && this.HasRoomLocked(this.waitingQueue.FirstItem.Count))
+							this.QueueLocked(this.waitingQueue.RemoveFirst());
 #if WINDOWS_UWP
 						DataWriter = this.dataWriter;
 						if (DataWriter is null)
@@ -1487,13 +1479,6 @@ namespace Waher.Networking
 						break;
 					}
 #endif
-					if (!(ReleaseWaiting is null))
-					{
-						foreach (TaskCompletionSource<bool> Wait in ReleaseWaiting)
-							Wait.TrySetResult(true);
-
-						ReleaseWaiting = null;
-					}
 				}
 
 				if (!this.disposed)
@@ -1543,14 +1528,6 @@ namespace Waher.Networking
 				if (CancelOutput)
 					await this.CancelOutputQueue();
 
-				if (!(ReleaseWaiting is null))
-				{
-					foreach (TaskCompletionSource<bool> Wait in ReleaseWaiting)
-						Wait.TrySetResult(true);
-
-					ReleaseWaiting = null;
-				}
-
 				if (DoDispose)
 				{
 					try
@@ -1595,41 +1572,21 @@ namespace Waher.Networking
 			{
 				lock (this.synchObj)
 				{
-					if (this.outputQueue is null)
+					if (this.outputQueue.HasFirstItem)
+					{
+						Rec = this.outputQueue.RemoveFirst();
+						this.outputQueueSize -= Rec.Count;
+					}
+					else if (this.waitingQueue.HasFirstItem)
+						Rec = this.waitingQueue.RemoveFirst();
+					else
 						break;
-
-					if (!this.outputQueue.HasFirstItem)
-						break;
-
-					Rec = this.outputQueue.RemoveFirst();
-					this.outputQueueSize -= Rec.Count;
 				}
 
 				Rec.Task.TrySetResult(false);
 
 				if (!(Rec.Callback is null))
 					await Rec.Callback.Raise(this, new DeliveryEventArgs(Rec.State, false));
-			}
-
-			// Senders waiting for room in the queue are released. They check the connection again,
-			// and report their packets as not sent if it is closed. Otherwise they would wait forever.
-			TaskCompletionSource<bool>[] Waiting;
-
-			lock (this.synchObj)
-			{
-				if (this.waitingQueue?.HasFirstItem ?? false)
-				{
-					Waiting = this.waitingQueue.ToArray();
-					this.waitingQueue.Clear();
-				}
-				else
-					Waiting = null;
-			}
-
-			if (!(Waiting is null))
-			{
-				foreach (TaskCompletionSource<bool> Wait in Waiting)
-					Wait.TrySetResult(true);
 			}
 		}
 

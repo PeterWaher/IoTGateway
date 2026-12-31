@@ -407,6 +407,86 @@ namespace Waher.Networking.Test
 				await Task.Delay(10, Timeout.Token);
 		}
 
+		/// <summary>
+		/// A small packet does not pass a larger one that waits for room in the output queue, even if there is room for the small one. It
+		/// only does so if it has priority.
+		/// </summary>
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task Test_12_OrderOfDifferentSizes(bool Priority)
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(false)
+			{
+				MaxOutputQueueSize = 4
+			};
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			TaskCompletionSource Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Client.OnSent += (Sender, ConstantBuffer, Buffer, Offset, Count) => Continue.Task;
+
+			Task<bool[]> Sent = Task.WhenAll(
+				Client.SendAsync(true, new byte[] { 1 }),
+				Client.SendAsync(true, new byte[] { 2, 2 }),
+				Client.SendAsync(true, new byte[] { 3, 3, 3 }),
+				Client.SendAsync(true, new byte[] { 4 }, Priority));
+
+			Continue.SetResult();
+
+			byte[] Received = new byte[7];
+			await Peer.GetStream().ReadExactlyAsync(Received, Timeout.Token);
+
+			CollectionAssert.AreEqual(Priority ? new byte[] { 1, 4, 2, 2, 3, 3, 3 } : new byte[] { 1, 2, 2, 3, 3, 3, 4 }, Received);
+			CollectionAssert.AreEqual(new bool[] { true, true, true, true }, await Sent.WaitAsync(Timeout.Token));
+		}
+
+		/// <summary>
+		/// If the connection is closed, everybody is told that their packets were not sent, also those waiting for room in the output queue.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_13_CloseWhenQueueIsFull()
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			await using BinaryTcpClient Client = new(false)
+			{
+				MaxOutputQueueSize = 4
+			};
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			TaskCompletionSource Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			List<string> Reported = [];
+
+			Client.OnSent += (Sender, ConstantBuffer, Buffer, Offset, Count) => Continue.Task;
+
+			Task<bool[]> Sent = Task.WhenAll(Enumerable.Range(1, 5).Select(i => Client.SendAsync(true, new byte[i], (Sender, e) =>
+			{
+				lock (Reported)
+				{
+					Reported.Add(e.State + ": " + e.Ok);
+				}
+
+				return Task.CompletedTask;
+			}, i)));
+
+			await Client.DisposeAsync();
+			Continue.SetResult();
+
+			CollectionAssert.AreEqual(new bool[] { true, false, false, false, false }, await Sent.WaitAsync(Timeout.Token));
+
+			while (true)
+			{
+				lock (Reported)
+				{
+					if (Reported.Count >= 5)
+						break;
+				}
+
+				await Task.Delay(10, Timeout.Token);
+			}
+
+			CollectionAssert.AreEqual(new string[] { "1: True", "2: False", "3: False", "4: False", "5: False" }, Reported);
+		}
+
 		private static async Task<TcpClient> Connect(BinaryTcpClient Client, CancellationToken Cancel)
 		{
 			using TcpListener Listener = new(IPAddress.Loopback, 0);

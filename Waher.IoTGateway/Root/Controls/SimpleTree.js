@@ -5,6 +5,9 @@
 		if (Event)
 			Event.stopPropagation();
 
+		if (!Node.hasAttribute("data-select"))
+			return;
+
 		var ListView = Node.hasAttribute("data-listview") ? Node.getAttribute("data-listview") : null;
 		var Response = await CallServer(Node.getAttribute("data-select"), {
 			"id": Node.getAttribute("data-id")
@@ -158,11 +161,15 @@ async function ExpandNode(Event, Node)
 
 					Li.insertBefore(Span, Li.firstChild);
 
-					Loop = Li.firstElementChild;
-					while (Loop)
+					// Nodes that cannot be selected keep the event handlers they have in their HTML. Other clicks reach the node.
+					if (Rec.select)
 					{
-						Loop.setAttribute("onclick", "SelectNodeLabel(event,this)");
-						Loop = Loop.nextElementSibling;
+						Loop = Li.firstElementChild;
+						while (Loop)
+						{
+							Loop.setAttribute("onclick", "SelectNodeLabel(event,this)");
+							Loop = Loop.nextElementSibling;
+						}
 					}
 				}
 

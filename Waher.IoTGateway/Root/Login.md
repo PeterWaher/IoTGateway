@@ -26,7 +26,8 @@ if exists(from) then
 	if !empty(from) then ReturnTo:=Str(from);
 	Destroy(from)
 );
-Domain:=!GW.HasDomain ? (x:=Before(After(GW.GetUrl("/"),"://"),"/");if contains(x,":") and exists(number(after(x,":"))) then "localhost:"+after(x,":") else "localhost") : GW.Domain
+Domain:=!GW.HasDomain ? (x:=Before(After(GW.GetUrl("/"),"://"),"/");if contains(x,":") and exists(number(after(x,":"))) then "localhost:"+after(x,":") else "localhost") : GW.Domain;
+GW.HasDomain and GW.IsDomain(Request.Header.Host?.Value,true) ? Domain : ""
 }}
 
 <section id="LoginContainer" class="flex-centering">

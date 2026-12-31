@@ -146,6 +146,7 @@ window.addEventListener("load", () =>
 	}
 
 	DisplayQuickLogin();
+	CheckPasswordLogin();
 
 	LoginCarousel = Carousel("login-carousel")
 	LoginCarousel.container.addEventListener("elementchanged", () => 
@@ -202,6 +203,22 @@ function Base64Encode(Data)
 	}
 
 	return Result;
+}
+
+function CheckPasswordLogin()
+{
+	// Browsers only provide crypto.subtle over encrypted connections, and on localhost.
+	if (window.crypto && window.crypto.subtle)
+		return;
+
+	document.getElementById("LocalAddress").innerText = "http://localhost" +
+		(window.location.port ? ":" + window.location.port : "") + "/";
+
+	document.getElementById("NotEncrypted").style.display = "block";
+
+	var Button = document.getElementById("LoginButton");
+	Button.setAttribute("disabled", "disabled");
+	Button.className = "disabledButton";
 }
 
 async function CheckEnter(e)

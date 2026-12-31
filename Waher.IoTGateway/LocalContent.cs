@@ -43,6 +43,23 @@ namespace Waher.IoTGateway
 		/// Checks if a <see cref="Uri"/> is local to the gateway.
 		/// </summary>
 		/// <param name="Uri">The <see cref="Uri"/> to check.</param>
+		/// <param name="Request">Current web request, or null. A <see cref="Uri"/> with the same scheme,
+		/// host and port as the request is also local. The gateway does not know them itself, if it is
+		/// accessed using a mapped port, for instance when it runs in a container.</param>
+		/// <param name="CheckExists">Checks if the local resource exists.</param>
+		/// <returns>True if the <see cref="Uri"/> is local, false otherwise.</returns>
+		public static bool IsLocal(string Uri, HttpRequest Request, bool CheckExists)
+		{
+			if (!System.Uri.TryCreate(Uri, UriKind.RelativeOrAbsolute, out Uri Parsed))
+				return false;
+
+			return IsLocal(Parsed, Request, CheckExists);
+		}
+
+		/// <summary>
+		/// Checks if a <see cref="Uri"/> is local to the gateway.
+		/// </summary>
+		/// <param name="Uri">The <see cref="Uri"/> to check.</param>
 		/// <returns>True if the <see cref="Uri"/> is local, false otherwise.</returns>
 		public static bool IsLocal(Uri Uri)
 		{
@@ -57,7 +74,21 @@ namespace Waher.IoTGateway
 		/// <returns>True if the <see cref="Uri"/> is local, false otherwise.</returns>
 		public static bool IsLocal(Uri Uri, bool CheckExists)
 		{
-			if (Uri.IsAbsoluteUri)
+			return IsLocal(Uri, null, CheckExists);
+		}
+
+		/// <summary>
+		/// Checks if a <see cref="Uri"/> is local to the gateway.
+		/// </summary>
+		/// <param name="Uri">The <see cref="Uri"/> to check.</param>
+		/// <param name="Request">Current web request, or null. A <see cref="Uri"/> with the same scheme,
+		/// host and port as the request is also local. The gateway does not know them itself, if it is
+		/// accessed using a mapped port, for instance when it runs in a container.</param>
+		/// <param name="CheckExists">Checks if the local resource exists.</param>
+		/// <returns>True if the <see cref="Uri"/> is local, false otherwise.</returns>
+		public static bool IsLocal(Uri Uri, HttpRequest Request, bool CheckExists)
+		{
+			if (Uri.IsAbsoluteUri && !IsSameServer(Uri, Request))
 			{
 				int[] Ports;
 
@@ -118,6 +149,19 @@ namespace Waher.IoTGateway
 			}
 
 			return true;
+		}
+
+		private static bool IsSameServer(Uri Uri, HttpRequest Request)
+		{
+			if (Request is null ||
+				(Uri.Scheme != Uri.UriSchemeHttp && Uri.Scheme != Uri.UriSchemeHttps) ||
+				!Uri.TryCreate(Request.Header.GetURL(), UriKind.Absolute, out Uri RequestUri))
+			{
+				return false;
+			}
+
+			return Uri.Compare(Uri, RequestUri, UriComponents.SchemeAndServer, UriFormat.UriEscaped,
+				StringComparison.OrdinalIgnoreCase) == 0;
 		}
 
 		/// <summary>

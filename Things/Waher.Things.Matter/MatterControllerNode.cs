@@ -530,7 +530,7 @@ namespace Waher.Things.Matter
 			Options.RegulatoryLocation = this.regulatoryLocation;
 			Options.CountryCode = string.IsNullOrEmpty(this.countryCode) ? "XX" : this.countryCode;
 			Options.FabricLabel = string.IsNullOrEmpty(this.fabricLabel) ? null :
-				(this.fabricLabel.Length > 32 ? this.fabricLabel.Substring(0, 32) : this.fabricLabel);
+				(this.fabricLabel.Length > 32 ? this.fabricLabel[..32] : this.fabricLabel);
 			Options.DiscoveryTimeout = TimeSpan.FromSeconds(Math.Max(1, this.discoveryTimeoutSeconds));
 		}
 

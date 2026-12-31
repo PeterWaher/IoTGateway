@@ -612,18 +612,18 @@ The folder also contains the following unit test projects:
 
 | Project                                | Type      | Project description |
 |----------------------------------------|-----------|---------------------|
-| **Waher.Security.ACME.Test**           | .NET 8.0  | The [Waher.Security.ACME.Test](Security/Waher.Security.ACME.Test) project contains unit tests for the  [Waher.Security.ACME](Security/Waher.Security.ACME) project. |
-| **Waher.Security.ChaChaPoly.Test**     | .NET 8.0  | The [Waher.Security.ChaChaPoly.Test](Security/Waher.Security.ChaChaPoly.Test) project contains unit tests for the  [Waher.Security.ChaChaPoly](Security/Waher.Security.ChaChaPoly) project. |
-| **Waher.Security.DTLS.Test**           | .NET 8.0  | The [Waher.Security.DTLS.Test](Security/Waher.Security.DTLS.Test) project contains unit tests for the  [Waher.Security.DTLS](Security/Waher.Security.DTLS) project. |
-| **Waher.Security.EllipticCurves.Test** | .NET 8.0  | The [Waher.Security.EllipticCurves.Test](Security/Waher.Security.EllipticCurves.Test) project contains unit tests for the  [Waher.Security.EllipticCurves](Security/Waher.Security.EllipticCurves) project. |
-| **Waher.Security.JWT.Test**            | .NET 8.0  | The [Waher.Security.JWT.Test](Security/Waher.Security.JWT.Test) project contains unit tests for the  [Waher.Security.JWT](Security/Waher.Security.JWT) project. |
-| **Waher.Security.LoginMonitor.Test**   | .NET 8.0  | The [Waher.Security.LoginMonitor.Test](Security/Waher.Security.LoginMonitor.Test) project contains unit tests for the  [Waher.Security.LoginMonitor](Security/Waher.Security.LoginMonitor) project. |
-| **Waher.Security.PKCS.Test**           | .NET 8.0  | The [Waher.Security.PKCS.Test](Security/Waher.Security.PKCS.Test) project contains unit tests for the  [Waher.Security.PKCS](Security/Waher.Security.PKCS) project. |
-| **Waher.Security.PQC.Test**            | .NET 10.0 | The [Waher.Security.PQC.Test](Security/Waher.Security.PQC.Test) project contains unit tests for the  [Waher.Security.PQC](Security/Waher.Security.PQC) project. It targets .NET 10.0, to check keys, signatures and encapsulations created by the library against the ML-DSA and ML-KEM implementations of .NET. |
-| **Waher.Security.SHA3.Test**           | .NET 8.0  | The [Waher.Security.SHA3.Test](Security/Waher.Security.SHA3.Test) project contains unit tests for the  [Waher.Security.SHA3](Security/Waher.Security.SHA3) project. |
-| **Waher.Security.SPF.Test**            | .NET 8.0  | The [Waher.Security.SPF.Test](Security/Waher.Security.SPF.Test) project contains unit tests for the  [Waher.Security.SPF](Security/Waher.Security.SPF) project. |
-| **Waher.Security.TOTP.Test**           | .NET 8.0  | The [Waher.Security.TOTP.Test](Security/Waher.Security.TOTP.Test) project contains unit tests for the  [Waher.Security.TOTP](Security/Waher.Security.TOTP) project. |
-| **Waher.Security.WAF.Test**            | .NET 8.0  | The [Waher.Security.WAF.Test](Security/Waher.Security.WAF.Test) project contains unit tests for the  [Waher.Security.WAF](Security/Waher.Security.WAF) project. |
+| **Waher.Security.ACME.Test**           | .NET 8.0  | The [Waher.Security.ACME.Test](Security/Waher.Security.ACME.Test) project contains unit tests for the [Waher.Security.ACME](Security/Waher.Security.ACME) project. |
+| **Waher.Security.ChaChaPoly.Test**     | .NET 8.0  | The [Waher.Security.ChaChaPoly.Test](Security/Waher.Security.ChaChaPoly.Test) project contains unit tests for the [Waher.Security.ChaChaPoly](Security/Waher.Security.ChaChaPoly) project. |
+| **Waher.Security.DTLS.Test**           | .NET 8.0  | The [Waher.Security.DTLS.Test](Security/Waher.Security.DTLS.Test) project contains unit tests for the [Waher.Security.DTLS](Security/Waher.Security.DTLS) project. |
+| **Waher.Security.EllipticCurves.Test** | .NET 8.0  | The [Waher.Security.EllipticCurves.Test](Security/Waher.Security.EllipticCurves.Test) project contains unit tests for the [Waher.Security.EllipticCurves](Security/Waher.Security.EllipticCurves) project. |
+| **Waher.Security.JWT.Test**            | .NET 8.0  | The [Waher.Security.JWT.Test](Security/Waher.Security.JWT.Test) project contains unit tests for the [Waher.Security.JWT](Security/Waher.Security.JWT) project. |
+| **Waher.Security.LoginMonitor.Test**   | .NET 8.0  | The [Waher.Security.LoginMonitor.Test](Security/Waher.Security.LoginMonitor.Test) project contains unit tests for the [Waher.Security.LoginMonitor](Security/Waher.Security.LoginMonitor) project. |
+| **Waher.Security.PKCS.Test**           | .NET 8.0  | The [Waher.Security.PKCS.Test](Security/Waher.Security.PKCS.Test) project contains unit tests for the [Waher.Security.PKCS](Security/Waher.Security.PKCS) project. |
+| **Waher.Security.PQC.Test**            | .NET 10.0 | The [Waher.Security.PQC.Test](Security/Waher.Security.PQC.Test) project contains unit tests for the [Waher.Security.PQC](Security/Waher.Security.PQC) project. It targets .NET 10.0, to check keys, signatures and encapsulations created by the library against the ML-DSA and ML-KEM implementations of .NET. |
+| **Waher.Security.SHA3.Test**           | .NET 8.0  | The [Waher.Security.SHA3.Test](Security/Waher.Security.SHA3.Test) project contains unit tests for the [Waher.Security.SHA3](Security/Waher.Security.SHA3) project. |
+| **Waher.Security.SPF.Test**            | .NET 8.0  | The [Waher.Security.SPF.Test](Security/Waher.Security.SPF.Test) project contains unit tests for the [Waher.Security.SPF](Security/Waher.Security.SPF) project. |
+| **Waher.Security.TOTP.Test**           | .NET 8.0  | The [Waher.Security.TOTP.Test](Security/Waher.Security.TOTP.Test) project contains unit tests for the [Waher.Security.TOTP](Security/Waher.Security.TOTP) project. |
+| **Waher.Security.WAF.Test**            | .NET 8.0  | The [Waher.Security.WAF.Test](Security/Waher.Security.WAF.Test) project contains unit tests for the [Waher.Security.WAF](Security/Waher.Security.WAF) project. |
 
 Services
 ----------------------
@@ -667,6 +667,7 @@ to form more complex devices, such as concentrators or bridges.
 | **Waher.Things.Files**        | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Files/)        | The [Waher.Things.Files](Things/Waher.Things.Files) project publishes nodes that permit you to define sensor and actuator nodes in the network based on files in the file-system. |
 | **Waher.Things.Http**         | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Http/)         | The [Waher.Things.Http](Things/Waher.Things.Http) project is a class library that publishes nodes representing external nodes using HTTP to communicate with the gateway. |
 | **Waher.Things.Ip**           | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Ip/)           | The [Waher.Things.Ip](Things/Waher.Things.Ip) project is a class library that publishes nodes representing nodes on an IP network. |
+| **Waher.Things.Matter**       | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Matter/)       | The [Waher.Things.Matter](Things/Waher.Things.Matter) project integrates Matter devices (sensors and actuators) into the IoT Gateway architecture. Contains a Matter controller (commissioner and administrator) supporting on-network commissioning (PASE), device attestation, operational credentials, CASE sessions, the Interaction Model (read, write, invoke, subscribe), DNS-SD discovery, onboarding payloads, and metering nodes publishing Matter endpoints as sensors and actuators. |
 | **Waher.Things.Metering**     | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Metering/)     | The [Waher.Things.Metering](Things/Waher.Things.Metering) project is a class library that defines a basic metering infrastructure. |
 | **Waher.Things.Metering.UWP** | UWP           | [NuGet](https://www.nuget.org/packages/Waher.Things.Metering.UWP/) | The [Waher.Things.Metering.UWP](Things/Waher.Things.Metering.UWP) project provides a Universal Windows Platform compatible version of the **Waher.Things.Metering** Library. This library can be used to develop applications for Windows 10, on for instance Raspberry Pi. |
 | **Waher.Things.Modbus**       | .NET Std 2.1  | [NuGet](https://www.nuget.org/packages/Waher.Things.Modbus/)       | The [Waher.Things.Modbus](Things/Waher.Things.Modbus) project is a class library that publishes nodes representing Modbus devices. |
@@ -679,9 +680,10 @@ to form more complex devices, such as concentrators or bridges.
 
 The folder also contains the following unit test projects:
 
-| Project                   | Type     | Project description |
-|---------------------------|----------|---------------------|
-| **Waher.Things.Test**     | .NET 8.0 | The [Waher.Things.Test](Things/Waher.Things.Test) project contains unit tests related to the thing libraries. |
+| Project                      | Type     | Project description |
+|------------------------------|----------|---------------------|
+| **Waher.Things.Test**        | .NET 8.0 | The [Waher.Things.Test](Things/Waher.Things.Test) project contains unit tests related to the thing libraries. |
+| **Waher.Things.Matter.Test** | .NET 8.0 | The [Waher.Things.Matter.Test](Things/Waher.Things.Matter.Test) project contains unit tests for the [Waher.Things.Matter](Things/Waher.Things.Matter) project. |
 
 The following projects have been discontinued:
 
@@ -735,8 +737,8 @@ The folder also contains the following unit test projects:
 
 | Project                             | Type     | Project description |
 |-------------------------------------|----------|---------------------|
-| **Waher.Webservice.Queue.Test**     | .NET 8.0 | The [Waher.Webservice.Queue.Test](WebServices/Waher.Webservice.Queue.Test) project contains unit tests for the  [Waher.Webservice.Queue](WebServices/Waher.Webservice.Queue) project. |
-| **Waher.Webservice.Tesseract.Test** | .NET 8.0 | The [Waher.Webservice.Tesseract.Test](WebServices/Waher.Webservice.Tesseract.Test) project contains unit tests for the  [Waher.Webservice.Tesseract](WebServices/Waher.Webservice.Tesseract) project. |
+| **Waher.Webservice.Queue.Test**     | .NET 8.0 | The [Waher.Webservice.Queue.Test](WebServices/Waher.Webservice.Queue.Test) project contains unit tests for the [Waher.Webservice.Queue](WebServices/Waher.Webservice.Queue) project. |
+| **Waher.Webservice.Tesseract.Test** | .NET 8.0 | The [Waher.Webservice.Tesseract.Test](WebServices/Waher.Webservice.Tesseract.Test) project contains unit tests for the [Waher.Webservice.Tesseract](WebServices/Waher.Webservice.Tesseract) project. |
 
 Environment Variables
 ------------------------

@@ -591,8 +591,15 @@ namespace Waher.Networking.HTTP
 				{
 					if (this.clientConnection.IsStreamOpen(this.http2Stream.StreamId))
 					{
-						await this.clientConnection.ReturnHttp2Error(Http2Error.InternalError, this.http2Stream.StreamId, Reason,
+						Task<bool> Reset = this.clientConnection.ReturnHttp2Error(Http2Error.InternalError, this.http2Stream.StreamId, Reason,
 							this.http2Stream.StreamThread);
+
+						if (!Reset.IsCompleted)
+						{
+							Task _ = this.clientConnection.CloseIfNotReceived(() => !Reset.IsCompleted);
+						}
+
+						await Reset;
 					}
 				}
 				else if (this.HeaderSent && (this.onlyHeader || this.contentLengthEncoding?.BytesLeft == 0))

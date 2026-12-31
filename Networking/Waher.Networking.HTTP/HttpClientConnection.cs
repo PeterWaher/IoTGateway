@@ -36,6 +36,7 @@ namespace Waher.Networking.HTTP
 		internal const int MaxHeaderSize = 65536;
 		internal const int MaxInmemoryMessageSize = 1024 * 1024;        // 1 MB
 		private const int maxSmallContentSize = 65536;
+		private const int SecondsToReceive = 60;		// How long a client can stop receiving, when the connection is being closed.
 		internal const long MaxEntitySize = 10L * 1024 * 1024 * 1024;   // 10 GB
 
 		private readonly object synchObj = new object();
@@ -831,8 +832,7 @@ namespace Waher.Networking.HTTP
 			this.request?.Dispose();
 			this.request = null;
 
-			this.client?.DisposeWhenDone();
-			this.client = null;
+			this.CloseClient();
 
 			this.http1Responded?.TrySetResult(false);
 
@@ -844,6 +844,83 @@ namespace Waher.Networking.HTTP
 			await EndWebSockets(WebSockets);
 
 			this.webSocket = null;
+		}
+
+		/// <summary>
+		/// Closes the connection to the client, when everything has been sent. A client that does not receive it, could otherwise keep the
+		/// connection open, and what is being sent in the memory of the server. The connection is therefore closed anyway, if nothing has been
+		/// sent for a while.
+		/// </summary>
+		private void CloseClient()
+		{
+			BinaryTcpClient Client = this.client;
+			this.client = null;
+
+			if (!(Client is null))
+			{
+				Client.DisposeWhenDone();
+
+				Task _ = CloseIfNotReceived(Client);
+			}
+		}
+
+		private static async Task CloseIfNotReceived(BinaryTcpClient Client)
+		{
+			try
+			{
+				int QueueSize = Client.OutputQueueSize;
+				int Seconds = 0;
+
+				while (Seconds < SecondsToReceive)
+				{
+					await Task.Delay(1000);
+
+					if (!Client.Connected)
+						return;
+
+					int NewQueueSize = Client.OutputQueueSize;
+
+					if (NewQueueSize == QueueSize)
+						Seconds++;
+					else
+					{
+						QueueSize = NewQueueSize;
+						Seconds = 0;
+					}
+				}
+
+				await Client.DisposeAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Closes the connection, if the client has not received something after a while, that has to be sent before a stream can be ended.
+		/// Nothing else can be sent on the connection then, and what is being sent would remain in memory, as long as the client keeps the
+		/// connection open.
+		/// </summary>
+		/// <param name="IsSending">If it is still being sent.</param>
+		internal async Task CloseIfNotReceived(Func<bool> IsSending)
+		{
+			try
+			{
+				for (int i = 0; i < SecondsToReceive; i++)
+				{
+					await Task.Delay(1000);
+
+					if (!IsSending())
+						return;
+				}
+
+				await this.ResetConnection();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
 		}
 
 		/// <summary>
@@ -2844,9 +2921,7 @@ namespace Waher.Networking.HTTP
 
 		private void CloseConnection()
 		{
-			this.client?.DisposeWhenDone();
-			this.client = null;
-
+			this.CloseClient();
 			this.http1Responded?.TrySetResult(false);
 		}
 

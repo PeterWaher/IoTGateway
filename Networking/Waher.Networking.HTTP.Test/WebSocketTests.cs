@@ -1196,5 +1196,39 @@ namespace Waher.Networking.HTTP.Test
 			Connection.Dispose();                               // The client disconnects.
 			await AssertDisposed(0, 1, 2, 3, 4, 5);
 		}
+
+		/// <summary>
+		/// If a web-socket is disposed, everybody who waits for something to be sent is told at once, also if the client does not receive
+		/// anything.
+		/// </summary>
+		[TestMethod]
+		[DataRow("1.1", false)]
+		[DataRow("2.0", false)]
+		[DataRow("1.1", true)]
+		[DataRow("2.0", true)]
+		public async Task Test_28_Disposed_While_Sending(string ProtocolVersion, bool Encryption)
+		{
+			TaskCompletionSource<WebSockets.WebSocket> Connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			this.webSocketListener.Connected += (Sender, e) =>
+			{
+				Connected.SetResult(e.Socket);
+				return Task.CompletedTask;
+			};
+
+			using RawWebSocket Client = await RawWebSocket.Connect(ProtocolVersion, Encryption);
+			WebSockets.WebSocket Socket = await Connected.Task;
+			byte[] Data = new byte[3000000];
+			Task<bool>[] Sent = new Task<bool>[10];
+
+			for (int i = 0; i < Sent.Length; i++)
+				Sent[i] = Socket.SendAsync(Data);
+
+			await Task.Delay(200);
+			Assert.IsFalse(Sent[^1].IsCompleted, "The client has received everything.");
+
+			await Socket.DisposeAsync();
+			Assert.IsFalse(await Sent[^1].WaitAsync(TimeSpan.FromSeconds(5)));
+		}
 	}
 }

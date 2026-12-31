@@ -141,6 +141,7 @@ namespace Waher.Networking.HTTP.WebSockets
 		{
 			HttpClientConnection Connection;
 			bool RaiseDisposed;
+			bool Sending;
 
 			lock (this.synchObj)
 			{
@@ -161,9 +162,31 @@ namespace Waher.Networking.HTTP.WebSockets
 
 			this.ClearPayload();
 			this.EndOutput(null);
+			await this.ClearQueue();		// Will not be sent. Those who wait for it do not have to wait until the frame being sent has been received.
 
-			if (!this.http2 && !(Connection is null))
-				await Connection.DisposeAsync();
+			if (!this.http2)
+			{
+				if (!(Connection is null))
+					await Connection.DisposeAsync();
+			}
+			else
+			{
+				lock (this.queue)
+				{
+					Sending = this.sending;
+				}
+
+				if (Sending)
+				{
+					Task _ = this.http2Stream.Connection.CloseIfNotReceived(() =>
+					{
+						lock (this.queue)
+						{
+							return this.sending;
+						}
+					});
+				}
+			}
 
 			this.connection = null;
 

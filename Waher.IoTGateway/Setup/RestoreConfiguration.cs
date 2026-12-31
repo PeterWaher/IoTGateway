@@ -356,7 +356,12 @@ namespace Waher.IoTGateway.Setup
 					this.reloadConfiguration = true;
 					await DoAnalyze(TabID);
 
-					Caches.ClearAll(false);
+					// Standalone caches are not cleared. They do not contain copies of information in the database, but
+					// what is currently going on: events on their way to browser tabs (such as the result of the
+					// restoration, below), requests, connections, semaphores, transactions, etc. Sessions are the only
+					// exception. See below.
+
+					Caches.ClearAll();
 				}
 
 				StringBuilder Result = new StringBuilder();
@@ -462,6 +467,12 @@ namespace Waher.IoTGateway.Setup
 					{ "ok", true },
 					{ "message", Result.ToString() }
 				}, false), true);
+
+				// Users logged in before the restoration need to log in again, using the restored user information. During
+				// setup, the user has been logged in without using the database, and needs the session to continue.
+
+				if (Overwrite && !Gateway.Configuring)
+					Gateway.HttpServer?.ClearSessions();
 			}
 			catch (Exception ex)
 			{

@@ -1247,6 +1247,8 @@ namespace Waher.IoTGateway.Setup
 			try
 			{
 				string URL = this.customCA ? this.acmeDirectory : "https://acme-v02.api.letsencrypt.org/directory";
+				string DirectoryUrl = URL;
+				bool KeyInDatabase = false;
 				RSAParameters Parameters;
 				CspParameters CspParams = new CspParameters()
 				{
@@ -1277,6 +1279,13 @@ namespace Waher.IoTGateway.Setup
 						using RSACryptoServiceProvider RSA = new RSACryptoServiceProvider(4096, CspParams);
 						Parameters = RSA.ExportParameters(true);
 					}
+				}
+				catch (PlatformNotSupportedException)
+				{
+					// The operating system does not have a key store, as is the case on Linux.
+
+					KeyInDatabase = true;
+					Parameters = await AcmeAccountKey.GetKey(DirectoryUrl);
 				}
 				catch (CryptographicException ex)
 				{
@@ -1376,8 +1385,11 @@ namespace Waher.IoTGateway.Setup
 				await Status.Raise(this, "Generating new key.");
 				await Account.NewKey();
 
-				using (RSACryptoServiceProvider RSA = new RSACryptoServiceProvider(4096, CspParams))
+				if (KeyInDatabase)
+					await AcmeAccountKey.SetKey(DirectoryUrl, Client.ExportAccountKey(true));
+				else
 				{
+					using RSACryptoServiceProvider RSA = new RSACryptoServiceProvider(4096, CspParams);
 					RSA.ImportParameters(Client.ExportAccountKey(true));
 				}
 
@@ -2195,7 +2207,7 @@ namespace Waher.IoTGateway.Setup
 				return null;
 			}
 
-			return new AlternativeField(Value, Language);
+			return new AlternativeField(Language, Value);
 		}
 
 		private AlternativeField[] GetLocalizedEnvironmentVariables(string CollectionVariableName, string VariableName)

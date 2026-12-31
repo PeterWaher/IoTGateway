@@ -2622,7 +2622,7 @@
 	<Variable name="GATEWAY_HR_DESC_LOC" default="en" label="Comma-separated list of Language Codes (ISO-639-1) for available localizations of the human-readable description of the gateway."/>
 	<Variable name="GATEWAY_HR_DESC_en" default="" label="Localized Human-readable description of the gateway, where [lang] is replaced by any of the ISO-639-1 language codes available in GATEWAY_HR_DESC_LOC."/>
 	<Variable name="GATEWAY_DOMAIN_NAME" default="" label="Main Domain Name of the gateway."/>
-	<Variable name="GATEWAY_DOMAIN_ALT_NAMES" default="" label="Comma-separated list of alternative domain names for the gateway, if defined."/>
+	<Variable name="GATEWAY_DOMAIN_ALT" default="" label="Comma-separated list of alternative domain names for the gateway, if defined."/>
 	<Variable name="GATEWAY_DYNDNS" default="false" label="true or 1 if gateway should use a Dynamic DNS-service, false or 0 if IP-address of Gateway is static."/>
 	<Variable name="GATEWAY_ENCRYPTION" default="false" label="true or 1 if gateway should use X.509-based encryption (for example TLS over HTTP, HTTPS), false or 0 if encryption is disabled."/>
 	<!-- Variables used if GATEWAY_ENCRYPTION is set to "true" or "1" -->

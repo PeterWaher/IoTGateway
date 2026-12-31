@@ -1,4 +1,4 @@
-Configuration Steps
+﻿Configuration Steps
 ======================
 
 Depending on the modules available in the **IoT Gateway** installation, different configuration steps will be available during initial configuration
@@ -189,7 +189,7 @@ If use of a Domain Name is configured (`GATEWAY_DOMAIN_USE` variable is `true` o
 | Environment Variable          | Description                                                                                                                                                                                                  |
 |:------------------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `GATEWAY_DOMAIN_NAME`         | Main Domain Name of the gateway.                                                                                                                                                                             |
-| `GATEWAY_DOMAIN_ALT_NAMES`    | Comma-separated list of alternative domain names for the gateway, if defined.                                                                                                                                |
+| `GATEWAY_DOMAIN_ALT`          | Comma-separated list of alternative domain names for the gateway, if defined.                                                                                                                                |
 | `GATEWAY_DYNDNS`              | `true` or `1` if gateway should use a Dynamic DNS-service, `false` or `0` if IP-address of Gateway is static.                                                                                                |
 | `GATEWAY_ENCRYPTION`          | `true` or `1` if gateway should use X.509-based encryption (for example TLS over HTTP, HTTPS), `false` or `0` if encryption is disabled.                                                                     |
 
@@ -361,6 +361,7 @@ Peer Review Configuration
 | `BROKER_REVIEW_NATIONALITY` | If nationality is required in a peer review (`true` or `1`), or not (`false` or `0`).                                                                           |
 | `BROKER_REVIEW_GENDER`      | If gender is required in a peer review (`true` or `1`), or not (`false` or `0`).                                                                                |
 | `BROKER_REVIEW_BDATE`       | If birth date is required in a peer review (`true` or `1`), or not (`false` or `0`).                                                                            |
+| `BROKER_REVIEW_WHITELIST`   | Optional Comma-separated list of JIDs and/or Legal IDs allowed to perform peer review. If not provided, any user with the required privilege can perform it.     |
 
 
 Roster Configuration

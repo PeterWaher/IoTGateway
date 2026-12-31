@@ -1218,8 +1218,8 @@ namespace Waher.IoTGateway
 						Log.Notice("System needs to be configured. This is done by " +
 							"navigating to the machine using a browser on another " +
 							"machine in the same network. You need to manually add " +
-							"the query parameter ?StartupToken=" + StartupToken +
-							" to the URL, regardless of the URL you use.",
+							"the startup token to the URL. Open the following resource " +
+							"on the machine: /Admin.md?StartupToken=" + StartupToken,
 							new KeyValuePair<string, object>("StartupToken", StartupToken),
 							new KeyValuePair<string, object>("RunsInContainer", RunsInContainer));
 					}
@@ -1376,7 +1376,7 @@ namespace Waher.IoTGateway
 				if (File.Exists(StartupTokenFileName))
 				{
 					File.Delete(StartupTokenFileName);
-					webServer.ClearSessions();
+					webServer?.ClearSessions();	// No web server yet, if no step needed to be configured by the user.
 				}
 
 				if (!(webServer is null))
@@ -1413,6 +1413,7 @@ namespace Waher.IoTGateway
 
 					webServer.Register("/Starting.md", StartingMd);
 					webServer.ResourceOverride = "/Starting.md";
+					webServer.ResourceOverrideFilter = "^(?!/Settings/TestDomainName$)";	// Used by the deferred test of domain names, below.
 					webServer.LoginAuditor = loginAuditor;
 
 					webServer.CustomError += WebServer_CustomError;
@@ -3511,6 +3512,13 @@ namespace Waher.IoTGateway
 		}
 
 		/// <summary>
+		/// If the gateway uses its domain name in URLs. It does not, if a domain name is to be used, but the name is not
+		/// known yet. This is the case during setup, until the domain settings have been completed.
+		/// </summary>
+		private static bool UsesDomainName =>
+			(DomainConfiguration.Instance?.UseDomainName ?? false) && !CaseInsensitiveString.IsNullOrEmpty(domain);
+
+		/// <summary>
 		/// Alternative domain names
 		/// </summary>
 		public static CaseInsensitiveString[] AlternativeDomains => alternativeDomains;
@@ -5565,7 +5573,7 @@ namespace Waher.IoTGateway
 			}
 
 			sb.Append("://");
-			if (DomainConfiguration.Instance?.UseDomainName ?? false)
+			if (UsesDomainName)
 				sb.Append(domain);
 			/*else if (httpxProxy?.ServerlessMessaging?.Network.State == PeerToPeerNetworkState.Ready)
 				sb.Append(httpxProxy.ServerlessMessaging.Network.ExternalAddress.ToString());
@@ -5624,7 +5632,7 @@ namespace Waher.IoTGateway
 		/// <returns>If the name represents the gateway.</returns>
 		public static bool IsDomain(string DomainOrHost, bool IncludeAlternativeDomains)
 		{
-			if (DomainConfiguration.Instance?.UseDomainName ?? false)
+			if (UsesDomainName)
 			{
 				if (DomainOrHost == domain)
 					return true;

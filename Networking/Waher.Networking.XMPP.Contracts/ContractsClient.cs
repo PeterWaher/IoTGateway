@@ -156,6 +156,7 @@ namespace Waher.Networking.XMPP.Contracts
 		private bool keySettingsPrefixLocked = false;
 		private bool useKeysForE2e = false;
 		private bool preferredEncryptionAlgorithmLocked = false;
+		private bool identitiesRequested = false;
 		private RandomNumberGenerator rnd = RandomNumberGenerator.Create();
 		private Aes aes;
 
@@ -8838,29 +8839,90 @@ namespace Waher.Networking.XMPP.Contracts
 				return;
 			}
 
-			if (string.Compare(e.FromBareJID, this.componentAddress, true) == 0)
+			// Contracts the client has signed can be hosted by other Trust Providers. Anyone can operate a Trust Provider, and ask for
+			// access to contracts the client knows nothing about.
+
+			if (string.Compare(e.FromBareJID, this.componentAddress, true) != 0 && !await this.HasSigned(ContractId))
 			{
-				await this.Validate(Identity, true, async (sender2, e2) =>
-				{
-					if (e2.Status != IdentityStatus.Valid)
-					{
-						this.client.Error("Invalid identity received and discarded: " +
-							e2.Status.ToString());
-
-						Log.Warning("Invalid identity received and discarded.", this.client.BareJID, e.From,
-							new KeyValuePair<string, object>("Status", e2.Status));
-						return;
-					}
-
-					await this.PetitionForContractReceived.Raise(this, new ContractPetitionEventArgs(e,
-						Identity, From, ContractId, PetitionId, Purpose, ClientEndpoint, Context, Properties, Attachments));
-
-				}, null);
+				this.client.Warning("Contract petition discarded: Sender is not the legal component, and it has not been possible to confirm that the client has signed " +
+					ContractId + ": " + e.From + ".");
+				return;
 			}
+
+			await this.Validate(Identity, true, async (sender2, e2) =>
+			{
+				if (e2.Status != IdentityStatus.Valid)
+				{
+					this.client.Error("Invalid identity received and discarded: " +
+						e2.Status.ToString());
+
+					Log.Warning("Invalid identity received and discarded.", this.client.BareJID, e.From,
+						new KeyValuePair<string, object>("Status", e2.Status));
+					return;
+				}
+
+				await this.PetitionForContractReceived.Raise(this, new ContractPetitionEventArgs(e,
+					Identity, From, ContractId, PetitionId, Purpose, ClientEndpoint, Context, Properties, Attachments));
+
+			}, null);
 		}
 
 		/// <summary>
-		/// Event raised when someone requests access to a smart contract to which the client is part.
+		/// Checks if the client has signed a contract hosted by another Trust Provider. What the Trust Provider says about who has signed the
+		/// contract is not sufficient. The contract must contain a signature made with one of the identities of the client.
+		/// </summary>
+		/// <param name="ContractId">ID of contract.</param>
+		/// <returns>If the client has signed the contract.</returns>
+		private async Task<bool> HasSigned(string ContractId)
+		{
+			try
+			{
+				Contract Contract = await this.GetContractAsync(ContractId);
+				if (Contract?.ClientSignatures is null ||
+					!string.Equals(Contract.ContractId, ContractId, StringComparison.OrdinalIgnoreCase))
+				{
+					return false;
+				}
+
+				StringBuilder Xml = new StringBuilder();
+				Contract.Serialize(Xml, false, false, false, false, false, false, false);
+				byte[] Data = Encoding.UTF8.GetBytes(Xml.ToString());
+
+				foreach (ClientSignature Signature in Contract.ClientSignatures)
+				{
+					if (!await this.IsKnownIdentity(Signature.LegalId))
+					{
+						// An identity the client has not asked for since it was installed.
+
+						if (this.identitiesRequested ||
+							!string.Equals(Signature.BareJid, this.client.BareJID, StringComparison.OrdinalIgnoreCase))
+						{
+							continue;
+						}
+
+						this.identitiesRequested = true;
+						await this.GetLegalIdentitiesAsync();
+
+						if (!await this.IsKnownIdentity(Signature.LegalId))
+							continue;
+					}
+
+					KeyValuePair<LegalIdentity, Exception> P = await this.ValidateSignatureAsyncEx(Signature.LegalId, Data, Signature.DigitalSignature);
+					if (!(P.Key is null))
+						return true;
+				}
+			}
+			catch (Exception ex)
+			{
+				this.client.Exception(ex);
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Event raised when someone requests access to a smart contract to which the client is part. The contract can be hosted by another
+		/// Trust Provider than the one the client uses, if the client has signed it.
 		/// </summary>
 		public event EventHandlerAsync<ContractPetitionEventArgs> PetitionForContractReceived = null;
 

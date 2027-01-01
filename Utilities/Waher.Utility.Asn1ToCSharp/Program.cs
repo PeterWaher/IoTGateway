@@ -46,6 +46,8 @@ namespace Waher.Utility.Asn1ToCSharp
 	///
 	/// Import files are named after the modules they define, with
 	/// the extension of the file importing them.
+	///
+	/// C# files are only written if their contents have changed.
 	/// </summary>
 	class Program
 	{
@@ -57,6 +59,7 @@ namespace Waher.Utility.Asn1ToCSharp
 				List<string> ImportFolders = [];
 				List<Asn1ReferenceFolder> ReferenceFolders = [];
 				Dictionary<string, bool> ExportedModules = [];
+				Dictionary<string, string> OutputFiles = [];
 				SearchOption SearchOption = SearchOption.TopDirectoryOnly;
 				string OutputFolder = null;
 				string s;
@@ -184,9 +187,7 @@ namespace Waher.Utility.Asn1ToCSharp
 								string CSharp = await Doc.ExportCSharp(Settings);
 								string OutputFileName = Path.Combine(OutputFolder, Path.ChangeExtension(Path.GetFileName(FileName), "cs"));
 
-								ConsoleOut.WriteLine("Exporting " + OutputFileName + "...");
-
-								File.WriteAllText(OutputFileName, CSharp, Encoding.UTF8);
+								OutputFiles[OutputFileName] = CSharp;
 
 								foreach (string ImportedModule in Settings.Modules)
 								{
@@ -195,10 +196,8 @@ namespace Waher.Utility.Asn1ToCSharp
 
 									CSharp = Settings.GetCode(ImportedModule);
 									OutputFileName = Path.Combine(OutputFolder, Path.ChangeExtension(ImportedModule, "cs"));
-									
-									ConsoleOut.WriteLine("Exporting " + OutputFileName + "...");
 
-									File.WriteAllText(OutputFileName, CSharp, Encoding.UTF8);
+									OutputFiles[OutputFileName] = CSharp;
 
 									ExportedModules[ImportedModule] = true;
 								}
@@ -244,12 +243,20 @@ namespace Waher.Utility.Asn1ToCSharp
 							ConsoleOut.WriteLine();
 							ConsoleOut.WriteLine("Import files are named after the modules they define, with");
 							ConsoleOut.WriteLine("the extension of the file importing them.");
+							ConsoleOut.WriteLine();
+							ConsoleOut.WriteLine("C# files are only written if their contents have changed.");
 							break;
 
 						default:
 							throw new Exception("Unrecognized switch: " + s);
 					}
 				}
+
+				// A module that is both imported and an input file is generated twice. Files are written
+				// when all modules have been generated, so that only the last version is written.
+
+				foreach (KeyValuePair<string, string> OutputFile in OutputFiles)
+					Export(OutputFile.Key, OutputFile.Value);
 
 				return 0;
 			}
@@ -261,6 +268,26 @@ namespace Waher.Utility.Asn1ToCSharp
 			finally
 			{
 				ConsoleOut.Flush(true);
+			}
+		}
+
+		/// <summary>
+		/// Exports a C# file, if its contents have changed. Files that are unchanged are not
+		/// written again: It would make the projects using them compile again, and it fails if
+		/// another program (such as git) is reading the file at the same time.
+		/// </summary>
+		/// <param name="FileName">Name of C# file.</param>
+		/// <param name="CSharp">C# code.</param>
+		private static void Export(string FileName, string CSharp)
+		{
+			byte[] Bin = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(CSharp)];
+
+			if (File.Exists(FileName) && File.ReadAllBytes(FileName).AsSpan().SequenceEqual(Bin))
+				ConsoleOut.WriteLine("Unchanged: " + FileName);
+			else
+			{
+				ConsoleOut.WriteLine("Exporting " + FileName + "...");
+				File.WriteAllBytes(FileName, Bin);
 			}
 		}
 	}

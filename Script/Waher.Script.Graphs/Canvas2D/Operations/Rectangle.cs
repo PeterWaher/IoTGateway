@@ -39,7 +39,7 @@ namespace Waher.Script.Graphs.Canvas2D.Operations
 		/// <inheritdoc/>
 		public override bool Equals(object obj)
 		{
-			return (obj is Line Obj && base.Equals(Obj));
+			return (obj is Rectangle Obj && base.Equals(Obj));
 		}
 
 		/// <inheritdoc/>

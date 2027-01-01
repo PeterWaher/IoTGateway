@@ -1637,6 +1637,20 @@ namespace Waher.Script.Test
 			}
 		}
 
+		/// <summary>
+		/// Content is encoded using one of the accepted content types. If that is not possible, the script fails.
+		/// </summary>
+		[TestMethod]
+		public async Task Evaluation_Test_72_EncodeAcceptedTypes()
+		{
+			await Test("Encode(\"Hello\")[1]", "text/plain; charset=utf-8");
+			await Test("Encode(\"Hello\",[\"*\"])[1]", "text/plain; charset=utf-8");
+			await Test("Encode({\"A\":1},[\"text/x-json\"])[1]", "text/x-json; charset=utf-8");
+			await Test("Decode(Encode({\"A\":1},[\"text/x-json\"])[0],\"text/x-json\").A", 1d);
+
+			await Assert.ThrowsAsync<ScriptRuntimeException>(() => Test("Encode(\"Hello\",[\"image/png\"])", null));
+		}
+
 		private static async Task TestDate(string Script, int UtcHour, DateTimeKind Kind)
 		{
 			DateTime Result = Assert.IsInstanceOfType<DateTime>(await new Expression(Script).EvaluateAsync(new Variables()), Script);

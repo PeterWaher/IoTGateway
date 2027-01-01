@@ -94,6 +94,9 @@ namespace Waher.Script.Content.Functions.Encoding
 			else
 				Content = await InternetContent.EncodeAsync(Arguments[0].AssociatedObjectValue, System.Text.Encoding.UTF8);
 
+			if (Content.HasError)
+				throw new ScriptRuntimeException(Content.Error.Message, this, Content.Error);
+
 			return new ObjectVector(new ObjectValue(Content.Encoded), new StringValue(Content.ContentType));
 		}
 

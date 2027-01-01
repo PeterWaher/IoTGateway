@@ -82,7 +82,7 @@ namespace Waher.Script.Graphs.Canvas2D.Operations
 		}
 
 		/// <inheritdoc/>
-		public override Task ImportGraph(XmlElement Xml, Variables _)
+		public override Task ImportGraph(XmlElement Xml, Variables Variables)
 		{
 			foreach (XmlAttribute Attr in Xml.Attributes)
 			{
@@ -100,7 +100,7 @@ namespace Waher.Script.Graphs.Canvas2D.Operations
 				}
 			}
 
-			return Task.CompletedTask;
+			return base.ImportGraph(Xml, Variables);
 		}
 	}
 }

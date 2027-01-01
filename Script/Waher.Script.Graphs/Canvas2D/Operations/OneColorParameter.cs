@@ -60,7 +60,7 @@ namespace Waher.Script.Graphs.Canvas2D.Operations
 				switch (Attr.Name)
 				{
 					case "p":
-						this.parameter = Graph.ToColor(await Graph.ParseAsync(Attr.Value, Variables));
+						this.parameter = Graph.ToColor((await Graph.ParseAsync(Attr.Value, Variables)).AssociatedObjectValue);
 						break;
 				}
 			}

@@ -128,14 +128,7 @@ namespace Waher.Script.Graphs.Canvas2D
 		public override ISemiGroupElement AddLeft(ISemiGroupElement Element)
 		{
 			if (Element is CanvasGraph G)
-			{
-				CanvasGraph Result = new CanvasGraph(G.Settings, G.width, G.height, G.bgColor, G.defaultColor);
-
-				Result.operations.AddRange(G.operations);
-				Result.operations.AddRange(this.operations);
-
-				return Result;
-			}
+				return Add(G, this);
 			else
 				return null;
 		}
@@ -148,16 +141,46 @@ namespace Waher.Script.Graphs.Canvas2D
 		public override ISemiGroupElement AddRight(ISemiGroupElement Element)
 		{
 			if (Element is CanvasGraph G)
-			{
-				CanvasGraph Result = new CanvasGraph(this.Settings, this.width, this.height, this.bgColor, this.defaultColor);
-
-				Result.operations.AddRange(this.operations);
-				Result.operations.AddRange(G.operations);
-
-				return Result;
-			}
+				return Add(this, G);
 			else
 				return null;
+		}
+
+		/// <summary>
+		/// Adds two canvas graphs. The second graph is drawn on top of the first one, whose size and background are used. Each graph
+		/// is drawn with its own default color, and its own pen width.
+		/// </summary>
+		/// <param name="G1">First graph.</param>
+		/// <param name="G2">Second graph.</param>
+		/// <returns>Sum of the graphs.</returns>
+		private static CanvasGraph Add(CanvasGraph G1, CanvasGraph G2)
+		{
+			CanvasGraph Result = new CanvasGraph(G1.Settings, G1.width, G1.height, G1.defaultColor, G1.bgColor);
+			SKColor Color = G1.defaultColor ?? Graph.DefaultColor;
+			SKColor Color2 = G2.defaultColor ?? Graph.DefaultColor;
+			float Width = 1;
+
+			foreach (CanvasOperation Operation in G1.operations)
+			{
+				Result.operations.Add(Operation);
+
+				if (Operation is PenColor PenColor)
+					Color = PenColor.Parameter;
+				else if (Operation is PenWidth PenWidth)
+					Width = PenWidth.Parameter;
+			}
+
+			// The second graph is made for the pen that drawing starts with.
+
+			if (Color != Color2)
+				Result.operations.Add(new PenColor(Color2));
+
+			if (Width != 1)
+				Result.operations.Add(new PenWidth(1));
+
+			Result.operations.AddRange(G2.operations);
+
+			return Result;
 		}
 
 		/// <inheritdoc/>

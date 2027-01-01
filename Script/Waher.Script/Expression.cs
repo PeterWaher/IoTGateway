@@ -5736,14 +5736,15 @@ namespace Waher.Script
 		/// <summary>
 		/// Checks an object whose members are about to be read, assigned or called, when this expression is evaluated. Script is itself
 		/// available as objects, such as parsed script, decoded content, functions, and the nodes of exceptions. Their members lead to
-		/// functions that have not been checked, and to the expression being evaluated. If the script is checked, using
-		/// <see cref="NestedScriptCheck"/>, members of such objects are therefore not accessible.
+		/// functions that have not been checked, and to the expression being evaluated. Methods, events and assemblies are also
+		/// available as objects. Their members lead to the files the application consists of, and to its types. If the script is
+		/// checked, using <see cref="NestedScriptCheck"/>, members of such objects are therefore not accessible.
 		/// </summary>
 		/// <param name="Object">Object whose members are about to be accessed. Can be null, if members are static.</param>
 		/// <exception cref="UnauthorizedAccessException">If access to the members of the object is not permitted.</exception>
 		internal void CheckObject(object Object)
 		{
-			if (!(this.nestedScriptCheck is null) && IsScript(Object))
+			if (!(this.nestedScriptCheck is null) && (IsScript(Object) || IsReflection(Object)))
 				throw new UnauthorizedAccessException("Expression not permitted: Members of " + Object.GetType().FullName);
 		}
 
@@ -5865,6 +5866,16 @@ namespace Waher.Script
 		private static bool IsScript(object Value)
 		{
 			return Value is Expression || Value is ScriptNode || Value is ILambdaExpression;
+		}
+
+		/// <summary>
+		/// If an object describes a part of the application. Types are not included, as script refers to them by their names. Their
+		/// members are checked by <see cref="CheckTypeMember"/>.
+		/// </summary>
+		private static bool IsReflection(object Value)
+		{
+			return (Value is MemberInfo && !(Value is Type)) || Value is ParameterInfo || Value is CustomAttributeData ||
+				Value is System.Reflection.Module || Value is Assembly;
 		}
 
 		/// <summary>

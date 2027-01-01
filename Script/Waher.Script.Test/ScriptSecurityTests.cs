@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -793,6 +794,73 @@ namespace Waher.Script.Test
 					["Twice"] = new Expression("x->2*x").Root
 				}
 			};
+		}
+
+		/// <summary>
+		/// Assemblies, modules, methods and events are also available as objects. Their members lead to the files the application
+		/// consists of, and to its types.
+		/// </summary>
+		[TestMethod]
+		[DataRow("Variables.OnPreview.Name", "OnPreview")]
+		[DataRow("Variables.OnPreview.Module.Assembly.Location.Length>0", "True")]
+		[DataRow("E:=Variables.OnPreview;E.('Name')", "OnPreview")]
+		[DataRow("[Variables.OnPreview].Name[0]", "OnPreview")]
+		[DataRow("{'E':Variables.OnPreview}.E.Name", "OnPreview")]
+		[DataRow("Properties(Variables.OnPreview).Rows>0", "True")]
+		[DataRow("Fields(Variables.OnPreview);1", "1")]
+		[DataRow("Variables.OnPreview.GetAddMethod().Name", "add_OnPreview")]
+		[DataRow("try (1).Foo catch Exception.TargetSite.Module.Assembly.Location.Length>0", "True")]
+		[DataRow("R.Assembly.Location.Length>0", "True")]
+		[DataRow("R.Module.Name.Length>0", "True")]
+		[DataRow("R.Method.Name", "Twice")]
+		[DataRow("R.Parameter.Name", "Value")]
+		[DataRow("R.Attribute.NamedArguments;1", "1")]
+		public async Task Test_37_Reflection_Prohibited(string Script, string ExpectedWithoutCheck)
+		{
+			Expression Exp = new(Script);
+
+			Assert.AreEqual(ExpectedWithoutCheck, (await Exp.EvaluateAsync(Reflection()))?.ToString());
+
+			Exp.NestedScriptCheck = (Nested) => null;	// Permits everything it is asked about.
+
+			await AssertNotPermitted(Exp, Reflection());
+		}
+
+		private static Variables Reflection()
+		{
+			MethodInfo Method = typeof(ObjectWithStaticMembers).GetMethod(nameof(ObjectWithStaticMembers.Twice));
+
+			return new Variables()
+			{
+				["R"] = new Dictionary<string, object>()
+				{
+					["Assembly"] = Method.Module.Assembly,
+					["Module"] = Method.Module,
+					["Method"] = Method,
+					["Parameter"] = Method.GetParameters()[0],
+					["Attribute"] = Method.Module.Assembly.GetCustomAttributesData()[0]
+				}
+			};
+		}
+
+		/// <summary>
+		/// Types are also described by such objects. Script refers to types by their names, and to their constants.
+		/// </summary>
+		[TestMethod]
+		[DataRow("System.DayOfWeek.Friday", "Friday")]
+		[DataRow("T:=System.DateTime;T.MinValue.Year", "1")]
+		[DataRow("[System.DateTime,System.String][0].MinValue.Year", "1")]
+		[DataRow("{'T':System.DateTime}.T.MinValue.Year", "1")]
+		[DataRow("5 is System.String", "False")]
+		[DataRow("Exists(Variables.OnPreview)", "True")]
+		public async Task Test_38_Types_Permitted(string Script, string Expected)
+		{
+			Expression Exp = new(Script)
+			{
+				NestedScriptCheck = (Nested) => null
+			};
+
+			Assert.AreEqual(Expected, (await Exp.EvaluateAsync([]))?.ToString());
 		}
 
 		/// <summary>

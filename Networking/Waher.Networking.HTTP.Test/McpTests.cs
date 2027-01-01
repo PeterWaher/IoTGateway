@@ -1722,7 +1722,7 @@ namespace Waher.Networking.HTTP.Test
 		{
 			this.RegisterAccounts(new Account("Alice", this.users[TestUserName].Privileges));
 
-			AuthenticationHeaderValue Bearer = new("Bearer", await Login("Alice", AccountPassword, FilesToolsScope));
+			AuthenticationHeaderValue Bearer = new("Bearer", await Login("Alice", AccountPassword, FilesResourcesScope));
 
 			// The login is checked first. If it is accepted, the request is refused because there is no session.
 
@@ -1759,6 +1759,171 @@ namespace Waher.Networking.HTTP.Test
 			Assert.IsTrue(Required<bool>(Result, "isError"));
 			Assert.Contains("Session no longer active.", GetSingleTextContent(Result));
 			Assert.AreEqual("Original contents.", this.ReadEditableFile());
+		}
+
+		/// <summary>
+		/// A token only gives access to what its scope includes, even if the user has more privileges. The client must be told which
+		/// scopes it needs, so that it can request a new token.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_060_Scope_Of_Token_Limits_Access()
+		{
+			// Reference: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-challenge-handling
+
+			await using McpConnection Connection = await Connect(FilesResource, await Login(EventPromptsScope), []);
+
+			AssertToolIsAvailable(false, await Connection.CallAsync("tools/list", []));
+
+			await AssertInsufficientScope(Connection, FilesResource, EventPromptsScope + " " + FilesToolsScope, "tools/call", SearchFiles());
+			await AssertInsufficientScope(Connection, FilesResource, EventPromptsScope + " " + FilesResourcesScope, "resources/list", []);
+			await AssertInsufficientScope(Connection, FilesResource, EventPromptsScope + " " + FilesResourcesScope, "resources/read",
+				new Dictionary<string, object>() { { "uri", BaseUrl + FilesResource + "/Resource05.txt" } });
+
+			// The client gets access with a token that has the scopes it was told to request.
+
+			Connection.AccessToken = await Login(EventPromptsScope + " " + FilesToolsScope);
+			AssertToolIsAvailable(true, await Connection.CallAsync("tools/list", []));
+			AssertMcpOperationSucceeded(await Connection.CallAsync("tools/call", SearchFiles()));
+			await AssertInsufficientScope(Connection, FilesResource, EventPromptsScope + " " + FilesToolsScope + " " + FilesResourcesScope,
+				"resources/list", []);
+
+			Connection.AccessToken = await Login(FilesResourcesScope);
+			Assert.HasCount(27, await GetResourceUris(Connection));
+			Assert.AreEqual("Resource content 05.", await ReadTextResource(Connection, BaseUrl + FilesResource + "/Resource05.txt"));
+			await AssertInsufficientScope(Connection, FilesResource, FilesResourcesScope + " " + FilesToolsScope, "tools/call", SearchFiles());
+		}
+
+		/// <summary>
+		/// A token without a scope gives the client all rights of the user.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_061_Token_Without_Scope()
+		{
+			await using McpConnection Connection = await Connect(FilesResource, await Login(string.Empty), []);
+
+			AssertToolIsAvailable(true, await Connection.CallAsync("tools/list", []));
+			AssertMcpOperationSucceeded(await Connection.CallAsync("tools/call", SearchFiles()));
+			Assert.HasCount(27, await GetResourceUris(Connection));
+		}
+
+		/// <summary>
+		/// If the user itself lacks a privilege, the client must not be asked to request a token with a larger scope.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_062_User_Without_Privilege()
+		{
+			await using McpConnection Connection = await Connect(FilesResource,
+				await Login(PromptUserName, PromptPassword, EventPromptsScope), []);
+
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("tools/call", SearchFiles());
+
+			Assert.AreEqual(HttpStatusCode.Forbidden, Response.StatusCode, Response.Body);
+			Assert.IsFalse(Response.Headers.ContainsKey("WWW-Authenticate"));
+		}
+
+		/// <summary>
+		/// The scope of the token must include the scopes of the server a tool comes from, also if it is used via a joined server.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_063_Scope_Of_Token_In_Joined_Server()
+		{
+			await using McpConnection Connection = await this.ConnectJoined(await Login(EventToolsScope));
+
+			AssertToolIsAvailable(false, await Connection.CallAsync("tools/list", []));
+			AssertMcpOperationSucceeded(await CallTool(Connection, "LogInformational", new Dictionary<string, object>()
+			{
+				{ "Message", "MCP unit test event through joined server." }
+			}));
+
+			await AssertInsufficientScope(Connection, JoinedResource, EventToolsScope + " " + FilesToolsScope, "tools/call", SearchFiles());
+
+			Assert.IsEmpty(RequiredArray(await Connection.CallAsync("resources/list", []), "resources"));
+
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync("resources/read",
+				new Dictionary<string, object>() { { "uri", BaseUrl + JoinedResource + "/Resource05.txt" } });
+			Assert.AreEqual(HttpStatusCode.NotFound, Response.StatusCode, Response.Body);
+		}
+
+		private static Dictionary<string, object> SearchFiles()
+		{
+			return new Dictionary<string, object>()
+			{
+				{ "name", "SearchFiles" },
+				{ "arguments", new Dictionary<string, object>() { { "Pattern", "*.*" } } }
+			};
+		}
+
+		private static async Task AssertInsufficientScope(McpConnection Connection, string Resource, string ExpectedScope, string Method,
+			Dictionary<string, object> Parameters)
+		{
+			JsonRpcHttpResponse Response = await Connection.CallRawAsync(Method, Parameters);
+
+			Assert.AreEqual(HttpStatusCode.Forbidden, Response.StatusCode, Method + ": " + Response.Body);
+			AssertHeaderContains(Response.Headers, "WWW-Authenticate", "error=\"insufficient_scope\"");
+			AssertHeaderContains(Response.Headers, "WWW-Authenticate", "scope=\"" + ExpectedScope + "\"");
+			AssertHeaderContains(Response.Headers, "WWW-Authenticate",
+				"resource_metadata=\"" + BaseUrl + "/.well-known/oauth-protected-resource" + Resource + "\"");
+		}
+
+		/// <summary>
+		/// JSON does not have types for durations and time spans. Clients send them as strings.
+		/// </summary>
+		/// <param name="Duration">Duration sent to the server.</param>
+		/// <param name="Time">Time sent to the server.</param>
+		/// <param name="OptionalDuration">Optional duration, not sent if null.</param>
+		/// <param name="OptionalTime">Optional time, not sent if null.</param>
+		/// <param name="Expected">Expected result.</param>
+		[TestMethod]
+		[DataRow("P1Y2M3DT4H5M6S", "1.02:03:04", null, null, "P1Y2M3DT4H5M6S, 1.02:03:04, null, null")]
+		[DataRow("-P1M", "00:30", "PT1H", "-00:00:10.5", "-P1M, 00:30:00, PT1H, -00:00:10.5000000")]
+		public async Task Test_064_Durations_And_Times(string Duration, string Time, string OptionalDuration, string OptionalTime,
+			string Expected)
+		{
+			await using McpConnection Connection = await this.ConnectToInputServer();
+			Dictionary<string, object> Tool = FindByName(RequiredArray(await Connection.CallAsync("tools/list", []), "tools"), "Times");
+			Dictionary<string, object> Properties = RequiredDictionary(RequiredDictionary(Tool, "inputSchema"), "properties");
+			Dictionary<string, object> Arguments = new()
+			{
+				{ "Duration", Duration },
+				{ "Time", Time }
+			};
+
+			if (OptionalDuration is not null)
+				Arguments["OptionalDuration"] = OptionalDuration;
+
+			if (OptionalTime is not null)
+				Arguments["OptionalTime"] = OptionalTime;
+
+			// Clients check values using the schema, before they call the tool.
+
+			foreach (KeyValuePair<string, object> Argument in Arguments)
+			{
+				Dictionary<string, object> Schema = RequiredDictionary(Properties, Argument.Key);
+
+				Assert.AreEqual("string", Required<string>(Schema, "type"));
+				Assert.IsTrue(Regex.IsMatch((string)Argument.Value, Required<string>(Schema, "pattern")), Argument.Key);
+			}
+
+			Dictionary<string, object> Result = await CallTool(Connection, "Times", Arguments);
+
+			AssertMcpOperationSucceeded(Result);
+			Assert.AreEqual(Expected, GetSingleTextContent(Result));
+		}
+
+		[TestMethod]
+		[DataRow("1 month", "00:30")]
+		[DataRow("1M", "00:30")]
+		[DataRow("P99999999999Y", "00:30")]
+		[DataRow("P1M", "half an hour")]
+		public async Task Test_065_Invalid_Durations_And_Times(string Duration, string Time)
+		{
+			await using McpConnection Connection = await this.ConnectToInputServer();
+
+			await AssertToolFails(Connection, "Times", new Dictionary<string, object>()
+			{
+				{ "Duration", Duration },
+				{ "Time", Time }
+			});
 		}
 
 		private static AuthenticationHeaderValue Basic(string UserName, string Password)
@@ -2070,15 +2235,18 @@ namespace Waher.Networking.HTTP.Test
 		private static async Task<string> Login(string UserName, string Password,
 			string Scope)
 		{
+			Dictionary<string, string> Request = new()
+			{
+				{ "grant_type", "password" },
+				{ "username", UserName },
+				{ "password", Password }
+			};
+
+			if (!string.IsNullOrEmpty(Scope))
+				Request["scope"] = Scope;
+
 			ContentResponse TokenResponse = await InternetContent.PostAsync(
-				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath),
-				new Dictionary<string, string>()
-				{
-					{ "grant_type", "password" },
-					{ "username", UserName },
-					{ "password", Password },
-					{ "scope", Scope }
-				});
+				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath), Request);
 
 			TokenResponse.AssertOk();
 			object Parsed = JSON.Parse(Encoding.UTF8.GetString(TokenResponse.Encoded));
@@ -2277,7 +2445,6 @@ namespace Waher.Networking.HTTP.Test
 		{
 			private readonly HttpClient client;
 			private readonly string endpoint;
-			private readonly string accessToken;
 			private readonly string protocolVersion;
 			private int nextId = 1;
 			private bool disposed;
@@ -2286,7 +2453,7 @@ namespace Waher.Networking.HTTP.Test
 				string ProtocolVersion)
 			{
 				this.endpoint = Endpoint;
-				this.accessToken = AccessToken;
+				this.AccessToken = AccessToken;
 				this.protocolVersion = ProtocolVersion;
 				this.client = new HttpClient()
 				{
@@ -2294,6 +2461,7 @@ namespace Waher.Networking.HTTP.Test
 				};
 			}
 
+			public string AccessToken { get; set; }
 			public string SessionId { get; private set; }
 			public Dictionary<string, object> InitializeResult { get; private set; }
 
@@ -2533,7 +2701,7 @@ namespace Waher.Networking.HTTP.Test
 			private void SetCommonHeaders(HttpRequestMessage Request, bool IncludeSession)
 			{
 				Request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
-					this.accessToken);
+					this.AccessToken);
 				Request.Headers.TryAddWithoutValidation("MCP-Protocol-Version",
 					this.protocolVersion);
 
@@ -2749,6 +2917,24 @@ namespace Waher.Networking.HTTP.Test
 					throw new Exception("Page not opened.");
 
 				return "Page opened.";
+			}
+
+			[McpServerTool("Times", "Synthetic tool used to test durations and time spans.", "", false, false, true, false)]
+			[return: McpParameter("Result", "Values received.")]
+			public static string Times(
+				[McpParameter("Duration", "A duration.")]
+				Duration Duration,
+
+				[McpParameter("Time", "A time.")]
+				TimeSpan Time,
+
+				[McpParameter("Optional duration", "An optional duration.")]
+				Duration? OptionalDuration = null,
+
+				[McpParameter("Optional time", "An optional time.")]
+				TimeSpan? OptionalTime = null)
+			{
+				return Duration + ", " + Time + ", " + (OptionalDuration?.ToString() ?? "null") + ", " + (OptionalTime?.ToString() ?? "null");
 			}
 		}
 

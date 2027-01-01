@@ -21,6 +21,7 @@ using Waher.Script;
 using Waher.Script.Exceptions;
 using Waher.Script.Model;
 using Waher.Security;
+using Waher.Security.JWT;
 
 namespace Waher.Mcp.Script
 {
@@ -454,6 +455,11 @@ namespace Waher.Mcp.Script
 		public static bool IsAuthorized(Expression Expression, IUser? User,
 			out ScriptNode? Forbidden)
 		{
+			// The scopes of the token have been checked, when access was given to the tool. What
+			// script can be executed depends on the privileges of the user itself.
+
+			User = ScopedUser.GetUser(User);
+
 			if (!(User?.HasPrivilege(ExecutePrivilege) ?? false) ||
 				!(User?.HasPrivilege(ScriptExecutionPrivilege) ?? false))
 			{

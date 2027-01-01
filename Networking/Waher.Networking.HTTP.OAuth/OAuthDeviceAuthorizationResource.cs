@@ -39,7 +39,24 @@ namespace Waher.Networking.HTTP.OAuth
 		/// </summary>
 		public const int MinimumIntervalSeconds = 5;
 
-		private static readonly Cache<string, DeviceRef> codes = new Cache<string, DeviceRef>(int.MaxValue, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+		/// <summary>
+		/// Time a device code, and the corresponding user code, are valid, in seconds.
+		/// The user needs time to open a page on another device, and to log in there.
+		/// Since codes can be used to make users accept the devices of others, they must
+		/// not be valid longer than necessary. (See RFC 8628, section 5.4.)
+		/// </summary>
+		public const int CodeLifetimeSeconds = 1800;
+
+		/// <summary>
+		/// Maximum number of authorization requests waiting for an answer. Devices do not
+		/// log in to make requests. If there are more, the requests of the devices that
+		/// have not asked for the result for the longest time, are removed.
+		/// </summary>
+		public const int MaxPendingRequests = 10000;
+
+		private static readonly Cache<string, DeviceRef> codes = new Cache<string, DeviceRef>(
+			2 * MaxPendingRequests,	// Each request has two codes.
+			TimeSpan.FromSeconds(CodeLifetimeSeconds), TimeSpan.FromSeconds(CodeLifetimeSeconds));
 
 		/// <summary>
 		/// OAUTH device authorization resource, as defined in RFC 8628.
@@ -291,7 +308,7 @@ namespace Waher.Networking.HTTP.OAuth
 					{ "user_code", UserCode },
 					{ "verification_uri", VerificationUrl },
 					{ "verification_uri_complete", VerificationUrlComplete },
-					{ "expires_in", 3600 },
+					{ "expires_in", CodeLifetimeSeconds },
 					{ "interval", MinimumIntervalSeconds }
 				});
 			}
@@ -326,6 +343,8 @@ namespace Waher.Networking.HTTP.OAuth
 				Reference = null;
 				return false;
 			}
+
+			codes.Ping(Reference.UserCode);	// Both codes are kept, as long as the device waits.
 
 			return true;
 		}

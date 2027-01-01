@@ -2114,6 +2114,29 @@ namespace Waher.Networking.HTTP.Test
 			Assert.AreEqual(2, Executions);
 		}
 
+		/// <summary>
+		/// The first page a client opens creates its session. If the page asks for the ID of the session, for instance to be able to
+		/// show the result of a login, it must get an ID that can be used to find the session.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_59_Session_ID_Of_First_Page()
+		{
+			this.Setup(true, "HTTP_59.xml", false, false, false, false);
+
+			this.server.Register("/test59.txt", (req, resp) =>
+			{
+				string SessionId = HttpResource.GetSessionId(req, resp);
+				return resp.Return(SessionId + " " + ReferenceEquals(this.server.GetSession(SessionId, false), req.Session));
+			}, true, false, true);
+
+			using CookieWebClient Client = new(this.ProtocolVersion);
+			string FirstPage = Encoding.UTF8.GetString(await Client.DownloadData("http://localhost:8081/test59.txt"));
+			string SecondPage = Encoding.UTF8.GetString(await Client.DownloadData("http://localhost:8081/test59.txt"));
+
+			Assert.EndsWith(" True", FirstPage);
+			Assert.AreEqual(FirstPage, SecondPage);
+		}
+
 		private HttpClient CreateIdempotentClient(string Token = "Token")
 		{
 			HttpClient Client = new()

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading.Tasks;
@@ -447,11 +446,9 @@ namespace Waher.Mcp.Xmpp
 
 				try
 				{
-					using InMemorySniffer Sniffer = new InMemorySniffer(200, "MCP." + User.UserName);
-
 					Client = new XmppClient(Host, Port, Credentials.XmppAccountName,
 						Credentials.PasswordHash, Credentials.PasswordHashType,
-						string.Empty, typeof(XmppMcpServer).Assembly, Sniffer)
+						string.Empty, typeof(XmppMcpServer).Assembly)
 					{
 						RequestRosterOnStartup = true,
 						RequestRosterOnReconnect = true,	// The user can use the account in other applications as well.
@@ -499,17 +496,6 @@ namespace Waher.Mcp.Xmpp
 						{
 							Error = "Connection failed. Please review existing credentials, and try again.";
 							HasError = true;
-						}
-
-						if (Types.TryGetModuleParameter("AppData", out string AppData))
-						{
-							// TODO: Remove
-							using XmlFileSniffer Sniffer2 = new XmlFileSniffer("C:\\Temp\\Sniffers\\MCP.XMPP.xml",
-								AppData + "Transforms" + Path.DirectorySeparatorChar + "SnifferXmlToHtml.xslt",
-								BinaryPresentationMethod.ByteCount);
-
-							Sniffer.Replay(Sniffer2);
-							await Sniffer2.FlushAsync();
 						}
 					}
 				}

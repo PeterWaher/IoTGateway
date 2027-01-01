@@ -1439,6 +1439,8 @@ namespace Waher.Networking.HTTP.JsonRpc
 				Markdown.Append("Date & Time & Time Zone");
 			else if (Type == typeof(TimeSpan))
 				Markdown.Append("Time span");
+			else if (Type == typeof(Duration))
+				Markdown.Append("Duration");
 			else if (Type == typeof(CustomEncoding))
 				Markdown.Append("Custom Encoding");
 			else if (Expression.IsVoid(Type))

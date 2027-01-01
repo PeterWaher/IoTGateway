@@ -18,6 +18,7 @@ using Waher.Networking.HTTP.OAuth;
 using Waher.Runtime.Inventory;
 using Waher.Security;
 using Waher.Security.JWT;
+using Waher.Things;
 
 namespace Waher.Networking.HTTP.Test
 {
@@ -57,6 +58,24 @@ namespace Waher.Networking.HTTP.Test
 
 		private const string ToolAttributes = "canModifyEnvironment=\"false\" canDestroyEnvironment=\"false\" " +
 			"idempotent=\"true\" openWorldAccess=\"false\"";
+
+		/// <summary>
+		/// Tool that requires a privilege, and uses the privileges of the user in its script.
+		/// </summary>
+		private const string EditTool = "<Tool name=\"Edit\" title=\"Edit\" description=\"Edit.\" " + ToolAttributes + """
+			>
+				<RequiredPrivilege>Calendar.Edit</RequiredPrivilege>
+				<Input/>
+				<OnExecute userVariable="TheUser">
+					Edit:=TheUser.HasPrivilege("Calendar.Edit");
+					Delete:=TheUser.HasPrivilege("Calendar.Delete");
+				</OnExecute>
+				<Output title="Output" description="Output.">
+					<Property name="Edit" variable="Edit" type="Boolean" title="Edit" description="If the user can edit."/>
+					<Property name="Delete" variable="Delete" type="Boolean" title="Delete" description="If the user can delete."/>
+				</Output>
+			</Tool>
+			""";
 
 		private const string AddTool = "<Tool name=\"Add\" title=\"Add\" description=\"Adds two numbers.\" " + ToolAttributes + """
 			>
@@ -493,7 +512,7 @@ namespace Waher.Networking.HTTP.Test
 					<OnExecute sessionVariable="TheSession" userVariable="TheUser" callVariable="TheCall" requestVariable="TheRequest" responseVariable="TheResponse" metaDataVariable="TheMetaData" idVariable="TheId">
 						SessionId:=TheSession.SessionId;
 						UserName:=TheUser.UserName;
-						SameUser:=TheCall.User=TheUser;
+						SameUser:=TheCall.User.UserName=TheUser.UserName;
 						Method:=TheRequest.Header.Method;
 						HasResponse:=exists(TheResponse.StatusCode);
 						Meta:=TheMetaData;
@@ -982,6 +1001,87 @@ namespace Waher.Networking.HTTP.Test
 			await Task.WhenAll(Tasks);
 		}
 
+		/// <summary>
+		/// The scope of the token decides which tools the client can use. What the tools can do on behalf of the user, depends on the
+		/// privileges of the user itself. If the server does not have scopes, the scope of the token limits these privileges.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_024_ScopeOfToken()
+		{
+			this.users[FullUser] = new RequestOriginUser(FullUser, TestPassword, [.. this.users[FullUser].Privileges, "Calendar.Edit"]);
+			await this.Start(AddTool + EditTool);
+
+			McpClient Client = await this.Connect();
+			McpClient PromptsOnly = await this.Connect(FullUser, "MCP:Test:Prompts");
+
+			Assert.AreEqual("Add,Edit", await GetNames(Client, "tools"));
+			await AssertResult(Client, "Edit", "{}", """{"Edit":true,"Delete":false}""");
+
+			Assert.AreEqual(string.Empty, await GetNames(PromptsOnly, "tools"));
+			await AssertHttpError(PromptsOnly, 403, "tools/call", """{"name":"Add","arguments":{"A":1}}""");
+			Assert.Contains("error=\"insufficient_scope\"", PromptsOnly.LastChallenge);
+			Assert.Contains("scope=\"MCP:Test:Prompts MCP:Test:Tools\"", PromptsOnly.LastChallenge);
+
+			// Server without scopes
+
+			await this.WriteModel("NoScopes.mcp", "/NoScopes", string.Empty, AddTool + EditTool);
+			await this.events.WaitFor("Starting MCP server model.", 2);
+
+			Client = await this.Connect(FullUser, Scopes, "/NoScopes");
+			Assert.AreEqual("Add", await GetNames(Client, "tools"));
+			await AssertHttpError(Client, 403, "tools/call", """{"name":"Edit","arguments":{}}""");
+
+			Client = await this.Connect(FullUser, string.Empty, "/NoScopes");
+			Assert.AreEqual("Add,Edit", await GetNames(Client, "tools"));
+			await AssertResult(Client, "Edit", "{}", """{"Edit":true,"Delete":false}""");
+		}
+
+		/// <summary>
+		/// Script can do things on behalf of the user, for instance ask for nodes. A token with a scope limits what can be done, but does
+		/// not change who the user is.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_025_OriginOfRequests()
+		{
+			const string OriginTool = "<Tool name=\"Origin\" title=\"Origin\" description=\"Origin.\" " + ToolAttributes + """
+				>
+					<Input/>
+					<OnExecute userVariable="User">
+						Origin:=User.GetOrigin();
+						From:=Origin.From;
+						Edit:=Origin.HasPrivilege("Calendar.Edit");
+					</OnExecute>
+					<Output title="Output" description="Output.">
+						<Property name="From" variable="From" title="From" description="Address of the user."/>
+						<Property name="Edit" variable="Edit" type="Boolean" title="Edit" description="If the user can edit."/>
+					</Output>
+				</Tool>
+				""";
+
+			this.users[FullUser] = new RequestOriginUser(FullUser, TestPassword, [.. this.users[FullUser].Privileges, "Calendar.Edit"]);
+			await this.Start(EditTool + OriginTool);
+			await this.WriteModel("NoScopes.mcp", "/NoScopes", string.Empty, EditTool + OriginTool);
+			await this.events.WaitFor("Starting MCP server model.", 2);
+
+			McpClient Client = await this.Connect();
+			await AssertResult(Client, "Origin", "{}", """{"From":"FullUser@example.org","Edit":true}""");
+
+			Client = await this.Connect(FullUser, string.Empty, "/NoScopes");
+			await AssertResult(Client, "Origin", "{}", """{"From":"FullUser@example.org","Edit":true}""");
+
+			Client = await this.Connect(FullUser, Scopes, "/NoScopes");
+			await AssertResult(Client, "Origin", "{}", """{"From":"FullUser@example.org","Edit":false}""");
+		}
+
+		private sealed class RequestOriginUser(string UserName, string Password, string[] Privileges)
+			: User(UserName, Password, Privileges), IRequestOrigin
+		{
+			public Task<RequestOrigin> GetOrigin()
+			{
+				return Task.FromResult(new RequestOrigin(this.UserName + "@example.org", null, null, null, this));
+			}
+		}
+
 		#endregion
 
 		#region Helpers
@@ -1029,15 +1129,19 @@ namespace Waher.Networking.HTTP.Test
 
 		private async Task<McpClient> Connect(string UserName, string Scope, string Resource)
 		{
+			Dictionary<string, string> Request = new()
+			{
+				{ "grant_type", "password" },
+				{ "username", UserName },
+				{ "password", this.users[UserName].PasswordHash }
+			};
+
+			if (!string.IsNullOrEmpty(Scope))
+				Request["scope"] = Scope;
+
 			using HttpClient Client = new();
 			using HttpResponseMessage Response = await Client.PostAsync(BaseUrl + OAuthTokenResource.DefaultResourcePath,
-				new FormUrlEncodedContent(new Dictionary<string, string>()
-				{
-					{ "grant_type", "password" },
-					{ "username", UserName },
-					{ "password", this.users[UserName].PasswordHash },
-					{ "scope", Scope }
-				}));
+				new FormUrlEncodedContent(Request));
 
 			Dictionary<string, object> Token = (Dictionary<string, object>)JSON.Parse(await Response.Content.ReadAsStringAsync());
 
@@ -1180,7 +1284,9 @@ namespace Waher.Networking.HTTP.Test
 						Current = ((int)Response.StatusCode).ToString();
 					}
 
-					if (Current != "404")
+					// A server that is to be removed, can disappear between two requests.
+
+					if (Current != "404" && Expected != "404")
 					{
 						await Client.Initialize();
 						Current = await GetNames(Client, "tools");

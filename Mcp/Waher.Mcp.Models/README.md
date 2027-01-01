@@ -1,4 +1,4 @@
-# Waher.Mcp.Models
+﻿# Waher.Mcp.Models
 
 Generate MCP servers from XML models. Models define tools and prompts and use Waher Script for processing.
 
@@ -129,8 +129,8 @@ The following file defines an MCP server with a tool and a prompt:
 The [XML schema](https://github.com/PeterWaher/IoTGateway/blob/master/Mcp/Waher.Mcp.Models/Schema/McpServer.xsd) defines all elements and attributes, and the order in which the elements appear.
 
 - `resourceName` is the address of the MCP server on the web server. When opened in a browser, it shows a page describing the server, its tools and its prompts.
-- `scopeRoot` is the first part of the OAuth scopes used by the server. In the example, clients use the scopes `MCP:Calendar:Tools` and `MCP:Calendar:Prompts`. The corresponding user privileges are `OAUTH.Scope.MCP.Calendar.Tools` and `OAUTH.Scope.MCP.Calendar.Prompts`. If `scopeRoot` is empty, users only need to log in to use tools and prompts that require privileges.
-- `RequiredPrivilege` is a privilege users need, apart from the privileges of the scopes, to use the tool or prompt. Tools and prompts are only listed for users who can use them.
+- `scopeRoot` is the first part of the OAuth scopes used by the server. In the example, clients use the scopes `MCP:Calendar:Tools` and `MCP:Calendar:Prompts`. The corresponding user privileges are `OAUTH.Scope.MCP.Calendar.Tools` and `OAUTH.Scope.MCP.Calendar.Prompts`. If `scopeRoot` is empty, users only need to log in to use tools and prompts that require privileges. Clients that have been given a token with a scope can only use the tools and prompts covered by it. A token without a scope gives the client all rights of the user.
+- `RequiredPrivilege` is a privilege users need, apart from the privileges of the scopes, to use the tool or prompt. Tools and prompts are only listed for users who can use them. Only the user needs the privilege: the scope of the client's token does not have to cover it, unless `scopeRoot` is empty.
 - `Common` can be added as the last element. It contains script that is evaluated once, when the file is loaded. Functions and variables it defines can be used by all tools and prompts.
 
 ### Arguments
@@ -155,7 +155,7 @@ Values of arguments come from clients. Use them as values only, for example in t
 
 Script in `OnExecute` calculates the result, and assigns it to variables. Use `error("Message")` to send an error message to the client. Other errors are logged in the event log, and the client receives a description without the script.
 
-Attributes of `OnExecute` make information about the call available, in variables with the given names: `userVariable`, `sessionVariable`, `callVariable`, `requestVariable`, `responseVariable`, `metaDataVariable` and `idVariable`.
+Attributes of `OnExecute` make information about the call available, in variables with the given names: `userVariable`, `sessionVariable`, `callVariable`, `requestVariable`, `responseVariable`, `metaDataVariable` and `idVariable`. If the server has scopes, `userVariable` contains the user with all its privileges, since the scope of the client's token has already been checked. Otherwise, the user only has the privileges covered by the scope of the token.
 
 ### Output
 

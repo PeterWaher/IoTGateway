@@ -1693,6 +1693,19 @@ namespace Waher.Networking.HTTP.Mcp
 		}
 
 		/// <summary>
+		/// Gets the user whose privileges decide what tools, prompts and resources can do. If the
+		/// server has scopes, they decide what the client can use on behalf of the user. What the
+		/// client can do with them depends on the privileges of the user itself. If the server
+		/// does not have scopes, the scope of the token limits the privileges of the user.
+		/// </summary>
+		/// <param name="User">User, if authenticated.</param>
+		/// <returns>User to check privileges of, if authenticated.</returns>
+		protected IUser? GetPrivilegedUser(IUser? User)
+		{
+			return this.hasScopes ? ScopedUser.GetUser(User) : User;
+		}
+
+		/// <summary>
 		/// Checks if a user is permitted to use a tool.
 		/// </summary>
 		/// <param name="Tool">Tool</param>
@@ -1701,16 +1714,13 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <returns>If the user is permitted to use the tool.</returns>
 		private bool IsAuthorized(Tool Tool, IUser? User, out string? MissingPrivilege)
 		{
-			if (!Tool.IsAuthorized(User, out MissingPrivilege) ||
-				!this.CheckScopes(User, this.toolScopes, out MissingPrivilege))
-			{
-				return false;
-			}
-
 			// Tools of joined servers need the same privileges as on their own server.
 
-			return !(Tool.Method.WebService is HttpMcpServerResource Host) || Host == this ||
-				Host.CheckScopes(User, Host.toolScopes, out MissingPrivilege);
+			HttpMcpServerResource Host = Tool.Method.WebService as HttpMcpServerResource ?? this;
+
+			return this.CheckScopes(User, this.toolScopes, out MissingPrivilege) &&
+				(Host == this || Host.CheckScopes(User, Host.toolScopes, out MissingPrivilege)) &&
+				Tool.IsAuthorized(Host.GetPrivilegedUser(User), out MissingPrivilege);
 		}
 
 		/// <summary>
@@ -1722,16 +1732,45 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <returns>If the user is permitted to use the prompt.</returns>
 		private bool IsAuthorized(Prompt Prompt, IUser? User, out string? MissingPrivilege)
 		{
-			if (!Prompt.IsAuthorized(User, out MissingPrivilege) ||
-				!this.CheckScopes(User, this.promptScopes, out MissingPrivilege))
-			{
-				return false;
-			}
-
 			// Prompts of joined servers need the same privileges as on their own server.
 
-			return !(Prompt.Method.WebService is HttpMcpServerResource Host) || Host == this ||
-				Host.CheckScopes(User, Host.promptScopes, out MissingPrivilege);
+			HttpMcpServerResource Host = Prompt.Method.WebService as HttpMcpServerResource ?? this;
+
+			return this.CheckScopes(User, this.promptScopes, out MissingPrivilege) &&
+				(Host == this || Host.CheckScopes(User, Host.promptScopes, out MissingPrivilege)) &&
+				Prompt.IsAuthorized(Host.GetPrivilegedUser(User), out MissingPrivilege);
+		}
+
+		/// <summary>
+		/// Checks if a user is permitted to use a resource.
+		/// </summary>
+		/// <param name="Resource">Resource</param>
+		/// <param name="User">User, if authenticated.</param>
+		/// <param name="MissingPrivilege">Missing privilege, if any.</param>
+		/// <returns>If the user is permitted to use the resource.</returns>
+		private bool IsAuthorized(Resource Resource, IUser? User, out string? MissingPrivilege)
+		{
+			return this.CheckScopes(User, this.resourceScopes, out MissingPrivilege) &&
+				Resource.IsAuthorized(this.GetPrivilegedUser(User), out MissingPrivilege);
+		}
+
+		/// <summary>
+		/// Informs the client that the user is not permitted to use a tool, prompt or resource.
+		/// </summary>
+		/// <param name="Call">JSON-RPC call object.</param>
+		/// <param name="Session">MCP session object.</param>
+		/// <param name="User">User, if authenticated.</param>
+		/// <param name="MissingPrivilege">Missing privilege, if known.</param>
+		private Task SendAccessDenied(IJsonRpcCall Call, Session Session, IUser? User,
+			string? MissingPrivilege)
+		{
+			if (this.hasSnifferSet)
+				Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
+
+			return Call.SendResponse(JwtAuthentication.AccessDenied(
+				(Call as HttpJsonRpcCall)?.Request, this.ResourceName, User,
+				MissingPrivilege ?? string.Empty,
+				OAuthScopesSupportedAttribute.RegisteredScopes, this.AuthenticationSchemes));
 		}
 
 		/// <summary>
@@ -1886,11 +1925,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 				if (!this.IsAuthorized(Tool!, User, out string? MissingPrivilege))
 				{
-					if (this.hasSnifferSet)
-						Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
-
-					await Call.SendResponse(ForbiddenException.AccessDenied(this.ResourceName,
-						User?.UserName ?? string.Empty, MissingPrivilege ?? string.Empty));
+					await this.SendAccessDenied(Call, Session, User, MissingPrivilege);
 					return null;
 				}
 
@@ -2187,11 +2222,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 				if (!this.IsAuthorized(Prompt!, User, out string? MissingPrivilege))
 				{
-					if (this.hasSnifferSet)
-						Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
-
-					await Call.SendResponse(ForbiddenException.AccessDenied(this.ResourceName,
-						User?.UserName ?? string.Empty, MissingPrivilege ?? string.Empty));
+					await this.SendAccessDenied(Call, Session, User, MissingPrivilege);
 					return null;
 				}
 
@@ -2364,10 +2395,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			foreach (Resource Resource in AllResources)
 			{
-				if (!Resource.IsAuthorized(User, out _))
-					continue;
-
-				if (!this.CheckScopes(User, this.resourceScopes, out _))
+				if (!this.IsAuthorized(Resource, User, out _))
 					continue;
 
 				if (MaxCount <= 0)
@@ -2461,14 +2489,9 @@ namespace Waher.Networking.HTTP.Mcp
 				return null;
 			}
 
-			if (!Resource.IsAuthorized(User, out string? MissingPrivilege) ||
-				!this.CheckScopes(User, this.resourceScopes, out MissingPrivilege))
+			if (!this.IsAuthorized(Resource, User, out string? MissingPrivilege))
 			{
-				if (this.hasSnifferSet)
-					Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
-
-				await Call.SendResponse(ForbiddenException.AccessDenied(this.ResourceName,
-					User?.UserName ?? string.Empty, MissingPrivilege ?? string.Empty));
+				await this.SendAccessDenied(Call, Session, User, MissingPrivilege);
 				return null;
 			}
 
@@ -2540,14 +2563,9 @@ namespace Waher.Networking.HTTP.Mcp
 				return;
 			}
 
-			if (!Resource.IsAuthorized(User, out string? MissingPrivilege) ||
-				!this.CheckScopes(User, this.resourceScopes, out MissingPrivilege))
+			if (!this.IsAuthorized(Resource, User, out string? MissingPrivilege))
 			{
-				if (this.hasSnifferSet)
-					Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
-
-				await Call.SendResponse(ForbiddenException.AccessDenied(this.ResourceName,
-					User?.UserName ?? string.Empty, MissingPrivilege ?? string.Empty));
+				await this.SendAccessDenied(Call, Session, User, MissingPrivilege);
 				return;
 			}
 
@@ -2606,14 +2624,9 @@ namespace Waher.Networking.HTTP.Mcp
 				return;
 			}
 
-			if (!Resource.IsAuthorized(User, out string? MissingPrivilege) ||
-				!this.CheckScopes(User, this.resourceScopes, out MissingPrivilege))
+			if (!this.IsAuthorized(Resource, User, out string? MissingPrivilege))
 			{
-				if (this.hasSnifferSet)
-					Session.Error("Access denied. Missing privilege: " + MissingPrivilege);
-
-				await Call.SendResponse(ForbiddenException.AccessDenied(this.ResourceName,
-					User?.UserName ?? string.Empty, MissingPrivilege ?? string.Empty));
+				await this.SendAccessDenied(Call, Session, User, MissingPrivilege);
 				return;
 			}
 

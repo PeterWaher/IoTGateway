@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -145,6 +145,7 @@
     <Compile Include="Functions\CreateJwtFactory.cs" />
     <Compile Include="Functions\InvalidateJwt.cs" />
     <Compile Include="Functions\ValidateJwt.cs" />
+    <Compile Include="IScopedUserFactory.cs" />
     <Compile Include="IUserWithClaims.cs" />
     <Compile Include="JwtAuthentication.cs" />
     <Compile Include="JwtClaims.cs" />
@@ -153,6 +154,8 @@
     <Compile Include="JwtToken.cs" />
     <Compile Include="OpenIdClaims.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="ScopedUser.cs" />
+    <Compile Include="ScopedUserWithClaims.cs" />
     <EmbeddedResource Include="Properties\Waher.Security.JWT.UWP.rd.xml" />
   </ItemGroup>
   <ItemGroup>

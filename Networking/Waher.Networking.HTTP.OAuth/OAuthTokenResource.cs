@@ -329,6 +329,12 @@ namespace Waher.Networking.HTTP.OAuth
 
 					User = UserWithClaims;
 
+					// A client using a token with a limited scope to request a new token, gets a
+					// token with the same scope, unless it requests a more limited one.
+
+					if (string.IsNullOrEmpty(Scope) && User is ScopedUser LimitedUser)
+						Scope = LimitedUser.Scope;
+
 					if (!HasScopePrivileges(Scope, User, out string? MissingPrivilege))
 					{
 						await BadRequest(Response, "invalid_scope",

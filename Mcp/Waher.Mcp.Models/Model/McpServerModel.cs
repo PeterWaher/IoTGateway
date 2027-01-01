@@ -260,6 +260,8 @@ namespace Waher.Mcp.Models.Model
 		{
 			McpVariables Result = new McpVariables(this.commonVariables, Parameters);
 
+			Result.User = this.GetPrivilegedUser(Result.User);
+
 			await Result.LoadSession(this);
 
 			if (!(Parameters is null))

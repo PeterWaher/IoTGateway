@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Text;
 using System.Threading.Tasks;
 using Waher.Networking.HTTP.HeaderFields;
@@ -354,7 +355,7 @@ namespace Waher.Networking.HTTP
 				foreach (Cookie SetCookie in Response.Cookies)
 				{
 					if (SetCookie.Name == HttpResource.HttpSessionID)
-						return SetCookie.Value;
+						return WebUtility.UrlDecode(SetCookie.Value);	// The value is encoded in the cookie.
 				}
 			}
 

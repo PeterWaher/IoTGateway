@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
+using Waher.Content;
 using Waher.Content.Binary;
 using Waher.Networking.HTTP.JsonRpc.Methods;
 using Waher.Networking.HTTP.JsonRpc.Transports;
@@ -29,6 +30,16 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 		/// Maximum number of objects that are described in full in a schema.
 		/// </summary>
 		private const int MaxDescribedObjects = 1000;
+
+		/// <summary>
+		/// Regular expression describing durations, in text form, for instance P1Y6M.
+		/// </summary>
+		private const string DurationPattern = @"^-?P(\d+Y)?(\d+M)?(\d+D)?(T(\d+H)?(\d+M)?(\d+(\.\d*)?S)?)?$";
+
+		/// <summary>
+		/// Regular expression describing time spans, in text form, for instance 1.12:30:00.
+		/// </summary>
+		private const string TimeSpanPattern = @"^-?(\d+\.)?\d{1,2}:\d{2}(:\d{2}(\.\d{1,7})?)?$";
 
 		private Icons? icons = null;
 		private string? newName = null;
@@ -536,6 +547,21 @@ namespace Waher.Networking.HTTP.Mcp.Model.Server
 						{
 							Result["type"] = "string";
 							Result["format"] = "uri";
+						}
+						else if (T == typeof(Duration))
+						{
+							// Values can be negative, and contain decimals, which the "duration" format
+							// in JSON Schema does not permit.
+
+							Result["type"] = "string";
+							Result["pattern"] = DurationPattern;
+							Default = Default?.ToString();
+						}
+						else if (T == typeof(TimeSpan))
+						{
+							Result["type"] = "string";
+							Result["pattern"] = TimeSpanPattern;
+							Default = Default?.ToString();
 						}
 						else if (T.IsArray)
 						{

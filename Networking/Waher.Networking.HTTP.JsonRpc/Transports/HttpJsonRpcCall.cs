@@ -5,8 +5,10 @@ using System.Text;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Json;
+using Waher.Networking.HTTP.OAuth.MetaData;
 using Waher.Runtime.Collections;
 using Waher.Security;
+using Waher.Security.JWT;
 
 namespace Waher.Networking.HTTP.JsonRpc.Transports
 {
@@ -203,8 +205,10 @@ namespace Waher.Networking.HTTP.JsonRpc.Transports
 					{
 						Session?.Error("Access denied. Missing privilege: " + Privilege);
 
-						await this.SendResponse(ForbiddenException.AccessDenied(this.request,
-							this.request.Resource.ResourceName, User.UserName, Privilege));
+						await this.SendResponse(JwtAuthentication.AccessDenied(this.request,
+							this.request.Resource.ResourceName, User, Privilege,
+							OAuthScopesSupportedAttribute.RegisteredScopes,
+							AuthenticationSchemes));
 						
 						return false;
 					}

@@ -94,34 +94,38 @@ namespace Waher.Content
 
 			GroupCollection Groups = M.Groups;
 
-			Result = new Duration(
-				!string.IsNullOrEmpty(Groups["Negation"].Value),
-				IntOrEmpty(Groups["Years"].Value),
-				IntOrEmpty(Groups["Months"].Value),
-				IntOrEmpty(Groups["Days"].Value),
-				IntOrEmpty(Groups["Hours"].Value),
-				IntOrEmpty(Groups["Minutes"].Value),
-				DoubleOrEmpty(Groups["Seconds"].Value));
+			if (!TryParseOrEmpty(Groups["Years"].Value, out int Years) ||
+				!TryParseOrEmpty(Groups["Months"].Value, out int Months) ||
+				!TryParseOrEmpty(Groups["Days"].Value, out int Days) ||
+				!TryParseOrEmpty(Groups["Hours"].Value, out int Hours) ||
+				!TryParseOrEmpty(Groups["Minutes"].Value, out int Minutes) ||
+				!TryParseOrEmpty(Groups["Seconds"].Value, out double Seconds))
+			{
+				Result = default;	// Numbers are too large, for instance.
+				return false;
+			}
+
+			Result = new Duration(!string.IsNullOrEmpty(Groups["Negation"].Value),
+				Years, Months, Days, Hours, Minutes, Seconds);
 
 			return true;
 		}
 
-		private static int IntOrEmpty(string s)
+		private static bool TryParseOrEmpty(string s, out int Result)
 		{
-			if (string.IsNullOrEmpty(s))
-				return 0;
-			else
-				return int.Parse(s);
+			Result = 0;
+
+			return string.IsNullOrEmpty(s) ||
+				int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out Result);
 		}
 
-		private static double DoubleOrEmpty(string s)
+		private static bool TryParseOrEmpty(string s, out double Result)
 		{
-			if (string.IsNullOrEmpty(s))
-				return 0;
-			else if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double Result))
-				return Result;
-			else
-				throw new ArgumentException("Invalid double number.", nameof(s));
+			Result = 0;
+
+			return string.IsNullOrEmpty(s) ||
+				(double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out Result) &&
+				!double.IsInfinity(Result));
 		}
 
 		/// <summary>

@@ -432,13 +432,13 @@ namespace Waher.Mcp.Contract
 			[McpStringParameter("Model Name", "Name of an existing Contract Model.", 1, 256)]
 			string ModelName,
 
-			[McpParameter("Duration", "Duration of the contract, counted from the time it gets signed and legally binding.")]
+			[McpParameter("Duration", "Duration of the contract, counted from the time it gets signed and legally binding. ISO 8601 format, for example P1Y6M for one year and six months, or P30D for 30 days.")]
 			Duration Duration,
 
-			[McpParameter("Required Archiving Time", "The time the contract is archived, once its duration elapses.")]
+			[McpParameter("Required Archiving Time", "The time the contract is archived, once its duration elapses. ISO 8601 format, for example P2Y for two years, or PT0S for no time.")]
 			Duration ArchiveRequired,
 
-			[McpParameter("Optional Archiving Time", "Any additional time the contract is archived, once its required archiving time elapses. During this time, the contract can be deleted.")]
+			[McpParameter("Optional Archiving Time", "Any additional time the contract is archived, once its required archiving time elapses. During this time, the contract can be deleted. ISO 8601 format, for example P1Y for one year, or PT0S for no time.")]
 			Duration ArchiveOptional)
 		{
 			if (Duration <= Duration.Zero)
@@ -3132,16 +3132,16 @@ namespace Waher.Mcp.Contract
 			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
 			ProtectionLevel Protection,
 
-			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			[McpParameter("Value", "Optional predefined value of the parameter, in the format hh:mm:ss, for example 08:30:00.")]
 			TimeSpan? Value,
 
-			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			[McpParameter("Minimum Value", "Optional minimum value of the parameter, in the format hh:mm:ss, for example 08:30:00.")]
 			TimeSpan? Min,
 
 			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
 			bool MinIncluded,
 
-			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			[McpParameter("Maximum Value", "Optional maximum value of the parameter, in the format hh:mm:ss, for example 08:30:00.")]
 			TimeSpan? Max,
 
 			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]
@@ -3252,16 +3252,16 @@ namespace Waher.Mcp.Contract
 			[McpEnumValue(ProtectionLevel.Transient, "Transient parameter. Values are not encoded into the contract. They are delivered outside the scope of the contract. GUIDs are encoded instead of contract values.")]
 			ProtectionLevel Protection,
 
-			[McpFloatingPointParameter("Value", "Optional predefined value of the parameter.")]
+			[McpParameter("Value", "Optional predefined value of the parameter, in ISO 8601 format, for example P1Y6M.")]
 			Duration? Value,
 
-			[McpFloatingPointParameter("Minimum Value", "Optional minimum value of the parameter.")]
+			[McpParameter("Minimum Value", "Optional minimum value of the parameter, in ISO 8601 format, for example P1Y6M.")]
 			Duration? Min,
 
 			[McpParameter("Minimum Value Included", "If the optional minimum value of the parameter is included in the valid range.")]
 			bool MinIncluded,
 
-			[McpFloatingPointParameter("Maximum Value", "Optional maximum value of the parameter.")]
+			[McpParameter("Maximum Value", "Optional maximum value of the parameter, in ISO 8601 format, for example P1Y6M.")]
 			Duration? Max,
 
 			[McpParameter("Maximum Value", "If the optional maximum value of the parameter is included in the valid range.")]

@@ -21,7 +21,7 @@ namespace Waher.Networking.HTTP.OAuth
 		/// <summary>
 		/// Privilege prefix for OAUTH scopes.
 		/// </summary>
-		public const string OAuthScopePrivilegePrefix = "OAUTH.Scope.";
+		public const string OAuthScopePrivilegePrefix = ScopedUser.ScopePrivilegePrefix;
 
 		/// <summary>
 		/// Authentication method of public clients, i.e. clients that do not have a secret,
@@ -415,7 +415,7 @@ namespace Waher.Networking.HTTP.OAuth
 		{
 			foreach (string Scope in Scopes)
 			{
-				string Privilege = OAuthScopePrivilegePrefix + Scope.Replace(':', '.');
+				string Privilege = ScopedUser.GetPrivilege(Scope);
 				if (!User.HasPrivilege(Privilege))
 				{
 					MissingPrivilege = Privilege;

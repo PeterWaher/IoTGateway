@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -27,6 +28,7 @@ using Waher.Persistence;
 using Waher.Runtime.Collections;
 using Waher.Security;
 using Waher.Security.JWT;
+using Waher.Things;
 
 namespace Waher.Networking.HTTP.Test
 {
@@ -52,6 +54,7 @@ namespace Waher.Networking.HTTP.Test
 		private const string BaseUrl = "http://localhost:8081";
 		private const string CallbackResource = "/Callback";
 		private const string ProtectedResource = "/Hello";
+		private const string PrivilegesResource = "/Privileges";
 		private const string Realm = "Test";
 		private const string TestUserName = "User";
 		private const string TestPassword = "Password";
@@ -3921,6 +3924,160 @@ namespace Waher.Networking.HTTP.Test
 			LoginResponse.AssertOk();
 
 			Assert.AreEqual(ServerUrl, Required<string>(LoginResponse.Decoded, "iss"));
+		}
+
+		/// <summary>
+		/// A token with a scope only gives access to what the scope includes, even if the user has more privileges. A token without a
+		/// scope gives the client all rights of the user.
+		/// </summary>
+		[TestMethod]
+		[DataRow(LoginMethod.CodeFormWithPkceS256)]
+		[DataRow(LoginMethod.ImplicitGet)]
+		[DataRow(LoginMethod.Password)]
+		[DataRow(LoginMethod.ClientCredentials)]
+		[DataRow(LoginMethod.ClientCredentialsBasicAuth)]
+		public async Task Test_136_Scope_Of_Token_Limits_Privileges(LoginMethod Method)
+		{
+			this.server.Register(new UserPrivileges(this.jwtFactory, this));
+
+			TokenResult Token = await Login(Method, TestScopeRead);
+			Assert.AreEqual("OAUTH.Scope.read", await GetPrivileges(Token.AccessToken));
+
+			Token = await Login(Method, TestScopeReadWrite);
+			Assert.AreEqual("OAUTH.Scope.read, OAUTH.Scope.write", await GetPrivileges(Token.AccessToken));
+
+			Token = await Login(Method);
+			Assert.AreEqual("OAUTH.Scope.read, OAUTH.Scope.write, OAUTH.Introspection", await GetPrivileges(Token.AccessToken));
+		}
+
+		/// <summary>
+		/// Refreshed tokens, and the tokens of devices, are limited in the same way.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_137_Scope_Of_Refreshed_And_Device_Tokens_Limits_Privileges()
+		{
+			this.server.Register(new UserPrivileges(this.jwtFactory, this));
+
+			TokenResult Token = await Login(LoginMethod.CodeFormWithPkceS256, TestScopeReadWrite);
+			Token = await RefreshAccessToken(Token.RefreshToken, TestUserName, TestScopeRead);
+			Assert.AreEqual("OAUTH.Scope.read", await GetPrivileges(Token.AccessToken));
+
+			DeviceAuthorizationResult Device = await StartDeviceAuthorization(DeviceUserName, TestScopeWrite);
+			await CompleteDeviceAuthorizationForm(Device, true, false, false, TestUserName, TestPassword);
+
+			Token = await RequestToken(CreateDeviceTokenRequest(Device.DeviceCode, DeviceUserName));
+			Assert.AreEqual("OAUTH.Scope.write", await GetPrivileges(Token.AccessToken));
+		}
+
+		/// <summary>
+		/// Clients can use a token to request a new one. The new token must not give access to more than the first one.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_138_Token_With_Scope_Cannot_Be_Exchanged_For_More()
+		{
+			TokenResult Token = await Login(LoginMethod.Password, TestScopeRead);
+			KeyValuePair<string, string> Authorization = new("Authorization", "Bearer " + Token.AccessToken);
+			Dictionary<string, string> Request = new() { { "grant_type", "client_credentials" } };
+			ContentResponse Response = await InternetContent.PostAsync(
+				new Uri(BaseUrl + OAuthTokenResource.DefaultResourcePath), Request, Authorization);
+
+			Response.AssertOk();
+			AssertJwtScope(Required<string>(Response.Decoded, "access_token"), TestScopeRead);
+
+			Request["scope"] = TestScopeReadWrite;
+			await AssertTokenError(Request, "invalid_scope", Authorization);
+		}
+
+		/// <summary>
+		/// Devices are told how long their codes are valid. The codes must not be removed before that.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_139_Device_Codes_Are_Valid_As_Long_As_Stated()
+		{
+			DeviceAuthorizationResult Device = await StartDeviceAuthorization(DeviceUserName);
+			object Codes = typeof(OAuthDeviceAuthorizationResource).GetField("codes", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+
+			foreach (string Name in new string[] { "MaxTimeUsed", "MaxTimeUnused" })
+			{
+				TimeSpan Time = (TimeSpan)Codes.GetType().GetProperty(Name).GetValue(Codes);
+				Assert.AreEqual(Device.ExpiresIn, Time.TotalSeconds, Name);
+			}
+		}
+
+		/// <summary>
+		/// Users can be the origin of requests, for instance when script asks for nodes. A token with a scope limits what users can do, but
+		/// does not change who they are.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_140_Limited_Users_Are_Origins_Of_Requests()
+		{
+			IRequestOrigin Limited = ScopedUser.Create(new RequestOriginUser(), TestScopeRead) as IRequestOrigin;
+			Assert.IsNotNull(Limited);
+
+			RequestOrigin Origin = await Limited.GetOrigin();
+
+			Assert.AreEqual("User@example.org", Origin.From);
+			Assert.IsTrue(Origin.HasPrivilege(OAuthResource.OAuthScopePrivilegePrefix + TestScopeRead));
+			Assert.IsFalse(Origin.HasPrivilege(OAuthResource.OAuthScopePrivilegePrefix + TestScopeWrite));
+		}
+
+		/// <summary>
+		/// A user without claims, that has all privileges.
+		/// </summary>
+		private sealed class RequestOriginUser : IUser, IRequestOrigin
+		{
+			public string UserName => "User";
+			public string FederatedUserName => "User@example.org";
+			public string FriendlyName => "User";
+			public string PasswordHash => string.Empty;
+			public string PasswordHashType => string.Empty;
+			public bool HasPrivilege(string Privilege) => true;
+
+			public Task<RequestOrigin> GetOrigin()
+			{
+				return Task.FromResult(new RequestOrigin(this.FederatedUserName, null, null, null, this));
+			}
+		}
+
+		private static async Task<string> GetPrivileges(string AccessToken)
+		{
+			ContentResponse Response = await InternetContent.GetAsync(new Uri(BaseUrl + PrivilegesResource),
+				new KeyValuePair<string, string>("Authorization", "Bearer " + AccessToken));
+
+			Response.AssertOk();
+
+			return Response.Decoded as string;
+		}
+
+		/// <summary>
+		/// Returns the privileges of the user, when using the token in the request.
+		/// </summary>
+		private class UserPrivileges(JwtFactory JwtFactory, IUserSource Users)
+			: HttpProtectedResource(PrivilegesResource), IHttpGetMethod
+		{
+			private readonly HttpAuthenticationScheme[] authenticationSchemes = [new JwtAuthentication(Realm, Users, JwtFactory)];
+
+			public bool AllowsGET => true;
+			public override bool Synchronous => true;
+			public override bool HandlesSubPaths => false;
+			public override bool UserSessions => false;
+
+			public override HttpAuthenticationScheme[] GetAuthenticationSchemes(HttpRequest Request)
+			{
+				return this.authenticationSchemes;
+			}
+
+			public Task GET(HttpRequest Request, HttpResponse Response)
+			{
+				string[] Privileges =
+				[
+					OAuthResource.OAuthScopePrivilegePrefix + TestScopeRead,
+					OAuthResource.OAuthScopePrivilegePrefix + TestScopeWrite,
+					OAuthIntrospectionResource.OAuthIntrospectionPrivilege
+				];
+
+				return Response.Return(string.Join(", ", Array.FindAll(Privileges, Request.User.HasPrivilege)));
+			}
 		}
 
 		private static Task<IntrospectionHttpResponse> IntrospectToken(

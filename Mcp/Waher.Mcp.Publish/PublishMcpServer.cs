@@ -25,6 +25,7 @@ using Waher.Runtime.IO;
 using Waher.Script;
 using Waher.Script.Model;
 using Waher.Security;
+using Waher.Security.JWT;
 
 namespace Waher.Mcp.Publish
 {
@@ -340,6 +341,11 @@ namespace Waher.Mcp.Publish
 
 		private static bool CanAccess(string FileName, IUser User, out string? Privilege)
 		{
+			// The scopes of the token are checked before access is given to tools and resources.
+			// What files can be accessed depends on the privileges of the user itself.
+
+			User = ScopedUser.GetUser(User);
+
 			Privilege = FilesPrivilege + "." +
 				FileName.Replace(Path.DirectorySeparatorChar, '.');
 

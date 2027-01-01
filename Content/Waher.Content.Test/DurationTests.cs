@@ -3,6 +3,7 @@ using System;
 using System.Runtime.ExceptionServices;
 using Waher.Content.Xml;
 using Waher.Runtime.Console;
+using Waher.Script;
 
 namespace Waher.Content.Test
 {
@@ -146,6 +147,40 @@ namespace Waher.Content.Test
 			Duration D2 = Duration.Parse(s2);
 
 			Assert.AreEqual(Sign, D1.CompareTo(D2));
+		}
+
+		[TestMethod]
+		[DataRow("P1Y2M3DT4H5M6.5S", true)]
+		[DataRow("-P1M", true)]
+		[DataRow("PT1H", true)]
+		[DataRow("PT99999999999S", true)]
+		[DataRow("", false)]
+		[DataRow("1 month", false)]
+		[DataRow("P1X", false)]
+		[DataRow("P99999999999Y", false)]
+		[DataRow("PT99999999999H", false)]
+		public void Test_08_TryParse(string s, bool Expected)
+		{
+			Assert.AreEqual(Expected, Duration.TryParse(s, out Duration Result));
+
+			if (Expected)
+				Assert.AreEqual(s, Result.ToString());
+		}
+
+		/// <summary>
+		/// Durations are sent as strings, for instance in JSON. They need to be converted, before they can be used in script, or as
+		/// arguments in calls to methods.
+		/// </summary>
+		[TestMethod]
+		[DataRow(typeof(Duration))]
+		[DataRow(typeof(Duration?))]
+		public void Test_09_Convert_From_String(Type DesiredType)
+		{
+			Assert.IsTrue(Expression.TryConvert("P1Y2M3DT4H5M6.5S", DesiredType, true, out object Result));
+			Assert.AreEqual(Duration.Parse("P1Y2M3DT4H5M6.5S"), Result);
+
+			Assert.IsFalse(Expression.TryConvert("1 month", DesiredType, true, out _));
+			Assert.IsFalse(Expression.TryConvert("P99999999999Y", DesiredType, true, out _));
 		}
 	}
 }

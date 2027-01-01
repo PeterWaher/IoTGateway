@@ -78,7 +78,7 @@ namespace Waher.Mcp.Models.Model
 		/// <summary>
 		/// Authenticated user, if any.
 		/// </summary>
-		public IUser? User { get; }
+		public IUser? User { get; internal set; }
 
 		/// <summary>
 		/// JSON-RPC Meta-Data of request, if any.

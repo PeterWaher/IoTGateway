@@ -213,19 +213,36 @@ namespace Waher.Security.JWT
 		/// <returns>Challenge strings.</returns>
 		public override string[] GetChallenges(HttpRequest Request)
 		{
+			if (Request.TryGetMetaData("BearerError", out object Value) &&
+				Value is KeyValuePair<string, string> Error)
+			{
+				return new string[] { this.GetChallenge(Error.Key, Error.Value, null) };
+			}
+			else
+				return new string[] { this.GetChallenge(null, null, null) };
+		}
+
+		private string GetChallenge(string Error, string Description, string Scope)
+		{
 			StringBuilder sb = new StringBuilder();
 
 			sb.Append("Bearer realm=\"");
 			sb.Append(this.realm);
 			sb.Append('"');
 
-			if (Request.TryGetMetaData("BearerError", out object Value) &&
-				Value is KeyValuePair<string, string> Error)
+			if (!string.IsNullOrEmpty(Error))
 			{
 				sb.Append(", error=\"");
-				sb.Append(Error.Key);
+				sb.Append(Error);
 				sb.Append("\", error_description=\"");
-				sb.Append(Error.Value);
+				sb.Append(Description);
+				sb.Append('"');
+			}
+
+			if (!string.IsNullOrEmpty(Scope))
+			{
+				sb.Append(", scope=\"");
+				sb.Append(Scope);
 				sb.Append('"');
 			}
 
@@ -236,7 +253,62 @@ namespace Waher.Security.JWT
 				sb.Append('"');
 			}
 
-			return new string[] { sb.ToString() };
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// Creates the response to a client that is denied access, because the user lacks a
+		/// privilege, and logs the event. If the user has the privilege, but the scope of the
+		/// token does not include it, the client is informed which scope it needs, as defined
+		/// in RFC 6750, §3.1: https://www.rfc-editor.org/rfc/rfc6750#section-3.1
+		/// </summary>
+		/// <param name="Request">HTTP Request object, if available.</param>
+		/// <param name="ObjectId">Object the client wants to access.</param>
+		/// <param name="User">User, if authenticated.</param>
+		/// <param name="MissingPrivilege">Missing privilege, if known.</param>
+		/// <param name="SupportedScopes">Scopes offered to clients, if known.</param>
+		/// <param name="Schemes">Authentication schemes of the object, if known.</param>
+		/// <returns>Exception that can be sent to the client.</returns>
+		public static ForbiddenException AccessDenied(HttpRequest Request, string ObjectId,
+			IUser User, string MissingPrivilege, string[] SupportedScopes,
+			params HttpAuthenticationScheme[] Schemes)
+		{
+			string UserName = User?.UserName ?? string.Empty;
+
+			if (!(User is ScopedUser Limited) ||
+				!ScopedUser.TryGetScope(MissingPrivilege, SupportedScopes, out string RequiredScope) ||
+				Limited.IsInScope(MissingPrivilege) ||
+				!Limited.User.HasPrivilege(MissingPrivilege) ||
+				!Limited.User.HasPrivilege(ScopedUser.GetPrivilege(RequiredScope)))
+			{
+				return ForbiddenException.AccessDenied(Request, ObjectId, UserName, MissingPrivilege);
+			}
+
+			string Message = "Access denied. The token does not have the required scope: " + RequiredScope;
+
+			Log.Notice(Message, ObjectId, UserName, "AccessDenied",
+				new KeyValuePair<string, object>("MissingPrivilege", MissingPrivilege),
+				new KeyValuePair<string, object>("Scope", Limited.Scope));
+
+			if (!(Schemes is null))
+			{
+				foreach (HttpAuthenticationScheme Scheme in Schemes)
+				{
+					if (Scheme is JwtAuthentication JwtAuthentication)
+					{
+						// The scopes of the token are included, so that the client does not lose them
+						// when it requests a new token.
+
+						string Challenge = JwtAuthentication.GetChallenge("insufficient_scope",
+							Message, (Limited.Scope + " " + RequiredScope).Trim());
+
+						return new ForbiddenException(Request, Message,
+							new KeyValuePair<string, string>("WWW-Authenticate", Challenge));
+					}
+				}
+			}
+
+			return new ForbiddenException(Request, Message);
 		}
 
 		/// <summary>
@@ -282,7 +354,9 @@ namespace Waher.Security.JWT
 		/// Checks if the request is authorized.
 		/// </summary>
 		/// <param name="Request">Request object.</param>
-		/// <returns>User object, if authenticated, or null otherwise.</returns>
+		/// <returns>User object, if authenticated, or null otherwise. If the token has a
+		/// scope, a <see cref="ScopedUser"/> is returned, which only has the privileges
+		/// included in the scope.</returns>
 		public override async Task<IUser> IsAuthenticated(HttpRequest Request)
 		{
 			string TokenStr = GetAccessToken(Request);
@@ -382,7 +456,14 @@ namespace Waher.Security.JWT
 							LoginAuditor.ResourceTag(Request.Header.ResourcePart));
 					}
 					else
+					{
 						await LoginAuditor.SilentSuccess("Login successful.", UserName, Request.RemoteEndPoint, "HTTP");
+
+						// A token with a scope only gives access to what the scope includes.
+
+						if (Token.TryGetClaim(JwtClaims.Scope, out object Scope))
+							User = ScopedUser.Create(User, Scope as string ?? string.Empty);
+					}
 
 					return User;
 				}

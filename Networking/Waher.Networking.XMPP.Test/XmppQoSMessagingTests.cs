@@ -1,4 +1,6 @@
-﻿using System.Threading;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Networking.XMPP.Events;
@@ -90,6 +92,107 @@ namespace Waher.Networking.XMPP.Test
 			finally
 			{
 				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// Assured messages wait until their senders release them. The number of messages that wait is limited, both for each sender, and in
+		/// total. Messages that have been released make room for others.
+		/// </summary>
+		[TestMethod]
+		public async Task QoS_Test_05_Assured_Limits()
+		{
+			const string From1 = "sender1@example.org/a";
+			const string From2 = "sender2@example.org/a";
+			const string Ok = "result";
+			const string Error = "error";
+
+			NestingTests.TestTransport Transport = new();
+			List<string> Received = [];
+			string Response = null;
+			int NrRequests = 0;
+
+			Transport.OnTextSent += (_, Text) =>
+			{
+				Response = Text;
+				return Task.FromResult(true);
+			};
+
+			XmppClient Client = new(Transport, XmppState.Connected, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>",
+				"</stream:stream>", "receiver@example.org/a", typeof(XmppQoSMessagingTests).Assembly)
+			{
+				MaxAssuredMessagesPendingFromSource = 2,
+				MaxAssuredMessagesPendingTotal = 3
+			};
+
+			try
+			{
+				Client.OnNormalMessage += (_, e) =>
+				{
+					lock (Received)
+					{
+						Received.Add(e.Body);
+					}
+
+					return Task.CompletedTask;
+				};
+
+				await Request(string.Empty, "<query xmlns='" + XmppClient.NamespaceRoster + "'><item jid='sender1@example.org' subscription='both'/></query>");
+				await Request(string.Empty, "<query xmlns='" + XmppClient.NamespaceRoster + "'><item jid='sender2@example.org' subscription='both'/></query>");
+
+				for (int Round = 1; Round <= 2; Round++)
+				{
+					Assert.AreEqual(Ok, await Send(From1, "A"));
+					Assert.AreEqual(Ok, await Send(From1, "B"));
+					Assert.AreEqual(Error, await Send(From1, "C"));		// Too many from the same sender.
+					Assert.AreEqual(Ok, await Send(From1, "A"));		// Repeated, as the sender did not receive the response.
+					Assert.AreEqual(Ok, await Send(From2, "D"));
+					Assert.AreEqual(Error, await Send(From2, "E"));		// Too many in total.
+
+					Assert.AreEqual(Ok, await Release(From1, "A"));
+					Assert.AreEqual(Ok, await Release(From1, "A"));		// Repeated. The message is not received again.
+					Assert.AreEqual(Ok, await Send(From2, "E"));
+
+					Assert.AreEqual(Ok, await Release(From1, "B"));
+					Assert.AreEqual(Ok, await Release(From2, "D"));
+					Assert.AreEqual(Ok, await Release(From2, "E"));
+
+					for (int i = 0; i < 100 && Received.Count < 4 * Round; i++)
+						await Task.Delay(50);
+
+					Received.Sort();
+					Assert.AreEqual(Round == 1 ? "ABDE" : "AABBDDEE", string.Concat(Received));
+				}
+			}
+			finally
+			{
+				await Client.DisposeAsync();
+			}
+
+			Task<string> Send(string From, string Id)
+			{
+				return Request(From, "<assured xmlns='" + XmppClient.NamespaceQualityOfServiceCurrent + "' msgId='" + Id +
+					"'><message type='normal'><body>" + Id + "</body></message></assured>");
+			}
+
+			Task<string> Release(string From, string Id)
+			{
+				return Request(From, "<deliver xmlns='" + XmppClient.NamespaceQualityOfServiceCurrent + "' msgId='" + Id + "'/>");
+			}
+
+			async Task<string> Request(string From, string Content)
+			{
+				string Id = "r" + (++NrRequests).ToString();
+
+				Response = null;
+				await Transport.Receive("<iq type='set' id='" + Id + "' to='receiver@example.org/a'" +
+					(string.IsNullOrEmpty(From) ? string.Empty : " from='" + From + "'") + ">" + Content + "</iq>");
+
+				for (int i = 0; i < 100 && Response is null; i++)
+					await Task.Delay(50);
+
+				Assert.Contains("id='" + Id + "'", Response ?? string.Empty);
+				return Response.Contains("type='" + Error + "'") ? Error : Ok;
 			}
 		}
 	}

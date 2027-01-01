@@ -81,7 +81,7 @@ namespace Waher.Content.Multipart
 		{
 			Dictionary<string, object> Form = new Dictionary<string, object>();
 
-			Exception Error = await Decode(Data, Fields, Form, null, BaseUri, Progress);
+			Exception Error = await Decode(Data, Fields, Form, null, Encoding ?? Encoding.UTF8, BaseUri, Progress);
 
 			if (Error is null)
 				return new ContentResponse(ContentType, Form, Data);
@@ -99,8 +99,14 @@ namespace Waher.Content.Multipart
 		/// <param name="BaseUri">Bare URI</param>
 		/// <param name="Progress">Optional progress reporting of encoding/decoding. Can be null.</param>
 		/// <returns>Null if successful, exception object if not.</returns>
-		public static async Task<Exception> Decode(byte[] Data, KeyValuePair<string, string>[] Fields, Dictionary<string, object> Form,
+		public static Task<Exception> Decode(byte[] Data, KeyValuePair<string, string>[] Fields, Dictionary<string, object> Form,
 			ChunkedList<EmbeddedContent> List, Uri BaseUri, ICodecProgress Progress)
+		{
+			return Decode(Data, Fields, Form, List, null, BaseUri, Progress);
+		}
+
+		private static async Task<Exception> Decode(byte[] Data, KeyValuePair<string, string>[] Fields, Dictionary<string, object> Form,
+			ChunkedList<EmbeddedContent> List, Encoding FormEncoding, Uri BaseUri, ICodecProgress Progress)
 		{
 			// Parts can contain multipart content, in which case the corresponding decoder calls this method again. The
 			// caller does not see the new value, as changes made in an asynchronous method are undone when it returns.
@@ -147,7 +153,7 @@ namespace Waher.Content.Multipart
 
 				if (j == d)
 				{
-					Error = await AddPart(Data, Start, i, false, Form, List, BaseUri, Progress);
+					Error = await AddPart(Data, Start, i, false, Form, List, FormEncoding, BaseUri, Progress);
 					if (!(Error is null))
 						return Error;
 
@@ -163,7 +169,7 @@ namespace Waher.Content.Multipart
 
 			if (Start < c)
 			{
-				Error = await AddPart(Data, Start, c, true, Form, List, BaseUri, Progress);
+				Error = await AddPart(Data, Start, c, true, Form, List, FormEncoding, BaseUri, Progress);
 				if (!(Error is null))
 					return Error;
 			}
@@ -172,7 +178,7 @@ namespace Waher.Content.Multipart
 		}
 
 		private static async Task<Exception> AddPart(byte[] Data, int Start, int i, bool Last,
-			Dictionary<string, object> Form, ChunkedList<EmbeddedContent> List, Uri BaseUri, ICodecProgress Progress)
+			Dictionary<string, object> Form, ChunkedList<EmbeddedContent> List, Encoding FormEncoding, Uri BaseUri, ICodecProgress Progress)
 		{
 			int j, k, l, m;
 			int Max = i - 3;
@@ -201,7 +207,9 @@ namespace Waher.Content.Multipart
 				if (NrBytes < 0 || (NrBytes == 0 && Last))
 					return null;
 
-				string Header = Encoding.ASCII.GetString(Data, Start, j - Start);
+				// Names and text fields in forms use the encoding of the form. Browsers do not specify it in each part.
+
+				string Header = (FormEncoding ?? Encoding.ASCII).GetString(Data, Start, j - Start);
 				string Key, Value;
 				byte[] Data2 = new byte[NrBytes];
 				EmbeddedContent EmbeddedContent = new EmbeddedContent()
@@ -300,7 +308,18 @@ namespace Waher.Content.Multipart
 
 				try
 				{
-					ContentResponse Item = await InternetContent.DecodeAsync(EmbeddedContent.ContentType, Data2, BaseUri, Progress);
+					string PartContentType = EmbeddedContent.ContentType;
+					InternetContent.ParseContentType(ref PartContentType, out Encoding PartEncoding, out KeyValuePair<string, string>[] PartFields);
+
+					// Files can use any encoding, and other types of content can specify the encoding themselves.
+
+					if (PartEncoding is null && string.IsNullOrEmpty(EmbeddedContent.FileName) &&
+						string.Compare(PartContentType, PlainTextCodec.DefaultContentType, true) == 0)
+					{
+						PartEncoding = FormEncoding;
+					}
+
+					ContentResponse Item = await InternetContent.DecodeAsync(PartContentType, Data2, PartEncoding, PartFields, BaseUri, Progress);
 					if (Item.HasError)
 						EmbeddedContent.Decoded = Data2;
 					else

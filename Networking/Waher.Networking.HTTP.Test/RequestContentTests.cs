@@ -12,7 +12,6 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Networking.HTTP.Authentication;
-using Waher.Networking.HTTP.HeaderFields;
 using Waher.Script;
 using Waher.Security;
 
@@ -556,27 +555,30 @@ namespace Waher.Networking.HTTP.Test
 			List<(string, Upload)> Posted = [];
 
 			Directory.CreateDirectory(Folder);
-			await File.WriteAllTextAsync(Path.Combine(Folder, "Page.txt"), "Page");
+			await File.WriteAllTextAsync(Path.Combine(Folder, "Page." + ScriptPage.FileExtension), "Posted");
+			HttpFolderResource.ProtectContentType(ScriptPage.ContentType);
 			this.server.Register(new HttpFolderResource(string.Empty, Folder, false, false, true, true, Login is null ? [] : [new BasicAuthentication("Test", this)]));
 
 			for (int i = 0; i < 5; i++)
 			{
 				Upload Upload = new(20 * MaxSizeInMemory, true);
-				using HttpResponseMessage Response = await this.Post("1.1", "/Page.txt", Upload, Login, "Referer: http://localhost:8081/Page.txt");
+				using HttpResponseMessage Response = await this.Post("1.1", "/Page.scriptpage", Upload, Login, "Referer: http://localhost:8081/Page.scriptpage");
 
 				Assert.AreEqual(303, (int)Response.StatusCode);
 
-				HttpFieldCookie Cookie = new("Cookie", Response.Headers.GetValues("Set-Cookie").First());
-				Posted.Add((Cookie["HttpSessionID"], Upload));
+				Posted.Add((Response.Headers.GetValues("Set-Cookie").First().Split(';')[0], Upload));
 			}
 
 			for (int i = 0; i < 5; i++)
 			{
-				(string SessionId, Upload Upload) = Posted[i];
-				byte[] Content = this.server.GetSession(SessionId, false).LastPost.DecodedContent.AssociatedObjectValue as byte[];
+				(string Cookie, Upload Upload) = Posted[i];
+				using HttpResponseMessage Response = await this.Send(HttpMethod.Get, "1.1", "/Page.scriptpage", null, Login, "Cookie: " + Cookie);
+				byte[] Content = await Response.Content.ReadAsByteArrayAsync();
+
+				Assert.AreEqual(200, (int)Response.StatusCode);
 
 				if (i < 5 - NrKept)
-					Assert.IsNull(Content);
+					Assert.IsEmpty(Content);
 				else
 					Assert.AreEqual(Upload.Hash, Convert.ToHexString(SHA256.HashData(Content)));
 			}

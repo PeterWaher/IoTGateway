@@ -49,17 +49,13 @@ namespace Waher.Networking.HTTP.ScriptExtensions
 			if (SessionVariables.CurrentRequest is null ||
 				string.Compare(PostedInfo.Resource, SessionVariables.CurrentRequest.SubPath, true) != 0)
 			{
-				SessionVariables.LastPost = null;
 				return ObjectValue.Null;
 			}
 
 			if (!PostedInfo.RequestId.HasValue)
 				PostedInfo.RequestId = SessionVariables.CurrentRequest.RequestId;
 			else if (PostedInfo.RequestId.Value != SessionVariables.CurrentRequest.RequestId)
-			{
-				SessionVariables.LastPost = null;
 				return ObjectValue.Null;
-			}
 
 			return PostedInfo.DecodedContent;
 		}

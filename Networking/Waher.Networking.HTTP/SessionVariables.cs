@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web;
 using Waher.Script;
 using Waher.Script.Exceptions;
 using Waher.Script.Objects;
@@ -12,10 +14,14 @@ namespace Waher.Networking.HTTP
 	/// </summary>
 	public class SessionVariables : Variables, IDisposable
 	{
+		private const int maxPendingPosts = 10;		// Clients do not have to request the pages they are redirected to.
+		private const int maxPendingMinutes = 5;
+
 		private static readonly Variables globalVariables = new Variables();
 		private static readonly ObjectValue globalVariablesElement = new ObjectValue(globalVariables);
 
 		private readonly SemaphoreSlim semaphore = new SemaphoreSlim(1);
+		private List<PendingPost> pendingPosts = null;
 		private PostedInformation lastPost = null;
 		private HttpRequest currentRequest = null;
 		private HttpResponse currentResponse = null;
@@ -44,12 +50,122 @@ namespace Waher.Networking.HTTP
 		public static ObjectValue GlobalVariablesElement => globalVariablesElement;
 
 		/// <summary>
-		/// Information about the content in the last POST request.
+		/// Information about content posted to the resource being requested, or null if none.
+		/// If the client is redirected to the page it posted the content to (the PRG pattern),
+		/// the content is available when the client requests the page.
+		///
+		/// Note: This value is only valid during the execution of the resource verb handler
+		/// method. If the resource is asynchronous and continues returning the response
+		/// after the method returns, the property will be null or contain a reference to
+		/// content posted in another request.
 		/// </summary>
 		public PostedInformation LastPost
 		{
 			get => this.lastPost;
 			set => this.lastPost = value;
+		}
+
+		/// <summary>
+		/// Keeps content posted to a page, until the client requests the page it is redirected to (the PRG pattern).
+		///
+		/// Note: The collection must be locked when this method is called.
+		/// </summary>
+		/// <param name="Posted">Posted content.</param>
+		/// <param name="LoggedIn">If the client had logged in when the content was posted.</param>
+		internal void AddPendingPost(PostedInformation Posted, bool LoggedIn)
+		{
+			string Query = Posted.Referer;
+			int i = Query.IndexOf('#');
+			if (i >= 0)
+				Query = Query.Substring(0, i);
+
+			i = Query.IndexOf('?');
+			Query = i < 0 ? string.Empty : Query.Substring(i + 1);
+
+			// If the user clicks twice on a button, the form is posted twice, but must only be processed once.
+
+			this.RemovePendingPost(Posted.Resource, Query, out _);
+
+			if (this.pendingPosts is null)
+				this.pendingPosts = new List<PendingPost>();
+			else if (this.pendingPosts.Count >= maxPendingPosts)
+				this.pendingPosts.RemoveAt(0);
+
+			this.pendingPosts.Add(new PendingPost()
+			{
+				Posted = Posted,
+				Query = NormalizeQuery(Query),
+				LoggedIn = LoggedIn,
+				Created = DateTime.UtcNow
+			});
+		}
+
+		/// <summary>
+		/// Gets content posted to a page, when the client requests the page. The content is only returned once.
+		///
+		/// Note: The collection must be locked when this method is called.
+		/// </summary>
+		/// <param name="Resource">Requested resource.</param>
+		/// <param name="Query">Query string of the request. It can define what the page changes, and must therefore be the
+		/// same as when the content was posted.</param>
+		/// <param name="LoggedIn">If the client had logged in when the content was posted.</param>
+		/// <returns>Posted content, or null if none.</returns>
+		internal PostedInformation RemovePendingPost(string Resource, string Query, out bool LoggedIn)
+		{
+			PostedInformation Result = null;
+
+			LoggedIn = false;
+
+			if (this.pendingPosts is null)
+				return Result;
+
+			DateTime Now = DateTime.UtcNow;
+			int i = this.pendingPosts.Count;
+
+			Query = NormalizeQuery(Query);
+
+			while (--i >= 0)
+			{
+				PendingPost Pending = this.pendingPosts[i];
+
+				if (Math.Abs((Now - Pending.Created).TotalMinutes) >= maxPendingMinutes)
+					this.pendingPosts.RemoveAt(i);
+				else if (Pending.Query == Query && string.Compare(Pending.Posted.Resource, Resource, true) == 0)
+				{
+					this.pendingPosts.RemoveAt(i);
+					Result = Pending.Posted;
+					LoggedIn = Pending.LoggedIn;
+				}
+			}
+
+			if (this.pendingPosts.Count == 0)
+				this.pendingPosts = null;
+
+			return Result;
+		}
+
+		/// <summary>
+		/// Encodes the parameters of a query string in the same way. Clients can encode them differently when they are redirected.
+		/// </summary>
+		/// <param name="Query">Query string.</param>
+		/// <returns>Normalized query string.</returns>
+		private static string NormalizeQuery(string Query)
+		{
+			string[] Parameters = Query.Split('&');
+			int i, c = Parameters.Length;
+
+			for (i = 0; i < c; i++)
+				Parameters[i] = HttpUtility.UrlEncode(HttpUtility.UrlDecode(Parameters[i]));
+
+			return string.Join("&", Parameters);
+		}
+
+		private class PendingPost
+		{
+			public PostedInformation Posted;
+			public string Query;
+			public bool LoggedIn;
+			public DateTime Created;
 		}
 
 		/// <summary>

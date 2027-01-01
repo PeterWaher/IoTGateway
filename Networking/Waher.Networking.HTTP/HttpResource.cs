@@ -407,6 +407,17 @@ namespace Waher.Networking.HTTP
 
 			try
 			{
+				if (Method == "GET" && !(SessionVariables is null))
+				{
+					PostedInformation Posted = SessionVariables.RemovePendingPost(this.resourceName + Request.SubPath,
+						Header.QueryString, out bool LoggedIn);
+
+					// Content posted before the client logged in, must not be processed with the rights of the user.
+
+					if (!(Posted is null) && (LoggedIn || !Server.IsLoggedIn(Request)))
+						SessionVariables.LastPost = Posted;
+				}
+
 				switch (Method)
 				{
 					case "GET":
@@ -610,6 +621,7 @@ namespace Waher.Networking.HTTP
 			{
 				if (!(SessionVariables is null))
 				{
+					SessionVariables.LastPost = null;
 					SessionVariables.CurrentRequest = null;
 					SessionVariables.CurrentResponse = null;
 

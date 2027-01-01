@@ -759,7 +759,7 @@ namespace Waher.Networking.HTTP
 				await SendResponse(AcceptableResponse.Stream, FullPath,
 					AcceptableResponse.ContentType, Rec.IsDynamic, Rec.ETag,
 					AcceptableResponse.LastModified, AcceptableResponse.LastModifiedUpdated,
-					Response, Request, this.defaultResponseHeaders);
+					Response, this.defaultResponseHeaders);
 			}
 			else
 				await this.RaiseFileNotFound(FullPath, Request, Response);
@@ -800,7 +800,7 @@ namespace Waher.Networking.HTTP
 			DateTime LastModified, bool LastModifiedUpdated, HttpResponse Response)
 		{
 			return SendResponse(null, FullPath, ContentType, false, ETag, LastModified,
-				LastModifiedUpdated, Response, null, null);
+				LastModifiedUpdated, Response, null);
 		}
 
 		/// <summary>
@@ -819,7 +819,7 @@ namespace Waher.Networking.HTTP
 			HttpRequest Request)
 		{
 			return SendResponse(null, FullPath, ContentType, false, ETag, LastModified,
-				LastModifiedUpdated, Response, Request, null);
+				LastModifiedUpdated, Response, null);
 		}
 
 		/// <summary>
@@ -842,12 +842,11 @@ namespace Waher.Networking.HTTP
 
 		private static async Task SendResponse(Stream f, string FullPath, string ContentType,
 			bool IsDynamic, string ETag, DateTime LastModified, bool LastModifiedUpdated,
-			HttpResponse Response, HttpRequest Request, LinkedList<KeyValuePair<string, string>> DefaultResponseHeaders)
+			HttpResponse Response, LinkedList<KeyValuePair<string, string>> DefaultResponseHeaders)
 		{
 			ReadProgress Progress = new ReadProgress()
 			{
 				Response = Response,
-				Request = Request,
 				f = f ?? OpenForSending(FullPath),
 				Next = null,
 				Boundary = null,
@@ -1330,7 +1329,6 @@ namespace Waher.Networking.HTTP
 		{
 			public ByteRangeInterval Next;
 			public HttpResponse Response;
-			public HttpRequest Request;
 			public DateTime? SetLastModified;
 			public Stream f;
 			public string Boundary;
@@ -1382,15 +1380,6 @@ namespace Waher.Networking.HTTP
 					{
 						await this.Response.WriteLine();
 						await this.Response.WriteLine("--" + this.Boundary + "--");
-					}
-
-					SessionVariables Session;
-
-					if (!(this.Request is null) &&
-						this.Request.Header.Method == "GET" &&
-						!((Session = this.Request.Session) is null))
-					{
-						Session.LastPost = null;
 					}
 
 					await this.Dispose();
@@ -1501,7 +1490,6 @@ namespace Waher.Networking.HTTP
 				ReadProgress Progress = new ReadProgress()
 				{
 					Response = Response,
-					Request = Request,
 					FullPath = FullPath,
 					f = AcceptableResponse.Stream ?? OpenForSending(FullPath),
 					SetLastModified = AcceptableResponse.LastModifiedUpdated ? (DateTime?)LastModified : null
@@ -1877,19 +1865,23 @@ namespace Waher.Networking.HTTP
 				Referer = Referer
 			};
 
-			Session.LastPost = Posted;
-
-			if (!Request.Server.IsLoggedIn(Request))
-				Request.Server.AnonymousContentPosted(Posted, Request.ContentSize);
-
 			if (!string.IsNullOrEmpty(Referer) &&
 				Uri.TryCreate(Referer, UriKind.RelativeOrAbsolute, out Uri RefererUri) &&
 				string.Compare(Request.SubPath, RefererUri.AbsolutePath, true) == 0)
 			{
-				await Response.SendResponse(new SeeOtherException(Referer));  // PRG pattern.
+				// PRG pattern. The content is kept in the session, until the client requests the page it is redirected to.
+
+				bool LoggedIn = Request.Server.IsLoggedIn(Request);
+				if (!LoggedIn)
+					Request.Server.AnonymousContentPosted(Posted, Request.ContentSize);
+
+				Session.AddPendingPost(Posted, LoggedIn);
+
+				await Response.SendResponse(new SeeOtherException(Referer));
 				return;
 			}
 
+			Session.LastPost = Posted;
 			await this.GET(Request, Response);
 		}
 

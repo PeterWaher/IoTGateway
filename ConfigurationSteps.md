@@ -384,6 +384,10 @@ Roster Configuration
 | `GATEWAY_ROSTER_GRP_[group]`  | Optional Comma-separated list of Bare JIDs in the roster to add to the group `[group]`.   |
 | `GATEWAY_ROSTER_NAME_[jid]`   | Optional human-readable name of a JID in the roster.                                      |
 
+Contacts are processed when the gateway has connected to the broker. Contacts that have a name or a group are added to the roster, even if they are not listed in
+`GATEWAY_ROSTER_ADD`. One request from each contact in `GATEWAY_ROSTER_ACCEPT` is accepted when it arrives, also after the gateway has been restarted. If the broker
+refuses a contact, the reason is written to the event log.
+
 
 Mail Relay Configuration
 ----------------------------

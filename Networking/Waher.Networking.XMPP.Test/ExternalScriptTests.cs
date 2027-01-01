@@ -117,6 +117,7 @@ namespace Waher.Networking.XMPP.Test
 		[DataRow(TargetName + ".Calls")]
 		[DataRow("Sort([3,1,2]," + TargetName + ".Compare)")]
 		[DataRow("F:=LoadFile;F.NrArguments")]
+		[DataRow("Variables.OnPreview.Module.Assembly.Location")]
 		public async Task Test_03_NamesInApplication(string Script)
 		{
 			Variables Variables = GetVariables();
@@ -127,7 +128,7 @@ namespace Waher.Networking.XMPP.Test
 
 			Assert.IsTrue(ExternalScript.IsPermitted(Exp, out _));
 
-			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => ExternalScript.EvaluateAsync(Exp, Variables));
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => ExternalScript.EvaluateAsync(Exp, Variables));
 
 			Assert.AreEqual(0, ExternalScriptTarget.Calls);
 			Assert.IsFalse(Variables.ContainsVariable("System"));
@@ -149,6 +150,8 @@ namespace Waher.Networking.XMPP.Test
 		[TestMethod]
 		[DataRow("stringParameter", TargetName + ".Call()", true)]
 		[DataRow("stringParameter", "Eval(\"" + TargetName + ".Call()\")", true)]
+		[DataRow("stringParameter", "Exists(" + nameof(ExternalScriptTarget) + ")", false)]
+		[DataRow("stringParameter", "!Exists(" + nameof(ExternalScriptTarget) + ")", true)]
 		[DataRow("calcParameter", TargetName + ".Call()", false)]
 		[DataRow("calcParameter", "Eval(\"" + TargetName + ".Call()\")", false)]
 		public async Task Test_05_Contract(string Type, string Script, bool ExpectedValid)
@@ -258,13 +261,16 @@ namespace Waher.Networking.XMPP.Test
 		public async Task Test_10_Layout_NamesInApplication()
 		{
 			Variables Variables = GetVariables();
+			int NrBefore = Count(Variables);
 			Expression Exp = new(TargetName + ".Calls");
 
 			await ExternalScript.CheckLayoutScript(Exp, Variables);
-			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(Variables));
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync(Variables));
 
 			await ExternalScript.CheckLayoutScript(Exp, Variables);     // Checked every time the layout is drawn.
-			await Assert.ThrowsExactlyAsync<ScriptRuntimeException>(() => Exp.EvaluateAsync(Variables));
+			await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => Exp.EvaluateAsync(Variables));
+
+			Assert.AreEqual(NrBefore, Count(Variables));
 		}
 
 		[TestMethod]
@@ -286,6 +292,36 @@ namespace Waher.Networking.XMPP.Test
 
 			Assert.IsNotNull(Parsed);
 			Assert.AreEqual(ExpectedValid, Parsed.ParametersValid);
+		}
+
+		/// <summary>
+		/// Names that are not variables can be names of types, namespaces, functions or constants. They mean the same as in other script.
+		/// </summary>
+		[TestMethod]
+		[DataRow("Exists(Amount)", true)]
+		[DataRow("Exists(NotDefined)", false)]
+		[DataRow("Exists(" + nameof(ExternalScriptTarget) + ")", false)]
+		[DataRow("!Exists(" + nameof(ExternalScriptTarget) + ")", true)]
+		[DataRow("if Exists(" + nameof(ExternalScriptTarget) + ") then 1 else 2", 2.0)]
+		[DataRow(nameof(ExternalScriptTarget) + ":=5;Exists(" + nameof(ExternalScriptTarget) + ")", true)]
+		[DataRow("Exists(" + TargetName + ")", true)]
+		[DataRow("Exists(System)", true)]
+		[DataRow("Exists(Str)", true)]
+		[DataRow("Exists(pi)", true)]
+		[DataRow("Text is System.String", true)]
+		[DataRow("Amount is System.String", false)]
+		[DataRow("System.DayOfWeek.Friday", DayOfWeek.Friday)]
+		public async Task Test_12_MeaningOfNames(string Script, object Expected)
+		{
+			Assert.AreEqual(Expected, await new Expression(Script).EvaluateAsync(GetVariables()));
+			Assert.AreEqual(Expected, await ExternalScript.EvaluateAsync(new Expression(Script), GetVariables()));
+
+			Variables Variables = GetVariables();
+			Expression Exp = new(Script);
+
+			await ExternalScript.CheckLayoutScript(Exp, Variables);
+
+			Assert.AreEqual(Expected, await Exp.EvaluateAsync(Variables));
 		}
 
 		/// <summary>

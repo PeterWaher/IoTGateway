@@ -1,11 +1,15 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Events;
+using Waher.Networking.Sniffers;
+using Waher.Networking.Sniffers.Model;
 using Waher.Networking.XMPP.Events;
 using Waher.Persistence;
 using Waher.Persistence.Files;
@@ -1156,6 +1160,256 @@ namespace Waher.Networking.XMPP.Test
 			{
 				await this.DisposeClients();
 			}
+		}
+
+		/// <summary>
+		/// The recipient cannot read the message, as it does not have the keys of the sender, or has
+		/// new keys itself. Keys are exchanged, and the message is sent again. It is received once.
+		/// </summary>
+		[TestMethod]
+		[DataRow(QoSLevel.Unacknowledged, false, false)]
+		[DataRow(QoSLevel.Unacknowledged, true, false)]
+		[DataRow(QoSLevel.Acknowledged, false, false)]
+		[DataRow(QoSLevel.Acknowledged, true, false)]
+		[DataRow(QoSLevel.Assured, false, false)]
+		[DataRow(QoSLevel.Assured, true, false)]
+		[DataRow(QoSLevel.Unacknowledged, false, true)]
+		[DataRow(QoSLevel.Acknowledged, true, true)]
+		public async Task Test_10_Message_NotReadable(QoSLevel QoS, bool NewKeys, bool P2p)
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, P2p);
+
+				if (NewKeys)
+				{
+					this.endpointSecurity2.GenerateNewKey();
+					this.endpointSecurity2.GenerateNewKey();	// Twice, as the previous keys can still be used.
+				}
+				else
+					Assert.IsTrue(this.endpointSecurity2.RemovePeerPkiInfo(this.client1.FullJID));
+
+				(string Received, string NotDelivered, int NrSent) = await this.SendMessages(QoS, 1);
+
+				Assert.AreEqual("1 ", Received);
+				Assert.AreEqual(string.Empty, NotDelivered);
+				Assert.AreEqual(2, NrSent);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// Keys are exchanged, but the recipient still cannot read the message. It is not sent a third
+		/// time, and the sender is informed.
+		/// </summary>
+		[TestMethod]
+		[DataRow(QoSLevel.Unacknowledged)]
+		[DataRow(QoSLevel.Acknowledged)]
+		[DataRow(QoSLevel.Assured)]
+		public async Task Test_11_Message_NeverReadable(QoSLevel QoS)
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				this.endpointSecurity2.PeerUpdated += (Sender, e) =>
+				{
+					this.endpointSecurity2.RemovePeerPkiInfo(e.FullJID);
+					return Task.CompletedTask;
+				};
+
+				Assert.IsTrue(this.endpointSecurity2.RemovePeerPkiInfo(this.client1.FullJID));
+
+				(string Received, string NotDelivered, int NrSent) = await this.SendMessages(QoS, 1);
+
+				Assert.AreEqual(string.Empty, Received);
+				Assert.AreEqual("1:ForbiddenException ", NotDelivered);
+				Assert.AreEqual(2, NrSent);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// Messages are received in the order they were sent, also if the recipient cannot read the
+		/// first ones, and they have to be sent again.
+		/// </summary>
+		[TestMethod]
+		[DataRow(QoSLevel.Unacknowledged)]
+		[DataRow(QoSLevel.Acknowledged)]
+		public async Task Test_12_Message_Order(QoSLevel QoS)
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				Assert.IsTrue(this.endpointSecurity2.RemovePeerPkiInfo(this.client1.FullJID));
+
+				(string Received, string NotDelivered, int NrSent) = await this.SendMessages(QoS, 10);
+
+				Assert.AreEqual("1 2 3 4 5 6 7 8 9 10 ", Received);
+				Assert.AreEqual(string.Empty, NotDelivered);
+				Assert.IsLessThanOrEqualTo(20, NrSent);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// A recipient cannot make the sender repeat itself, by claiming that it cannot read messages.
+		/// A message is sent again once. Other claims are processed as any other error.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_13_Message_FalseErrors()
+		{
+			this.PrepareEndpoints(AsymmetricCipher.Ephemeral, 128, SymmetricCipher.Aes256);
+
+			try
+			{
+				await this.ConnectClients(128, false);
+
+				int NrReceived = 0;
+				int NrErrors = 0;
+				int NrExchanges = 0;
+
+				this.client2.OnNormalMessage += (Sender, e) =>
+				{
+					Interlocked.Increment(ref NrReceived);
+					return Task.CompletedTask;
+				};
+
+				this.client1.OnErrorMessage += (Sender, e) =>
+				{
+					Interlocked.Increment(ref NrErrors);
+					return Task.CompletedTask;
+				};
+
+				this.endpointSecurity2.PeerUpdated += (Sender, e) =>
+				{
+					Interlocked.Increment(ref NrExchanges);
+					return Task.CompletedTask;
+				};
+
+				await this.SendMessage(QoSLevel.Unacknowledged, "1", null);
+				await WaitFor(() => NrReceived == 1);
+
+				foreach (string Id in new string[] { "1", "1", "1", "2", "2" })		// The second message has not been sent.
+				{
+					await this.client2.SendMessage(QoSLevel.Unacknowledged, MessageType.Error, Id, this.client1.FullJID,
+						"<unreadable xmlns='" + E2eEndpoint.IoTHarmonizationE2ECurrent + "'/><error type='auth'>" +
+						"<forbidden xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error>", string.Empty, string.Empty,
+						string.Empty, string.Empty, string.Empty, null, null);
+				}
+
+				await WaitFor(() => NrReceived >= 2 && NrErrors >= 4);
+				await Task.Delay(1000);
+
+				Assert.AreEqual(2, NrReceived);
+				Assert.AreEqual(4, NrErrors);
+				Assert.AreEqual(1, NrExchanges);
+			}
+			finally
+			{
+				await this.DisposeClients();
+			}
+		}
+
+		/// <summary>
+		/// Sends encrypted messages, and waits until the result of each one is known.
+		/// </summary>
+		/// <param name="QoS">Quality of Service.</param>
+		/// <param name="Count">Number of messages to send.</param>
+		/// <returns>Identities of messages received, messages that the sender has been informed have not been
+		/// delivered, and number of times messages were sent.</returns>
+		private async Task<(string, string, int)> SendMessages(QoSLevel QoS, int Count)
+		{
+			List<string> Received = [];
+			List<string> NotDelivered = [];
+			InMemorySniffer Sniffer = new("Messages");
+
+			Sniffer.DisableMask();      // Encrypted contents can contain any word.
+			this.client1.Add(Sniffer);
+
+			this.client2.OnNormalMessage += (Sender, e) =>
+			{
+				lock (Received)
+				{
+					Received.Add(e.Id + (e.UsesE2eEncryption ? " " : ":Unencrypted "));
+				}
+
+				return Task.CompletedTask;
+			};
+
+			this.client1.OnErrorMessage += (Sender, e) =>
+			{
+				Add(e.Id, e.StanzaError);
+				return Task.CompletedTask;
+			};
+
+			for (int i = 1; i <= Count; i++)
+			{
+				string Id = i.ToString();
+
+				await this.SendMessage(QoS, Id, (Sender, e) =>
+				{
+					if (!e.Ok)
+						Add(Id, (e as MessageDeliveryEventArgs)?.StanzaError);
+
+					return Task.CompletedTask;
+				});
+			}
+
+			void Add(string Id, XmppException Error)
+			{
+				lock (NotDelivered)
+				{
+					NotDelivered.Add(Id + ":" + Error?.GetType().Name + " ");
+				}
+			}
+
+			await WaitFor(() => Received.Count + NotDelivered.Count >= Count);
+			await Task.Delay(1000);		// Messages must not be sent again after this.
+
+			int NrSent = 0;
+
+			foreach (SnifferEvent Event in Sniffer.ToArray())
+			{
+				if (Event is SnifferTxText Tx && Regex.IsMatch(Tx.Text, "<message[^>]*><(aes|acp|cha) "))
+					NrSent++;
+			}
+
+			this.client1.Remove(Sniffer);
+			await Sniffer.DisposeAsync();
+
+			return (string.Concat(Received), string.Concat(NotDelivered), NrSent);
+		}
+
+		private Task SendMessage(QoSLevel QoS, string Id, EventHandlerAsync<DeliveryEventArgs> Callback)
+		{
+			return this.endpointSecurity1.SendMessage(this.client1, E2ETransmission.AssertE2E, QoS,
+				MessageType.Normal, Id, this.client2.FullJID, "<test xmlns='testns'>Hello</test>", "Hello",
+				string.Empty, string.Empty, string.Empty, string.Empty, Callback, null);
+		}
+
+		private static async Task WaitFor(Func<bool> Condition)
+		{
+			DateTime Timeout = DateTime.Now.AddSeconds(15);
+
+			while (!Condition() && DateTime.Now < Timeout)
+				await Task.Delay(50);
 		}
 
 		private async Task<IqResultEventArgs> SendRequest(bool Set, EventHandlerAsync<IqEventArgs> Handler)

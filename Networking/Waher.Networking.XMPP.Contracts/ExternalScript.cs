@@ -2,20 +2,17 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Waher.Script;
-using Waher.Script.Abstraction.Elements;
-using Waher.Script.Abstraction.Sets;
 using Waher.Script.Exceptions;
 using Waher.Script.Functions.Strings;
 using Waher.Script.Model;
-using Waher.Script.Objects;
 using Waher.Script.Operators.Membership;
 
 namespace Waher.Networking.XMPP.Contracts
 {
 	/// <summary>
 	/// Evaluates script received from others, such as script in smart contracts, and in layouts embedded in tokens. As anyone can
-	/// create such script, only script that calculates values is permitted. Script that can reach files, databases, the network,
-	/// .NET types or other functions of the application is not evaluated.
+	/// create such script, only script that calculates values is permitted. Script that can reach files, databases, the network or
+	/// other functions of the application is not evaluated. Script can refer to .NET types, but only use their constants.
 	/// </summary>
 	public static class ExternalScript
 	{
@@ -173,11 +170,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <returns>If the script is permitted.</returns>
 		public static bool IsPermitted(Expression Script, out ScriptNode Prohibited)
 		{
-			return IsPermitted(Script, false, null, out Prohibited);
+			return IsPermitted(Script, false, out Prohibited);
 		}
 
-		private static bool IsPermitted(Expression Script, bool InLayout, HashSet<string> Names,
-			out ScriptNode Prohibited)
+		private static bool IsPermitted(Expression Script, bool InLayout, out ScriptNode Prohibited)
 		{
 			if (Script.Depth > Expression.MaxNestingDepth)
 			{
@@ -196,9 +192,6 @@ namespace Waher.Networking.XMPP.Contracts
 					FirstProhibited = Node;
 					return false;
 				}
-
-				if (Node is VariableReference Reference)
-					Names?.Add(Reference.VariableName);
 
 				// Note: The object whose method is called is not included when the nodes of an expression are traversed.
 
@@ -238,17 +231,18 @@ namespace Waher.Networking.XMPP.Contracts
 			}
 		}
 
-		// Note: Values can contain script, for instance an attachment of a contract. By having a check, script received from others
-		//       cannot access script in objects, or change the check.
+		// Note: Values can contain script, for instance an attachment of a contract, and names that are not variables can refer to
+		//       types, functions and objects of the application. By having a check, script received from others can only use constants
+		//       and permitted functions, and can neither access script in objects, nor change the check.
 
 		private static ScriptNode CheckNested(Expression Script)
 		{
-			return IsPermitted(Script, false, null, out ScriptNode Prohibited) ? null : Prohibited;
+			return IsPermitted(Script, false, out ScriptNode Prohibited) ? null : Prohibited;
 		}
 
 		private static ScriptNode CheckNestedInLayout(Expression Script)
 		{
-			return IsPermitted(Script, true, null, out ScriptNode Prohibited) ? null : Prohibited;
+			return IsPermitted(Script, true, out ScriptNode Prohibited) ? null : Prohibited;
 		}
 
 		/// <summary>
@@ -261,104 +255,35 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <exception cref="ScriptException">If values in the result are nested too deeply.</exception>
 		public static async Task<object> EvaluateAsync(Expression Script, Variables Variables)
 		{
-			List<string> Hidden = Prepare(Script, false, Variables);
+			Check(Script, false);
 
-			try
-			{
-				object Result = await Script.EvaluateAsync(Variables);
-				Expression.CheckNesting(Result);    // Values can contain other values, including themselves.
+			object Result = await Script.EvaluateAsync(Variables);
+			Expression.CheckNesting(Result);    // Values can contain other values, including themselves.
 
-				return Result;
-			}
-			finally
-			{
-				if (Variables.Active)
-				{
-					foreach (string Name in Hidden)
-					{
-						if (Variables.TryGetVariable(Name, out Variable v) && v.ValueObject is HiddenName)
-							Variables.Remove(Name);
-					}
-				}
-			}
+			return Result;
 		}
 
 		/// <summary>
 		/// Checks script in a layout received from others, before it is evaluated.
 		/// </summary>
 		/// <param name="Script">Parsed script.</param>
-		/// <param name="Variables">Variables the script will be evaluated with. Names in the script that refer to functions, types or
-		/// objects of the application are defined in this collection, with values without meaning.</param>
+		/// <param name="Variables">Variables the script will be evaluated with.</param>
 		/// <exception cref="UnauthorizedAccessException">If the script is not permitted.</exception>
 		public static Task CheckLayoutScript(Expression Script, Variables Variables)
 		{
-			Prepare(Script, true, Variables);
+			Check(Script, true);
 			return Task.CompletedTask;
 		}
 
-		private static List<string> Prepare(Expression Script, bool InLayout, Variables Variables)
+		private static void Check(Expression Script, bool InLayout)
 		{
-			HashSet<string> Names = new HashSet<string>();
-			List<string> Hidden = new List<string>();
-
-			if (!IsPermitted(Script, InLayout, Names, out ScriptNode Prohibited))
+			if (!IsPermitted(Script, InLayout, out ScriptNode Prohibited))
 				throw new UnauthorizedAccessException("Script not permitted: " + Prohibited?.SubExpression);
 
 			if (InLayout)
 				Script.NestedScriptCheck = CheckNestedInLayout;
 			else
 				Script.NestedScriptCheck = CheckNested;
-
-			// Note: Names that are not variables can refer to functions, namespaces, types and objects of the application. Such
-			//       names are defined as variables with a value without meaning, before the script is evaluated.
-
-			foreach (string Name in Names)
-			{
-				if (!Variables.ContainsVariable(Name) &&
-					!IsValue(VariableReference.TryGetConstant(Name, Variables, nameLookup)))
-				{
-					Variables[Name] = new HiddenName(Name);
-					Hidden.Add(Name);
-				}
-			}
-
-			return Hidden;
-		}
-
-		private static readonly ScriptNode nameLookup = new ConstantElement(ObjectValue.Null, 0, 0, null);
-
-		private static bool IsValue(IElement Constant)
-		{
-			if (Constant is null || Constant is ISet)
-				return true;
-
-			object Value = Constant.AssociatedObjectValue;
-
-			return Value is null || Value is string || Value is ValueType;
-		}
-
-		/// <summary>
-		/// Value of a name that refers to something in the application, which script received from others must not reach. It is an
-		/// object, and not null, so that operations on it fail, as they do on what the name refers to.
-		/// </summary>
-		private class HiddenName : IComparable
-		{
-			private readonly string name;
-
-			public HiddenName(string Name)
-			{
-				this.name = Name;
-			}
-
-			public int CompareTo(object obj)
-			{
-				throw new ScriptException("Values not comparable.");
-			}
-
-			public override string ToString()
-			{
-				return this.name;
-			}
 		}
 	}
 }

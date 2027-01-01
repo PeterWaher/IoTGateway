@@ -1436,7 +1436,10 @@ namespace Waher.Mcp.Xmpp
 						continue;
 
 					if (!Result.Value)
+					{
+						await e.Decline();	// The broker keeps the request until it is answered.
 						break;
+					}
 
 					await e.Accept();
 

@@ -2,6 +2,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Threading.Tasks;
+using Waher.Events;
 using Waher.Runtime.IO;
 
 namespace Waher.Networking.HTTP.Brotli
@@ -130,21 +131,51 @@ namespace Waher.Networking.HTTP.Brotli
 					if (!await this.uncompressedStream!.EncodeAsync(true, Data, this.pos, c, EndOfData))
 						return false;
 
-					if (!string.IsNullOrEmpty(this.compressedFileName))
-					{
-						if (this.pos == 0)
-							await Files.WriteAllBytesAsync(this.compressedFileName, Data, this.pos, c);
-						else
-							await Files.AppendAllBytesAsync(this.compressedFileName, Data, this.pos, c);
-					}
-
 					this.pos += c;
 				}
 
-				return await this.uncompressedStream!.FlushAsync(EndOfData);
+				if (!await this.uncompressedStream!.FlushAsync(EndOfData))
+					return false;
+
+				if (this.finished && !string.IsNullOrEmpty(this.compressedFileName))
+					await SaveCompressedFile(this.compressedFileName, Data);
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Saves compressed content, for use in other responses. They use the file as soon as it exists. It is therefore given its name when it
+		/// is complete. The content has already been sent to the client. If it cannot be saved, the response is not affected.
+		/// </summary>
+		/// <param name="FileName">File name of compressed file.</param>
+		/// <param name="Data">Compressed content.</param>
+		private static async Task SaveCompressedFile(string FileName, byte[] Data)
+		{
+			if (File.Exists(FileName))
+				return;		// Saved by another response.
+
+			string TempFileName = FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+			try
+			{
+				await Files.WriteAllBytesAsync(TempFileName, Data);
+				File.Move(TempFileName, FileName);
+			}
+			catch (Exception ex)
+			{
+				if (!File.Exists(FileName))		// Otherwise, another response was faster.
+					Log.Error("Unable to save compressed file: " + ex.Message, FileName);
+
+				try
+				{
+					File.Delete(TempFileName);
+				}
+				catch (Exception)
+				{
+					// Ignore. Deleted later, when old.
+				}
+			}
 		}
 
 		/// <summary>

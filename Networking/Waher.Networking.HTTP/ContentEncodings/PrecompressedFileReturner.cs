@@ -9,7 +9,7 @@ namespace Waher.Networking.HTTP.ContentEncodings
 	/// </summary>
 	public class PrecompressedFileReturner : TransferEncoding
 	{
-		private readonly FileInfo precompressedFile;
+		private readonly FileStream precompressedFile;
 		private TransferEncoding uncompressedStream;
 		private bool finished = false;
 
@@ -19,10 +19,47 @@ namespace Waher.Networking.HTTP.ContentEncodings
 		/// <param name="PrecompressedFile">Reference to precompressed file.</param>
 		/// <param name="UncompressedStream">Output stream.</param>
 		public PrecompressedFileReturner(FileInfo PrecompressedFile, TransferEncoding UncompressedStream)
+			: this(Open(PrecompressedFile), UncompressedStream)
+		{
+		}
+
+		/// <summary>
+		/// Class returning a precompressed file.
+		/// </summary>
+		/// <param name="PrecompressedFile">Opened precompressed file. It is closed when it has been returned.</param>
+		/// <param name="UncompressedStream">Output stream.</param>
+		internal PrecompressedFileReturner(FileStream PrecompressedFile, TransferEncoding UncompressedStream)
 			: base(null, UncompressedStream)
 		{
 			this.precompressedFile = PrecompressedFile;
 			this.uncompressedStream = UncompressedStream;
+		}
+
+		/// <summary>
+		/// Tries to open a precompressed file. This is done before the client is told how long it is, as files can be deleted at any time.
+		/// </summary>
+		/// <param name="PrecompressedFile">Reference to precompressed file, or null if none.</param>
+		/// <returns>Opened file, or null if not available.</returns>
+		internal static FileStream TryOpen(FileInfo PrecompressedFile)
+		{
+			if (!(PrecompressedFile?.Exists ?? false))
+				return null;
+
+			try
+			{
+				return Open(PrecompressedFile);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+		}
+
+		private static FileStream Open(FileInfo PrecompressedFile)
+		{
+			// The file can be renamed, when it is new, or deleted, when it is old, at the same time.
+
+			return PrecompressedFile.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		}
 
 		/// <summary>
@@ -69,7 +106,7 @@ namespace Waher.Networking.HTTP.ContentEncodings
 
 			this.finished = true;
 
-			using (FileStream fs = File.OpenRead(this.precompressedFile.FullName))
+			using (FileStream fs = this.precompressedFile)
 			{
 				long Pos = 0;
 				long Length = fs.Length;
@@ -115,6 +152,8 @@ namespace Waher.Networking.HTTP.ContentEncodings
 		/// </summary>
 		public override void Dispose()
 		{
+			this.precompressedFile.Dispose();
+
 			this.uncompressedStream?.Dispose();
 			this.uncompressedStream = null;
 

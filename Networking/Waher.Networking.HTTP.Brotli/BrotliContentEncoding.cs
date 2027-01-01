@@ -13,6 +13,9 @@ namespace Waher.Networking.HTTP.Brotli
 	/// </summary>
 	public class BrotliContentEncoding : IContentEncoding
 	{
+		private const string CompressedFileExtension = ".brotli";		// Previously .br. Such files can be incomplete, and are not used.
+
+		private static readonly char[] invalidFileNameChars = Path.GetInvalidFileNameChars();
 		private static readonly Random rnd = new Random();
 		private static Scheduler? scheduler = null;
 		private static string? appDataFolder = null;
@@ -62,14 +65,7 @@ namespace Waher.Networking.HTTP.Brotli
 		/// <returns>Encoder</returns>
 		public TransferEncoding GetEncoder(TransferEncoding Output, long? ExpectedContentLength, string ETag)
 		{
-			string? CompressedFileName;
-
-			if (!string.IsNullOrEmpty(brotliFolder))
-				CompressedFileName = Path.Combine(brotliFolder, ETag + ".br");
-			else
-				CompressedFileName = null;
-
-			BrotliEncoder Encoder = new BrotliEncoder(CompressedFileName, Output, ExpectedContentLength);
+			BrotliEncoder Encoder = new BrotliEncoder(GetCompressedFileName(ETag), Output, ExpectedContentLength);
 			Encoder.PrepareForCompression();
 			return Encoder;
 		}
@@ -81,12 +77,22 @@ namespace Waher.Networking.HTTP.Brotli
 		/// <returns>Reference to precompressed file, if available, or null if not.</returns>
 		public FileInfo? TryGetPrecompressedFile(string ETag)
 		{
-			if (string.IsNullOrEmpty(ETag) || string.IsNullOrEmpty(brotliFolder))
+			string? CompressedFileName = GetCompressedFileName(ETag);
+
+			return CompressedFileName is null ? null : new FileInfo(CompressedFileName);
+		}
+
+		/// <summary>
+		/// Gets the name of the file containing the compressed version of static content.
+		/// </summary>
+		/// <param name="ETag">ETag value for content, if available.</param>
+		/// <returns>File name, or null if the compressed content is not saved.</returns>
+		private static string? GetCompressedFileName(string? ETag)
+		{
+			if (string.IsNullOrEmpty(ETag) || string.IsNullOrEmpty(brotliFolder) || ETag.IndexOfAny(invalidFileNameChars) >= 0)
 				return null;
 
-			string CompressedFileName = Path.Combine(brotliFolder, ETag + ".br");
-
-			return new FileInfo(CompressedFileName);
+			return Path.Combine(brotliFolder, ETag + CompressedFileExtension);
 		}
 
 		/// <summary>

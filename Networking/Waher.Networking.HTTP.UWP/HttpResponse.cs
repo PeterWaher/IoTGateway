@@ -1183,7 +1183,7 @@ namespace Waher.Networking.HTTP
 				Output.Append("\r\nX-Content-Type-Options: nosniff");
 			}
 
-			IContentEncoding ContentEncoding = this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.contentLength.HasValue ? this.eTag : null);
+			IContentEncoding ContentEncoding = this.GetContentEncoding();
 			bool Http10 = this.httpRequest?.Header?.HttpVersion < 1.1;
 
 			if (Http10 && !this.CanCompressContent)
@@ -1216,9 +1216,9 @@ namespace Waher.Networking.HTTP
 					Output.Append("\r\nContent-Encoding: ");
 					Output.Append(ContentEncoding.Label);
 
-					FileInfo PrecompressedFile = ContentEncoding.TryGetPrecompressedFile(this.contentLength.HasValue ? this.eTag : null);
+					FileStream PrecompressedFile = PrecompressedFileReturner.TryOpen(ContentEncoding.TryGetPrecompressedFile(this.StaticContentETag));
 
-					if (PrecompressedFile?.Exists ?? false)
+					if (!(PrecompressedFile is null))
 					{
 						TxText = false;
 
@@ -1233,8 +1233,7 @@ namespace Waher.Networking.HTTP
 					else
 					{
 						this.transferEncoding = this.CreateUnknownLengthEncoding(Output, TxText);
-						this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength,
-							this.contentLength.HasValue ? this.eTag : null);
+						this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength, this.StaticContentETag);
 					}
 				}
 				else
@@ -1307,6 +1306,24 @@ namespace Waher.Networking.HTTP
 			this.CompleteHeaderOnlyRecord(ExpectContent);
 			return InternetContent.ISO_8859_1.GetBytes(Header);
 		}
+
+		/// <summary>
+		/// Gets the best way to compress the content, of the ones accepted by the client.
+		/// </summary>
+		/// <returns>Content encoding, or null if the content should not be compressed.</returns>
+		private IContentEncoding GetContentEncoding()
+		{
+			if (this.statusCode == 206)
+				return null;		// Ranges refer to the content before it is compressed.
+
+			return this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.StaticContentETag);
+		}
+
+		/// <summary>
+		/// Identifies static content, whose compressed version can be used in other responses. Parts of the content, and errors, can have the
+		/// same ETag. They must not be mistaken for the content.
+		/// </summary>
+		private string StaticContentETag => this.statusCode == 200 && this.contentLength.HasValue ? this.eTag : null;
 
 		/// <summary>
 		/// If the content can be compressed, when the client accepts it.
@@ -1398,7 +1415,7 @@ namespace Waher.Networking.HTTP
 					w.WriteHeader("x-content-type-options", "nosniff", IndexMode.Indexed, true);
 				}
 
-				IContentEncoding ContentEncoding = this.httpRequest?.Header?.AcceptEncoding?.TryGetBestContentEncoder(this.contentLength.HasValue ? this.eTag : null);
+				IContentEncoding ContentEncoding = this.GetContentEncoding();
 
 				if (ContentEncoding is null && this.txText)
 					Http2TransferEncoding.DataEncoding = this.encoding;
@@ -1411,9 +1428,9 @@ namespace Waher.Networking.HTTP
 					{
 						w.WriteHeader("content-encoding", ContentEncoding.Label, IndexMode.Indexed, true);
 
-						FileInfo PrecompressedFile = ContentEncoding.TryGetPrecompressedFile(this.contentLength.HasValue ? this.eTag : null);
+						FileStream PrecompressedFile = PrecompressedFileReturner.TryOpen(ContentEncoding.TryGetPrecompressedFile(this.StaticContentETag));
 
-						if (PrecompressedFile?.Exists ?? false)
+						if (!(PrecompressedFile is null))
 						{
 							Http2TransferEncoding.DataEncoding = null;
 
@@ -1426,8 +1443,7 @@ namespace Waher.Networking.HTTP
 						{
 							Http2TransferEncoding.ContentLength = null;		// The length of the compressed content is not known.
 
-							this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength,
-								this.contentLength.HasValue ? this.eTag : null);
+							this.transferEncoding = ContentEncoding.GetEncoder(this.transferEncoding, this.contentLength, this.StaticContentETag);
 						}
 					}
 					else if (this.contentLength.HasValue)

@@ -19,7 +19,7 @@ Restore Backup
 ===================
 
 Do you want to restore a previous backup? If so, check the box below and provide the name of the backup file you wish to restore. If the backup file is
-encrypted, you will need to provide a key file as well. If you don't want to restore a previous backup, just click the **Next** button.
+encrypted, you will need to provide a key file as well. If you don't want to restore a previous backup, just click the **{{Configuring ? "Next" : "OK"}}** button.
 
 <form>
 <fieldset>

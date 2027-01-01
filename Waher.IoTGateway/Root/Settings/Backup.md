@@ -16,7 +16,7 @@ Backups
 
 To protect your data, daily backups are performed. Below you can configure when these backups are performed, and where files will be stored.
 Backup files can be restored on this machine, or another machine at a later time. You can also create manual backups and export the data
-in the database. Click the **Next** button below to continue.
+in the database. Click the **{{Configuring ? "Next" : "OK"}}** button below to continue.
 
 <form action="UpdateBackupSettings" method="post" enctype="multipart/form-data">
 <fieldset>

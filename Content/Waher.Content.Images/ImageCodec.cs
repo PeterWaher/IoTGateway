@@ -281,9 +281,9 @@ namespace Waher.Content.Images
 		/// <returns>Encoded object, as well as Content Type of encoding. Includes information about any text encodings used.</returns>
 		public Task<ContentResponse> EncodeAsync(object Object, Encoding Encoding, ICodecProgress Progress, params string[] AcceptedContentTypes)
 		{
-			SKData Data;
+			SKData Data = null;
 			bool Dispose = false;
-			string ContentType;
+			string ContentType = null;
 			byte[] Bin;
 
 			if (!(Object is SKImage Image))
@@ -297,44 +297,52 @@ namespace Waher.Content.Images
 					return Task.FromResult(new ContentResponse(new ArgumentException("Object not an image derived from SkiaSharp.SKImage or SkiaSharp.SKBitmap.", nameof(Object))));
 			}
 
+			// SkiaSharp returns null if it cannot encode the image using the format. If so, the next accepted format is used.
+
 			if (InternetContent.IsAccepted(ContentTypeWebP, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Webp, 100);
 				ContentType = ContentTypeWebP;
 			}
-			else if (InternetContent.IsAccepted(ContentTypePng, AcceptedContentTypes))
+
+			if (Data is null && InternetContent.IsAccepted(ContentTypePng, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Png, 100);
 				ContentType = ContentTypePng;
 			}
-			else if (InternetContent.IsAccepted(ContentTypeBmp, AcceptedContentTypes))
+
+			if (Data is null && InternetContent.IsAccepted(ContentTypeBmp, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Bmp, 100);
 				ContentType = ContentTypeBmp;
 			}
-			else if (InternetContent.IsAccepted(ContentTypeJpg, AcceptedContentTypes))
+
+			if (Data is null && InternetContent.IsAccepted(ContentTypeJpg, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Jpeg, 90);
 				ContentType = ContentTypeJpg;
 			}
-			else if (InternetContent.IsAccepted(ContentTypeGif, AcceptedContentTypes))
+
+			if (Data is null && InternetContent.IsAccepted(ContentTypeGif, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Gif, 100);
 				ContentType = ContentTypeGif;
 			}
-			else if (InternetContent.IsAccepted(ContentTypeIcon, AcceptedContentTypes))
+
+			if (Data is null && InternetContent.IsAccepted(ContentTypeIcon, AcceptedContentTypes))
 			{
 				Data = Image.Encode(SKEncodedImageFormat.Ico, 100);
 				ContentType = ContentTypeIcon;
 			}
-			else
+
+			if (Dispose)
+				Image.Dispose();
+
+			if (Data is null)
 				return Task.FromResult(new ContentResponse(new ArgumentException("Unable to encode object, or content type not accepted.", nameof(Object))));
 
 			Bin = Data.ToArray();
 			Data.Dispose();
-
-			if (Dispose)
-				Image.Dispose();
 
 			return Task.FromResult(new ContentResponse(ContentType, Object, Bin));
 		}

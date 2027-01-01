@@ -13,8 +13,10 @@ using Waher.Networking.HTTP;
 using Waher.Networking.XMPP;
 using Waher.Networking.XMPP.Events;
 using Waher.Persistence;
+using Waher.Persistence.Attributes;
 using Waher.Runtime.IO;
 using Waher.Runtime.Language;
+using Waher.Runtime.Threading;
 using Waher.Script;
 
 namespace Waher.IoTGateway.Setup
@@ -35,6 +37,10 @@ namespace Waher.IoTGateway.Setup
 		private HttpResource getGroups;
 		private HttpResource acceptRequest;
 		private HttpResource declineRequest;
+
+		private readonly Dictionary<string, string> notifiedRequests = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+		private PendingContact[] pendingContacts = null;
+		private bool contactsOnHold = false;
 
 		/// <summary>
 		/// Allows the user to configure the XMPP Roster of the gateway.
@@ -60,6 +66,16 @@ namespace Waher.IoTGateway.Setup
 		public override int Priority => 400;
 
 		/// <summary>
+		/// Contacts defined by environment variables, that have not been processed yet. Null, if there are none.
+		/// </summary>
+		[DefaultValueNull]
+		public PendingContact[] PendingContacts
+		{
+			get => this.pendingContacts;
+			set => this.pendingContacts = value;
+		}
+
+		/// <summary>
 		/// Gets a title for the system configuration.
 		/// </summary>
 		/// <param name="Language">Current language.</param>
@@ -75,6 +91,12 @@ namespace Waher.IoTGateway.Setup
 		public override Task ConfigureSystem()
 		{
 			this.AddHandlers();
+
+			if (Gateway.XmppClient.State == XmppState.Connected)
+			{
+				Task _ = Task.Run(() => this.ProcessPendingContacts());
+			}
+
 			return Task.CompletedTask;
 		}
 
@@ -112,36 +134,187 @@ namespace Waher.IoTGateway.Setup
 					Task _2 = ClientEvents.PushEvent(TabIDs, "UpdateRoster", Json, true, "User");
 				}
 
-				while (Gateway.XmppClient?.State == XmppState.Connected)
+				if (NewState == XmppState.Connected)
+					await this.ProcessPendingContacts();
+			}
+		}
+
+		/// <summary>
+		/// Processes contacts defined by environment variables. A contact is stored until the server has received everything that concerns it.
+		/// </summary>
+		private async Task ProcessPendingContacts()
+		{
+			if (this.pendingContacts is null || this.contactsOnHold)
+				return;
+
+			try
+			{
+				using Semaphore Semaphore = await Semaphores.BeginWrite("RosterConfiguration.PendingContacts");
+
+				foreach (PendingContact Contact in this.pendingContacts ?? Array.Empty<PendingContact>())
 				{
-					(string Jid, string Name, string[] Groups) = this.PopToAdd();
-					
-					if (!string.IsNullOrEmpty(Jid))
+					XmppClient Client = Gateway.XmppClient;
+
+					// If the connection has been lost, remaining contacts are processed when reconnected.
+
+					if (this.contactsOnHold || Client is null || Client.State != XmppState.Connected)
+						return;
+
+					PresenceEventArgs Request = Contact.Accept ? Client.GetSubscriptionRequest(Contact.BareJid) : null;
+
+					if (!Contact.Add && !Contact.Subscribe && Request is null)
+						continue;	// Waiting for a request from the contact.
+
+					if (!await ProcessPendingContact(Client, Contact, Request))
 					{
-						RosterItem Item = Gateway.XmppClient.GetRosterItem(Jid);
-						
-						if (Item is null)
-							await Gateway.XmppClient.AddRosterItem(new RosterItem(Jid, Name, Groups));
-						else if (NeedsUpdate(Item, Name, Groups))
-							await Gateway.XmppClient.AddRosterItem(new RosterItem(Jid, Name, Union(Item.Groups, Groups)));
-						
-						continue;
+						this.RetryPendingContacts();
+						return;
 					}
 
-					Jid = this.PopToSubscribe();
-					if (!string.IsNullOrEmpty(Jid))
-					{
-						RosterItem Item = Gateway.XmppClient.GetRosterItem(Jid);
+					Contact.Add = false;
+					Contact.Subscribe = false;
 
-						if (Item is null || Item.State == SubscriptionState.None || Item.State == SubscriptionState.From)
-							await Gateway.XmppClient.RequestPresenceSubscription(Jid);
-						
-						continue;
-					}
+					if (!(Request is null))
+						Contact.Accept = false;
 
-					break;
+					await this.SavePendingContacts();
 				}
 			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+				this.RetryPendingContacts();
+			}
+		}
+
+		/// <summary>
+		/// Processes a contact defined by environment variables.
+		/// </summary>
+		/// <param name="Client">XMPP client.</param>
+		/// <param name="Contact">Contact to process.</param>
+		/// <param name="Request">Presence subscription request from the contact to accept, or null if none.</param>
+		/// <returns>If the server has received everything that was sent.</returns>
+		private static async Task<bool> ProcessPendingContact(XmppClient Client, PendingContact Contact, PresenceEventArgs Request)
+		{
+			RosterItem Item = Client.GetRosterItem(Contact.BareJid);
+			IqResultEventArgs e;
+
+			if (Contact.Add)
+			{
+				string Name = string.IsNullOrEmpty(Contact.Name) ? Item?.Name ?? string.Empty : Contact.Name;
+
+				if (Item is null || NeedsUpdate(Item, Name, Contact.Groups))
+				{
+					RosterItem NewItem = new RosterItem(Contact.BareJid, Name, Union(Item?.Groups, Contact.Groups));
+
+					e = await WaitForAnswer((Callback) => Client.AddRosterItem(NewItem, Callback, null));
+
+					if (!IsReceived(Client, e, Contact))
+						return false;
+
+					if (e.Ok)
+						Log.Informational(Item is null ? "Contact added." : "Contact updated.", Contact.BareJid);
+					else
+					{
+						Log.Error("Contact refused by the broker. Add the contact on the Roster page.", Contact.BareJid, string.Empty, "ConfigError",
+							new KeyValuePair<string, object>("Error", e.ErrorText));
+					}
+				}
+			}
+
+			// Item.PendingSubscription does not tell if the server has received a request. It is set when the request is sent.
+
+			bool Subscribe = Contact.Subscribe && Item?.State != SubscriptionState.To && Item?.State != SubscriptionState.Both;
+
+			if (Subscribe)
+			{
+				await Client.RequestPresenceSubscription(Contact.BareJid);
+				Log.Informational("Requesting presence subscription.", Contact.BareJid);
+			}
+
+			if (!(Request is null))
+			{
+				await Request.Accept();
+				Log.Informational("Accepting presence subscription request.", Contact.BareJid);
+			}
+
+			if (!Subscribe && Request is null)
+				return true;
+
+			// Presence is not answered. If the server answers a request sent afterwards, it has also received the presence.
+
+			e = await WaitForAnswer((Callback) => Client.SendPing(string.Empty, Callback, null));
+
+			return IsReceived(Client, e, Contact);
+		}
+
+		private static async Task<IqResultEventArgs> WaitForAnswer(Func<EventHandlerAsync<IqResultEventArgs>, Task> SendRequest)
+		{
+			TaskCompletionSource<IqResultEventArgs> Result = new TaskCompletionSource<IqResultEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			await SendRequest((Sender, e) =>
+			{
+				Result.TrySetResult(e);
+				return Task.CompletedTask;
+			});
+
+			return await Result.Task;
+		}
+
+		private static bool IsReceived(XmppClient Client, IqResultEventArgs e, PendingContact Contact)
+		{
+			// Requests without an answer fail when the client is disposed. They have not been refused by the server.
+
+			if (e.Ok || (e.ErrorType != ErrorType.Wait && !Client.Disposed))
+				return true;
+
+			Log.Warning("Unable to process contact. A new attempt will be made in 15 minutes.", Contact.BareJid, string.Empty, "ConfigError",
+				new KeyValuePair<string, object>("Error", e.ErrorText));
+
+			return false;
+		}
+
+		private void RetryPendingContacts()
+		{
+			// On hold until then, to avoid repeated attempts, if it is a contact that causes the connection to be lost.
+
+			this.contactsOnHold = true;
+
+			Gateway.ScheduleEvent((P) =>
+			{
+				this.contactsOnHold = false;
+				return this.ProcessPendingContacts();
+			}, DateTime.Now.AddMinutes(15), null);
+		}
+
+		private Task SavePendingContacts()
+		{
+			PendingContact[] Left = Array.FindAll(this.pendingContacts, (Contact) => Contact.Add || Contact.Subscribe || Contact.Accept);
+
+			this.pendingContacts = Left.Length == 0 ? null : Left;
+
+			return Database.Update(this);
+		}
+
+		private async Task RemovePendingContact(string BareJid)
+		{
+			using Semaphore Semaphore = await Semaphores.BeginWrite("RosterConfiguration.PendingContacts");
+			PendingContact Contact = this.GetPendingContact(BareJid);
+
+			if (!(Contact is null))
+			{
+				Contact.Add = false;
+				Contact.Subscribe = false;
+				Contact.Accept = false;
+
+				await this.SavePendingContacts();
+			}
+		}
+
+		private PendingContact GetPendingContact(string BareJid)
+		{
+			return Array.Find(this.pendingContacts ?? Array.Empty<PendingContact>(),
+				(Contact) => string.Compare(Contact.BareJid, BareJid, true) == 0);
 		}
 
 		private static bool NeedsUpdate(RosterItem Item, string Name, string[] Groups)
@@ -199,19 +372,22 @@ namespace Waher.IoTGateway.Setup
 			if (string.Compare(e.FromBareJID, Gateway.XmppClient.BareJID, true) == 0)
 				return;
 
-			if (this.AcceptSubscriptionRequest(e.FromBareJID))
+			if (this.GetPendingContact(e.FromBareJID)?.Accept ?? false)
 			{
-				await e.Accept();
+				await this.ProcessPendingContacts();
 				return;
 			}
 
-			StringBuilder Markdown = new StringBuilder();
+			if (!this.IsRepeated(e))
+			{
+				StringBuilder Markdown = new StringBuilder();
 
-			Markdown.Append("Presence subscription request received from **");
-			Markdown.Append(MarkdownDocument.Encode(e.FromBareJID));
-			Markdown.Append("**. You can accept or decline the request from the roster configuration in the Administration portal.");
+				Markdown.Append("Presence subscription request received from **");
+				Markdown.Append(MarkdownDocument.Encode(e.FromBareJID));
+				Markdown.Append("**. You can accept or decline the request from the roster configuration in the Administration portal.");
 
-			await Gateway.SendNotification(Markdown.ToString());
+				await Gateway.SendNotification(Markdown.ToString());
+			}
 
 			string[] TabIDs = this.GetTabIDs();
 			if (TabIDs.Length > 0)
@@ -223,6 +399,27 @@ namespace Waher.IoTGateway.Setup
 				}, false);
 
 				Task _ = ClientEvents.PushEvent(TabIDs, "UpdateRosterItem", Json, true, "User");
+			}
+		}
+
+		/// <summary>
+		/// Checks if a notification has been sent about a request before. The broker sends a request again, each time the gateway connects, until the
+		/// request has been answered.
+		/// </summary>
+		/// <param name="e">Presence subscription request.</param>
+		/// <returns>If a notification has been sent.</returns>
+		private bool IsRepeated(PresenceEventArgs e)
+		{
+			lock (this.notifiedRequests)
+			{
+				if (!(e.Presence["delay", XmppClient.NamespaceDelayedDelivery] is null) &&
+					this.notifiedRequests.TryGetValue(e.FromBareJID, out string Id) && Id == e.Id)
+				{
+					return true;
+				}
+
+				this.notifiedRequests[e.FromBareJID] = e.Id;
+				return false;
 			}
 		}
 
@@ -453,6 +650,7 @@ namespace Waher.IoTGateway.Setup
 			else
 			{
 				await Client.RemoveRosterItem(Contact.BareJid);
+				await this.RemovePendingContact(Contact.BareJid);
 				Log.Informational("Contact removed.", Contact.BareJid);
 				await Response.Write("1");
 			}
@@ -809,204 +1007,80 @@ namespace Waher.IoTGateway.Setup
 		/// <returns>If the configuration was changed, and can be considered completed.</returns>
 		public override Task<bool> EnvironmentConfiguration()
 		{
-			Dictionary<string, string> ToAdd = GetDictionaryElementWithNames(GATEWAY_ROSTER_ADD);
-			if (!(ToAdd is null) && !this.ValidateJids(ToAdd.Keys, GATEWAY_ROSTER_ADD))
-				return Task.FromResult(false);
+			Dictionary<string, PendingContact> Contacts = new Dictionary<string, PendingContact>(StringComparer.InvariantCultureIgnoreCase);
 
-			Dictionary<string, bool> ToSubscribe = GetDictionaryElements(GATEWAY_ROSTER_SUBSCRIBE);
-			if (!(ToSubscribe is null) && !this.ValidateJids(ToSubscribe.Keys, GATEWAY_ROSTER_SUBSCRIBE))
-				return Task.FromResult(false);
-
-			Dictionary<string, bool> ToAccept = GetDictionaryElements(GATEWAY_ROSTER_ACCEPT);
-			if (!(ToAccept is null) && !this.ValidateJids(ToAccept.Keys, GATEWAY_ROSTER_ACCEPT))
-				return Task.FromResult(false);
-
-			string[] GroupNames = GetElements(GATEWAY_ROSTER_GROUPS);
-
-			if (ToAdd is null && ToSubscribe is null && ToAccept is null && GroupNames is null)
-				return Task.FromResult(true);
-
-			Dictionary<string, SortedDictionary<string, bool>> GroupsByJid =
-				new Dictionary<string, SortedDictionary<string, bool>>(StringComparer.InvariantCultureIgnoreCase);
-
-			foreach (string Group in GroupNames)
+			if (!this.ReadContacts(GATEWAY_ROSTER_ADD, false, Contacts, (Contact) => Contact.Add = true) ||
+				!this.ReadContacts(GATEWAY_ROSTER_SUBSCRIBE, false, Contacts, (Contact) => Contact.Subscribe = true) ||
+				!this.ReadContacts(GATEWAY_ROSTER_ACCEPT, false, Contacts, (Contact) => Contact.Accept = true))
 			{
-				string Name = GATEWAY_ROSTER_GRP_ + Group;
-				string[] Jids = GetElements(Name);
-				if (Jids is null)
-				{
-					this.LogEnvironmentVariableMissingError(Name, string.Empty);
-					return Task.FromResult(false);
-				}
+				return Task.FromResult(false);
+			}
 
-				if (!this.ValidateJids(Jids, GATEWAY_ROSTER_GROUPS))
-					return Task.FromResult(false);
-
-				foreach (string Jid in Jids)
+			if (this.TryGetEnvironmentVariable(GATEWAY_ROSTER_GROUPS, false, out string Groups))
+			{
+				foreach (string Group in Groups.Split(','))
 				{
-					if (!GroupsByJid.TryGetValue(Jid, out SortedDictionary<string, bool> Groups))
+					if (!this.ReadContacts(GATEWAY_ROSTER_GRP_ + Group, true, Contacts, (Contact) =>
 					{
-						Groups = new SortedDictionary<string, bool>();
-						GroupsByJid[Jid] = Groups;
+						Contact.Add = true;
+						Contact.Groups = Union(Contact.Groups, new string[] { Group });
+					}))
+					{
+						return Task.FromResult(false);
 					}
-
-					Groups[Group] = true;
 				}
 			}
 
-			this.toAdd = ToAdd;
-			this.toSubscribe = ToSubscribe;
-			this.toAccept = ToAccept;
-			this.groupsByJid = GroupsByJid;
+			// There is no connection to the broker yet. The contacts are processed when the gateway has connected to it.
 
-			this.AddHandlers();
+			if (Contacts.Count == 0)
+				this.pendingContacts = null;
+			else
+			{
+				this.pendingContacts = new PendingContact[Contacts.Count];
+				Contacts.Values.CopyTo(this.pendingContacts, 0);
+			}
 
 			return Task.FromResult(true);
 		}
 
-		private Dictionary<string, string> toAdd = null;
-		private Dictionary<string, bool> toSubscribe = null;
-		private Dictionary<string, bool> toAccept = null;
-		private Dictionary<string, SortedDictionary<string, bool>> groupsByJid = null;
-
-		private bool ValidateJids(IEnumerable<string> Jids, string ParameterName)
+		/// <summary>
+		/// Reads the contacts listed in an environment variable. Errors are logged.
+		/// </summary>
+		/// <param name="VariableName">Name of environment variable.</param>
+		/// <param name="Required">If variable is required.</param>
+		/// <param name="Contacts">Contacts found, by Bare JID.</param>
+		/// <param name="Callback">Method to call for each contact in the list.</param>
+		/// <returns>If the variable is valid.</returns>
+		private bool ReadContacts(string VariableName, bool Required, Dictionary<string, PendingContact> Contacts, Action<PendingContact> Callback)
 		{
-			foreach (string Jid in Jids)
+			if (!this.TryGetEnvironmentVariable(VariableName, Required, out string Value))
+				return !Required;
+
+			foreach (string BareJid in Value.Split(','))
 			{
-				if (!XmppClient.BareJidRegEx.IsMatch(Jid))
+				if (!XmppClient.BareJidRegEx.IsMatch(BareJid))
 				{
-					this.LogEnvironmentError("Not a valid Bare JID.", ParameterName, Jid);
+					this.LogEnvironmentError("Not a valid Bare JID.", VariableName, BareJid);
 					return false;
 				}
+
+				if (!Contacts.TryGetValue(BareJid, out PendingContact Contact))
+				{
+					Contact = new PendingContact()
+					{
+						BareJid = BareJid,
+						Add = this.TryGetEnvironmentVariable(GATEWAY_ROSTER_NAME_ + BareJid, false, out string Name),
+						Name = Name
+					};
+
+					Contacts[BareJid] = Contact;
+				}
+
+				Callback(Contact);
 			}
 
 			return true;
-		}
-
-		private (string, string, string[]) PopToAdd()
-		{
-			Dictionary<string, string> ToAdd = this.toAdd;
-			if (ToAdd is null)
-				return (null, null, null);
-
-			string Jid = null;
-			string Name = null;
-
-			lock (ToAdd)
-			{
-				foreach (KeyValuePair<string, string> P in this.toAdd)
-				{
-					Jid = P.Key;
-					Name = P.Value;
-					this.toAdd.Remove(Jid);
-					break;
-				}
-			}
-
-			if (Jid is null)
-			{
-				this.toAdd = null;
-				return (null, null, null);
-			}
-
-			Dictionary<string, SortedDictionary<string, bool>> GroupsByJid = this.groupsByJid;
-			if (GroupsByJid is null)
-				return (Jid, Name, null);
-
-			string[] Groups;
-
-			lock (GroupsByJid)
-			{
-				if (!GroupsByJid.TryGetValue(Jid, out SortedDictionary<string, bool> GroupsOrdered))
-					return (Jid, Name, null);
-
-				GroupsByJid.Remove(Jid);
-				if (GroupsByJid.Count == 0)
-					this.groupsByJid = null;
-
-				Groups = new string[GroupsOrdered.Count];
-				GroupsOrdered.Keys.CopyTo(Groups, 0);
-			}
-
-			return (Jid, Name, Groups);
-		}
-
-		private string PopToSubscribe()
-		{
-			Dictionary<string, bool> ToSubscribe = this.toSubscribe;
-			if (ToSubscribe is null)
-				return null;
-
-			lock (ToSubscribe)
-			{
-				foreach (string Jid in this.toSubscribe.Keys)
-				{
-					this.toSubscribe.Remove(Jid);
-					return Jid;
-				}
-			}
-
-			this.toSubscribe = null;
-			return null;
-		}
-
-		private bool AcceptSubscriptionRequest(string Jid)
-		{
-			Dictionary<string, bool> ToAccept = this.toAccept;
-			if (ToAccept is null)
-				return false;
-
-			lock (ToAccept)
-			{
-				if (!ToAccept.ContainsKey(Jid))
-					return false;
-
-				ToAccept.Remove(Jid);
-				if (ToAccept.Count == 0)
-					this.toAccept = null;
-			}
-
-			return true;
-		}
-
-		private static string[] GetElements(string VariableName)
-		{
-			string Value = Environment.GetEnvironmentVariable(VariableName);
-			if (string.IsNullOrEmpty(Value))
-				return null;
-			else
-				return Value.Split(',');
-		}
-
-		private static Dictionary<string, bool> GetDictionaryElements(string VariableName)
-		{
-			string[] Elements = GetElements(VariableName);
-			if (Elements is null)
-				return null;
-
-			Dictionary<string, bool> Result = new Dictionary<string, bool>(StringComparer.InvariantCultureIgnoreCase);
-
-			foreach (string Element in Elements)
-				Result[Element] = true;
-
-			return Result;
-		}
-
-		private static Dictionary<string, string> GetDictionaryElementWithNames(string VariableName)
-		{
-			string[] Elements = GetElements(VariableName);
-			if (Elements is null)
-				return null;
-
-			Dictionary<string, string> Result = new Dictionary<string, string>();
-
-			foreach (string Element in Elements)
-			{
-				string Name = Environment.GetEnvironmentVariable(GATEWAY_ROSTER_NAME_ + Element);
-				Result[Element] = Name ?? string.Empty;
-			}
-
-			return Result;
 		}
 	}
 }

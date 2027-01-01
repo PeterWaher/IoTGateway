@@ -22,6 +22,12 @@ namespace Waher.IoTGateway.Setup
 	/// </summary>
 	public class ThemeConfiguration : SystemMultiStepConfiguration
 	{
+		/// <summary>
+		/// Is included in the ETag values of files. Change it to make browsers load all files again. They keep a file as long as its ETag value is
+		/// the same, also if it was incomplete when they received it, which could happen in previous versions.
+		/// </summary>
+		private const string ETagVersion = "1";
+
 		private readonly static Dictionary<string, ThemeDefinition> themeDefinitions = new Dictionary<string, ThemeDefinition>();
 		private static ThemeConfiguration instance = null;
 		private HttpResource setTheme = null;
@@ -147,7 +153,7 @@ namespace Waher.IoTGateway.Setup
 		{
 			await base.InitSetup(WebServer);
 
-			await WebServer.SetETagSalt(this.Updated.Ticks.ToString());
+			await this.UpdateETagSalt(WebServer);
 
 			this.CheckLoaded();
 
@@ -206,6 +212,11 @@ namespace Waher.IoTGateway.Setup
 			}
 
 			this.setTheme = WebServer.Register("/Settings/SetTheme", null, this.SetTheme, true, false, true);
+		}
+
+		private Task UpdateETagSalt(HttpServer WebServer)
+		{
+			return WebServer.SetETagSalt(this.Updated.Ticks.ToString() + "." + ETagVersion);
 		}
 
 		/// <summary>
@@ -281,7 +292,7 @@ namespace Waher.IoTGateway.Setup
 			this.Updated = DateTime.Now;
 			await Database.Update(this);
 
-			await Gateway.HttpServer.SetETagSalt(this.Updated.Ticks.ToString());
+			await this.UpdateETagSalt(Gateway.HttpServer);
 
 			await ClientEvents.PushEvent(new string[] { TabID }, "ThemeOk", JSON.Encode(new KeyValuePair<string, object>[]
 			{

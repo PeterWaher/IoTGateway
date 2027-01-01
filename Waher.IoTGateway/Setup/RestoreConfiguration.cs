@@ -459,7 +459,11 @@ namespace Waher.IoTGateway.Setup
 				if (Overwrite)
 				{
 					Result.AppendLine();
-					Result.Append("Click on the Next button to continue.");
+
+					if (Gateway.Configuring)
+						Result.Append("Click on the Next button to continue.");
+					else
+						Result.Append("Close this message, and click on the OK button on the page. You may need to log in again.");
 				}
 
 				await ClientEvents.PushEvent(GetTabIDs(TabID), "RestoreFinished", JSON.Encode(new Dictionary<string, object>()

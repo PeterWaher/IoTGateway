@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Waher.Content.Markdown.Functions;
 using Waher.Script;
 using Waher.Script.Abstraction.Elements;
 
@@ -225,8 +224,7 @@ namespace Waher.Content.Markdown.Consolidation
 
 				try
 				{
-					string Markdown = await this.consolidator.GenerateMarkdownAsync();
-					IElement Result = await FromMarkdown.Evaluate(Markdown, null);
+					IElement Result = await this.consolidator.GenerateResultAsync();
 
 					if (Final)
 					{

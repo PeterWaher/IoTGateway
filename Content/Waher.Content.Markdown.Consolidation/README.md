@@ -1,4 +1,4 @@
-# Waher.Content.Markdown.Consolidation
+﻿# Waher.Content.Markdown.Consolidation
 
 Combine Markdown reports from multiple sources into one document using `Waher.Content.Markdown`. A consolidator tracks the contributions to a conversation by source.
 
@@ -55,6 +55,18 @@ await reports.Add("Porch", await MarkdownDocument.CreateAsync("12 °C"));
 string combined = await reports.GenerateMarkdownAsync();
 ```
 
+## Colors in graphs
+
+When the sources report graphs, the graphs are combined into one. Each source has its own color, and a legend shows which one.
+
+If you only provide the size of the palette, as in the previous example, sources are given colors in the order in which they report their graphs. If you know the names of the possible sources, provide them instead. The colors are then determined from the start, and only depend on the names. Consolidators created with the same names use the same colors, regardless of which sources report graphs, and in which order. This makes it easier to compare graphs that are shown together.
+
+```csharp
+string[] sources = { "Attic", "Kitchen", "Porch" };
+var temperatures = new Consolidator("temperatures", sources);
+var humidities = new Consolidator("humidities", sources);
+```
+
 ## Error messages
 
 A report whose content ends with a `font` element of class `error`, which is how errors are returned in chat sessions, is an error message. Error messages do not change how the other reports are consolidated. The consolidated Markdown presents them in a separate table after the consolidated content, and after the legend of a consolidated graph. The first column contains the source, and the second the formatted error message. A source that has only reported error messages keeps any default content added with `AddDefault`. Otherwise, it only appears in the table of error messages.
@@ -90,6 +102,12 @@ IElement result = await reporter.WaitForResult(60000);
 ```
 
 Call `PreviewContent` to preview the default content of the consolidator, before any source has responded.
+
+The reporter gets its results from `GenerateResultAsync`, which you can also call yourself. The result is the same as when converting the consolidated Markdown to a script element. But when possible, a consolidated graph is returned as it is, as it takes time to convert a lot of data to text and back. You can change the series of the graph, without affecting the content of the consolidator. Its settings are shared with the graph of the first source.
+
+```csharp
+IElement current = await consolidator.GenerateResultAsync();
+```
 
 If you know the names of the sources, provide them instead of their number. The reporter then knows which sources it is waiting for. If one of them becomes unavailable, call `SourceUnavailable`, and the reporter stops waiting for it. If the list of names is empty, there is nothing to wait for, and the result is available at once.
 

@@ -375,10 +375,16 @@ namespace Waher.Content
 		public static Task<ContentResponse> EncodeAsync(object Object, Encoding Encoding,
 			ICodecProgress Progress, params string[] AcceptedContentTypes)
 		{
+			if (AcceptedContentTypes is null ||
+				(AcceptedContentTypes.Length == 1 && AcceptedContentTypes[0] == "*"))
+			{
+				AcceptedContentTypes = Array.Empty<string>();	// All content types are accepted. Encoders expect an empty array.
+			}
+
 			if (!Encodes(Object, out Grade _, out IContentEncoder Encoder, AcceptedContentTypes))
 				return Task.FromResult(new ContentResponse(new ArgumentException("No encoder found to encode objects of type " + (Object?.GetType()?.FullName) + ".", nameof(Object))));
 
-			return Encoder.EncodeAsync(Object, Encoding, Progress);
+			return Encoder.EncodeAsync(Object, Encoding, Progress, AcceptedContentTypes);
 		}
 
 		/// <summary>

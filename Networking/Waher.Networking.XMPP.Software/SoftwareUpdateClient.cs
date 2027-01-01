@@ -10,6 +10,7 @@ using Waher.Content.Getters;
 using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Networking.XMPP.Events;
+using Waher.Runtime.IO;
 using Waher.Runtime.Temporary;
 
 namespace Waher.Networking.XMPP.Software
@@ -26,6 +27,8 @@ namespace Waher.Networking.XMPP.Software
 		/// Subscribing to a wildcard allows you to receive events when any software package is updated.
 		/// </summary>
 		public const string Wildcard = "*";
+
+		private const string DownloadFolderPrefix = "Download.";
 
 		private readonly string componentAddress;
 		private readonly string packageFolder;
@@ -415,17 +418,9 @@ namespace Waher.Networking.XMPP.Software
 		{
 			try
 			{
-				string FileName = await this.DownloadPackageAsync(PackageInfo);
-				PackageFileEventArgs e3 = new PackageFileEventArgs(PackageInfo, FileName, e);
+				string FileName = await this.DownloadPackageAsync(PackageInfo, null, GetDefaultRemoteCertificateValidator(PackageInfo), e);
 
-				if (!await this.OnSoftwareValidation.Raise(this, e3, false))
-				{
-					File.Delete(FileName);
-					Log.Warning("Package with invalid signature downloaded and deleted.", FileName);
-					return;
-				}
-
-				await this.OnSoftwareDownloaded.Raise(this, e3);
+				await this.OnSoftwareDownloaded.Raise(this, new PackageFileEventArgs(PackageInfo, FileName, e));
 			}
 			catch (Exception ex)
 			{
@@ -435,10 +430,12 @@ namespace Waher.Networking.XMPP.Software
 
 		/// <summary>
 		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
+		/// The package is validated before it replaces an earlier version of the package. See <see cref="OnSoftwareValidation"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <returns>Filename of downloaded file.</returns>
-		/// <exception cref="GenericException">If package no longer exists, or is not acceissible, and therefore could not be downloaded.</exception>
+		/// <exception cref="GenericException">If package no longer exists, or is not accessible, and therefore could not be downloaded, or if
+		/// its signature or file name is not valid.</exception>
 		public Task<string> DownloadPackageAsync(Package PackageInfo)
 		{
 			return this.DownloadPackageAsync(PackageInfo, null);
@@ -446,12 +443,14 @@ namespace Waher.Networking.XMPP.Software
 
 		/// <summary>
 		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
+		/// The package is validated before it replaces an earlier version of the package. See <see cref="OnSoftwareValidation"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
 		/// The stream is emptied before a failed download is retried.</param>
 		/// <returns>Filename of downloaded file.</returns>
-		/// <exception cref="GenericException">If package no longer exists, or is not acceissible, and therefore could not be downloaded.</exception>
+		/// <exception cref="GenericException">If package no longer exists, or is not accessible, and therefore could not be downloaded, or if
+		/// its signature or file name is not valid.</exception>
 		public Task<string> DownloadPackageAsync(Package PackageInfo, TemporaryStream Destination)
 		{
 			return this.DownloadPackageAsync(PackageInfo, Destination, GetDefaultRemoteCertificateValidator(PackageInfo));
@@ -475,22 +474,30 @@ namespace Waher.Networking.XMPP.Software
 
 		/// <summary>
 		/// Downloads a software package. If an error can be temporary, a new attempt is made later. See <see cref="OnSoftwareDownloadRetry"/>.
+		/// The package is validated before it replaces an earlier version of the package. See <see cref="OnSoftwareValidation"/>.
 		/// </summary>
 		/// <param name="PackageInfo">Information about the software package.</param>
 		/// <param name="Destination">Optional destination. Content will be output to this stream. If not provided, a new temporary stream will be created.
 		/// The stream is emptied before a failed download is retried.</param>
 		/// <param name="RemoteCertificateValidator">Optional validator of remote certificates.</param>
 		/// <returns>Filename of downloaded file.</returns>
-		/// <exception cref="GenericException">If package no longer exists, or is not acceissible, and therefore could not be downloaded.</exception>
-		public async Task<string> DownloadPackageAsync(Package PackageInfo, TemporaryStream Destination,
+		/// <exception cref="GenericException">If package no longer exists, or is not accessible, and therefore could not be downloaded, or if
+		/// its signature or file name is not valid.</exception>
+		public Task<string> DownloadPackageAsync(Package PackageInfo, TemporaryStream Destination,
 			EventHandler<RemoteCertificateEventArgs> RemoteCertificateValidator)
 		{
-			string FileName = Path.Combine(this.packageFolder, PackageInfo.FileName);
+			return this.DownloadPackageAsync(PackageInfo, Destination, RemoteCertificateValidator, null);
+		}
+
+		private async Task<string> DownloadPackageAsync(Package PackageInfo, TemporaryStream Destination,
+			EventHandler<RemoteCertificateEventArgs> RemoteCertificateValidator, MessageEventArgs e)
+		{
+			string FileName = this.GetFileName(PackageInfo);
 			int MaxRetryDelayMinutes = 5;
 
 			while (true)
 			{
-				Exception Error;
+				Exception Error = null;
 
 				try
 				{
@@ -499,20 +506,16 @@ namespace Waher.Networking.XMPP.Software
 
 					if (Content.HasError)
 						Error = Content.Error;
-					else
-					{
-						using Stream Output = File.Create(FileName);
-
-						Content.Encoded.Position = 0;
-						await Content.Encoded.CopyToAsync(Output);
-
+					else if (await this.SavePackage(PackageInfo, Content.Encoded, FileName, e))
 						return FileName;
-					}
 				}
 				catch (Exception ex)
 				{
 					Error = ex;
 				}
+
+				if (Error is null)
+					throw new GenericException("Package with invalid signature downloaded and deleted.", EventType.Warning, PackageInfo.FileName);
 
 				GenericException DownloadError = GetDownloadError(PackageInfo, Error);
 
@@ -560,6 +563,95 @@ namespace Waher.Networking.XMPP.Software
 				null, null, null, null, null, Tags.ToArray());
 		}
 
+		private string GetFileName(Package PackageInfo)
+		{
+			// The name comes from the server. It must not refer to a file in another folder, or to another package. (In Windows, packages
+			// also have short names, such as EXAMPL~1.PAC.)
+
+			if (!Files.IsSafeName(PackageInfo.FileName))
+				throw new GenericException("Invalid file name of software package.", EventType.Warning, PackageInfo.FileName);
+
+			return Path.Combine(this.packageFolder, PackageInfo.FileName);
+		}
+
+		private async Task<bool> SavePackage(Package PackageInfo, Stream Data, string FileName, MessageEventArgs e)
+		{
+			// An earlier version of the package can be waiting to be installed, and must not be replaced until the new one has been validated.
+			// Until then, the new one is kept in a folder of its own, with the same file name, since event handlers can use the name.
+
+			string Folder = Path.Combine(this.packageFolder, DownloadFolderPrefix + Guid.NewGuid().ToString("N"));
+			string NewFileName = Path.Combine(Folder, PackageInfo.FileName);
+
+			Directory.CreateDirectory(Folder);
+			try
+			{
+				this.DeleteInterruptedDownloads();
+
+				using (Stream Output = File.Create(NewFileName))
+				{
+					Data.Position = 0;
+					await Data.CopyToAsync(Output);
+				}
+
+				if (!await this.IsValid(new PackageFileEventArgs(PackageInfo, NewFileName, e)))
+					return false;
+
+				if (File.Exists(FileName))
+					File.Replace(NewFileName, FileName, null, true);
+				else
+					File.Move(NewFileName, FileName);
+
+				return true;
+			}
+			finally
+			{
+				DeleteFolder(Folder);
+			}
+		}
+
+		private async Task<bool> IsValid(PackageFileEventArgs e)
+		{
+			EventHandlerAsync<PackageFileEventArgs> EventHandlers = this.OnSoftwareValidation;
+			if (EventHandlers is null)
+				return true;
+
+			// All event handlers must accept the package. Raising the event once only gives the result of the last asynchronous one.
+
+			foreach (EventHandlerAsync<PackageFileEventArgs> EventHandler in EventHandlers.GetInvocationList())
+			{
+				if (!await EventHandler.Raise(this, e, false))
+					return false;
+			}
+
+			return true;
+		}
+
+		private void DeleteInterruptedDownloads()
+		{
+			// Downloads delete their own folders, unless the application ends first.
+
+			foreach (string Folder in Directory.GetDirectories(this.packageFolder, DownloadFolderPrefix + "*"))
+			{
+				if (Guid.TryParse(Path.GetExtension(Folder).TrimStart('.'), out Guid _) &&
+					Directory.GetLastWriteTimeUtc(Folder) < DateTime.UtcNow.AddDays(-1))
+				{
+					DeleteFolder(Folder);
+				}
+			}
+		}
+
+		private static void DeleteFolder(string Folder)
+		{
+			try
+			{
+				Directory.Delete(Folder, true);
+			}
+			catch (Exception ex)
+			{
+				Log.Error("Unable to delete folder: " + ex.Message, Folder);
+			}
+		}
+
 		/// <summary>
 		/// Event raised when new software has been made available on the server. Only events from the software package component
 		/// will be raised. The event arguments contains a property to control if the software package is to be downloaded or not.
@@ -571,6 +663,14 @@ namespace Waher.Networking.XMPP.Software
 		/// <see cref="OnSoftwareDownloaded"/> event. Can be used by clients to validate
 		/// the signature of the file. If the signature is found to be invalid, an exception
 		/// must be thrown by the event handler.
+		///
+		/// The event is also raised for files downloaded using
+		/// <see cref="DownloadPackageAsync(Package)"/>. The file is a temporary file, with the
+		/// same name as the package. An earlier version of the package is not replaced until
+		/// the new version has been validated.
+		///
+		/// All files are accepted, if there is no event handler. Files can be downloaded until
+		/// the application ends. Do not remove the event handler when it is closing.
 		/// 
 		/// Note that the software client does not know how to validate files. It only provides 
 		/// information about the signature used by the packet creator. How to interpret the 
@@ -602,7 +702,7 @@ namespace Waher.Networking.XMPP.Software
 			{
 				try
 				{
-					string FileName = Path.Combine(this.packageFolder, PackageInfo.FileName);
+					string FileName = this.GetFileName(PackageInfo);
 
 					if (File.Exists(FileName))
 					{

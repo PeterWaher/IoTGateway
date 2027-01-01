@@ -238,6 +238,12 @@ namespace Waher.Networking.XMPP.P2P
 				this.contacts.Clear();
 			}
 
+			lock (this.sentMessages)
+			{
+				this.sentMessages.Clear();
+				this.sentMessagesSize = 0;
+			}
+
 			this.aes?.Dispose();
 			this.aes = null;
 
@@ -352,6 +358,7 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.RegisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaMessageHandler, false);
 			Client?.RegisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqGetHandler, false);
 			Client?.RegisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqSetHandler, false);
+			Client?.RegisterMessageHandler("unreadable", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.UnreadableMessageHandler, false);
 			#endregion
 
 			#region IEEE v1
@@ -365,6 +372,7 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.RegisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaMessageHandler, false);
 			Client?.RegisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqGetHandler, false);
 			Client?.RegisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqSetHandler, false);
+			Client?.RegisterMessageHandler("unreadable", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.UnreadableMessageHandler, false);
 			#endregion
 
 			if (IsMain)
@@ -410,6 +418,7 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.UnregisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaMessageHandler, false);
 			Client?.UnregisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqGetHandler, false);
 			Client?.UnregisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.ChaIqSetHandler, false);
+			Client?.UnregisterMessageHandler("unreadable", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.UnreadableMessageHandler, false);
 			Client?.UnregisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2ENeuroFoundationV1, this.SynchE2eHandler, false);
 			#endregion
 
@@ -424,6 +433,7 @@ namespace Waher.Networking.XMPP.P2P
 			Client?.UnregisterMessageHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaMessageHandler, false);
 			Client?.UnregisterIqGetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqGetHandler, false);
 			Client?.UnregisterIqSetHandler("cha", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.ChaIqSetHandler, false);
+			Client?.UnregisterMessageHandler("unreadable", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.UnreadableMessageHandler, false);
 			Client?.UnregisterIqSetHandler("synchE2e", E2eEndpoint.IoTHarmonizationE2EIeeeV1, this.SynchE2eHandler, false);
 
 			#endregion
@@ -1151,7 +1161,20 @@ namespace Waher.Networking.XMPP.P2P
 			if (!(SymmetricCipher is null) && Cipher.GetType() != SymmetricCipher.GetType())
 				Cipher = SymmetricCipher;
 
-			string Xml = Cipher.Decrypt(Id, Type, From, To, E2eElement, RemoteEndpoint, LocalEndpoint);
+			string Xml;
+
+			try
+			{
+				Xml = Cipher.Decrypt(Id, Type, From, To, E2eElement, RemoteEndpoint, LocalEndpoint);
+			}
+			catch (Exception ex)
+			{
+				// Some algorithms throw an exception, if the wrong keys are used.
+
+				Client.Error(ex.Message);
+				return null;
+			}
+
 			if (Xml is null)
 				return null;
 
@@ -1159,6 +1182,27 @@ namespace Waher.Networking.XMPP.P2P
 				Client.Information(Xml);
 
 			return new Tuple<string, string>(Xml, EndpointReference);
+		}
+
+		/// <summary>
+		/// Tries to parse decrypted XML. If neither the endpoints nor the cipher can verify what is decrypted, using the wrong keys results in text
+		/// that is not XML.
+		/// </summary>
+		/// <param name="Xml">Decrypted XML.</param>
+		/// <param name="Doc">Parsed XML document, if successful.</param>
+		/// <returns>If the XML could be parsed.</returns>
+		private static bool TryParseXml(string Xml, out XmlDocument Doc)
+		{
+			try
+			{
+				Doc = XML.ParseXml(Xml, true);
+				return !(Doc.DocumentElement is null);
+			}
+			catch (Exception)
+			{
+				Doc = null;
+				return false;
+			}
 		}
 
 		private Task AesMessageHandler(object Sender, MessageEventArgs e)
@@ -1180,16 +1224,8 @@ namespace Waher.Networking.XMPP.P2P
 		{
 			XmppClient Client = Sender as XmppClient;
 			Tuple<string, string> T = this.Decrypt(Client, e.Id, e.Message.GetAttribute("type"), e.From, e.To, e.Content, Cipher);
-			if (T is null)
-			{
-				this.client.Error("Unable to decrypt or verify response.");
-				return Task.CompletedTask;
-			}
-
-			string Xml = T.Item1;
-			string EndpointReference = T.Item2;
-
-			XmlDocument Doc = XML.ParseXml(Xml, true);
+			if (T is null || !TryParseXml(T.Item1, out XmlDocument Doc))
+				return this.ReturnUnableToDecrypt(Client, e);
 
 			MessageEventArgs e2 = new MessageEventArgs(Client, Doc.DocumentElement)
 			{
@@ -1197,13 +1233,39 @@ namespace Waher.Networking.XMPP.P2P
 				To = e.To,
 				Id = e.Id,
 				E2eEncryption = this,
-				E2eReference = EndpointReference,
+				E2eReference = T.Item2,
 				Envelope = e
 			};
 
 			Client.ProcessMessage(e2);
 
 			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// Informs the sender of a message that it is unreadable, i.e. that it cannot be decrypted or verified. The sender can synchronize E2E parameters,
+		/// and send the message again. Errors are never answered. Neither are messages in chat rooms, nor messages from senders that are not permitted
+		/// to synchronize E2E parameters.
+		/// </summary>
+		/// <param name="Client">XMPP Client that received the message.</param>
+		/// <param name="e">Encrypted message.</param>
+		private Task ReturnUnableToDecrypt(XmppClient Client, MessageEventArgs e)
+		{
+			if (e.Type == MessageType.Error || e.Type == MessageType.GroupChat || string.IsNullOrEmpty(e.Id) || !this.CanSynchronizeE2e(e.FromBareJID))
+			{
+				Client.Error("Unable to decrypt or verify message.");
+				return Task.CompletedTask;
+			}
+
+			StringBuilder Xml = new StringBuilder();
+
+			Xml.Append("<unreadable xmlns=\"");
+			Xml.Append(E2eEndpoint.IoTHarmonizationE2ECurrent);
+			Xml.Append("\"/>");
+			Xml.Append(Client.ExceptionToXmppXml(new ForbiddenException("Unable to decrypt or verify message.", e.Message)));
+
+			return Client.SendMessage(QoSLevel.Unacknowledged, MessageType.Error, e.Id, e.From, Xml.ToString(), string.Empty,
+				string.Empty, string.Empty, string.Empty, string.Empty, null, null);
 		}
 
 		/// <summary>
@@ -1245,35 +1307,14 @@ namespace Waher.Networking.XMPP.P2P
 			if (!(Cipher is null))
 			{
 				Tuple<string, string> T = this.Decrypt(Client, e.Id, e.Response.GetAttribute("type"), e.From, e.To, E, Cipher);
-				if (T is null)
+				if (T is null || !TryParseXml(EmbedIq(e.Id, e.From, e.To, e.Ok ? "result" : "error", T.Item1), out XmlDocument Doc))
 				{
 					await ReportRequestFailed(Client, e.Id, e.From, Callback, State,
 						new UndefinedConditionException("Unable to decrypt or verify response.", null));
 					return;
 				}
 
-				string Content = T.Item1;
-				string EndpointReference = T.Item2;
-				StringBuilder Xml = new StringBuilder();
-
-				Xml.Append("<iq xmlns=\"jabber:client\" id=\"");
-				Xml.Append(XML.Encode(e.Id));
-				Xml.Append("\" from=\"");
-				Xml.Append(XML.Encode(e.From));
-				Xml.Append("\" to=\"");
-				Xml.Append(XML.Encode(e.To));
-
-				if (e.Ok)
-					Xml.Append("\" type=\"result\">");
-				else
-					Xml.Append("\" type=\"error\">");
-
-				Xml.Append(Content);
-				Xml.Append("</iq>");
-
-				XmlDocument Doc = XML.ParseXml(Xml.ToString(), true);
-
-				IqResultEventArgs e2 = new IqResultEventArgs(this, EndpointReference, Cipher,
+				IqResultEventArgs e2 = new IqResultEventArgs(this, T.Item2, Cipher,
 					Doc.DocumentElement, e.Id, e.To, e.From, e.Ok, State);
 				await Callback.Raise(Sender, e2);
 			}
@@ -1371,16 +1412,16 @@ namespace Waher.Networking.XMPP.P2P
 			return false;
 		}
 
-		private string EmbedIq(IqEventArgs e, string Type, string Content)
+		private static string EmbedIq(string Id, string From, string To, string Type, string Content)
 		{
 			StringBuilder Xml = new StringBuilder();
 
 			Xml.Append("<iq xmlns=\"jabber:client\" id=\"");
-			Xml.Append(XML.Encode(e.Id));
+			Xml.Append(XML.Encode(Id));
 			Xml.Append("\" from=\"");
-			Xml.Append(XML.Encode(e.From));
+			Xml.Append(XML.Encode(From));
 			Xml.Append("\" to=\"");
-			Xml.Append(XML.Encode(e.To));
+			Xml.Append(XML.Encode(To));
 			Xml.Append("\" type=\"");
 			Xml.Append(Type);
 			Xml.Append("\">");
@@ -1409,18 +1450,13 @@ namespace Waher.Networking.XMPP.P2P
 		{
 			XmppClient Client = Sender as XmppClient;
 			Tuple<string, string> T = this.Decrypt(Client, e.Id, e.IQ.GetAttribute("type"), e.From, e.To, e.Query, Cipher);
-			if (T is null)
+			if (T is null || !TryParseXml(EmbedIq(e.Id, e.From, e.To, "get", T.Item1), out XmlDocument Doc))
 			{
 				await ReturnUnableToDecrypt(Client, e);
 				return;
 			}
 
-			string Content = T.Item1;
-			string EndpointReference = T.Item2;
-
-			XmlDocument Doc = XML.ParseXml(this.EmbedIq(e, "get", Content), true);
-
-			IqEventArgs e2 = new IqEventArgs(Client, this, EndpointReference, Cipher, Doc.DocumentElement, e.Id, e.To, e.From);
+			IqEventArgs e2 = new IqEventArgs(Client, this, T.Item2, Cipher, Doc.DocumentElement, e.Id, e.To, e.From);
 			await Client.ProcessIqGet(e2);
 		}
 
@@ -1443,18 +1479,13 @@ namespace Waher.Networking.XMPP.P2P
 		{
 			XmppClient Client = Sender as XmppClient;
 			Tuple<string, string> T = this.Decrypt(Client, e.Id, e.IQ.GetAttribute("type"), e.From, e.To, e.Query, Cipher);
-			if (T is null)
+			if (T is null || !TryParseXml(EmbedIq(e.Id, e.From, e.To, "set", T.Item1), out XmlDocument Doc))
 			{
 				await ReturnUnableToDecrypt(Client, e);
 				return;
 			}
 
-			string Content = T.Item1;
-			string EndpointReference = T.Item2;
-
-			XmlDocument Doc = XML.ParseXml(this.EmbedIq(e, "set", Content), true);
-
-			IqEventArgs e2 = new IqEventArgs(Client, this, EndpointReference, Cipher, Doc.DocumentElement, e.Id, e.To, e.From);
+			IqEventArgs e2 = new IqEventArgs(Client, this, T.Item2, Cipher, Doc.DocumentElement, e.Id, e.To, e.From);
 			await Client.ProcessIqSet(e2);
 		}
 
@@ -1472,7 +1503,8 @@ namespace Waher.Networking.XMPP.P2P
 		}
 
 		/// <summary>
-		/// Sends an XMPP message to an endpoint.
+		/// Sends an XMPP message to an endpoint. If the recipient informs that the message is unreadable, E2E parameters are synchronized with the
+		/// recipient, and the message is sent again, once. Later messages to the same recipient wait meanwhile, so that the order is kept.
 		/// </summary>
 		/// <param name="Client">XMPP Client</param>
 		/// <param name="E2ETransmission">End-to-end Encryption options</param>
@@ -1488,41 +1520,11 @@ namespace Waher.Networking.XMPP.P2P
 		/// <param name="ParentThreadId">Parent Thread ID</param>
 		/// <param name="DeliveryCallback">Method to call when message has been delivered.</param>
 		/// <param name="State">State object to pass on to <paramref name="DeliveryCallback"/>.</param>
-		public Task SendMessage(XmppClient Client, E2ETransmission E2ETransmission, QoSLevel QoS,
+		public async Task SendMessage(XmppClient Client, E2ETransmission E2ETransmission, QoSLevel QoS,
 			MessageType Type, string Id, string To, string CustomXml, string Body, string Subject,
 			string Language, string ThreadId, string ParentThreadId, EventHandlerAsync<DeliveryEventArgs> DeliveryCallback,
 			object State)
 		{
-			return this.SendMessage(Client, E2ETransmission, QoS, Type, Id, To, CustomXml, Body, Subject,
-				Language, ThreadId, ParentThreadId, DeliveryCallback, State, false);
-		}
-
-		/// <summary>
-		/// Sends an XMPP message to an endpoint.
-		/// </summary>
-		/// <param name="Client">XMPP Client</param>
-		/// <param name="E2ETransmission">End-to-end Encryption options</param>
-		/// <param name="QoS">Quality of Service options</param>
-		/// <param name="Type">Type attribute</param>
-		/// <param name="Id">Id attribute</param>
-		/// <param name="To">To attribute</param>
-		/// <param name="CustomXml">Custom XML</param>
-		/// <param name="Body">Message body</param>
-		/// <param name="Subject">Subject</param>
-		/// <param name="Language">Language</param>
-		/// <param name="ThreadId">Thread ID</param>
-		/// <param name="ParentThreadId">Parent Thread ID</param>
-		/// <param name="DeliveryCallback">Method to call when message has been delivered.</param>
-		/// <param name="State">State object to pass on to <paramref name="DeliveryCallback"/>.</param>
-		/// <param name="PkiSynchronized">If E2E parameters have been synchronized</param>
-		private async Task SendMessage(XmppClient Client, E2ETransmission E2ETransmission, QoSLevel QoS,
-			MessageType Type, string Id, string To, string CustomXml, string Body, string Subject,
-			string Language, string ThreadId, string ParentThreadId, EventHandlerAsync<DeliveryEventArgs> DeliveryCallback,
-			object State, bool PkiSynchronized)
-		{
-			if (this.client is null)
-				throw new ObjectDisposedException("Endpoint security object disposed.");
-
 			if (string.IsNullOrEmpty(Id))
 				Id = Client.NextId();
 
@@ -1603,21 +1605,46 @@ namespace Waher.Networking.XMPP.P2P
 
 			Xml.Append("</message>");
 
-			string MessageXml = Xml.ToString();
-			StringBuilder Encrypted = new StringBuilder();
-
-			// TODO: Custom signal strength
-			if (await this.Encrypt(Client, Id, string.Empty, Client.FullJID, To,
-				E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
+			OutgoingMessage Message = new OutgoingMessage()
 			{
-				MessageXml = Encrypted.ToString();
+				Nr = System.Threading.Interlocked.Increment(ref this.lastMessageNr),
+				Client = Client,
+				E2ETransmission = E2ETransmission,
+				QoS = QoS,
+				Id = Id,
+				To = To,
+				Xml = Xml.ToString(),
+				DeliveryCallback = DeliveryCallback,
+				State = State
+			};
 
-				await Client.SendMessage(QoS, MessageType.Normal, Id, To, MessageXml, string.Empty,
-					string.Empty, string.Empty, string.Empty, string.Empty, DeliveryCallback, State);
-
-				return;
+			if (E2ETransmission == E2ETransmission.NormalIfNotE2E)
+			{
+				Message.SendUnencrypted = () => Client.SendMessage(QoS, Type, Id, To, CustomXml, Body, Subject, Language,
+					ThreadId, ParentThreadId, DeliveryCallback, State);
 			}
-			else if (XmppClient.GetBareJID(To) == To)
+
+			await this.SendMessage(Message, false, true);
+		}
+
+		/// <summary>
+		/// Sends an XMPP message to an endpoint.
+		/// </summary>
+		/// <param name="Message">Message to send.</param>
+		/// <param name="PkiSynchronized">If E2E parameters have been synchronized</param>
+		/// <param name="Queue">If the message has to wait, when earlier messages to the same recipient are to be sent again.</param>
+		private async Task SendMessage(OutgoingMessage Message, bool PkiSynchronized, bool Queue)
+		{
+			XmppClient Client = Message.Client;
+			string To = Message.To;
+
+			if (this.client is null)
+				throw new ObjectDisposedException("Endpoint security object disposed.");
+
+			if (await this.EncryptAndSend(Message, Queue))
+				return;
+
+			if (XmppClient.GetBareJID(To) == To)
 			{
 				RosterItem Item = Client.GetRosterItem(To);
 				bool Found = false;
@@ -1626,16 +1653,8 @@ namespace Waher.Networking.XMPP.P2P
 				{
 					foreach (PresenceEventArgs e in Item.Resources)
 					{
-						Encrypted.Clear();
-
-						if (await this.Encrypt(Client, Id, string.Empty, Client.FullJID, e.From,
-							E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, MessageXml, Encrypted))
-						{
-							await Client.SendMessage(QoS, MessageType.Normal, Id, e.From, Encrypted.ToString(), string.Empty,
-								string.Empty, string.Empty, string.Empty, string.Empty, DeliveryCallback, State);
-
+						if (await this.EncryptAndSend(Message.CopyTo(e.From), Queue))
 							Found = true;
-						}
 					}
 				}
 
@@ -1643,7 +1662,7 @@ namespace Waher.Networking.XMPP.P2P
 					return;
 			}
 
-			if (E2ETransmission == E2ETransmission.IgnoreIfNotE2E)
+			if (Message.E2ETransmission == E2ETransmission.IgnoreIfNotE2E)
 				return;
 
 			if (!PkiSynchronized)
@@ -1651,29 +1670,526 @@ namespace Waher.Networking.XMPP.P2P
 				await this.SynchronizeE2e(To, async (Sender, e) =>
 				{
 					if (e.Ok)
-					{
-						await this.SendMessage(Client, E2ETransmission, QoS, Type, Id, To, CustomXml, Body, Subject,
-							Language, ThreadId, ParentThreadId, DeliveryCallback, State, true);
-					}
-					else if (E2ETransmission == E2ETransmission.NormalIfNotE2E)
-					{
-						await Client.SendMessage(QoS, Type, Id, To, CustomXml, Body, Subject, Language,
-							ThreadId, ParentThreadId, DeliveryCallback, State);
-					}
-					else if (!(DeliveryCallback is null))   // null Callbacks are common, and should not result in a warning in sniffers.
-						await DeliveryCallback.Raise(Sender, new DeliveryEventArgs(State, false));
+						await this.SendMessage(Message, true, Queue);
+					else if (!(Message.SendUnencrypted is null))
+						await Message.SendUnencrypted();
+					else if (!(Message.DeliveryCallback is null))   // null Callbacks are common, and should not result in a warning in sniffers.
+						await Message.DeliveryCallback.Raise(Sender, new DeliveryEventArgs(Message.State, false));
 
-				}, State);
+				}, Message.State);
 			}
-			else if (E2ETransmission == E2ETransmission.NormalIfNotE2E)
-			{
-				await Client.SendMessage(QoS, Type, Id, To, CustomXml, Body, Subject, Language,
-					ThreadId, ParentThreadId, DeliveryCallback, State);
-			}
-			else if (!(DeliveryCallback is null))
-				await DeliveryCallback.Raise(Client, new DeliveryEventArgs(State, false));
+			else if (!(Message.SendUnencrypted is null))
+				await Message.SendUnencrypted();
+			else if (!(Message.DeliveryCallback is null))
+				await Message.DeliveryCallback.Raise(Client, new DeliveryEventArgs(Message.State, false));
 			else
 				throw new InvalidOperationException("End-to-End Encryption not available between " + Client.FullJID + " and " + To + ".");
+		}
+
+		/// <summary>
+		/// Encrypts a message, and sends it.
+		/// </summary>
+		/// <param name="Message">Message to send.</param>
+		/// <param name="Queue">If the message has to wait, when earlier messages to the same recipient are to be sent again.</param>
+		/// <returns>If the message has been encrypted and sent, or if it waits. If false, it was not possible to encrypt the message.</returns>
+		private async Task<bool> EncryptAndSend(OutgoingMessage Message, bool Queue)
+		{
+			if (Queue && !this.BeginSend(Message))
+				return true;
+
+			try
+			{
+				XmppClient Client = Message.Client;
+				StringBuilder Encrypted = new StringBuilder();
+
+				// TODO: Custom signal strength
+				if (!await this.Encrypt(Client, Message.Id, string.Empty, Client.FullJID, Message.To,
+					Message.E2ETransmission == E2ETransmission.AssertE2EPQC, this.securityStrength, Message.Xml, Encrypted))
+				{
+					return false;
+				}
+
+				EventHandlerAsync<DeliveryEventArgs> DeliveryCallback = Message.DeliveryCallback;
+				object State = Message.State;
+
+				Message.SendUnencrypted = null;
+
+				if (Message.QoS == QoSLevel.Unacknowledged)
+				{
+					if (Message.IsUnreadable)
+						DeliveryCallback = (Sender, e) => e.Ok ? Task.CompletedTask : Message.ReportNotDelivered();
+					else
+					{
+						// The callback is only called the first time the message is sent.
+
+						Message.DeliveryCallback = null;
+						Message.State = null;
+
+						this.RememberSentMessage(Message);
+					}
+				}
+				else if (!Message.IsUnreadable)
+				{
+					DeliveryCallback = (Sender, e) =>
+					{
+						if (!e.Ok && e is MessageDeliveryEventArgs e2 && e2.StanzaError is ForbiddenException)
+							return this.SendAgain(Message, () => Message.ReportDelivery(Sender, e));
+						else
+							return Message.ReportDelivery(Sender, e);
+					};
+				}
+
+				await Client.SendMessage(Message.QoS, MessageType.Normal, Message.Id, Message.To, Encrypted.ToString(), string.Empty,
+					string.Empty, string.Empty, string.Empty, string.Empty, DeliveryCallback, State);
+
+				return true;
+			}
+			finally
+			{
+				if (Queue)
+					await this.EndSend(Message.To);
+			}
+		}
+
+		/// <summary>
+		/// Time, in seconds, a message sent without acknowledgement is remembered. If the recipient returns it as unreadable after this, it is not
+		/// sent again.
+		/// </summary>
+		private const int SentMessagesTimeoutSeconds = 60;
+
+		/// <summary>
+		/// Maximum size, in bytes, of messages remembered. If exceeded, the oldest are forgotten.
+		/// </summary>
+		private const int MaxSentMessagesSize = 1024 * 1024;
+
+		private readonly Dictionary<string, Recipient> recipients = new Dictionary<string, Recipient>(StringComparer.OrdinalIgnoreCase);
+		private readonly LinkedList<OutgoingMessage> sentMessages = new LinkedList<OutgoingMessage>();
+		private int sentMessagesSize = 0;
+		private bool forgettingSentMessages = false;
+		private long lastMessageNr = 0;
+
+		/// <summary>
+		/// A message to send encrypted.
+		/// </summary>
+		private class OutgoingMessage
+		{
+			public long Nr;
+			public XmppClient Client;
+			public E2ETransmission E2ETransmission;
+			public QoSLevel QoS;
+			public string Id;
+			public string To;
+			public string Xml;
+			public EventHandlerAsync<DeliveryEventArgs> DeliveryCallback;
+			public object State;
+			public DateTime Sent;
+
+			/// <summary>
+			/// Sends the message unencrypted. Is null if not permitted. A message that has been encrypted is never sent unencrypted afterwards.
+			/// </summary>
+			public Func<Task> SendUnencrypted;
+
+			/// <summary>
+			/// Informs the application that the message has not been delivered. Is null, until the recipient returns the message as unreadable.
+			/// </summary>
+			public Func<Task> ReportNotDelivered;
+
+			/// <summary>
+			/// Result of the synchronization of E2E parameters that the message has waited for. Is null, if the message has not waited for any, or
+			/// if the result is not known yet.
+			/// </summary>
+			public bool? Synchronized;
+
+			/// <summary>
+			/// If the recipient has returned the message as unreadable.
+			/// </summary>
+			public bool IsUnreadable => !(this.ReportNotDelivered is null);
+
+			/// <summary>
+			/// Approximate size of message in memory, in bytes.
+			/// </summary>
+			public int Size => 500 + 2 * this.Xml.Length;
+
+			/// <summary>
+			/// Creates a copy of the message, for one of the resources of a contact.
+			/// </summary>
+			/// <param name="FullJid">Full JID of resource.</param>
+			/// <returns>Copy of message</returns>
+			public OutgoingMessage CopyTo(string FullJid)
+			{
+				return new OutgoingMessage()
+				{
+					Nr = this.Nr,
+					Client = this.Client,
+					E2ETransmission = this.E2ETransmission,
+					QoS = this.QoS,
+					Id = this.Id,
+					To = FullJid,
+					Xml = this.Xml,
+					DeliveryCallback = this.DeliveryCallback,
+					State = this.State
+				};
+			}
+
+			/// <summary>
+			/// Reports the delivery of the message to the application.
+			/// </summary>
+			/// <param name="Sender">Sender of event.</param>
+			/// <param name="e">Event arguments.</param>
+			public Task ReportDelivery(object Sender, DeliveryEventArgs e)
+			{
+				if (this.DeliveryCallback is null)
+					return Task.CompletedTask;
+				else
+					return this.DeliveryCallback.Raise(Sender, e);
+			}
+		}
+
+		/// <summary>
+		/// A recipient that messages are being sent to, or that messages wait for.
+		/// </summary>
+		private class Recipient
+		{
+			/// <summary>
+			/// Number of messages being sent.
+			/// </summary>
+			public int NrSending;
+
+			/// <summary>
+			/// Messages waiting for E2E parameters to be synchronized, in the order they were sent by the application. Is null if messages do not
+			/// have to wait.
+			/// </summary>
+			public SortedDictionary<long, OutgoingMessage> Waiting;
+		}
+
+		/// <summary>
+		/// Registers that a message is being sent. If earlier messages to the same recipient are to be sent again, the message has to wait.
+		/// </summary>
+		/// <param name="Message">Message to send.</param>
+		/// <returns>If the message can be sent. If so, <see cref="EndSend"/> must be called afterwards. If false, it is sent later.</returns>
+		private bool BeginSend(OutgoingMessage Message)
+		{
+			lock (this.recipients)
+			{
+				if (!this.recipients.TryGetValue(Message.To, out Recipient Recipient))
+				{
+					Recipient = new Recipient();
+					this.recipients[Message.To] = Recipient;
+				}
+
+				if (!(Recipient.Waiting is null))
+				{
+					Recipient.Waiting[Message.Nr] = Message;
+					return false;
+				}
+
+				Recipient.NrSending++;
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Registers that a message has been sent. If messages wait for the recipient, E2E parameters are synchronized, once nothing more is being
+		/// sent to it.
+		/// </summary>
+		/// <param name="To">Recipient</param>
+		private Task EndSend(string To)
+		{
+			Recipient Recipient;
+
+			lock (this.recipients)
+			{
+				if (!this.recipients.TryGetValue(To, out Recipient) || --Recipient.NrSending > 0)
+					return Task.CompletedTask;
+
+				if (Recipient.Waiting is null)
+				{
+					this.recipients.Remove(To);
+					return Task.CompletedTask;
+				}
+			}
+
+			return this.SynchronizeRecipient(To, Recipient);
+		}
+
+		/// <summary>
+		/// Sends a message again, that the recipient has returned as unreadable. This is done only once per message, and only after E2E parameters
+		/// have been synchronized with the recipient. If not possible, the application is informed.
+		/// </summary>
+		/// <param name="Message">Message to send again.</param>
+		/// <param name="ReportNotDelivered">Method to call, if the message cannot be sent again.</param>
+		private Task SendAgain(OutgoingMessage Message, Func<Task> ReportNotDelivered)
+		{
+			if (Message.Synchronized == false)
+				return ReportNotDelivered();	// E2E parameters could not be synchronized just before the message was sent.
+
+			Recipient Recipient;
+
+			lock (this.recipients)
+			{
+				Message.ReportNotDelivered = ReportNotDelivered;
+				Message.Synchronized = null;
+
+				if (this.recipients.TryGetValue(Message.To, out Recipient))
+				{
+					Recipient.Waiting ??= new SortedDictionary<long, OutgoingMessage>();
+					Recipient.Waiting[Message.Nr] = Message;
+
+					return Task.CompletedTask;	// E2E parameters are synchronized by EndSend or SendWaitingMessages.
+				}
+
+				Recipient = new Recipient()
+				{
+					Waiting = new SortedDictionary<long, OutgoingMessage>()
+					{
+						{ Message.Nr, Message }
+					}
+				};
+
+				this.recipients[Message.To] = Recipient;
+			}
+
+			return this.SynchronizeRecipient(Message.To, Recipient);
+		}
+
+		/// <summary>
+		/// Synchronizes E2E parameters with a recipient. Messages waiting for the recipient are sent afterwards.
+		/// </summary>
+		/// <param name="To">Recipient</param>
+		/// <param name="Recipient">Messages to the recipient.</param>
+		private Task SynchronizeRecipient(string To, Recipient Recipient)
+		{
+			return this.SynchronizeE2e(To, (Sender, e) =>
+			{
+				bool Synchronized = e.Ok && !(e.FirstElement is null) && this.ContainsKey(To);
+
+				// Sending the messages must not delay the processing of other stanzas.
+				_ = Task.Run(() => this.SendWaitingMessages(To, Recipient, Synchronized));
+
+				return Task.CompletedTask;
+			});
+		}
+
+		/// <summary>
+		/// Sends messages waiting for a recipient, in the order they were sent by the application.
+		/// </summary>
+		/// <param name="To">Recipient</param>
+		/// <param name="Recipient">Messages to the recipient.</param>
+		/// <param name="Synchronized">If E2E parameters have been synchronized with the recipient.</param>
+		private async Task SendWaitingMessages(string To, Recipient Recipient, bool Synchronized)
+		{
+			lock (this.recipients)
+			{
+				foreach (OutgoingMessage Message in Recipient.Waiting.Values)
+					Message.Synchronized = Synchronized;
+			}
+
+			while (true)
+			{
+				OutgoingMessage Next = null;
+
+				lock (this.recipients)
+				{
+					foreach (OutgoingMessage Message in Recipient.Waiting.Values)
+					{
+						Next = Message;
+						break;
+					}
+
+					if (Next is null)
+					{
+						this.recipients.Remove(To);
+						return;
+					}
+
+					// A message returned after the synchronization needs a new one.
+
+					if (!Next.IsUnreadable || Next.Synchronized.HasValue)
+						Recipient.Waiting.Remove(Next.Nr);
+					else
+						Next = null;
+				}
+
+				if (Next is null)
+				{
+					await this.SynchronizeRecipient(To, Recipient);
+					return;
+				}
+
+				await this.SendWaitingMessage(Next);
+			}
+		}
+
+		/// <summary>
+		/// Sends a message that has waited for E2E parameters to be synchronized with its recipient.
+		/// </summary>
+		/// <param name="Message">Message to send.</param>
+		private async Task SendWaitingMessage(OutgoingMessage Message)
+		{
+			try
+			{
+				if (!Message.IsUnreadable)
+					await this.SendMessage(Message, true, false);
+				else if (Message.Synchronized != true || !await this.EncryptAndSend(Message, false))
+					await Message.ReportNotDelivered();
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+
+				if (Message.IsUnreadable)
+					await Message.ReportNotDelivered();
+				else
+					await Message.ReportDelivery(Message.Client, new DeliveryEventArgs(Message.State, false));
+			}
+		}
+
+		/// <summary>
+		/// Remembers a message sent without acknowledgement, for a limited time, in case the recipient returns it as unreadable.
+		/// </summary>
+		/// <param name="Message">Message being sent.</param>
+		private void RememberSentMessage(OutgoingMessage Message)
+		{
+			if (Message.Size > MaxSentMessagesSize)
+				return;
+
+			Message.Sent = DateTime.UtcNow;
+
+			lock (this.sentMessages)
+			{
+				while (this.sentMessagesSize + Message.Size > MaxSentMessagesSize)
+					this.ForgetSentMessageLocked(this.sentMessages.First);
+
+				this.sentMessages.AddLast(Message);
+				this.sentMessagesSize += Message.Size;
+
+				if (this.forgettingSentMessages)
+					return;
+
+				this.forgettingSentMessages = true;
+			}
+
+			_ = this.ForgetSentMessages();
+		}
+
+		private void ForgetSentMessageLocked(LinkedListNode<OutgoingMessage> Node)
+		{
+			this.sentMessages.Remove(Node);
+			this.sentMessagesSize -= Node.Value.Size;
+		}
+
+		/// <summary>
+		/// Forgets messages sent without acknowledgement, when enough time has passed.
+		/// </summary>
+		private async Task ForgetSentMessages()
+		{
+			TimeSpan Timeout = TimeSpan.FromSeconds(SentMessagesTimeoutSeconds);
+
+			try
+			{
+				while (true)
+				{
+					TimeSpan Left = TimeSpan.Zero;
+
+					lock (this.sentMessages)
+					{
+						while (Left == TimeSpan.Zero)
+						{
+							if (this.sentMessages.First is null)
+							{
+								this.forgettingSentMessages = false;
+								return;
+							}
+
+							TimeSpan Age = DateTime.UtcNow - this.sentMessages.First.Value.Sent;
+
+							if (Age >= TimeSpan.Zero && Age < Timeout)
+								Left = Timeout - Age;
+							else
+								this.ForgetSentMessageLocked(this.sentMessages.First);
+						}
+					}
+
+					await Task.Delay(Left);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Exception(ex);
+			}
+		}
+
+		/// <summary>
+		/// Finds a message sent without acknowledgement, and forgets it. This way, a message is only sent again once. If the application has sent
+		/// several messages with the same id, the last one is found first, as earlier ones would have been returned before.
+		/// </summary>
+		/// <param name="Client">XMPP Client used to send the message.</param>
+		/// <param name="To">Recipient of message.</param>
+		/// <param name="Id">Id of message.</param>
+		/// <param name="Message">Message, if found.</param>
+		/// <returns>If the message was found.</returns>
+		private bool TryRemoveSentMessage(XmppClient Client, string To, string Id, out OutgoingMessage Message)
+		{
+			lock (this.sentMessages)
+			{
+				for (LinkedListNode<OutgoingMessage> Node = this.sentMessages.Last; !(Node is null); Node = Node.Previous)
+				{
+					Message = Node.Value;
+
+					if (Message.Id == Id && Message.Client == Client && string.Equals(Message.To, To, StringComparison.OrdinalIgnoreCase))
+					{
+						this.ForgetSentMessageLocked(Node);
+						return true;
+					}
+				}
+			}
+
+			Message = null;
+			return false;
+		}
+
+		/// <summary>
+		/// Is called when the recipient of a message informs that it is unreadable, i.e. that it has not been able to decrypt or verify it.
+		/// </summary>
+		/// <param name="Sender">Sender of event.</param>
+		/// <param name="e">Error message returned.</param>
+		private Task UnreadableMessageHandler(object Sender, MessageEventArgs e)
+		{
+			if (!(Sender is XmppClient Client))
+				return Task.CompletedTask;
+
+			if (e.Type == MessageType.Error && this.TryRemoveSentMessage(Client, e.From, e.Id, out OutgoingMessage Message))
+				return this.SendAgain(Message, () => ReportUnreadable(Client, e));
+			else
+				return ReportUnreadable(Client, e);
+		}
+
+		/// <summary>
+		/// Lets the client process an error message about an unreadable message as any other error message.
+		/// </summary>
+		/// <param name="Client">XMPP Client that received the error message.</param>
+		/// <param name="e">Error message returned.</param>
+		private static Task ReportUnreadable(XmppClient Client, MessageEventArgs e)
+		{
+			foreach (string Namespace in E2eEndpoint.NamespacesIoTHarmonizationE2E)
+			{
+				XmlElement E;
+
+				while (!((E = e.Message["unreadable", Namespace]) is null))
+					e.Message.RemoveChild(E);	// Otherwise, the client would call UnreadableMessageHandler again.
+			}
+
+			Client.ProcessMessage(new MessageEventArgs(Client, e.Message)
+			{
+				From = e.From,
+				To = e.To,
+				Id = e.Id,
+				E2eEncryption = e.E2eEncryption,
+				E2eReference = e.E2eReference,
+				Envelope = e.Envelope
+			});
+
+			return Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -2443,19 +2959,33 @@ namespace Waher.Networking.XMPP.P2P
 
 		private async Task SynchE2eHandler(object Sender, IqEventArgs e)
 		{
-			RosterItem Item;
-
-			if (e.FromBareJid != this.client.BareJID &&
-				((Item = this.client.GetRosterItem(e.FromBareJid)) is null ||
-				Item.State == SubscriptionState.None ||
-				Item.State == SubscriptionState.Remove ||
-				Item.State == SubscriptionState.Unknown))
-			{
+			if (!this.CanSynchronizeE2e(e.FromBareJid))
 				throw new ForbiddenException("Access denied. Unable to synchronize E2EE.", e.IQ);
-			}
 
 			await this.ParseE2e(e.Query, e.From);
 			await e.IqResult(this.GetE2eXml());
+		}
+
+		/// <summary>
+		/// If a remote entity is permitted to synchronize E2E parameters. Only contacts are, and other clients using the same account.
+		/// </summary>
+		/// <param name="BareJid">Bare JID of remote entity.</param>
+		/// <returns>If the entity can synchronize E2E parameters.</returns>
+		private bool CanSynchronizeE2e(string BareJid)
+		{
+			XmppClient Client = this.client;
+			if (Client is null)
+				return false;
+
+			if (BareJid == Client.BareJID)
+				return true;
+
+			RosterItem Item = Client.GetRosterItem(BareJid);
+
+			return !(Item is null) &&
+				Item.State != SubscriptionState.None &&
+				Item.State != SubscriptionState.Remove &&
+				Item.State != SubscriptionState.Unknown;
 		}
 
 		/// <summary>

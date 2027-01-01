@@ -418,4 +418,15 @@
 		</xs:complexType>
 	</xs:element>
 
+	<xs:element name="unreadable">
+		<xs:annotation>
+			<xs:documentation>Element added to a message stanza of type error, to inform the sender of an end-to-end encrypted message that the recipient has not been able to decrypt or verify it, and that its contents have been ignored.</xs:documentation>
+			<xs:documentation>The stanza has the same id attribute as the message that could not be read. The element is followed by an error element, containing the forbidden stanza error.</xs:documentation>
+			<xs:documentation>The sender can synchronize End-to-End Encryption parameters with the recipient, using synchE2e, and then send the message again, with the same id attribute, encrypted using the synchronized parameters.</xs:documentation>
+			<xs:documentation>A message must only be sent again after a successful synchronization, and at most once. It must never be sent again unencrypted.</xs:documentation>
+			<xs:documentation>The element is only returned to peers that are authorized to synchronize parameters with the recipient. It must never be returned in response to messages of type error or groupchat.</xs:documentation>
+		</xs:annotation>
+		<xs:complexType/>
+	</xs:element>
+
 </xs:schema>

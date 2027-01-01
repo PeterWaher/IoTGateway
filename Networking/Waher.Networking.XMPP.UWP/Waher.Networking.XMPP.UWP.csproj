@@ -216,6 +216,7 @@
     <Compile Include="Events\CustomPresenceEventArgs.cs" />
     <Compile Include="Events\IqEventArgs.cs" />
     <Compile Include="Events\IqResultEventArgs.cs" />
+    <Compile Include="Events\MessageDeliveryEventArgs.cs" />
     <Compile Include="Events\MessageEventArgs.cs" />
     <Compile Include="Events\MessageFormEventArgs.cs" />
     <Compile Include="Events\PresenceEventArgs.cs" />

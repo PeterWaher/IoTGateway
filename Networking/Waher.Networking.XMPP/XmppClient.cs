@@ -221,7 +221,7 @@ namespace Waher.Networking.XMPP
 		private readonly Dictionary<string, EventHandlerAsync<MessageEventArgs>> messageHandlers = new Dictionary<string, EventHandlerAsync<MessageEventArgs>>();
 		private readonly Dictionary<string, EventHandlerAsync<MessageFormEventArgs>> messageFormHandlers = new Dictionary<string, EventHandlerAsync<MessageFormEventArgs>>();
 		private readonly Dictionary<string, EventHandlerAsync<PresenceEventArgs>> presenceHandlers = new Dictionary<string, EventHandlerAsync<PresenceEventArgs>>();
-		private readonly Dictionary<string, MessageEventArgs> receivedMessages = new Dictionary<string, MessageEventArgs>();
+		private readonly Dictionary<string, AssuredMessage> receivedMessages = new Dictionary<string, AssuredMessage>();
 		private readonly SortedDictionary<string, bool> clientFeatures = new SortedDictionary<string, bool>();
 		private ServiceDiscoveryEventArgs serverFeatures = null;
 		private ServiceItemsDiscoveryEventArgs serverComponents = null;
@@ -281,7 +281,6 @@ namespace Waher.Networking.XMPP
 		private int defaultMaxRetryTimeout = int.MaxValue;
 		private int maxAssuredMessagesPendingFromSource = 5;
 		private int maxAssuredMessagesPendingTotal = 100;
-		private int nrAssuredMessagesPending = 0;
 		private bool defaultDropOff = true;
 		private bool trustServer = false;
 		private bool canRegister = false;
@@ -6335,7 +6334,7 @@ namespace Waher.Networking.XMPP
 					Xml.Append(MessageXml);
 					Xml.Append("</qos:acknowledged>");
 
-					await this.SendIqSet(To, Xml.ToString(), async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, e.Ok), null,
+					await this.SendIqSet(To, Xml.ToString(), async (Sender, e) => await this.CallDeliveryCallback(DeliveryCallback, State, e.Ok, e.StanzaError), null,
 						15000, int.MaxValue, true, 3600000);
 					break;
 
@@ -6381,7 +6380,7 @@ namespace Waher.Networking.XMPP
 							Xml.Append("'/>");
 
 							await this.SendIqSet(e.From, Xml.ToString(),
-								async (sender, e2) => await this.CallDeliveryCallback(DeliveryCallback, State, e2.Ok),
+								async (sender, e2) => await this.CallDeliveryCallback(DeliveryCallback, State, e2.Ok, e2.StanzaError),
 								null, 15000, int.MaxValue, true, 3600000);
 							return;
 						}
@@ -6389,15 +6388,15 @@ namespace Waher.Networking.XMPP
 				}
 			}
 
-			await this.CallDeliveryCallback(DeliveryCallback, State, false);
+			await this.CallDeliveryCallback(DeliveryCallback, State, false, e.StanzaError);
 		}
 
-		private Task CallDeliveryCallback(EventHandlerAsync<DeliveryEventArgs> Callback, object State, bool Ok)
+		private Task CallDeliveryCallback(EventHandlerAsync<DeliveryEventArgs> Callback, object State, bool Ok, XmppException StanzaError = null)
 		{
 			if (Callback is null)
 				return Task.CompletedTask;  // Do not call Raise. null Callbacks are common, and should not result in a warning in sniffers.
 			else
-				return Callback.Raise(this, new DeliveryEventArgs(State, Ok));
+				return Callback.Raise(this, new MessageDeliveryEventArgs(State, Ok, StanzaError));
 		}
 
 		private async Task DynamicFormUpdatedHandler(object Sender, MessageEventArgs e)
@@ -7533,6 +7532,8 @@ namespace Waher.Networking.XMPP
 						To = e.To
 					};
 
+					e2 = this.DecryptMessage(e2, e);
+
 					await this.SendIqResult(e.Id, e.From, string.Empty);
 					this.ProcessMessage(e2);
 					return;
@@ -7540,6 +7541,65 @@ namespace Waher.Networking.XMPP
 			}
 
 			throw new BadRequestException(string.Empty, e.Query);
+		}
+
+		/// <summary>
+		/// Decrypts a message that is to be acknowledged, if it is encrypted. The sender must not be told that a message has been delivered, if it
+		/// cannot be read. The sender can synchronize End-to-End Encryption parameters, and send the message again.
+		/// </summary>
+		/// <param name="Message">Message received.</param>
+		/// <param name="Request">Request containing the message.</param>
+		/// <returns>Decrypted message, or <paramref name="Message"/>, if it is not encrypted.</returns>
+		/// <exception cref="ForbiddenException">If the message cannot be decrypted or verified.</exception>
+		private MessageEventArgs DecryptMessage(MessageEventArgs Message, IqEventArgs Request)
+		{
+			if (!this.TryGetTag("E2E", out IEndToEndEncryption EndToEndEncryption))
+				return Message;
+
+			XmlElement Content = null;
+
+			lock (this.synchObject)
+			{
+				foreach (XmlNode N in Message.Message.ChildNodes)
+				{
+					if (N is XmlElement E && this.messageHandlers.ContainsKey(E.LocalName + " " + E.NamespaceURI))
+					{
+						Content = E;	// The element ProcessMessage would process.
+						break;
+					}
+				}
+			}
+
+			if (Content is null || !EndToEndEncryption.TryGetSymmetricCipher(Content.LocalName, Content.NamespaceURI, out IE2eSymmetricCipher Cipher))
+				return Message;
+
+			Tuple<string, string> Decrypted = null;
+			XmlDocument Doc = null;
+
+			try
+			{
+				Decrypted = EndToEndEncryption.Decrypt(this, Message.Id, Message.Message.GetAttribute("type"), Message.From, Message.To, Content, Cipher);
+
+				if (!(Decrypted is null))
+					Doc = XML.ParseXml(Decrypted.Item1, true);
+			}
+			catch (Exception ex)
+			{
+				this.Error(ex.Message);
+			}
+
+			if (Doc?.DocumentElement is null)
+				throw new ForbiddenException("Unable to decrypt or verify message.", Request.IQ);
+
+			return new MessageEventArgs(this, Doc.DocumentElement)
+			{
+				From = Message.From,
+				To = Message.To,
+				Id = Message.Id,
+				E2eEncryption = EndToEndEncryption,
+				E2eReference = Decrypted.Item2,
+				Envelope = Message
+			};
 		}
 
 		/// <summary>
@@ -7631,10 +7691,27 @@ namespace Waher.Networking.XMPP
 			set => this.defaultDropOff = value;
 		}
 
+		/// <summary>
+		/// An assured message that has been received, but that the sender has not released yet.
+		/// </summary>
+		private class AssuredMessage
+		{
+			public MessageEventArgs Message;
+			public string FromBareJid;
+			public DateTime Received;
+		}
+
+		/// <summary>
+		/// Time, in hours, after which an assured message that the sender has not released, can be forgotten, to make room for new messages.
+		/// Senders repeat their requests at least once an hour.
+		/// </summary>
+		private const int AssuredMessageTimeoutHours = 2;
+
 		private Task AssuredQoSMessageHandler(object Sender, IqEventArgs e)
 		{
 			string FromBareJid = GetBareJID(e.From);
 			string MsgId = XML.Attribute(e.Query, "msgId");
+			string Key = FromBareJid + " " + MsgId;
 
 			foreach (XmlNode N in e.Query.ChildNodes)
 			{
@@ -7645,47 +7722,31 @@ namespace Waher.Networking.XMPP
 						From = e.From,
 						To = e.To
 					};
+					bool Received;
 
 					lock (this.synchObject)
 					{
-						if (this.nrAssuredMessagesPending >= this.maxAssuredMessagesPendingTotal)
+						Received = this.receivedMessages.ContainsKey(Key);	// The sender repeats the request, if it does not receive the response.
+
+						if (!Received)
+							this.CheckAssuredMessageLocked(e, FromBareJid);
+					}
+
+					if (!Received)
+					{
+						e2 = this.DecryptMessage(e2, e);
+
+						lock (this.synchObject)
 						{
-							Log.Warning("Rejected incoming assured message. Unable to manage more than " + this.maxAssuredMessagesPendingTotal.ToString() +
-								" pending assured messages.", GetBareJID(e.To), GetBareJID(e.From), "ResourceConstraint",
-								new KeyValuePair<string, object>("Variable", "NrAssuredMessagesPending"),
-								new KeyValuePair<string, object>("Limit", (double)this.maxAssuredMessagesPendingTotal),
-								new KeyValuePair<string, object>("Unit", string.Empty));
-
-							throw new StanzaErrors.ResourceConstraintException(string.Empty, e.Query);
-						}
-
-						if (!this.roster.ContainsKey(FromBareJid) && e.From != e.To)
-						{
-							Log.Notice("Rejected incoming assured message. Sender not in roster.", GetBareJID(e.To), GetBareJID(e.From), "NotAllowed",
-								new KeyValuePair<string, object>("Variable", "NrAssuredMessagesPending"));
-
-							throw new NotAllowedException(string.Empty, e.Query);
-						}
-
-						if (this.pendingAssuredMessagesPerSource.TryGetValue(FromBareJid, out int i))
-						{
-							if (i >= this.maxAssuredMessagesPendingFromSource)
+							this.pendingAssuredMessagesPerSource.TryGetValue(FromBareJid, out int i);
+							this.pendingAssuredMessagesPerSource[FromBareJid] = i + 1;
+							this.receivedMessages[Key] = new AssuredMessage()
 							{
-								Log.Warning("Rejected incoming assured message. Unable to manage more than " + this.maxAssuredMessagesPendingFromSource.ToString() +
-									" pending assured messages from each sender.", GetBareJID(e.To), GetBareJID(e.From), "ResourceConstraint",
-									new KeyValuePair<string, object>("Variable", "NrPendingAssuredMessagesPerSource"),
-									new KeyValuePair<string, object>("Limit", (double)this.maxAssuredMessagesPendingFromSource),
-									new KeyValuePair<string, object>("Unit", string.Empty));
-
-								throw new StanzaErrors.ResourceConstraintException(string.Empty, e.Query);
-							}
+								Message = e2,
+								FromBareJid = FromBareJid,
+								Received = DateTime.UtcNow
+							};
 						}
-						else
-							i = 0;
-
-						i++;
-						this.pendingAssuredMessagesPerSource[FromBareJid] = i;
-						this.receivedMessages[FromBareJid + " " + MsgId] = e2;
 					}
 
 					return this.SendIqResult(e.Id, e.From, "<received msgId='" + XML.Encode(MsgId) + "'/>");
@@ -7693,6 +7754,72 @@ namespace Waher.Networking.XMPP
 			}
 
 			throw new BadRequestException(string.Empty, e.Query);
+		}
+
+		/// <summary>
+		/// Checks that an assured message can be received.
+		/// </summary>
+		/// <param name="e">Request containing the message.</param>
+		/// <param name="FromBareJid">Bare JID of sender.</param>
+		/// <exception cref="NotAllowedException">If the sender is not in the roster.</exception>
+		/// <exception cref="StanzaErrors.ResourceConstraintException">If too many messages are pending.</exception>
+		private void CheckAssuredMessageLocked(IqEventArgs e, string FromBareJid)
+		{
+			this.pendingAssuredMessagesPerSource.TryGetValue(FromBareJid, out int i);
+
+			if (this.receivedMessages.Count >= this.maxAssuredMessagesPendingTotal || i >= this.maxAssuredMessagesPendingFromSource)
+			{
+				this.ForgetOldAssuredMessagesLocked();
+				this.pendingAssuredMessagesPerSource.TryGetValue(FromBareJid, out i);
+			}
+
+			if (this.receivedMessages.Count >= this.maxAssuredMessagesPendingTotal)
+			{
+				Log.Warning("Rejected incoming assured message. Unable to manage more than " + this.maxAssuredMessagesPendingTotal.ToString() +
+					" pending assured messages.", GetBareJID(e.To), GetBareJID(e.From), "ResourceConstraint",
+					new KeyValuePair<string, object>("Variable", "NrAssuredMessagesPending"),
+					new KeyValuePair<string, object>("Limit", (double)this.maxAssuredMessagesPendingTotal),
+					new KeyValuePair<string, object>("Unit", string.Empty));
+
+				throw new StanzaErrors.ResourceConstraintException(string.Empty, e.Query);
+			}
+
+			if (!this.roster.ContainsKey(FromBareJid) && e.From != e.To)
+			{
+				Log.Notice("Rejected incoming assured message. Sender not in roster.", GetBareJID(e.To), GetBareJID(e.From), "NotAllowed",
+					new KeyValuePair<string, object>("Variable", "NrAssuredMessagesPending"));
+
+				throw new NotAllowedException(string.Empty, e.Query);
+			}
+
+			if (i >= this.maxAssuredMessagesPendingFromSource)
+			{
+				Log.Warning("Rejected incoming assured message. Unable to manage more than " + this.maxAssuredMessagesPendingFromSource.ToString() +
+					" pending assured messages from each sender.", GetBareJID(e.To), GetBareJID(e.From), "ResourceConstraint",
+					new KeyValuePair<string, object>("Variable", "NrPendingAssuredMessagesPerSource"),
+					new KeyValuePair<string, object>("Limit", (double)this.maxAssuredMessagesPendingFromSource),
+					new KeyValuePair<string, object>("Unit", string.Empty));
+
+				throw new StanzaErrors.ResourceConstraintException(string.Empty, e.Query);
+			}
+		}
+
+		/// <summary>
+		/// Forgets assured messages that should have been released long ago.
+		/// </summary>
+		private void ForgetOldAssuredMessagesLocked()
+		{
+			DateTime Limit = DateTime.UtcNow.AddHours(-AssuredMessageTimeoutHours);
+			List<KeyValuePair<string, AssuredMessage>> Old = new List<KeyValuePair<string, AssuredMessage>>();
+
+			foreach (KeyValuePair<string, AssuredMessage> P in this.receivedMessages)
+			{
+				if (P.Value.Received < Limit)
+					Old.Add(P);
+			}
+
+			foreach (KeyValuePair<string, AssuredMessage> P in Old)
+				this.RemoveAssuredMessageLocked(P.Key, P.Value);
 		}
 
 		/// <summary>
@@ -7757,35 +7884,34 @@ namespace Waher.Networking.XMPP
 
 		private async Task DeliverQoSMessageHandler(object Sender, IqEventArgs e)
 		{
-			MessageEventArgs e2;
+			AssuredMessage Message;
 			string MsgId = XML.Attribute(e.Query, "msgId");
-			string From = GetBareJID(e.From);
-			string Key = From + " " + MsgId;
+			string Key = GetBareJID(e.From) + " " + MsgId;
 
 			lock (this.synchObject)
 			{
-				if (this.receivedMessages.TryGetValue(Key, out e2))
-				{
-					this.receivedMessages.Remove(Key);
-					this.nrAssuredMessagesPending--;
-
-					if (this.pendingAssuredMessagesPerSource.TryGetValue(From, out int i))
-					{
-						i--;
-						if (i <= 0)
-							this.pendingAssuredMessagesPerSource.Remove(From);
-						else
-							this.pendingAssuredMessagesPerSource[From] = i;
-					}
-				}
-				else
-					e2 = null;
+				if (this.receivedMessages.TryGetValue(Key, out Message))
+					this.RemoveAssuredMessageLocked(Key, Message);
 			}
 
 			await this.SendIqResult(e.Id, e.From, string.Empty);
 
-			if (!(e2 is null))
-				this.ProcessMessage(e2);
+			if (!(Message is null))
+				this.ProcessMessage(Message.Message);
+		}
+
+		private void RemoveAssuredMessageLocked(string Key, AssuredMessage Message)
+		{
+			this.receivedMessages.Remove(Key);
+
+			if (this.pendingAssuredMessagesPerSource.TryGetValue(Message.FromBareJid, out int i))
+			{
+				i--;
+				if (i <= 0)
+					this.pendingAssuredMessagesPerSource.Remove(Message.FromBareJid);
+				else
+					this.pendingAssuredMessagesPerSource[Message.FromBareJid] = i;
+			}
 		}
 
 		private async void SecondTimerCallback(object State)

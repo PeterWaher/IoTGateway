@@ -2476,6 +2476,9 @@ namespace Waher.Networking.HTTP.Test
 				foreach (KeyValuePair<string, string> Field in Fields)
 					Content.Add(new StringContent(Field.Value ?? string.Empty), Field.Key);
 
+				foreach (HttpContent Field in Content)
+					Field.Headers.ContentType = null;   // Browsers only specify the name.
+
 				using HttpRequestMessage Request = new(HttpMethod.Post, Url)
 				{
 					Content = Content

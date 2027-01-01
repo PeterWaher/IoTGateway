@@ -145,6 +145,24 @@ namespace Waher.Networking.HTTP.Test
 				Assert.AreEqual(Expected, JSON.Encode(Schema["required"], false));
 		}
 
+		/// <summary>
+		/// Browsers send text using the encoding of the page, without specifying it.
+		/// </summary>
+		[TestMethod]
+		[Timeout(20000)]
+		[DataRow("Räksmörgås")]
+		[DataRow("Ж中€🙂")]
+		public async Task Test_05_Encoding_Of_Text(string Text)
+		{
+			string Html = await this.GetForm("Declared", string.Empty);
+
+			Assert.Contains(JSON.Encode(Text), await this.client.Submit(Html, new Dictionary<string, string>()
+			{
+				{ "Text", Text },
+				{ "LongText", "x" }
+			}));
+		}
+
 		private async Task<string> GetForm(string Tool, string Required)
 		{
 			this.client = await FormClient.Connect(BaseUrl + FormsResource, "url");
@@ -369,6 +387,9 @@ namespace Waher.Networking.HTTP.Test
 
 				foreach (KeyValuePair<string, string> P in Fields)
 					Form.Add(new StringContent(P.Value), "\"" + P.Key + "\"");
+
+				foreach (HttpContent Field in Form)
+					Field.Headers.ContentType = null;   // Browsers only specify the name.
 
 				using HttpResponseMessage Response = await this.client.PostAsync(this.url, Form);
 				Assert.IsTrue(Response.IsSuccessStatusCode, await Response.Content.ReadAsStringAsync());

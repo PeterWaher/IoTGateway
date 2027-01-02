@@ -49,6 +49,7 @@ namespace Waher.Networking
 		private readonly Guid id = Guid.NewGuid();
 		private Stream stream = null;
 		private CancellationTokenSource currentCancelReading;  // Only set or cleared while synchObj is locked. Disposed only after being detached.
+		private bool readCancelled = false;	// The socket then says it is not connected, although the connection still works.
 #endif
 		private readonly object synchObj = new object();
 		private readonly bool sniffBinary;
@@ -224,16 +225,18 @@ namespace Waher.Networking
 			if (UnderlyingSocket is null)
 				return;
 
+			// The socket does not know its end points, if it considers itself not connected.
+
 			if (this.remoteCertificate is null || !this.remoteCertificateValid)
-				this.remoteEndPoint = UnderlyingSocket.RemoteEndPoint.ToString();
+				this.remoteEndPoint = UnderlyingSocket.RemoteEndPoint?.ToString() ?? this.remoteEndPoint;
 			else
 			{
 				this.remoteEndPoint = GetDomainFromSubject(this.remoteCertificate.Subject);
 				if (string.IsNullOrEmpty(this.remoteEndPoint))
-					this.remoteEndPoint = UnderlyingSocket.RemoteEndPoint.ToString();
+					this.remoteEndPoint = UnderlyingSocket.RemoteEndPoint?.ToString() ?? string.Empty;
 			}
 
-			this.localEndPoint = UnderlyingSocket.LocalEndPoint.ToString();
+			this.localEndPoint = UnderlyingSocket.LocalEndPoint?.ToString() ?? this.localEndPoint;
 		}
 #endif
 		/// <summary>
@@ -1437,7 +1440,7 @@ namespace Waher.Networking
 
 					Rec = null;     // Reported. Not to be reported again, if a later step fails.
 #else
-					if (this.tcpClient?.Client.Connected ?? false)
+					if (this.readCancelled || (this.tcpClient?.Client.Connected ?? false))
 					{
 						await Stream.WriteAsync(Rec.Data, Rec.Offset, Rec.Count);
 
@@ -2630,6 +2633,13 @@ namespace Waher.Networking
 
 				if (this.reading)
 				{
+#if !WINDOWS_UWP
+					// The connection still works when a read operation has been cancelled. But the socket then says it is not connected, and
+					// only knows its remote end point, if it has been asked for it before.
+
+					_ = this.tcpClient.Client?.RemoteEndPoint;
+					this.readCancelled = true;
+#endif
 					this.cancelRead = true;
 
 					if (this.cancelledQueue is null)

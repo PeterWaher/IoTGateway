@@ -1,6 +1,10 @@
 ﻿using System.Buffers.Binary;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Waher.Networking.Sniffers;
 using Waher.Networking.Sniffers.Model;
 
@@ -485,6 +489,44 @@ namespace Waher.Networking.Test
 			}
 
 			CollectionAssert.AreEqual(new string[] { "1: True", "2: False", "3: False", "4: False", "5: False" }, Reported);
+		}
+
+		/// <summary>
+		/// A client can stop reading and encrypt the connection, for instance when a mail server has accepted a STARTTLS command. If this cancels
+		/// a read operation, the socket says it is not connected, although the connection still works.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_14_EncryptionAfterPause()
+		{
+			using CancellationTokenSource Timeout = new(TimeSpan.FromSeconds(10));
+			using RSA Key = RSA.Create(2048);
+			using X509Certificate2 SelfSigned = new CertificateRequest("CN=localhost", Key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).
+				CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+			using X509Certificate2 Certificate = new(SelfSigned.Export(X509ContentType.Pfx));
+
+			await using BinaryTcpClient Client = new(false);
+			using TcpClient Peer = await Connect(Client, Timeout.Token);
+			await using SslStream Server = new(Peer.GetStream());
+			TaskCompletionSource<byte> Received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Client.OnReceived += (Sender, ConstantBuffer, Buffer, Offset, Count) => Task.FromResult(Received.TrySetResult(Buffer[Offset]));
+
+			await Task.Delay(100, Timeout.Token);	// The client now waits for data.
+			await Client.PauseReading().WaitAsync(Timeout.Token);
+
+			await Task.WhenAll(Server.AuthenticateAsServerAsync(Certificate),
+				Client.UpgradeToTlsAsClient(null, SslProtocols.Tls12, true)).WaitAsync(Timeout.Token);
+
+			Assert.EndsWith(":" + ((IPEndPoint)Peer.Client.LocalEndPoint!).Port.ToString(), Client.RemoteEndPoint);
+
+			Client.Continue();
+			await Server.WriteAsync(new byte[] { 1 }, Timeout.Token);
+			Assert.AreEqual(1, await Received.Task.WaitAsync(Timeout.Token));
+
+			byte[] Answer = new byte[1];
+			Assert.IsTrue(await Client.SendAsync(true, new byte[] { 2 }).WaitAsync(Timeout.Token));
+			await Server.ReadExactlyAsync(Answer, Timeout.Token);
+			Assert.AreEqual(2, Answer[0]);
 		}
 
 		private static async Task<TcpClient> Connect(BinaryTcpClient Client, CancellationToken Cancel)

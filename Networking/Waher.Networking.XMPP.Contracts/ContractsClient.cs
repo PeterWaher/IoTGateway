@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.ExceptionServices;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -139,6 +140,7 @@ namespace Waher.Networking.XMPP.Contracts
 
 		private const int CacheSchemaDays = 7;
 		private const int RememberPeerReviewDays = 365;
+		private const int NonceLength = 128;	// Number of random bytes Trust Providers ask clients to sign, when they access attachments.
 
 		private readonly HashSet<string> otherComponents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		private readonly Dictionary<string, PeerReviewState> peerReviews = new Dictionary<string, PeerReviewState>();
@@ -9286,6 +9288,7 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="SignWith">What keys that can be used to sign the data.</param>
 		/// <param name="Timeout">Timeout, in milliseconds.</param>
 		/// <returns>Content-Type, and attachment.</returns>
+		/// <exception cref="SecurityException">If the server requests a signature of something that is not a random number.</exception>
 		public async Task<KeyValuePair<string, TemporaryFile>> GetAttachmentAsync(string Url, SignWith SignWith, int Timeout)
 		{
 			using HttpClient HttpClient = new HttpClient()
@@ -9334,6 +9337,12 @@ namespace Waher.Networking.XMPP.Contracts
 
 							if (!string.IsNullOrEmpty(Realm) && !string.IsNullOrEmpty(NonceStr))
 							{
+								if (!IsNonce(Nonce))
+								{
+									throw new SecurityException("The server requested a signature of something that is not a random number. Nothing was signed. URL: " +
+										Url);
+								}
+
 								byte[] Signature = await this.SignAsync(Nonce, SignWith);
 								StringBuilder sb = new StringBuilder();
 
@@ -9392,6 +9401,17 @@ namespace Waher.Networking.XMPP.Contracts
 				Request?.Dispose();
 				Response?.Dispose();
 			}
+		}
+
+		/// <summary>
+		/// Checks if what a server wants the client to sign is a random number. Payment orders, contracts, identities and petitions are texts, signed with the
+		/// same keys. Whoever offers a download must not be able to get a signature of a text, or of a file.
+		/// </summary>
+		/// <param name="Data">Data to sign.</param>
+		/// <returns>If the data has the length of a nonce, and is not a text.</returns>
+		private static bool IsNonce(byte[] Data)
+		{
+			return Data.Length == NonceLength && !AreEqual(Data, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Data)));
 		}
 
 		/// <summary>

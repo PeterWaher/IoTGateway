@@ -36,6 +36,11 @@ namespace Waher.Networking.SMTP
 		/// </summary>
 		public const int AlternativeSmtpPort = 587;
 
+		/// <summary>
+		/// Maximum number of octets in a row, not counting CRLF (RFC 5321, section 4.5.3.1.6, and RFC 5322, section 2.1.1).
+		/// </summary>
+		private const int maxRowLength = 998;
+
 		private readonly List<KeyValuePair<int, string>> response = new List<KeyValuePair<int, string>>();
 		private TaskCompletionSource<KeyValuePair<int, string>[]> responseSource = new TaskCompletionSource<KeyValuePair<int, string>[]>();
 		private RowTcpClient client;
@@ -515,7 +520,10 @@ namespace Waher.Networking.SMTP
 			await this.AssertContinue();
 
 			foreach (KeyValuePair<string, string> Header in Headers)
-				await this.WriteLine(Header.Key + ": " + RemoveLineBreaks(Header.Value));
+			{
+				foreach (string Row in FoldHeader(Header.Key + ": " + RemoveLineBreaks(Header.Value)))
+					await this.WriteLine(Row);
+			}
 
 			await this.WriteLine(string.Empty);
 
@@ -545,6 +553,49 @@ namespace Waher.Networking.SMTP
 			else
 				return string.Join(" ", Value.Split(crLf, StringSplitOptions.RemoveEmptyEntries));
 		}
+
+		/// <summary>
+		/// Divides a header into rows of a permitted length. Rows that begin with a space continue the previous row (RFC 5322, section
+		/// 2.2.3).
+		/// </summary>
+		/// <param name="Header">Header</param>
+		/// <returns>Rows of header.</returns>
+		private static IEnumerable<string> FoldHeader(string Header)
+		{
+			if (Encoding.UTF8.GetByteCount(Header) <= maxRowLength)
+			{
+				yield return Header;
+				yield break;
+			}
+
+			byte[] Data = Encoding.UTF8.GetBytes(string.Join(" ", Header.Split(whiteSpace, StringSplitOptions.RemoveEmptyEntries)));
+			int NameLength = Array.IndexOf(Data, (byte)' ');
+			string Indent = string.Empty;
+			int Start = 0;
+
+			while (Indent.Length + Data.Length - Start > maxRowLength)
+			{
+				int Max = Start + maxRowLength - Indent.Length;
+				int End = Array.LastIndexOf(Data, (byte)' ', Max, Max - Start);
+
+				if (End <= NameLength)	// No space in the row, except after the name. One is inserted, but not inside a character.
+				{
+					End = Max;
+
+					while ((Data[End] & 0xc0) == 0x80)
+						End--;
+				}
+
+				yield return Indent + Encoding.UTF8.GetString(Data, Start, End - Start);
+
+				Indent = Data[End] == (byte)' ' ? string.Empty : " ";
+				Start = End;
+			}
+
+			yield return Indent + Encoding.UTF8.GetString(Data, Start, Data.Length - Start);
+		}
+
+		private static readonly char[] whiteSpace = new char[] { ' ', '\t' };
 
 		/// <summary>
 		/// Encodes the rows of a message, so that they can be sent using the DATA command: All rows end with CRLF (RFC 5321, section
@@ -634,36 +685,144 @@ namespace Waher.Networking.SMTP
 		/// command (RFC 5321, sections 2.3.8 and 4.5.3.1.6). BASE64 is used, in rows of 76 characters (RFC 2045, section 6.8).
 		/// </summary>
 		/// <param name="Attachment">Attachment</param>
-		/// <returns>Encoded attachment. The same object is returned if it already has a transfer encoding, or if it contains parts or
-		/// messages of its own, as these must not be encoded (RFC 2045, section 6.4).</returns>
+		/// <returns>Encoded attachment. The same object is returned if it already has a transfer encoding, and can be sent as it is, or if
+		/// it contains parts or messages of its own, as these must not be encoded (RFC 2045, section 6.4).</returns>
 		public static EmbeddedContent EncodeAttachment(EmbeddedContent Attachment)
 		{
-			byte[] Data = Attachment.Raw ?? Attachment.TransferDecoded;
-			string ContentType = Attachment.ContentType ?? string.Empty;
+			if (!MustEncode(Attachment, out byte[] Data))
+				return Attachment;
+
+			return Encode(Attachment, Data, "base64", Convert.ToBase64String(Data, Base64FormattingOptions.InsertLineBreaks));
+		}
+
+		/// <summary>
+		/// Encodes a text, so that it can be sent using the DATA command. Without a transfer encoding, rows can have at most 998 octets
+		/// (RFC 5321, section 4.5.3.1.6), and only contain ASCII characters (RFC 2045, section 6.1). Other texts are encoded using
+		/// quoted-printable (RFC 2045, section 6.7). The receiver puts divided rows together again.
+		/// </summary>
+		/// <param name="Text">Text</param>
+		/// <returns>Encoded text. The same object is returned if it can be sent as it is, or if it contains parts of its own, as these
+		/// must not be encoded (RFC 2045, section 6.4).</returns>
+		public static EmbeddedContent EncodeText(EmbeddedContent Text)
+		{
+			if ((!(Text.Raw is null) && Is7Bit(Text.Raw)) || !MustEncode(Text, out byte[] Data))
+				return Text;
+
+			string ContentType = Text.ContentType ?? string.Empty;
+
+			// Line breaks cannot be found in text where characters consist of several bytes, such as UTF-16.
+			if (!ContentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) || Array.IndexOf(Data, (byte)0) >= 0)
+				return EncodeAttachment(Text);
+
+			return Encode(Text, Data, "quoted-printable", EncodeQuotedPrintable(Data));
+		}
+
+		/// <summary>
+		/// Checks if content must be encoded before it can be sent.
+		/// </summary>
+		/// <param name="Content">Content</param>
+		/// <param name="Data">Data to encode.</param>
+		/// <returns>If the content must be encoded.</returns>
+		private static bool MustEncode(EmbeddedContent Content, out byte[] Data)
+		{
+			string ContentType = Content.ContentType ?? string.Empty;
+
+			Data = Content.Raw ?? Content.TransferDecoded;
 
 			if (Data is null ||
-				(!(Attachment.Raw is null) && !string.IsNullOrEmpty(Attachment.TransferEncoding)) ||
 				ContentType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) ||
 				ContentType.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
 			{
-				return Attachment;
+				return false;
 			}
 
+			if (Content.Raw is null || string.IsNullOrEmpty(Content.TransferEncoding))
+				return true;
+
+			return !Is7Bit(Data) && FormDataDecoder.TryTransferDecode(Data, Content.TransferEncoding, out Data);
+		}
+
+		/// <summary>
+		/// Checks if data can be sent without a transfer encoding: Rows of at most 998 octets, containing only ASCII characters
+		/// (RFC 2045, section 2.7).
+		/// </summary>
+		/// <param name="Data">Data</param>
+		/// <returns>If the data can be sent as it is.</returns>
+		private static bool Is7Bit(byte[] Data)
+		{
+			int RowLength = 0;
+
+			foreach (byte b in Data)
+			{
+				if (b == (byte)'\r' || b == (byte)'\n')
+					RowLength = 0;
+				else if (b == 0 || b >= 128 || ++RowLength > maxRowLength)
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Encodes a text using quoted-printable, in rows of at most 76 characters (RFC 2045, section 6.7).
+		/// </summary>
+		/// <param name="Text">Text</param>
+		/// <returns>Encoded text. All line breaks are CRLF.</returns>
+		private static string EncodeQuotedPrintable(byte[] Text)
+		{
+			StringBuilder Result = new StringBuilder();
+			int RowLength = 0;
+			int i, c = Text.Length;
+
+			for (i = 0; i < c; i++)
+			{
+				byte b = Text[i];
+
+				if (b == (byte)'\r' || b == (byte)'\n')
+				{
+					if (b == (byte)'\r' && i + 1 < c && Text[i + 1] == (byte)'\n')
+						i++;
+
+					Result.Append("\r\n");
+					RowLength = 0;
+					continue;
+				}
+
+				bool EndOfRow = i + 1 == c || Text[i + 1] == (byte)'\r' || Text[i + 1] == (byte)'\n';
+				bool WhiteSpace = b == (byte)' ' || b == (byte)'\t';	// Can be removed on the way, if last in a row.
+				bool Literal = WhiteSpace ? !EndOfRow : b > 32 && b < 127 && b != (byte)'=';
+				string s = Literal ? ((char)b).ToString() : "=" + b.ToString("X2");
+
+				if (RowLength + s.Length > (EndOfRow ? 76 : 75))	// Divided rows end with an equal sign.
+				{
+					Result.Append("=\r\n");
+					RowLength = 0;
+				}
+
+				Result.Append(s);
+				RowLength += s.Length;
+			}
+
+			return Result.ToString();
+		}
+
+		private static EmbeddedContent Encode(EmbeddedContent Content, byte[] Data, string TransferEncoding, string Encoded)
+		{
 			return new EmbeddedContent()
 			{
-				ContentType = Attachment.ContentType,
-				Disposition = Attachment.Disposition,
-				Name = Attachment.Name,
-				FileName = Attachment.FileName,
-				ID = Attachment.ID,
-				Description = Attachment.Description,
-				Size = Attachment.Size,
-				CreationDate = Attachment.CreationDate,
-				ModificationDate = Attachment.ModificationDate,
-				Decoded = Attachment.Decoded,
+				ContentType = Content.ContentType,
+				Disposition = Content.Disposition,
+				Name = Content.Name,
+				FileName = Content.FileName,
+				ID = Content.ID,
+				Description = Content.Description,
+				Size = Content.Size,
+				CreationDate = Content.CreationDate,
+				ModificationDate = Content.ModificationDate,
+				Decoded = Content.Decoded,
 				TransferDecoded = Data,
-				TransferEncoding = "base64",
-				Raw = Encoding.ASCII.GetBytes(Convert.ToBase64String(Data, Base64FormattingOptions.InsertLineBreaks))
+				TransferEncoding = TransferEncoding,
+				Raw = Encoding.ASCII.GetBytes(Encoded)
 			};
 		}
 
@@ -723,7 +882,7 @@ namespace Waher.Networking.SMTP
 			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(MarkdownContent);
 			string HTML = "<html><body>" + HtmlDocument.GetBody(await Doc.GenerateHTML()) + "</body></html>";
 			string PlainText = await Doc.GeneratePlainText();
-			ContentAlternatives Content = new ContentAlternatives(new EmbeddedContent[]
+			EmbeddedContent[] Alternatives = new EmbeddedContent[]
 			{
 				new EmbeddedContent()	// The simplest version first, the preferred one last (RFC 2046, section 5.1.4).
 				{
@@ -740,9 +899,9 @@ namespace Waher.Networking.SMTP
 					ContentType = "text/html; charset=utf-8",
 					Raw = Encoding.UTF8.GetBytes(HTML)
 				}
-			});
+			};
 
-			ContentResponse P = await InternetContent.EncodeAsync(Content, Encoding.UTF8);
+			ContentResponse P = await InternetContent.EncodeAsync(new ContentAlternatives(Array.ConvertAll(Alternatives, EncodeText)), Encoding.UTF8);
 
 			if (Attachments.Length > 0)
 			{

@@ -7795,14 +7795,25 @@ namespace Waher.Networking.XMPP.Contracts
 			}
 		}
 
+		/// <summary>
+		/// Checks if an element in a petition, or in the answer to one, can be its context. The context comes from the other client, and uses another
+		/// namespace than the petition. Everything else comes from the server, such as the identity of the other client.
+		/// </summary>
+		/// <param name="Petition">Petition, or answer to a petition.</param>
+		/// <param name="E">Child element.</param>
+		/// <returns>If the element can be a context.</returns>
+		private static bool CanBeContext(XmlElement Petition, XmlElement E)
+		{
+			return !IsNamespaceLegalIdentity(E.NamespaceURI) &&
+				!(IsNamespaceSmartContract(E.NamespaceURI) && IsNamespaceSmartContract(Petition.NamespaceURI));
+		}
+
 		private static bool TryGetContext(XmlElement Query, out XmlElement Context,
 			out string Content, out string[] Properties, out string[] Attachments,
 			out LegalIdentity Identity)
 		{
 			ChunkedList<string> PropertyList = null;
 			ChunkedList<string> AttachmentList = null;
-			bool IsIdentityRequest = IsNamespaceLegalIdentity(Query.NamespaceURI);
-			bool IsContractRequest = IsNamespaceSmartContract(Query.NamespaceURI);
 			Context = null;
 			Properties = null;
 			Attachments = null;
@@ -7814,25 +7825,21 @@ namespace Waher.Networking.XMPP.Contracts
 				if (!(N is XmlElement E))
 					continue;
 
-				if (E.LocalName == "identity" || IsIdentityRequest)
+				if (CanBeContext(Query, E))
 				{
-					if (!IsNamespaceLegalIdentity(E.NamespaceURI))
-						continue;
-				}
-				else if (IsContractRequest)
-				{
-					if (!IsNamespaceSmartContract(E.NamespaceURI))
-						continue;
-				}
-				else
-				{
-					if (E.NamespaceURI != Query.NamespaceURI)
-						continue;
+					if (!(Context is null))
+						return false;
+
+					Context = E;
+					continue;
 				}
 
 				switch (E.LocalName)
 				{
 					case "identity":
+						if (!(Identity is null))
+							return false;
+
 						Identity = LegalIdentity.Parse(E);
 						continue;
 
@@ -7875,12 +7882,6 @@ namespace Waher.Networking.XMPP.Contracts
 						}
 						continue;
 				}
-
-				if (Context is null)
-					Context = E;
-				else
-					return false;
-				break;
 			}
 
 			Properties = PropertyList?.ToArray();
@@ -7904,19 +7905,19 @@ namespace Waher.Networking.XMPP.Contracts
 
 			foreach (XmlNode N in e.Content.ChildNodes)
 			{
-				if (N is XmlElement E)
+				if (!(N is XmlElement E))
+					continue;
+
+				bool IsContext = CanBeContext(e.Content, E);
+
+				if (IsContext && Context is null)
+					Context = E;
+				else if (!IsContext && E.LocalName == "identity" && Identity is null)
+					Identity = LegalIdentity.Parse(E);
+				else
 				{
-					if (E.NamespaceURI == e.Content.NamespaceURI)
-					{
-						if (E.LocalName == "identity")
-							Identity = LegalIdentity.Parse(E);
-						else
-							return;
-					}
-					else if (!(Context is null))
-						return;
-					else
-						Context = E;
+					this.client.Warning("Invalid content. Response ignored.");
+					return;
 				}
 			}
 
@@ -8318,10 +8319,19 @@ namespace Waher.Networking.XMPP.Contracts
 					return;
 			}
 
-			if (string.Compare(e.FromBareJID, this.componentAddress, true) != 0 &&
-				string.Compare(e.FromBareJID, XmppClient.GetDomain(Identity.Id), true) != 0)
+			if (string.Compare(e.FromBareJID, this.componentAddress, true) != 0)
 			{
-				return;
+				if (string.Compare(e.FromBareJID, XmppClient.GetDomain(Identity.Id), true) != 0)
+					return;
+
+				if (!(Properties is null && Attachments is null))
+				{
+					// The component has not received the petition. It would return the entire identity, as it does not know what the petition lists.
+
+					this.client.Warning("Signature petition discarded: Sender is not the legal component, and the petition lists properties or attachments: " +
+						e.From + ".");
+					return;
+				}
 			}
 
 			EventHandlerAsync<SignaturePetitionEventArgs> h = PeerReview ? this.PetitionForPeerReviewIDReceived : this.PetitionForSignatureReceived;
@@ -8366,11 +8376,17 @@ namespace Waher.Networking.XMPP.Contracts
 			{
 				if (N is XmlElement E)
 				{
-					if (E.NamespaceURI == e.Content.NamespaceURI)
+					if (!CanBeContext(e.Content, E))
 					{
 						switch (E.LocalName)
 						{
 							case "identity":
+								if (!(Identity is null))
+								{
+									this.client.Warning("Invalid content. Response ignored.");
+									return;
+								}
+
 								Identity = LegalIdentity.Parse(E);
 								break;
 
@@ -8385,13 +8401,17 @@ namespace Waher.Networking.XMPP.Contracts
 								break;
 
 							default:
+								this.client.Warning("Invalid content. Response ignored.");
 								return;
 						}
 					}
 					else
 					{
 						if (!(Context is null))
+						{
+							this.client.Warning("Invalid content. Response ignored.");
 							return;
+						}
 
 						Context = E;
 					}
@@ -8931,26 +8951,28 @@ namespace Waher.Networking.XMPP.Contracts
 			string ClientEndpoint = XML.Attribute(e.Content, "clientEp");
 			Contract Contract = null;
 			XmlElement Context = null;
+			bool HasContract = false;
 
 			foreach (XmlNode N in e.Content.ChildNodes)
 			{
 				if (!(N is XmlElement E))
 					continue;
 
-				if (E.NamespaceURI == e.Content.NamespaceURI)
-				{
-					if (E.LocalName == "contract")
-					{
-						ParsedContract Parsed = await Contract.Parse(E, this, false);
-						Contract = Parsed?.Contract;
-					}
-					else
-						return;
-				}
-				else if (!(Context is null))
-					return;
-				else
+				bool IsContext = CanBeContext(e.Content, E);
+
+				if (IsContext && Context is null)
 					Context = E;
+				else if (!IsContext && E.LocalName == "contract" && !HasContract)
+				{
+					ParsedContract Parsed = await Contract.Parse(E, this, false);
+					Contract = Parsed?.Contract;
+					HasContract = true;
+				}
+				else
+				{
+					this.client.Warning("Invalid content. Response ignored.");
+					return;
+				}
 			}
 
 			if (!Response || this.IsFromTrustProvider(Contract?.ContractId, Contract?.Provider, e.FromBareJID))

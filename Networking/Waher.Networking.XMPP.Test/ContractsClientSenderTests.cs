@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,6 +47,7 @@ namespace Waher.Networking.XMPP.Test
 		private ContractsClient contractsClient;
 		private readonly Dictionary<string, LegalIdentity> identities = [];
 		private readonly List<string> petitions = [];
+		private readonly ConcurrentDictionary<string, string> contexts = [];
 		private readonly List<string> requests = [];
 		private string contractXml;
 		private string accountIdentity;
@@ -480,6 +482,192 @@ namespace Waher.Networking.XMPP.Test
 			await AssertReceived();
 		}
 
+		/// <summary>
+		/// Petitions, and the answers to them, can contain one context from the other client. It can be placed anywhere, and uses another namespace than
+		/// the information from the server.
+		/// </summary>
+		/// <param name="Name">Name of the message.</param>
+		[TestMethod]
+		[DataRow("petitionIdentityMsg")]
+		[DataRow("petitionIdentityResponseMsg")]
+		[DataRow("petitionSignatureMsg")]
+		[DataRow("petitionSignatureResponseMsg")]
+		[DataRow("petitionContractMsg")]
+		[DataRow("petitionContractResponseMsg")]
+		public async Task ContractsClient_Sender_Test_16_Context(string Name)
+		{
+			const string Context = "<test xmlns=\"http://example.com/Test\" nr=\"1\">A &amp; <b>B</b></test>";
+
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+			string Contents = await this.ServerContents(Name, Identity);
+
+			this.ReportPetitions();
+
+			Assert.AreEqual(string.Empty, await this.ReceivePetition(Name, Contents));
+			Assert.AreEqual(Context, await this.ReceivePetition(Name, Context + Contents));
+			Assert.AreEqual(Context, await this.ReceivePetition(Name, Contents + Context));
+
+			await this.AssertIgnored(Name, Contents, Context + Contents + Context);
+			await this.AssertIgnored(Name, Contents, Contents + "<test xmlns='" + ContractsClient.NamespaceLegalIdentitiesCurrent + "'/>" + Context + Context);
+		}
+
+		/// <summary>
+		/// The server adds the identity of the other client, or the contract, to petitions and to the answers to them. If there are two, the other client has
+		/// added one of them, perhaps to appear to be somebody else.
+		/// </summary>
+		/// <param name="Name">Name of the message.</param>
+		/// <param name="Namespace">Namespace of the one added.</param>
+		[TestMethod]
+		[DataRow("petitionIdentityMsg", ContractsClient.NamespaceLegalIdentitiesNeuroFoundationV1)]
+		[DataRow("petitionIdentityMsg", ContractsClient.NamespaceLegalIdentitiesIeeeV1)]
+		[DataRow("petitionIdentityResponseMsg", ContractsClient.NamespaceLegalIdentitiesNeuroFoundationV1)]
+		[DataRow("petitionIdentityResponseMsg", ContractsClient.NamespaceLegalIdentitiesIeeeV1)]
+		[DataRow("petitionSignatureMsg", ContractsClient.NamespaceLegalIdentitiesNeuroFoundationV1)]
+		[DataRow("petitionSignatureMsg", ContractsClient.NamespaceLegalIdentitiesIeeeV1)]
+		[DataRow("petitionSignatureResponseMsg", ContractsClient.NamespaceLegalIdentitiesNeuroFoundationV1)]
+		[DataRow("petitionSignatureResponseMsg", ContractsClient.NamespaceLegalIdentitiesIeeeV1)]
+		[DataRow("petitionContractMsg", ContractsClient.NamespaceLegalIdentitiesNeuroFoundationV1)]
+		[DataRow("petitionContractMsg", ContractsClient.NamespaceLegalIdentitiesIeeeV1)]
+		[DataRow("petitionContractResponseMsg", ContractsClient.NamespaceSmartContractsNeuroFoundationV1)]
+		[DataRow("petitionContractResponseMsg", ContractsClient.NamespaceSmartContractsIeeeV1)]
+		public async Task ContractsClient_Sender_Test_17_OtherInformation(string Name, string Namespace)
+		{
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+			string Contents = await this.ServerContents(Name, Identity);
+			string Other;
+
+			if (Name == "petitionContractResponseMsg")
+				Other = (await this.HostedContract("2@" + Component)).Replace(ContractsClient.NamespaceSmartContractsCurrent, Namespace);
+			else
+				Other = Issue(Identity, "2@" + Component, Component, IdentityState.Approved, 5).Replace(Identity.Namespace, Namespace);
+
+			this.ReportPetitions();
+
+			await this.AssertIgnored(Name, Contents, Other + Contents);
+			await this.AssertIgnored(Name, Contents, Contents + Other);
+		}
+
+		/// <summary>
+		/// Other Trust Providers can send signature petitions directly to the client. The legal component, which returns the answer, then does not know what
+		/// the petition lists, and would return the entire identity. The client would promise something else. Such petitions are discarded.
+		/// </summary>
+		/// <param name="From">Sender of the petition.</param>
+		/// <param name="Lists">What the petition lists.</param>
+		/// <param name="Expected">If it is to be accepted.</param>
+		[TestMethod]
+		[DataRow(OtherProvider, "", true)]
+		[DataRow(OtherProvider, "<properties><property>FIRST</property></properties>", false)]
+		[DataRow(OtherProvider, "<attachments/>", false)]
+		[DataRow(Component, "<properties><property>FIRST</property></properties><attachments/>", true)]
+		public async Task ContractsClient_Sender_Test_18_ListsFromOtherTrustProvider(string From, string Lists, bool Expected)
+		{
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+			string Requestor = Issue(Identity, "3@" + OtherProvider, OtherProvider, IdentityState.Approved, 5);
+
+			this.ReportPetitions();
+
+			Assert.AreEqual(Expected, await this.Receive(From, Petition("petitionSignatureMsg", PetitionId, Lists + "<content>AQID</content>" + Requestor)));
+		}
+
+		/// <summary>
+		/// Gets what the server adds to a petition, or to the answer to one.
+		/// </summary>
+		/// <param name="Name">Name of the message.</param>
+		/// <param name="Identity">Identity of the other client.</param>
+		/// <returns>XML</returns>
+		private async Task<string> ServerContents(string Name, LegalIdentity Identity)
+		{
+			switch (Name)
+			{
+				case "petitionContractResponseMsg":
+					return await this.HostedContract("1@" + Component);
+
+				case "petitionSignatureMsg":
+					return "<content>AQID</content>" + Serialize(Identity);
+
+				case "petitionSignatureResponseMsg":
+					return "<signature>" + Convert.ToBase64String(await this.contractsClient.SignAsync([1, 2, 3], SignWith.LatestApprovedId)) + "</signature>" +
+						Serialize(Identity);
+
+				default:
+					return Serialize(Identity);
+			}
+		}
+
+		/// <summary>
+		/// Gets a contract hosted by the legal component.
+		/// </summary>
+		/// <param name="ContractId">ID of contract.</param>
+		/// <returns>XML</returns>
+		private async Task<string> HostedContract(string ContractId)
+		{
+			await this.HostContract(ContractId);
+
+			return this.contractXml.Replace("</contract>", "<status created='2026-01-01T00:00:00Z' provider='" + Component + "' state='Signed'/></contract>");
+		}
+
+		/// <summary>
+		/// Petitions for identities and signatures, and answers to petitions, are only reported to the tests that need them.
+		/// </summary>
+		private void ReportPetitions()
+		{
+			this.contractsClient.PetitionForIdentityReceived += (_, e) => this.ReportedPetition(e.PetitionId, e.Context);
+			this.contractsClient.PetitionForSignatureReceived += (_, e) => this.ReportedPetition(e.PetitionId, e.Context);
+			this.contractsClient.PetitionedIdentityResponseReceived += (_, e) => this.ReportedPetition(e.PetitionId, e.Context);
+			this.contractsClient.PetitionedSignatureResponseReceived += (_, e) => this.ReportedPetition(e.PetitionId, e.Context);
+			this.contractsClient.PetitionedContractResponseReceived += (_, e) => this.ReportedPetition(e.PetitionId, e.Context);
+		}
+
+		/// <summary>
+		/// The client ignores a message. The next one is received as usual.
+		/// </summary>
+		/// <param name="Name">Name of the message.</param>
+		/// <param name="Contents">Valid contents.</param>
+		/// <param name="Invalid">Contents the client is to ignore.</param>
+		private async Task AssertIgnored(string Name, string Contents, string Invalid)
+		{
+			const string InvalidId = "Invalid";
+
+			await this.PreparePetition(Name, InvalidId);
+
+			string Xml = Petition(Name, InvalidId, Invalid);
+
+			if (Name.EndsWith("ResponseMsg"))
+				Assert.IsFalse(await this.Receive(Component, Xml));
+			else
+				await this.receive(Message(Component, Xml));    // The client does not warn.
+
+			await this.ReceivePetition(Name, Contents);
+			Assert.IsFalse(this.contexts.ContainsKey(InvalidId), "Message was not ignored.");
+		}
+
+		/// <summary>
+		/// The client receives a petition, or the answer to one.
+		/// </summary>
+		/// <param name="Name">Name of the message.</param>
+		/// <param name="Contents">Contents of the message.</param>
+		/// <returns>Context of the petition.</returns>
+		private async Task<string> ReceivePetition(string Name, string Contents)
+		{
+			await this.PreparePetition(Name, PetitionId);
+
+			Assert.IsTrue(await this.Receive(Component, Petition(Name, PetitionId, Contents)));
+			Assert.IsTrue(this.contexts.TryRemove(PetitionId, out string Context));
+
+			return Context;
+		}
+
+		/// <summary>
+		/// The client only accepts signatures it has petitioned.
+		/// </summary>
+		/// <param name="Name">Name of the message the client is to receive.</param>
+		/// <param name="PetitionId">ID of petition.</param>
+		private async Task PreparePetition(string Name, string PetitionId)
+		{
+			if (Name == "petitionSignatureResponseMsg")
+				await this.contractsClient.PetitionSignatureAsync(ApplicationId, [1, 2, 3], PetitionId, "Test").WaitAsync(timeout);
+		}
+
 		private async Task StartClient()
 		{
 			NestingTests.TestTransport Transport = new();
@@ -498,7 +686,7 @@ namespace Waher.Networking.XMPP.Test
 			this.contractsClient.PetitionForContractReceived += (_, e) =>
 			{
 				this.petitions.Add(e.From);
-				return this.Reported(true);
+				return this.ReportedPetition(e.PetitionId, e.Context);
 			};
 
 			// The client warns when it discards a message.
@@ -595,6 +783,12 @@ namespace Waher.Networking.XMPP.Test
 		{
 			this.reported?.TrySetResult(Accepted);
 			return Task.CompletedTask;
+		}
+
+		private Task ReportedPetition(string PetitionId, XmlElement Context)
+		{
+			this.contexts[PetitionId] = Context?.OuterXml ?? string.Empty;
+			return this.Reported(true);
 		}
 
 		/// <summary>
@@ -744,6 +938,13 @@ namespace Waher.Networking.XMPP.Test
 		{
 			return "<petitionClientUrl xmlns='" + ContractsClient.NamespaceLegalIdentitiesCurrent + "' pid='" + PetitionId +
 				"' url='https://example.net/review'/>";
+		}
+
+		private static string Petition(string Name, string PetitionId, string Contents)
+		{
+			return "<" + Name + " xmlns='" + (Name.Contains("Contract") ? ContractsClient.NamespaceSmartContractsCurrent :
+				ContractsClient.NamespaceLegalIdentitiesCurrent) + "' id='1@" + Component + "' pid='" + PetitionId + "' purpose='Test' from='" + Stranger +
+				"' response='true' clientEp='127.0.0.1'>" + Contents + "</" + Name + ">";
 		}
 
 		private static string ContractPetition(string ContractId, LegalIdentity Requestor)

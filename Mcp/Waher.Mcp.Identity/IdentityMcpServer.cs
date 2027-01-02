@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web;
+using System.Xml;
 using Waher.Content;
 using Waher.Content.Binary;
 using Waher.Content.Markdown;
@@ -65,6 +66,8 @@ namespace Waher.Mcp.Identity
 		internal const string SignContractPrivilege = ContractPrivilege + ".Sign";
 		internal const string ProposeContractPrivilege = ContractPrivilege + ".Propose";
 		internal const string CreateContractPrivilege = ContractPrivilege + ".Create";
+
+		private const string namespaceTagSignature = "https://tagroot.io/schema/Signature";
 
 		private static readonly Dictionary<string, string> propertyTitles = new Dictionary<string, string>()
 		{
@@ -1635,7 +1638,7 @@ namespace Waher.Mcp.Identity
 			Markdown.AppendLine(") has been received:");
 
 			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
-				e.Properties, e.Attachments, e.ClientEndpoint);
+				e.Properties, e.Attachments, e.ClientEndpoint, null);
 
 			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
@@ -1685,9 +1688,10 @@ namespace Waher.Mcp.Identity
 		/// <param name="Properties">Requested properties, or null if all properties will be returned.</param>
 		/// <param name="Attachments">Requested attachments, or null if all attachments will be returned.</param>
 		/// <param name="RemoteEndpoint">Remote endpoint of the requestor.</param>
+		/// <param name="Context">Context of a petition for a signature. Otherwise null.</param>
 		private static void AppendPetition(StringBuilder Markdown, string Purpose,
 			LegalIdentity Identity, string BareJid, string[]? Properties, string[]? Attachments,
-			string RemoteEndpoint)
+			string RemoteEndpoint, XmlElement? Context)
 		{
 			// Text that begins with spaces would be displayed as code.
 
@@ -1708,8 +1712,39 @@ namespace Waher.Mcp.Identity
 			if (!(Attachments is null))
 				AppendReturned(Markdown, "attachments", Attachments);
 
+			if (!(Context is null) && Context.LocalName == "agentApi" &&
+				Context.NamespaceURI == namespaceTagSignature)
+			{
+				AppendAccountAccess(Markdown, XML.Attribute(Context, "timeout", 3600));
+			}
+
 			Markdown.AppendLine();
 			Markdown.AppendLine("Do you want to accept or decline the request?");
+		}
+
+		/// <summary>
+		/// Appends information that the requestor also receives a token for the Agent API,
+		/// if the user accepts the petition.
+		/// </summary>
+		/// <param name="Markdown">Markdown being generated.</param>
+		/// <param name="Seconds">Number of seconds the token is valid.</param>
+		private static void AppendAccountAccess(StringBuilder Markdown, int Seconds)
+		{
+			Markdown.AppendLine();
+			Markdown.Append("The requestor will also be able to use your account for ");
+
+			if (Seconds >= 120 && Seconds % 60 == 0)
+			{
+				Markdown.Append(Seconds / 60);
+				Markdown.Append(" minutes");
+			}
+			else
+			{
+				Markdown.Append(Seconds);
+				Markdown.Append(Seconds == 1 ? " second" : " seconds");
+			}
+
+			Markdown.AppendLine(", and can extend the time.");
 		}
 
 		/// <summary>
@@ -1813,7 +1848,7 @@ namespace Waher.Mcp.Identity
 			Markdown.AppendLine("A petition for a digital signature has been received:");
 
 			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
-				e.Properties, e.Attachments, e.ClientEndpoint);
+				e.Properties, e.Attachments, e.ClientEndpoint, e.Context);
 
 			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
@@ -1875,7 +1910,7 @@ namespace Waher.Mcp.Identity
 			// The contract is returned, not the identity of the user.
 
 			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
-				null, null, e.ClientEndpoint);
+				null, null, e.ClientEndpoint, null);
 
 			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
@@ -3018,7 +3053,9 @@ namespace Waher.Mcp.Identity
 
 				StringBuilder Xml = new StringBuilder();
 
-				Xml.Append("<ql xmlns='https://tagroot.io/schema/Signature' key='");
+				Xml.Append("<ql xmlns='");
+				Xml.Append(namespaceTagSignature);
+				Xml.Append("' key='");
 				Xml.Append(XML.Encode(Key));
 				Xml.Append("' legalId='");
 				Xml.Append(XML.Encode(LegalId));

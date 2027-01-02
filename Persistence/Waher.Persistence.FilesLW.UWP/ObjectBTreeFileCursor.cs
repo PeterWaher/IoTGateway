@@ -761,7 +761,7 @@ namespace Waher.Persistence.Files
 						this.currentReader.Position = PosBak + Len;
 					}
 				}
-				catch (InconsistencyException ex)
+				catch (Exception ex) when (ex is InconsistencyException || ex is TimeoutException)
 				{
 					this.current = default;
 					this.currentTypeCompatible = false;

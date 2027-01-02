@@ -513,9 +513,24 @@ namespace Waher.Persistence.Files
 		}
 
 		/// <summary>
-		/// Regenerates the index.
+		/// Regenerates the index. If an object refers to another object that cannot be loaded now, the index is removed. Otherwise, searches would
+		/// leave out the objects that are missing in it.
 		/// </summary>
+		/// <exception cref="TimeoutException">If the index was removed.</exception>
 		internal async Task RegenerateLocked()
+		{
+			try
+			{
+				await ReferenceLocks.WriteLocked(this.objectFile, this.GenerateLocked);
+			}
+			catch (TimeoutException)
+			{
+				await this.objectFile.Provider.RemoveIndexLocked(this.objectFile, this);
+				throw;
+			}
+		}
+
+		private async Task GenerateLocked()
 		{
 			ChunkedList<object> Objects = new ChunkedList<object>();
 			ChunkedList<Guid> ObjectIds = new ChunkedList<Guid>();

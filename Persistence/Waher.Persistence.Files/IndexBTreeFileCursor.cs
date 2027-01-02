@@ -204,7 +204,7 @@ namespace Waher.Persistence.Files
 						}
 					}
 				}
-				catch (InconsistencyException ex)
+				catch (Exception ex) when (ex is InconsistencyException || ex is TimeoutException)
 				{
 					this.current = default;
 					this.currentTypeCompatible = false;

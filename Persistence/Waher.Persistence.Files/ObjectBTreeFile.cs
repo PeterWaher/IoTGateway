@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -20,6 +21,7 @@ using Waher.Persistence.Filters;
 using Waher.Persistence.Serialization;
 using Waher.Runtime.Collections;
 using Waher.Runtime.Inventory;
+using Waher.Runtime.Profiling;
 using Waher.Runtime.Threading;
 
 namespace Waher.Persistence.Files
@@ -31,6 +33,7 @@ namespace Waher.Persistence.Files
 	public class ObjectBTreeFile : IDisposable
 	{
 		internal const int BlockHeaderSize = 14;
+		private const int MinObjectSize = 22;     // Block link (4), Object ID (16), length (1) and contents (1).
 
 		internal readonly MultiReadSingleWriteObject fileAccess;
 		private IndexBTreeFile[] indices = Array.Empty<IndexBTreeFile>();
@@ -43,7 +46,7 @@ namespace Waher.Persistence.Files
 		private readonly Encoding encoding;
 		private SortedDictionary<uint, byte[]> blocksToSave = null;
 		private ChunkedList<SaveRec> objectsToSave = null;
-		private ChunkedList<LoadRec> objectsToLoad = null;
+		private ChunkedList<ObjectBTreeFile> filesToCheck = null;
 		private readonly object synchObject = new object();
 		private readonly IRecordHandler recordHandler;
 		private long lockToken = long.MinValue;
@@ -105,11 +108,24 @@ namespace Waher.Persistence.Files
 			}
 		}
 
-		private class LoadRec
+		/// <summary>
+		/// Deserializes contents that may be damaged. Such contents can look like arrays in arrays, or objects in objects, to any
+		/// depth. An exception is thrown in such cases, instead of crashing the process.
+		/// </summary>
+		private class StackSafeDeserializer : BinaryDeserializer, IDeserializer
 		{
-			public IPrimaryKey PrimaryKey;
-			public ObjectSerializer Serializer;
-			public EmbeddedObjectSetter Setter;
+			public StackSafeDeserializer(string CollectionName, Encoding Encoding, byte[] Data, uint BlockLimit, int Offset)
+				: base(CollectionName, Encoding, Data, BlockLimit, Offset)
+			{
+			}
+
+			// The type of each field, and of the elements of each array, is read using this method.
+
+			uint IDeserializer.ReadBits(int NrBits)
+			{
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+				return this.ReadBits(NrBits);
+			}
 		}
 
 		private ObjectBTreeFile(string FileName, string CollectionName, string BlobFileName, int BlockSize,
@@ -512,7 +528,7 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <param name="Access">Type of access.</param>
 		/// <returns>Exception object.</returns>
-		private Exception AccessNotGiven(string Access)
+		internal Exception AccessNotGiven(string Access)
 		{
 			if (this.fileAccess.Disposed)
 				return new ObjectDisposedException(this.collectionName);
@@ -529,17 +545,6 @@ namespace Waher.Persistence.Files
 			{
 				lock (this.synchObject)
 				{
-					return !(this.objectsToSave is null) || !(this.objectsToLoad is null);
-				}
-			}
-		}
-
-		private bool HasObjectsToSave
-		{
-			get
-			{
-				lock (this.synchObject)
-				{
 					return !(this.objectsToSave is null);
 				}
 			}
@@ -547,21 +552,35 @@ namespace Waher.Persistence.Files
 
 		internal async Task CheckPending()
 		{
-			ChunkedList<LoadRec> ToLoad;
+			ChunkedList<ObjectBTreeFile> Files;
 
-			while (this.HasObjectsToSave && await this.TryBeginWrite(0))
+			while (this.HasPending && await this.TryBeginWrite(0))
 				await this.SavePendingAndEndWrite();
 
 			lock (this.synchObject)
 			{
-				ToLoad = this.objectsToLoad;
-				this.objectsToLoad = null;
+				Files = this.filesToCheck;
+				this.filesToCheck = null;
 			}
 
-			if (!(ToLoad is null))
+			await ReferenceLocks.CheckPending(Files);
+		}
+
+		/// <summary>
+		/// Performs operations waiting for other files, when this file is unlocked. They might need this file.
+		/// </summary>
+		/// <param name="Files">Files that have been unlocked, or null if none.</param>
+		internal void CheckPendingLater(ChunkedList<ObjectBTreeFile> Files)
+		{
+			if (!(Files is null))
 			{
-				foreach (LoadRec Rec in ToLoad)
-					Rec.Setter(await this.LoadObject(Rec.PrimaryKey, Rec.Serializer));
+				lock (this.synchObject)
+				{
+					if (this.filesToCheck is null)
+						this.filesToCheck = Files;
+					else
+						this.filesToCheck.AddRange(Files);
+				}
 			}
 		}
 
@@ -617,34 +636,7 @@ namespace Waher.Persistence.Files
 			{
 				try
 				{
-					Rec.Affected = new object[] { Rec.Object };
-
-					switch (Rec.Operation)
-					{
-						case WriteOp.Insert:
-							await this.SaveNewObjectLocked(Rec.Object, Rec.Serializer, NestedLocks.CreateIfNested(this, true, Rec.Serializer));
-							break;
-
-						case WriteOp.Update:
-							await this.UpdateObjectLocked(Rec.Object, Rec.Serializer);
-							break;
-
-						case WriteOp.Delete:
-							await this.DeleteObjectLocked(Rec.Object, Rec.Serializer);
-							break;
-
-						case WriteOp.FindDelete:
-							FindDeleteLazyRec Find = (FindDeleteLazyRec)Rec.Object;
-
-							if (Find.Serializer is null)
-								Rec.Affected = await this.FindDeleteLocked(Find.Offset, Find.MaxCount, Find.Filter, Find.SortOrder);
-							else
-							{
-								Rec.Affected = await this.FindDeleteLocked(Find.T, Find.Offset, Find.MaxCount, Find.Filter,
-									Find.Serializer, Find.SortOrder);
-							}
-							break;
-					}
+					await ReferenceLocks.WriteLocked(this, () => this.SavePendingLocked(Rec));
 				}
 				catch (Exception ex)
 				{
@@ -653,6 +645,38 @@ namespace Waher.Persistence.Files
 			}
 
 			return ToSave;
+		}
+
+		private async Task SavePendingLocked(SaveRec Rec)
+		{
+			Rec.Affected = new object[] { Rec.Object };
+
+			switch (Rec.Operation)
+			{
+				case WriteOp.Insert:
+					await this.SaveNewObjectLocked(Rec.Object, Rec.Serializer, NestedLocks.CreateIfNested(this, true, Rec.Serializer));
+					break;
+
+				case WriteOp.Update:
+					await this.UpdateObjectLocked(Rec.Object, Rec.Serializer);
+					break;
+
+				case WriteOp.Delete:
+					await this.DeleteObjectLocked(Rec.Object, Rec.Serializer);
+					break;
+
+				case WriteOp.FindDelete:
+					FindDeleteLazyRec Find = (FindDeleteLazyRec)Rec.Object;
+
+					if (Find.Serializer is null)
+						Rec.Affected = await this.FindDeleteLocked(Find.Offset, Find.MaxCount, Find.Filter, Find.SortOrder);
+					else
+					{
+						Rec.Affected = await this.FindDeleteLocked(Find.T, Find.Offset, Find.MaxCount, Find.Filter,
+							Find.Serializer, Find.SortOrder);
+					}
+					break;
+			}
 		}
 
 		internal async Task EndWritePriv()
@@ -1193,6 +1217,13 @@ namespace Waher.Persistence.Files
 				uint Len = this.isGetPayloadSizeAsync
 					? await this.recordHandler.GetFullPayloadSizeAsync(Reader)
 					: this.recordHandler.GetFullPayloadSize(Reader);
+
+				if (Len > this.blobFile.Length)
+				{
+					throw Database.FlagForRepair(this.collectionName, "BLOB " + PrimaryKey.ToString() +
+						" is larger than the BLOB file.");
+				}
+
 				int Bookmark = Reader.Position - Pos;
 				uint BlobBlockIndex = Reader.ReadUInt32();
 				uint ExpectedPrev = uint.MaxValue;
@@ -2188,17 +2219,9 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <param name="PrimaryKey">ID of object to load.</param>
 		/// <param name="Serializer">Object serializer. If not provided, the serializer will be deduced from information stored in the file.</param>
-		public async Task<object> LoadObject(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
+		public Task<object> LoadObject(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
 		{
-			await this.BeginRead();
-			try
-			{
-				return await this.LoadObjectLocked(PrimaryKey, Serializer);
-			}
-			finally
-			{
-				await this.EndRead();
-			}
+			return ReferenceLocks.Read(this, true, () => this.LoadObjectLocked(PrimaryKey, Serializer));
 		}
 
 		internal async Task<object> LoadObjectLocked(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
@@ -2209,17 +2232,9 @@ namespace Waher.Persistence.Files
 			return await this.ParseObjectLocked(Info, Serializer);
 		}
 
-		internal async Task<object> TryLoadObject(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
+		internal Task<object> TryLoadObject(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
 		{
-			await this.BeginRead();
-			try
-			{
-				return await this.TryLoadObjectLocked(PrimaryKey, Serializer);
-			}
-			finally
-			{
-				await this.EndRead();
-			}
+			return ReferenceLocks.Read(this, true, () => this.TryLoadObjectLocked(PrimaryKey, Serializer));
 		}
 
 		internal async Task<object> TryLoadObjectLocked(IPrimaryKey PrimaryKey, IObjectSerializer Serializer)
@@ -2231,23 +2246,7 @@ namespace Waher.Persistence.Files
 				return await this.ParseObjectLocked(Info, Serializer);
 		}
 
-		internal void QueueForLoad(IPrimaryKey PrimaryKey, ObjectSerializer Serializer, EmbeddedObjectSetter Setter)
-		{
-			lock (this.synchObject)
-			{
-				if (this.objectsToLoad is null)
-					this.objectsToLoad = new ChunkedList<LoadRec>();
-
-				this.objectsToLoad.Add(new LoadRec()
-				{
-					PrimaryKey = PrimaryKey,
-					Serializer = Serializer,
-					Setter = Setter
-				});
-			}
-		}
-
-		private async Task<object> ParseObjectLocked(BlockInfo Info, IObjectSerializer Serializer)
+		internal async Task<object> ParseObjectLocked(BlockInfo Info, IObjectSerializer Serializer)
 		{
 #if ASSERT_LOCKS
 			this.fileAccess.AssertReadingOrWriting();
@@ -2363,6 +2362,124 @@ namespace Waher.Persistence.Files
 			}
 		}
 
+		/// <summary>
+		/// Loads the next object in a block that may be damaged. Objects that cannot be loaded are skipped.
+		/// </summary>
+		/// <param name="Block">Block</param>
+		/// <param name="Pos">Position in the block where the next object should begin.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <returns>Next object, and the position after it. The object is null if there are no more objects that can be loaded.</returns>
+		internal async Task<KeyValuePair<GenericObject, int>> LoadNextObjectLocked(byte[] Block, int Pos, ProfilerThread Thread)
+		{
+			KeyValuePair<GenericObject, int> Next = await this.LoadObjectAtLocked(Block, Pos, false, Thread);
+			int NextPos = Pos;
+
+			while (Next.Key is null && Next.Value > 0)
+			{
+				NextPos = Next.Value;
+				Next = await this.LoadObjectAtLocked(Block, NextPos, false, Thread);
+			}
+
+			if (!(Next.Key is null))
+				return Next;
+
+			int Expected = -Next.Value;
+			int End = Block.Length;
+
+			while (End > NextPos && Block[End - 1] == 0)        // Unused bytes are zero.
+				End--;
+
+			if (End == NextPos)
+				return Next;
+
+			// If an object is damaged, its length can be damaged too, or the rest of the block can have moved, so the next
+			// object is searched for. To avoid contents that resemble an object, it must begin where the damaged object ends,
+			// or be followed by another object, or by the end of the objects in the block. The search includes objects with
+			// unknown names, since damaged contents, if short, can look like such objects.
+
+			while (++Pos + MinObjectSize <= End)
+			{
+				Next = await this.LoadObjectAtLocked(Block, Pos, Pos != Expected, null);
+
+				if (!(Next.Key is null) &&
+					(Next.Key.Count > 0 || !string.IsNullOrEmpty(Next.Key.TypeName)) &&
+					(Pos == Expected || Next.Value >= End || (await this.LoadObjectAtLocked(Block, Next.Value, true, null)).Value > 0))
+				{
+					return Next;
+				}
+			}
+
+			return new KeyValuePair<GenericObject, int>(null, 0);
+		}
+
+		/// <summary>
+		/// Loads the object at a position in a block that may be damaged.
+		/// </summary>
+		/// <param name="Block">Block</param>
+		/// <param name="Pos">Position in the block.</param>
+		/// <param name="CheckLink">If the block link of the object must be valid.</param>
+		/// <param name="Thread">Optional Profiler thread.</param>
+		/// <returns>Object, and the position after it. The object is null if it cannot be loaded. If it is damaged, the position is
+		/// negative, since the length of the object can be damaged too. The position is 0 if there is no object.</returns>
+		private async Task<KeyValuePair<GenericObject, int>> LoadObjectAtLocked(byte[] Block, int Pos, bool CheckLink, ProfilerThread Thread)
+		{
+			GenericObject Object = null;
+			int End = 0;
+
+			if (Pos + MinObjectSize > Block.Length ||
+				(CheckLink && BitConverter.ToUInt32(Block, Pos) >= this.blockLimit))
+			{
+				return new KeyValuePair<GenericObject, int>(null, 0);
+			}
+
+			try
+			{
+				BinaryDeserializer Reader = new StackSafeDeserializer(this.collectionName, this.encoding, Block, this.blockLimit, Pos);
+
+				Reader.SkipBlockLink();
+				Pos = Reader.Position;
+
+				if (!this.recordHandler.SkipKey(Reader))
+					return new KeyValuePair<GenericObject, int>(null, 0);
+
+				uint Len = this.isGetPayloadSizeAsync
+					? await this.recordHandler.GetFullPayloadSizeAsync(Reader)
+					: this.recordHandler.GetFullPayloadSize(Reader);
+				bool IsBlob = Reader.Position - Pos + Len > this.inlineObjectSizeLimit;
+				int Size = IsBlob ? 4 : (int)Len;
+
+				if (Size > Reader.BytesLeft)
+					return new KeyValuePair<GenericObject, int>(null, 0);
+
+				End = -(Reader.Position + Size);
+
+				if (IsBlob)
+				{
+					Reader = await this.LoadBlobLocked(Block, Pos, null, null);
+					Reader = new StackSafeDeserializer(this.collectionName, this.encoding, Reader.Data, this.blockLimit, 0);
+					Pos = 0;
+				}
+
+				// The structure is checked first. If it is correct, the length is correct, even if the names in the object are unknown.
+
+				Reader.Position = Pos;
+				await this.genericSerializer.Deserialize(Reader, ObjectSerializer.TYPE_OBJECT, false, false);
+
+				if (Reader.Position == (IsBlob ? Reader.Data.Length : -End))
+				{
+					End = -End;
+					Reader.Position = Pos;
+					Object = await this.genericSerializer.Deserialize(Reader, ObjectSerializer.TYPE_OBJECT, false, true) as GenericObject;
+				}
+			}
+			catch (Exception ex) when (!(ex is TimeoutException))
+			{
+				Thread?.Exception(ex);
+			}
+
+			return new KeyValuePair<GenericObject, int>(Object, End);
+		}
+
 		#endregion
 
 		#region Update Object
@@ -2397,37 +2514,13 @@ namespace Waher.Persistence.Files
 		/// <exception cref="KeyNotFoundException">If the object is not found in the database.</exception>
 		public async Task UpdateObject(object Object, ObjectSerializer Serializer, bool Lazy, ObjectCallback Callback)
 		{
-			if (Lazy)
+			if (Lazy && !await this.TryBeginWrite(0))
 			{
-				if (await this.TryBeginWrite(0))
-				{
-					try
-					{
-						await this.UpdateObjectLocked(Object, Serializer);
-					}
-					finally
-					{
-						await this.EndWrite();
-					}
-				}
-				else
-				{
-					this.QueueForSave(Object, Serializer, Callback, WriteOp.Update);
-					return;
-				}
+				this.QueueForSave(Object, Serializer, Callback, WriteOp.Update);
+				return;
 			}
-			else
-			{
-				await this.BeginWrite();
-				try
-				{
-					await this.UpdateObjectLocked(Object, Serializer);
-				}
-				finally
-				{
-					await this.EndWrite();
-				}
-			}
+
+			await ReferenceLocks.Write(this, Lazy, () => this.UpdateObjectLocked(Object, Serializer));
 
 			if (!(Callback is null))
 				Callback(Object);
@@ -2467,38 +2560,25 @@ namespace Waher.Persistence.Files
 		/// <exception cref="KeyNotFoundException">If the object is not found in the database.</exception>
 		public async Task UpdateObjects(IEnumerable<object> Objects, ObjectSerializer Serializer, bool Lazy, ObjectsCallback Callback)
 		{
-			if (Lazy)
+			using (IEnumerator<object> e = Objects.GetEnumerator())
 			{
-				if (await this.TryBeginWrite(0))
-				{
-					try
-					{
-						foreach (object Object in Objects)
-							await this.UpdateObjectLocked(Object, Serializer);
-					}
-					finally
-					{
-						await this.EndWrite();
-					}
-				}
-				else
+				bool Updated = true;
+
+				if (Lazy && !await this.TryBeginWrite(0))
 				{
 					this.QueueForSave(Objects, Serializer, Callback, WriteOp.Update);
 					return;
 				}
-			}
-			else
-			{
-				await this.BeginWrite();
-				try
+
+				await ReferenceLocks.Write(this, Lazy, async () =>
 				{
-					foreach (object Object in Objects)
-						await this.UpdateObjectLocked(Object, Serializer);
-				}
-				finally
-				{
-					await this.EndWrite();
-				}
+					while (!Updated || e.MoveNext())
+					{
+						Updated = false;    // If starting over, the operation continues with this object.
+						await this.UpdateObjectLocked(e.Current, Serializer);
+						Updated = true;
+					}
+				});
 			}
 
 			if (!(Callback is null))
@@ -2802,7 +2882,7 @@ namespace Waher.Persistence.Files
 
 			if (ObjectId != Guid.Empty)
 			{
-				await this.DeleteObjectLocked(new GuidPrimaryKey(ObjectId), false, true, Serializer, null, 0);
+				await this.DeleteObjectLocked(new GuidPrimaryKey(ObjectId), false, true, null, null, 0);
 
 				if (!(this.indices is null))
 				{
@@ -2915,7 +2995,7 @@ namespace Waher.Persistence.Files
 
 			if (DeleteAnyBlob)
 			{
-				if (Len == 0)
+				if (Len == 0 || Serializer is null)
 					OldObject = null;
 				else
 					OldObject = await this.ParseObjectLocked(Info, Serializer);
@@ -4502,7 +4582,7 @@ namespace Waher.Persistence.Files
 			}
 
 			byte[] Block = await this.LoadBlockLocked(BlockIndex, false);
-			BinaryDeserializer Reader = new BinaryDeserializer(this.collectionName, this.encoding, Block, this.blockLimit);
+			BinaryDeserializer Reader = new StackSafeDeserializer(this.collectionName, this.encoding, Block, this.blockLimit, 0);
 			BinaryDeserializer Reader2;
 			BlockHeader Header = new BlockHeader(Reader);
 
@@ -4595,9 +4675,17 @@ namespace Waher.Persistence.Files
 						ExistingIds, MinPrimaryKey, PrimaryKey, Cancel);
 				}
 
-				Len = this.isGetPayloadSizeAsync
-					? await this.recordHandler.GetFullPayloadSizeAsync(Reader)
-					: this.recordHandler.GetFullPayloadSize(Reader);
+				try
+				{
+					Len = this.isGetPayloadSizeAsync
+						? await this.recordHandler.GetFullPayloadSizeAsync(Reader)
+						: this.recordHandler.GetFullPayloadSize(Reader);
+				}
+				catch (IndexOutOfRangeException)
+				{
+					Statistics.LogError("Block " + BlockIndex.ToString() + " contains an object with an invalid length.");
+					break;
+				}
 
 				Statistics.ReportObjectStatistics((uint)(Reader.Position - Pos - 4 + Len));
 
@@ -4615,7 +4703,7 @@ namespace Waher.Persistence.Files
 						try
 						{
 							Reader2 = await this.LoadBlobLocked(Block, Pos + 4, BlobBlocksReferenced, Statistics);
-							Reader2.Position = 0;
+							Reader2 = new StackSafeDeserializer(this.collectionName, this.encoding, Reader2.Data, this.blockLimit, 0);
 							Pos2 = Reader2.Data.Length;
 						}
 						catch (Exception ex)
@@ -4653,6 +4741,11 @@ namespace Waher.Persistence.Files
 							object Obj = await this.genericSerializer.Deserialize(Reader2, ObjectSerializer.TYPE_OBJECT, false, false);
 							Len2 = Pos2 - Reader2.Position;
 						}
+						catch (InsufficientExecutionStackException ex)
+						{
+							Statistics.LogError(ex.Message);
+							break;      // Takes time to detect, and the rest of the block can have the same kind of contents.
+						}
 						catch (Exception ex)
 						{
 							Statistics.LogError(ex.Message);
@@ -4663,8 +4756,10 @@ namespace Waher.Persistence.Files
 						{
 							Statistics.LogError("Block " + BlockIndex.ToString() + " contains an object (" +
 								PrimaryKey.ToString() + ") that is not serialized correctly.");
-							break;
 						}
+
+						if (Reader2 == Reader)
+							Reader.Position = Pos2;     // Next object, even if this one is damaged.
 					}
 				}
 
@@ -5523,7 +5618,6 @@ namespace Waher.Persistence.Files
 			this.emptyBlocks?.Clear();
 			this.blocksToSave?.Clear();
 			this.objectsToSave?.Clear();
-			this.objectsToLoad?.Clear();
 			this.blocksAdded = 0;
 			this.blockLimit = 0;
 			this.blobBlockLimit = 0;
@@ -6512,6 +6606,10 @@ namespace Waher.Persistence.Files
 						new Searching.SingletonCursor<T>(Obj, Serializer, PrimaryKey),
 						FilterFieldValue.FieldName);
 				}
+				catch (TimeoutException)
+				{
+					throw;  // The object exists, but an object it refers to cannot be loaded now.
+				}
 				catch (Exception)
 				{
 					return new Searching.EmptyCursor<T>();
@@ -6760,48 +6858,23 @@ namespace Waher.Persistence.Files
 		{
 			await this.CheckIndicesInitialized<T>();
 
-			IEnumerable<T> Objects;
-
-			if (Lazy)
+			if (Lazy && !await this.TryBeginWrite(0))
 			{
-				if (await this.TryBeginWrite(0))
+				this.QueueForSave(new FindDeleteLazyRec()
 				{
-					try
-					{
-						Objects = await this.FindDeleteLocked<T>(Offset, MaxCount, Filter, Serializer, SortOrder);
-					}
-					finally
-					{
-						await this.EndWrite();
-					}
-				}
-				else
-				{
-					this.QueueForSave(new FindDeleteLazyRec()
-					{
-						T = typeof(T),
-						Offset = Offset,
-						MaxCount = MaxCount,
-						Filter = Filter,
-						Serializer = Serializer,
-						SortOrder = SortOrder
-					}, Serializer, Callback, WriteOp.FindDelete);
+					T = typeof(T),
+					Offset = Offset,
+					MaxCount = MaxCount,
+					Filter = Filter,
+					Serializer = Serializer,
+					SortOrder = SortOrder
+				}, Serializer, Callback, WriteOp.FindDelete);
 
-					return null;
-				}
+				return null;
 			}
-			else
-			{
-				await this.BeginWrite();
-				try
-				{
-					Objects = await this.FindDeleteLocked<T>(Offset, MaxCount, Filter, Serializer, SortOrder);
-				}
-				finally
-				{
-					await this.EndWrite();
-				}
-			}
+
+			IEnumerable<T> Objects = await ReferenceLocks.Write(this, Lazy,
+				() => this.FindDeleteLocked<T>(Offset, MaxCount, Filter, Serializer, SortOrder));
 
 			if (!(Callback is null))
 				Callback(Objects);
@@ -6846,48 +6919,23 @@ namespace Waher.Persistence.Files
 		{
 			await this.CheckIndicesInitialized<object>();
 
-			IEnumerable<object> Objects;
-
-			if (Lazy)
+			if (Lazy && !await this.TryBeginWrite(0))
 			{
-				if (await this.TryBeginWrite(0))
+				this.QueueForSave(new FindDeleteLazyRec()
 				{
-					try
-					{
-						Objects = await this.FindDeleteLocked(Offset, MaxCount, Filter, SortOrder);
-					}
-					finally
-					{
-						await this.EndWrite();
-					}
-				}
-				else
-				{
-					this.QueueForSave(new FindDeleteLazyRec()
-					{
-						T = typeof(object),
-						Offset = Offset,
-						MaxCount = MaxCount,
-						Filter = Filter,
-						Serializer = null,
-						SortOrder = SortOrder
-					}, null, Callback, WriteOp.FindDelete);
+					T = typeof(object),
+					Offset = Offset,
+					MaxCount = MaxCount,
+					Filter = Filter,
+					Serializer = null,
+					SortOrder = SortOrder
+				}, null, Callback, WriteOp.FindDelete);
 
-					return null;
-				}
+				return null;
 			}
-			else
-			{
-				await this.BeginWrite();
-				try
-				{
-					Objects = await this.FindDeleteLocked(Offset, MaxCount, Filter, SortOrder);
-				}
-				finally
-				{
-					await this.EndWrite();
-				}
-			}
+
+			IEnumerable<object> Objects = await ReferenceLocks.Write(this, Lazy,
+				() => this.FindDeleteLocked(Offset, MaxCount, Filter, SortOrder));
 
 			if (!(Callback is null))
 				Callback(Objects);

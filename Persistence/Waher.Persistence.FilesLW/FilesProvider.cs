@@ -960,6 +960,15 @@ namespace Waher.Persistence.Files
 
 			if (Labels is null)
 			{
+				string FileName = this.GetFileName(Collection);
+
+				if (!System.IO.File.Exists(FileName + ".labels") && !System.IO.File.Exists(FileName + ".names"))
+				{
+					// The name of the collection can come from a damaged object. The collection must not be created because of this.
+
+					throw new InconsistencyException(Collection, "Field code unknown (" + FieldCode.ToString() + "), Collection: " + Collection);
+				}
+
 				await this.GetFile(Collection);     // Generates structures.
 
 				lock (this.files)
@@ -2157,7 +2166,7 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <typeparam name="T">Base type.</typeparam>
 		/// <param name="ObjectId">Object ID</param>
-		/// <param name="EmbeddedSetter">Setter method, used to set an embedded property during delayed loading.</param>
+		/// <param name="EmbeddedSetter">Is provided when another object refers to the object. Loading is never delayed, so it is not called.</param>
 		/// <returns>Loaded object.</returns>
 		public async Task<T> TryLoadObject<T>(Guid ObjectId, EmbeddedObjectSetter EmbeddedSetter)
 			where T : class
@@ -2166,27 +2175,9 @@ namespace Waher.Persistence.Files
 			ObjectBTreeFile File = await this.GetFile(await Serializer.CollectionName(null));
 			IPrimaryKey PrimaryKey = new GuidPrimaryKey(ObjectId);
 
-			if (!(EmbeddedSetter is null))
-			{
-				if (await File.TryBeginRead(0))
-				{
-					try
-					{
-						return (T)await File.TryLoadObjectLocked(PrimaryKey, Serializer);
-					}
-					finally
-					{
-						await File.EndRead();
-					}
-				}
-				else
-				{
-					File.QueueForLoad(PrimaryKey, Serializer, EmbeddedSetter);
-					return default;
-				}
-			}
-			else
-				return (T)await File.TryLoadObject(PrimaryKey, Serializer);
+			return (T)await (EmbeddedSetter is null ?
+				File.TryLoadObject(PrimaryKey, Serializer) :
+				ReferenceLocks.TryLoadObject(File, PrimaryKey, Serializer));
 		}
 
 		/// <summary>
@@ -2194,7 +2185,7 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <param name="T">Base type.</param>
 		/// <param name="ObjectId">Object ID</param>
-		/// <param name="EmbeddedSetter">Setter method, used to set an embedded property during delayed loading.</param>
+		/// <param name="EmbeddedSetter">Is provided when another object refers to the object. Loading is never delayed, so it is not called.</param>
 		/// <returns>Loaded object.</returns>
 		public async Task<object> TryLoadObject(Type T, Guid ObjectId, EmbeddedObjectSetter EmbeddedSetter)
 		{
@@ -2202,27 +2193,9 @@ namespace Waher.Persistence.Files
 			ObjectBTreeFile File = await this.GetFile(await Serializer.CollectionName(null));
 			IPrimaryKey PrimaryKey = new GuidPrimaryKey(ObjectId);
 
-			if (!(EmbeddedSetter is null))
-			{
-				if (await File.TryBeginRead(0))
-				{
-					try
-					{
-						return await File.TryLoadObjectLocked(PrimaryKey, Serializer);
-					}
-					finally
-					{
-						await File.EndRead();
-					}
-				}
-				else
-				{
-					File.QueueForLoad(PrimaryKey, Serializer, EmbeddedSetter);
-					return null;
-				}
-			}
-			else
-				return await File.TryLoadObject(PrimaryKey, Serializer);
+			return await (EmbeddedSetter is null ?
+				File.TryLoadObject(PrimaryKey, Serializer) :
+				ReferenceLocks.TryLoadObject(File, PrimaryKey, Serializer));
 		}
 
 		/// <summary>
@@ -2268,7 +2241,7 @@ namespace Waher.Persistence.Files
 		/// <typeparam name="T">Base type.</typeparam>
 		/// <param name="CollectionName">Name of collection in which the object resides.</param>
 		/// <param name="PrimaryKey">Primary Key of object to load</param>
-		/// <param name="EmbeddedSetter">Setter method, used to set an embedded property during delayed loading.</param>
+		/// <param name="EmbeddedSetter">Is provided when another object refers to the object. Loading is never delayed, so it is not called.</param>
 		/// <returns>Loaded object.</returns>
 		public async Task<T> TryLoadObject<T>(string CollectionName, IPrimaryKey PrimaryKey, EmbeddedObjectSetter EmbeddedSetter)
 			where T : class
@@ -2276,27 +2249,9 @@ namespace Waher.Persistence.Files
 			ObjectSerializer Serializer = await this.GetObjectSerializerEx(typeof(T));
 			ObjectBTreeFile File = await this.GetFile(CollectionName);
 
-			if (!(EmbeddedSetter is null))
-			{
-				if (await File.TryBeginRead(0))
-				{
-					try
-					{
-						return (T)await File.TryLoadObjectLocked(PrimaryKey, Serializer);
-					}
-					finally
-					{
-						await File.EndRead();
-					}
-				}
-				else
-				{
-					File.QueueForLoad(PrimaryKey, Serializer, EmbeddedSetter);
-					return default;
-				}
-			}
-			else
-				return (T)await File.TryLoadObject(PrimaryKey, Serializer);
+			return (T)await (EmbeddedSetter is null ?
+				File.TryLoadObject(PrimaryKey, Serializer) :
+				ReferenceLocks.TryLoadObject(File, PrimaryKey, Serializer));
 		}
 
 		/// <summary>
@@ -2315,7 +2270,7 @@ namespace Waher.Persistence.Files
 		/// </summary>
 		/// <param name="CollectionName">Name of collection in which the object resides.</param>
 		/// <param name="ObjectId">Object ID</param>
-		/// <param name="EmbeddedSetter">Setter method, used to set an embedded property during delayed loading.</param>
+		/// <param name="EmbeddedSetter">Is provided when another object refers to the object. Loading is never delayed, so it is not called.</param>
 		/// <returns>Loaded object.</returns>
 		public async Task<object> TryLoadObject(string CollectionName, object ObjectId, EmbeddedObjectSetter EmbeddedSetter)
 		{
@@ -2333,28 +2288,9 @@ namespace Waher.Persistence.Files
 			ObjectSerializer Serializer = await this.GetObjectSerializerEx(typeof(object));
 			ObjectBTreeFile File = await this.GetFile(CollectionName);
 
-			if (!(EmbeddedSetter is null))
-			{
-				if (await File.TryBeginRead(0))
-				{
-					try
-					{
-						return await File.TryLoadObjectLocked(PrimaryKey, Serializer);
-					}
-					finally
-					{
-						await File.EndRead();
-					}
-				}
-				else
-				{
-					File.QueueForLoad(PrimaryKey, Serializer, EmbeddedSetter);
-					return null;
-				}
-			}
-			else
-				return await File.TryLoadObject(PrimaryKey, Serializer);
-
+			return await (EmbeddedSetter is null ?
+				File.TryLoadObject(PrimaryKey, Serializer) :
+				ReferenceLocks.TryLoadObject(File, PrimaryKey, Serializer));
 		}
 
 		/// <summary>
@@ -2383,7 +2319,10 @@ namespace Waher.Persistence.Files
 			ObjectBTreeFile File = await this.GetFile(await Serializer.CollectionName(Value));
 
 			if (!(State is NestedLocks NestedLocks))
+			{
+				await ReferenceLocks.UnlockReferences();
 				return (await File.SaveNewObject(Value, Serializer, false, null)).Guid;
+			}
 
 			if (NestedLocks.HasLock(File, out bool WriteLock))
 			{
@@ -2394,6 +2333,7 @@ namespace Waher.Persistence.Files
 			}
 			else
 			{
+				await ReferenceLocks.UnlockReferences();
 				await File.BeginWrite();
 				try
 				{
@@ -2570,16 +2510,12 @@ namespace Waher.Persistence.Files
 				return Array.Empty<T>();
 
 			await File.CheckIndicesInitialized(Serializer);
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, true, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				return await LoadAllLocked<T>(ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -2604,17 +2540,13 @@ namespace Waher.Persistence.Files
 				return Array.Empty<T>();
 
 			await File.CheckIndicesInitialized(Serializer);
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, true, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				await ResultSet.ContinueAfterLocked(ContinueAfter);
 				return await LoadAllLocked(ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		internal static async Task<IEnumerable<T>> LoadAllLocked<T>(ICursor<T> ResultSet)
@@ -2679,16 +2611,12 @@ namespace Waher.Persistence.Files
 				return Array.Empty<T>();
 
 			await File.CheckIndicesInitialized<T>();
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, true, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				return await LoadAllLocked(ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -2713,17 +2641,13 @@ namespace Waher.Persistence.Files
 				return Array.Empty<T>();
 
 			await File.CheckIndicesInitialized<T>();
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, true, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				await ResultSet.ContinueAfterLocked(ContinueAfter);
 				return await LoadAllLocked(ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -2875,16 +2799,12 @@ namespace Waher.Persistence.Files
 				return true;
 
 			await File.CheckIndicesInitialized(Serializer);
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, false, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				return await ProcessAllLocked(Processor, ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -2911,17 +2831,13 @@ namespace Waher.Persistence.Files
 				return true;
 
 			await File.CheckIndicesInitialized(Serializer);
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, false, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				await ResultSet.ContinueAfterLocked(ContinueAfter);
 				return await ProcessAllLocked(Processor, ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		internal static async Task<bool> ProcessAllLocked<T>(IProcessor<T> Processor, ICursor<T> ResultSet)
@@ -3004,16 +2920,12 @@ namespace Waher.Persistence.Files
 				return true;
 
 			await File.CheckIndicesInitialized<T>();
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, false, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				return await ProcessAllLocked(Processor, ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -3040,17 +2952,13 @@ namespace Waher.Persistence.Files
 				return true;
 
 			await File.CheckIndicesInitialized<T>();
-			await File.BeginRead();
-			try
+
+			return await ReferenceLocks.Read(File, false, async () =>
 			{
 				ICursor<T> ResultSet = await File.FindLocked<T>(Offset, MaxCount, Filter, SortOrder);
 				await ResultSet.ContinueAfterLocked(ContinueAfter);
 				return await ProcessAllLocked(Processor, ResultSet);
-			}
-			finally
-			{
-				await File.EndRead();
-			}
+			});
 		}
 
 		/// <summary>
@@ -3891,8 +3799,7 @@ namespace Waher.Persistence.Files
 					await Recipient.StartCollection(File.CollectionName);
 					try
 					{
-						await File.BeginRead();
-						try
+						await ReferenceLocks.Read(File, false, async () =>
 						{
 							ObjectBTreeFileCursor<T> e = await File.GetTypedEnumeratorAsyncLocked<T>();
 
@@ -3903,11 +3810,9 @@ namespace Waher.Persistence.Files
 								else if (!(e.CurrentPrimaryKey is null))
 									await Recipient.IncompatibleObject(e.CurrentPrimaryKey.ObjectId);
 							}
-						}
-						finally
-						{
-							await File.EndRead();
-						}
+
+							return true;
+						});
 					}
 					catch (Exception ex)
 					{
@@ -4126,14 +4031,11 @@ namespace Waher.Persistence.Files
 
 					if (Repair && FileStat.IsCorrupt)
 					{
-						string[] Comments = FileStat.Comments;
 						ProfilerThread RepairThread = Thread?.CreateSubThread("Repair " + File.CollectionName, ProfilerThreadType.Sequential);
 						ChunkedList<Exception> Exceptions = null;
 						string TempFileName = Path.GetTempFileName();
 						string TempBtreeFileName = TempFileName + ".btree";
 						string TempBlobFileName = TempFileName + ".blob";
-						IPrimaryKey PrimaryKey = File.RecordHandler.CreateKey();
-						GuidPrimaryKey GuidPrimaryKey = PrimaryKey as GuidPrimaryKey;
 
 						CancelIndices = CancellationToken.None;    // Indices are cleared below, and must be regenerated.
 						RepairThread?.Start();
@@ -4157,116 +4059,45 @@ namespace Waher.Persistence.Files
 									for (uint BlockIndex = 0; BlockIndex < NrBlocks; BlockIndex++)
 									{
 										byte[] Block = await File.LoadBlockLocked(BlockIndex, false);
-										BinaryDeserializer Reader = new BinaryDeserializer(File.CollectionName, this.encoding, Block, File.BlockLimit);
-										BinaryDeserializer Reader2;
-										BlockHeader Header = new BlockHeader(Reader);
-										int Pos = 14;
+										KeyValuePair<GenericObject, int> Next = new KeyValuePair<GenericObject, int>(null, ObjectBTreeFile.BlockHeaderSize);
 
-										while (Reader.BytesLeft >= 4)
+										while (true)
 										{
-											Reader.SkipBlockLink();
+											Next = await File.LoadNextObjectLocked(Block, Next.Value, RepairThread);
 
-											File.RecordHandler.ReadPrimaryKey(Reader, PrimaryKey);
-											if (PrimaryKey.Empty)
+											GenericObject Obj = Next.Key;
+											if (Obj is null)
 												break;
 
-											uint Len = File.IsGetPayloadSizeAsync
-												? await File.RecordHandler.GetFullPayloadSizeAsync(Reader)
-												: File.RecordHandler.GetFullPayloadSize(Reader);
-
-											if (Len > 0)
+											if (ObjectIds.ContainsKey(Obj.ObjectId))
 											{
-												int Pos2 = 0;
-
-												if (Reader.Position - Pos - 4 + Len > File.InlineObjectSizeLimit)
-												{
-													Reader2 = null;
-
-													try
-													{
-														Reader2 = await File.LoadBlobLocked(Block, Pos + 4, null, null);
-														Reader2.Position = 0;
-														Pos2 = Reader2.Data.Length;
-													}
-													catch (Exception ex)
-													{
-														RepairThread?.Exception(ex);
-														Reader2 = null;
-													}
-
-													Len = 4;
-													Reader.Position += (int)Len;
-												}
-												else
-												{
-													if (Len > Reader.BytesLeft)
-														break;
-													else
-													{
-														Reader.Position += (int)Len;
-														Pos2 = Reader.Position;
-
-														Reader2 = Reader;
-														Reader2.Position = Pos + 4;
-													}
-												}
-
-												if (!(Reader2 is null))
-												{
-													object Obj;
-													int Len2;
-
-													try
-													{
-														Obj = await File.GenericSerializer.Deserialize(Reader2, ObjectSerializer.TYPE_OBJECT, false, true);
-														Len2 = Pos2 - Reader2.Position;
-													}
-													catch (Exception)
-													{
-														Len2 = 0;
-														Obj = null;
-													}
-
-													if (Len2 != 0)
-														break;
-
-													if (!(GuidPrimaryKey is null) && !(Obj is null))
-													{
-														Guid Guid = GuidPrimaryKey.Value;
-													
-														if (ObjectIds.ContainsKey(Guid))
-															FileStat.LogError("Object with Object ID " + Guid.ToString() + " occurred multiple times.");
-														else
-														{
-															try
-															{
-																await TempFile.SaveNewObject(Obj, true, null);
-																ObjectIds[Guid] = true;
-															}
-															catch (Exception ex)
-															{
-																RepairThread?.Exception(ex);
-
-																if (Exceptions is null)
-																	Exceptions = new ChunkedList<Exception>();
-
-																Exceptions.Add(ex);
-																continue;
-															}
-
-															c++;
-															if (c >= 1000)
-															{
-																await this.EndBulk();
-																await this.StartBulk();
-																c = 0;
-															}
-														}
-													}
-												}
+												FileStat.LogError("Object with Object ID " + Obj.ObjectId.ToString() + " occurred multiple times.");
+												continue;
 											}
 
-											Pos = Reader.Position;
+											try
+											{
+												await TempFile.SaveNewObject(Obj, true, null);
+												ObjectIds[Obj.ObjectId] = true;
+											}
+											catch (Exception ex)
+											{
+												RepairThread?.Exception(ex);
+
+												if (Exceptions is null)
+													Exceptions = new ChunkedList<Exception>();
+
+												Exceptions.Add(ex);
+												continue;
+											}
+
+											c++;
+											if (c >= 1000)
+											{
+												await this.EndBulk();
+												await this.StartBulk();
+												c = 0;
+											}
 										}
 									}
 
@@ -4284,15 +4115,15 @@ namespace Waher.Persistence.Files
 									await TempFile.BeginRead();
 									try
 									{
-										ObjectBTreeFileCursor<object> e = await TempFile.GetTypedEnumeratorAsyncLocked<object>();
+										// Objects must not be lost, even if they, or objects they refer to, cannot be loaded.
+
+										ObjectBTreeFileCursor<GenericObject> e = await TempFile.GetTypedEnumeratorAsyncLocked<GenericObject>();
 
 										while (await e.MoveNextAsyncLocked())
 										{
 											if (e.CurrentTypeCompatible)
 											{
-												object State = NestedLocks.CreateIfNested(File, true, e.CurrentSerializer);
-
-												await File.SaveNewObjectLocked(e.Current, State);
+												await File.SaveNewObjectLocked(e.Current, null);
 
 												c++;
 												if (c >= 1000)
@@ -4366,6 +4197,8 @@ namespace Waher.Persistence.Files
 								}
 							}
 						}
+
+						string[] Comments = FileStat.Comments;
 
 						P = await File.ComputeStatisticsLocked();
 						FileStat = P.Key;
@@ -4450,7 +4283,25 @@ namespace Waher.Persistence.Files
 							OldFileStat.IsCorrupt ||
 							FileStat.IsCorrupt))
 						{
-							await Index.RegenerateLocked();
+							try
+							{
+								await Index.RegenerateLocked();
+							}
+							catch (Exception ex)
+							{
+								Thread?.Exception(ex);
+								Log.Alert(ex);
+
+								// An object can refer to an object in another collection that needs to be repaired.
+
+								await this.RemoveIndexLocked(File, Index);
+
+								IndexStat.LogError("Index was removed, since it could not be regenerated: " + ex.Message);
+								WriteStat(Output, IndexStat);
+
+								Output.WriteEndElement();
+								continue;
+							}
 
 							FileStatistics OldIndexStat = IndexStat;
 
@@ -4773,8 +4624,11 @@ namespace Waher.Persistence.Files
 			}
 		}
 
-		private async Task RemoveIndexLocked(ObjectBTreeFile File, IndexBTreeFile IndexFile)
+		internal async Task RemoveIndexLocked(ObjectBTreeFile File, IndexBTreeFile IndexFile)
 		{
+			if (Array.IndexOf(File.Indices, IndexFile) < 0)
+				return;     // Already removed.
+
 			string FileName = IndexFile.FileName;
 			string Key = FileName;
 

@@ -879,7 +879,7 @@ namespace Waher.Networking.SMTP
 		public async Task SendFormattedEMail(string Sender, string Recipient, string Subject,
 			string MarkdownContent, params object[] Attachments)
 		{
-			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(MarkdownContent);
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(MarkdownContent, new MarkdownSettings(null, false));	// No meta-data headers in e-mails.
 			string HTML = "<html><body>" + HtmlDocument.GetBody(await Doc.GenerateHTML()) + "</body></html>";
 			string PlainText = await Doc.GeneratePlainText();
 			EmbeddedContent[] Alternatives = new EmbeddedContent[]

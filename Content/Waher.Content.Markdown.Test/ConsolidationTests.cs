@@ -508,6 +508,22 @@ namespace Waher.Content.Markdown.Test
 			CollectionAssert.AreEqual(new KeyValuePair<string, SKColor>[] { new("S2", Palette[0]), new("S3", Palette[1]) }, Legend);
 		}
 
+		/// <summary>
+		/// Chat messages have no headers. The first paragraph is part of the response, also if it looks like a header.
+		/// </summary>
+		[TestMethod]
+		public async Task Test_25_ResponsesLookingLikeHeaders()
+		{
+			Consolidator Consolidator = new("Test", 12);
+
+			await Consolidator.AddDefault("S1", "Status: Unknown");
+			await Consolidator.Add("S2", "Status: Running");
+			await Consolidator.Add("S3", "Status: Starting", "Id");
+			await Consolidator.Update("S3", "Status: Started", "Id");
+
+			Assert.AreEqual("S1: Status: Unknown, S2: Status: Running, S3: Status: Started", GetSources(await Consolidator.GenerateResultAsync()));
+		}
+
 		private static async Task Add(Consolidator Consolidator, int From, int To)
 		{
 			for (int i = From; i <= To; i++)

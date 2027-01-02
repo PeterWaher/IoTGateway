@@ -250,7 +250,7 @@ namespace Waher.Content.Markdown.Consolidation
 		/// <returns>If the source is new.</returns>
 		private async Task<bool> Add(string Source, string Text, string Id, bool Update, bool IsDefault)
 		{
-			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Text);
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Text, new MarkdownSettings(null, false));	// No meta-data headers in chat messages.
 			return await this.Add(Source, Doc, Id, Update, IsDefault);
 		}
 

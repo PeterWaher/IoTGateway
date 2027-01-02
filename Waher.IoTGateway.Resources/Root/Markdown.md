@@ -2582,6 +2582,9 @@ It was written [%Date] by [%Author].
 Note: If a metadata record does not exist for a given key, but a variable exists with the given name, the corresponding variable value will be
 inserted instead.
 
+Note: Markdown in e-mails and chat messages has no metadata block. If the first block looks like one (for example: `Reminder: The meeting starts at 10.`),
+it is shown as part of the message.
+
 The following subsections list the different metadata keys that have special meaning to the **{{AppName}}** Markdown parser. You're not limited to 
 these metadata keys, and can freely add your own.
 

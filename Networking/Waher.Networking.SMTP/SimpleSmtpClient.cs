@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Waher.Content;
 using Waher.Content.Html;
@@ -260,9 +262,13 @@ namespace Waher.Networking.SMTP
 		}
 
 		private static readonly char[] spaceHyphen = new char[] { ' ', '-' };
+		private static readonly char[] crLf = new char[] { '\r', '\n' };
 
 		private Task WriteLine(string Row)
 		{
+			if (Row.IndexOfAny(crLf) >= 0)	// The server would process what follows as a separate command.
+				throw new ArgumentException("Line breaks are not permitted in SMTP commands.", nameof(Row));
+
 			lock (this.synchObj)
 			{
 				this.response.Clear();
@@ -509,35 +515,14 @@ namespace Waher.Networking.SMTP
 			await this.AssertContinue();
 
 			foreach (KeyValuePair<string, string> Header in Headers)
-				await this.WriteLine(Header.Key + ": " + Header.Value);
+				await this.WriteLine(Header.Key + ": " + RemoveLineBreaks(Header.Value));
 
 			await this.WriteLine(string.Empty);
 
-			int c = Body.Length;
-			int i = 0;
-			int j;
-
-			while (i < c)
+			if (Body.Length > 0)
 			{
-				j = this.IndexOf(Body, crLfDot, i);
-				if (j < 0)
-					j = c;
-
-				if (i == 0 && j == c)
-					await this.Write(ConstantBody, Body);
-				else
-				{
-					byte[] Bin = new byte[j - i];
-					Buffer.BlockCopy(Body, i, Bin, 0, j - i);
-					await this.Write(true, Bin);
-				}
-
-				i = j;
-				if (i < c)
-				{
-					await this.Write(true, crLfDot);
-					i += 2;
-				}
+				byte[] Rows = EncodeRows(Body);
+				await this.Write(ConstantBody || Rows != Body, Rows);
 			}
 
 			await this.WriteLine(string.Empty);
@@ -547,27 +532,139 @@ namespace Waher.Networking.SMTP
 			await this.AssertOkResult();
 		}
 
-		private static readonly byte[] crLfDot = new byte[] { (byte)'\r', (byte)'\n', (byte)'.' };
-
-		private int IndexOf(byte[] Data, byte[] Segment, int StartIndex)
+		/// <summary>
+		/// Places the value of a header on a single row. What follows a line break would otherwise become another header, or end the
+		/// message.
+		/// </summary>
+		/// <param name="Value">Header value</param>
+		/// <returns>Value without line breaks.</returns>
+		private static string RemoveLineBreaks(string Value)
 		{
-			int i, j;
-			int d = Segment.Length;
-			int c = Data.Length - d + 1;
+			if (Value is null || Value.IndexOfAny(crLf) < 0)
+				return Value;
+			else
+				return string.Join(" ", Value.Split(crLf, StringSplitOptions.RemoveEmptyEntries));
+		}
 
-			for (i = StartIndex; i < c; i++)
+		/// <summary>
+		/// Encodes the rows of a message, so that they can be sent using the DATA command: All rows end with CRLF (RFC 5321, section
+		/// 2.3.8), and rows that begin with a period get another one (RFC 5321, section 4.5.2). A server could otherwise find the end
+		/// of the message in the text, and process the rest of it as commands.
+		/// </summary>
+		/// <param name="Data">Rows to send.</param>
+		/// <returns>Encoded rows. The same array is returned, if no changes are necessary.</returns>
+		private static byte[] EncodeRows(byte[] Data)
+		{
+			using MemoryStream Result = new MemoryStream();
+			int Start = 0;	// Everything before this position has been copied to the result.
+			int i = 0;
+			int c = Data.Length;
+
+			while (i < c)
 			{
-				for (j = 0; j < d; j++)
+				if (Data[i] == (byte)'.')
 				{
-					if (Data[i + j] != Segment[j])
-						break;
+					Result.Write(Data, Start, i - Start);
+					Result.WriteByte((byte)'.');
+					Start = i;
 				}
 
-				if (j == d)
-					return i;
+				while (i < c && Data[i] != (byte)'\r' && Data[i] != (byte)'\n')
+					i++;
+
+				if (i + 1 < c && Data[i] == (byte)'\r' && Data[i + 1] == (byte)'\n')
+					i += 2;
+				else if (i < c)
+				{
+					Result.Write(Data, Start, i - Start);
+					Result.WriteByte((byte)'\r');
+					Result.WriteByte((byte)'\n');
+					Start = ++i;
+				}
 			}
 
-			return -1;
+			if (Result.Length == 0)
+				return Data;
+
+			Result.Write(Data, Start, c - Start);
+
+			return Result.ToArray();
+		}
+
+		private static readonly Regex messageId = new Regex(@"^<[!-;=?A-~]+@[!-;=?A-~]+>\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+		private static readonly Regex domainName = new Regex(@"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+		/// <summary>
+		/// Creates a unique message identifier, in the form defined in RFC 5322, section 3.6.4. Mail servers can refuse messages with
+		/// identifiers in other forms.
+		/// </summary>
+		/// <param name="Sender">E-mail address of sender. Its domain becomes part of the identifier.</param>
+		/// <returns>Message identifier, including angle brackets.</returns>
+		public static string CreateMessageId(string Sender)
+		{
+			string Domain = Sender is null ? string.Empty : Sender[(Sender.LastIndexOf('@') + 1)..].Trim().TrimEnd('>');
+
+			try
+			{
+				Domain = new IdnMapping().GetAscii(Domain);
+			}
+			catch (ArgumentException)
+			{
+				Domain = string.Empty;
+			}
+
+			if (!domainName.IsMatch(Domain))
+				Domain = "localhost";
+
+			return "<" + Guid.NewGuid().ToString() + "@" + Domain + ">";
+		}
+
+		/// <summary>
+		/// Checks if a message identifier has the form defined in RFC 5322, section 3.6.4.
+		/// </summary>
+		/// <param name="Id">Message identifier, including angle brackets.</param>
+		/// <returns>If the identifier can be used in messages.</returns>
+		public static bool IsMessageId(string Id)
+		{
+			return !(Id is null) && messageId.IsMatch(Id);
+		}
+
+		/// <summary>
+		/// Encodes an attachment, so that it arrives unchanged. Only rows of text with a limited length can be sent using the DATA
+		/// command (RFC 5321, sections 2.3.8 and 4.5.3.1.6). BASE64 is used, in rows of 76 characters (RFC 2045, section 6.8).
+		/// </summary>
+		/// <param name="Attachment">Attachment</param>
+		/// <returns>Encoded attachment. The same object is returned if it already has a transfer encoding, or if it contains parts or
+		/// messages of its own, as these must not be encoded (RFC 2045, section 6.4).</returns>
+		public static EmbeddedContent EncodeAttachment(EmbeddedContent Attachment)
+		{
+			byte[] Data = Attachment.Raw ?? Attachment.TransferDecoded;
+			string ContentType = Attachment.ContentType ?? string.Empty;
+
+			if (Data is null ||
+				(!(Attachment.Raw is null) && !string.IsNullOrEmpty(Attachment.TransferEncoding)) ||
+				ContentType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) ||
+				ContentType.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
+			{
+				return Attachment;
+			}
+
+			return new EmbeddedContent()
+			{
+				ContentType = Attachment.ContentType,
+				Disposition = Attachment.Disposition,
+				Name = Attachment.Name,
+				FileName = Attachment.FileName,
+				ID = Attachment.ID,
+				Description = Attachment.Description,
+				Size = Attachment.Size,
+				CreationDate = Attachment.CreationDate,
+				ModificationDate = Attachment.ModificationDate,
+				Decoded = Attachment.Decoded,
+				TransferDecoded = Data,
+				TransferEncoding = "base64",
+				Raw = Encoding.ASCII.GetBytes(Convert.ToBase64String(Data, Base64FormattingOptions.InsertLineBreaks))
+			};
 		}
 
 		/// <summary>
@@ -628,12 +725,7 @@ namespace Waher.Networking.SMTP
 			string PlainText = await Doc.GeneratePlainText();
 			ContentAlternatives Content = new ContentAlternatives(new EmbeddedContent[]
 			{
-				new EmbeddedContent()
-				{
-					ContentType = "text/html; charset=utf-8",
-					Raw = Encoding.UTF8.GetBytes(HTML)
-				},
-				new EmbeddedContent()
+				new EmbeddedContent()	// The simplest version first, the preferred one last (RFC 2046, section 5.1.4).
 				{
 					ContentType = PlainTextCodec.DefaultContentType + "; charset=utf-8",
 					Raw = Encoding.UTF8.GetBytes(PlainText)
@@ -642,6 +734,11 @@ namespace Waher.Networking.SMTP
 				{
 					ContentType = "text/markdown; charset=utf-8",
 					Raw = Encoding.UTF8.GetBytes(MarkdownContent)
+				},
+				new EmbeddedContent()
+				{
+					ContentType = "text/html; charset=utf-8",
+					Raw = Encoding.UTF8.GetBytes(HTML)
 				}
 			});
 
@@ -659,7 +756,7 @@ namespace Waher.Networking.SMTP
 				};
 
 				foreach (object Attachment in Attachments)
-					Parts.Add(await EmbeddedContent.Encode(Attachment, Encoding.UTF8));
+					Parts.Add(EncodeAttachment(await EmbeddedContent.Encode(Attachment, Encoding.UTF8)));
 
 				MixedContent Mixed = new MixedContent(Parts.ToArray());
 
@@ -678,7 +775,7 @@ namespace Waher.Networking.SMTP
 				new KeyValuePair<string, string>("DATE", CommonTypes.EncodeRfc822(DateTime.Now)),
 				new KeyValuePair<string, string>("IMPORTANCE", "normal"),
 				new KeyValuePair<string, string>("X-PRIORITY", "3"),
-				new KeyValuePair<string, string>("MESSAGE-ID", Guid.NewGuid().ToString()),
+				new KeyValuePair<string, string>("MESSAGE-ID", CreateMessageId(Sender)),
 				new KeyValuePair<string, string>("CONTENT-TYPE", ContentType)
 			};
 

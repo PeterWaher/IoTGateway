@@ -6506,7 +6506,7 @@ namespace Waher.Persistence.Files
 			{
 				try
 				{
-					T Obj = await this.LoadObject<T>(PrimaryKey);
+					T Obj = (T)await this.LoadObjectLocked(PrimaryKey, Serializer);
 
 					return new Searching.ObjectIdCursor<T>(
 						new Searching.SingletonCursor<T>(Obj, Serializer, PrimaryKey),

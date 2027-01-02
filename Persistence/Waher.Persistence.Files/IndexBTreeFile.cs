@@ -498,7 +498,7 @@ namespace Waher.Persistence.Files
 		/// <exception cref="KeyNotFoundException">If the object is not found.</exception>
 		public async Task<ulong> GetRankLocked(IPrimaryKey PrimaryKey)
 		{
-			object Object = await this.objectFile.LoadObject(PrimaryKey);
+			object Object = await this.objectFile.LoadObjectLocked(PrimaryKey, null);
 
 			Type ObjectType = Object.GetType();
 			IObjectSerializer Serializer = await this.objectFile.Provider.GetObjectSerializer(ObjectType);

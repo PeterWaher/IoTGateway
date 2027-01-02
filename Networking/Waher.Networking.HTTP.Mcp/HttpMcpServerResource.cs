@@ -449,20 +449,47 @@ namespace Waher.Networking.HTTP.Mcp
 			else
 			{
 				if (!this.TryGetRequest(FormId, out IJsonRpcClientRequest? ClientRequest) ||
-					ClientRequest.Tag is null)
+					!(ClientRequest.Tag is InputForm InputForm))
 				{
 					await Response.Return(await CloseForm(Response));
 				}
 				else
 				{
 					await Response.Return(await this.GenerateInputForm(Request, Response,
-						ClientRequest));
+						ClientRequest, InputForm));
 				}
 			}
 		}
 
+		/// <summary>
+		/// Contents of a web page, where the user provides input.
+		/// </summary>
+		private class InputForm
+		{
+			/// <summary>
+			/// Contents of a web page, where the user provides input.
+			/// </summary>
+			/// <param name="Input">Object receiving the input.</param>
+			/// <param name="MarkdownMessage">Message to display to the user, as Markdown.</param>
+			public InputForm(object Input, string MarkdownMessage)
+			{
+				this.Input = Input;
+				this.MarkdownMessage = MarkdownMessage;
+			}
+
+			/// <summary>
+			/// Object receiving the input.
+			/// </summary>
+			public object Input { get; }
+
+			/// <summary>
+			/// Message to display to the user, as Markdown.
+			/// </summary>
+			public string MarkdownMessage { get; }
+		}
+
 		private async Task<HtmlDocument> GenerateInputForm(HttpRequest Request,
-			HttpResponse Response, IJsonRpcClientRequest ClientRequest)
+			HttpResponse Response, IJsonRpcClientRequest ClientRequest, InputForm InputForm)
 		{
 			StringBuilder Markdown = new StringBuilder();
 
@@ -487,7 +514,7 @@ namespace Waher.Networking.HTTP.Mcp
 			Markdown.AppendLine("========================");
 			Markdown.AppendLine();
 
-			Markdown.AppendLine(MarkdownDocument.Encode(ClientRequest.Message));
+			Markdown.AppendLine(InputForm.MarkdownMessage);
 			Markdown.AppendLine();
 
 			string ParametersToken = this.JwtFactory?.Create(
@@ -501,7 +528,7 @@ namespace Waher.Networking.HTTP.Mcp
 
 			// Browsers only check input before it is submitted, if the input object knows what is required.
 
-			IUserInputRequirements? Requirements = ClientRequest.Tag as IUserInputRequirements;
+			IUserInputRequirements? Requirements = InputForm.Input as IUserInputRequirements;
 			if (Requirements is null)
 				Markdown.Append(" novalidate='novalidate'");
 
@@ -512,7 +539,7 @@ namespace Waher.Networking.HTTP.Mcp
 			Markdown.AppendLine("<input type='hidden' id='_r_' name='_r_' value=''/>");
 			Markdown.AppendLine();
 
-			Type T = ClientRequest.Tag!.GetType();
+			Type T = InputForm.Input.GetType();
 			McpParameterAttribute? ParameterInfo;
 			Dictionary<string, string> InputAttributes = new Dictionary<string, string>();
 			Dictionary<string, string> TextAreas = new Dictionary<string, string>();
@@ -529,12 +556,12 @@ namespace Waher.Networking.HTTP.Mcp
 			{
 				if (MI is FieldInfo FI)
 				{
-					Value = FI.GetValue(ClientRequest.Tag);
+					Value = FI.GetValue(InputForm.Input);
 					ValueType = FI.FieldType;
 				}
 				else if (MI is PropertyInfo PI)
 				{
-					Value = PI.GetValue(ClientRequest.Tag);
+					Value = PI.GetValue(InputForm.Input);
 					ValueType = PI.PropertyType;
 				}
 				else
@@ -858,7 +885,8 @@ namespace Waher.Networking.HTTP.Mcp
 			}
 
 			string FormId = Request.SubPath[1..];
-			if (!this.TryGetRequest(FormId, out IJsonRpcClientRequest? ClientRequest))
+			if (!this.TryGetRequest(FormId, out IJsonRpcClientRequest? ClientRequest) ||
+				!(ClientRequest.Tag is InputForm InputForm))
 			{
 				await Response.SendResponse(new NotFoundException("Request not found: " + FormId));
 				return;
@@ -896,7 +924,7 @@ namespace Waher.Networking.HTTP.Mcp
 				return;
 			}
 
-			Type T = ClientRequest.Tag!.GetType();
+			Type T = InputForm.Input.GetType();
 			FieldInfo FI;
 			PropertyInfo PI;
 
@@ -939,8 +967,8 @@ namespace Waher.Networking.HTTP.Mcp
 
 			if (ResponseValue)
 			{
-				AddClearedCheckboxes(ClientRequest.Tag, Form);
-				await SetProperties(ClientRequest.Tag, Form);
+				AddClearedCheckboxes(InputForm.Input, Form);
+				await SetProperties(InputForm.Input, Form);
 			}
 
 			try
@@ -3154,7 +3182,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// Elicits input from the user, if the client supports elicitation.
 		/// </summary>
 		/// <param name="Call">JSON-RPC Request object.</param>
-		/// <param name="Message">Message to display to the user.</param>
+		/// <param name="Message">Message to display to the user, as plain text.</param>
 		/// <param name="InputRequest">Input request object.</param>
 		/// <param name="Sensitive">If information is sensitive.</param>
 		/// <param name="Session">MCP session object.</param>
@@ -3162,8 +3190,94 @@ namespace Waher.Networking.HTTP.Mcp
 		/// <returns>Returns true if user provided input (which will be stored in
 		/// <paramref name="InputRequest"/>, false if user declined to provide user
 		/// input, or null if request was cancelled or timed out.</returns>
-		public async Task<bool?> ElicitUserInput<T>(IJsonRpcCall Call, string Message,
+		public Task<bool?> ElicitUserInput<T>(IJsonRpcCall Call, string Message,
 			T InputRequest, bool Sensitive, Session Session, int Timeout)
+			where T : class
+		{
+			return this.ElicitUserInput(Call, Message, ToMarkdown(Message), InputRequest,
+				Sensitive, Session, Timeout);
+		}
+
+		/// <summary>
+		/// Elicits input from the user, if the client supports elicitation.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Request object.</param>
+		/// <param name="Message">Message to display to the user, as Markdown. It is displayed
+		/// as written, if the user provides the input on a web page. The MCP client receives
+		/// it as plain text. Script on the web page is executed on the server, so values that
+		/// come from others must be encoded.</param>
+		/// <param name="InputRequest">Input request object.</param>
+		/// <param name="Sensitive">If information is sensitive.</param>
+		/// <param name="Session">MCP session object.</param>
+		/// <param name="Timeout">Timeout in milliseconds.</param>
+		/// <returns>Returns true if user provided input (which will be stored in
+		/// <paramref name="InputRequest"/>, false if user declined to provide user
+		/// input, or null if request was cancelled or timed out.</returns>
+		public async Task<bool?> ElicitUserInput<T>(IJsonRpcCall Call, MarkdownContent Message,
+			T InputRequest, bool Sensitive, Session Session, int Timeout)
+			where T : class
+		{
+			return await this.ElicitUserInput(Call, await ToPlainText(Message), Message.Markdown,
+				InputRequest, Sensitive, Session, Timeout);
+		}
+
+		/// <summary>
+		/// Converts plain text to Markdown that displays the text, with its rows and paragraphs.
+		/// </summary>
+		/// <param name="PlainText">Plain text.</param>
+		/// <returns>Markdown</returns>
+		private static string ToMarkdown(string PlainText)
+		{
+			if (string.IsNullOrEmpty(PlainText))
+				return string.Empty;
+
+			StringBuilder Markdown = new StringBuilder();
+			bool InParagraph = false;
+
+			foreach (string Row in PlainText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+			{
+				string s = PageEncoder.EncodeText(Row).Trim();
+
+				if (string.IsNullOrEmpty(s))
+				{
+					if (InParagraph)
+					{
+						Markdown.AppendLine();
+						Markdown.AppendLine();
+						InParagraph = false;
+					}
+				}
+				else
+				{
+					if (InParagraph)
+						Markdown.AppendLine("  ");  // Line break
+
+					Markdown.Append(s);
+					InParagraph = true;
+				}
+			}
+
+			return Markdown.ToString();
+		}
+
+		/// <summary>
+		/// Converts a Markdown message to plain text. Script in the message is not executed.
+		/// </summary>
+		/// <param name="Message">Markdown message.</param>
+		/// <returns>Plain text</returns>
+		private static async Task<string> ToPlainText(MarkdownContent Message)
+		{
+			MarkdownDocument Doc = await MarkdownDocument.CreateAsync(Message.Markdown,
+				new MarkdownSettings()
+				{
+					ParseMetaData = false
+				});
+
+			return (await Doc.GeneratePlainText()).Trim();
+		}
+
+		private async Task<bool?> ElicitUserInput<T>(IJsonRpcCall Call, string Message,
+			string MarkdownMessage, T InputRequest, bool Sensitive, Session Session, int Timeout)
 			where T : class
 		{
 			if (Session.ClientCapabilities?.Elicitation is null)
@@ -3265,7 +3379,7 @@ namespace Waher.Networking.HTTP.Mcp
 				},
 				Call);
 
-			Request.Tag = InputRequest;
+			Request.Tag = new InputForm(InputRequest, MarkdownMessage);
 
 			if (UrlMode)
 			{
@@ -3324,7 +3438,7 @@ namespace Waher.Networking.HTTP.Mcp
 		/// Use this method when there can be other sessions to ask.
 		/// </summary>
 		/// <param name="Call">JSON-RPC Request object.</param>
-		/// <param name="Message">Message to display to the user.</param>
+		/// <param name="Message">Message to display to the user, as plain text.</param>
 		/// <param name="InputRequest">Input request object.</param>
 		/// <param name="Sensitive">If information is sensitive.</param>
 		/// <param name="Session">MCP session object.</param>
@@ -3334,14 +3448,48 @@ namespace Waher.Networking.HTTP.Mcp
 		/// input, or null if request was cancelled, or if the user cannot be asked in the
 		/// session, because the MCP client is not connected, or does not support elicitation
 		/// of user input.</returns>
-		public async Task<bool?> TryElicitUserInput<T>(IJsonRpcCall Call, string Message,
+		public Task<bool?> TryElicitUserInput<T>(IJsonRpcCall Call, string Message,
 			T InputRequest, bool Sensitive, Session Session, int Timeout)
+			where T : class
+		{
+			return this.TryElicitUserInput(Call, Message, ToMarkdown(Message), InputRequest,
+				Sensitive, Session, Timeout);
+		}
+
+		/// <summary>
+		/// Elicits input from the user, if the user can be asked in the given session.
+		/// Use this method when there can be other sessions to ask.
+		/// </summary>
+		/// <param name="Call">JSON-RPC Request object.</param>
+		/// <param name="Message">Message to display to the user, as Markdown. It is displayed
+		/// as written, if the user provides the input on a web page. The MCP client receives
+		/// it as plain text. Script on the web page is executed on the server, so values that
+		/// come from others must be encoded.</param>
+		/// <param name="InputRequest">Input request object.</param>
+		/// <param name="Sensitive">If information is sensitive.</param>
+		/// <param name="Session">MCP session object.</param>
+		/// <param name="Timeout">Timeout in milliseconds.</param>
+		/// <returns>Returns true if user provided input (which will be stored in
+		/// <paramref name="InputRequest"/>, false if user declined to provide user
+		/// input, or null if request was cancelled, or if the user cannot be asked in the
+		/// session, because the MCP client is not connected, or does not support elicitation
+		/// of user input.</returns>
+		public async Task<bool?> TryElicitUserInput<T>(IJsonRpcCall Call, MarkdownContent Message,
+			T InputRequest, bool Sensitive, Session Session, int Timeout)
+			where T : class
+		{
+			return await this.TryElicitUserInput(Call, await ToPlainText(Message), Message.Markdown,
+				InputRequest, Sensitive, Session, Timeout);
+		}
+
+		private async Task<bool?> TryElicitUserInput<T>(IJsonRpcCall Call, string Message,
+			string MarkdownMessage, T InputRequest, bool Sensitive, Session Session, int Timeout)
 			where T : class
 		{
 			try
 			{
-				return await this.ElicitUserInput(Call, Message, InputRequest, Sensitive,
-					Session, Timeout);
+				return await this.ElicitUserInput(Call, Message, MarkdownMessage, InputRequest,
+					Sensitive, Session, Timeout);
 			}
 			catch (Exception ex) when (ex is IOException || ex is ServiceUnavailableException)
 			{

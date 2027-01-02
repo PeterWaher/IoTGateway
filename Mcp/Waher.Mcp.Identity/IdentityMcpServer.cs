@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Web;
 using Waher.Content;
 using Waher.Content.Binary;
+using Waher.Content.Markdown;
 using Waher.Content.Xml;
 using Waher.Events;
 using Waher.Mcp.Identity.Resources;
@@ -64,6 +65,48 @@ namespace Waher.Mcp.Identity
 		internal const string SignContractPrivilege = ContractPrivilege + ".Sign";
 		internal const string ProposeContractPrivilege = ContractPrivilege + ".Propose";
 		internal const string CreateContractPrivilege = ContractPrivilege + ".Create";
+
+		private static readonly Dictionary<string, string> propertyTitles = new Dictionary<string, string>()
+		{
+			{ PersonalInformation.FirstNameTag, "First Name" },
+			{ PersonalInformation.MiddleNamesTag, "Middle Names" },
+			{ PersonalInformation.LastNamesTag, "Last Names" },
+			{ PersonalInformation.FullNameTag, "Full Name" },
+			{ PersonalInformation.PersonalNumberTag, "Personal Number" },
+			{ PersonalInformation.AddressTag, "Address" },
+			{ PersonalInformation.Address2Tag, "Address 2nd line" },
+			{ PersonalInformation.FullAddressTag, "Full Address" },
+			{ PersonalInformation.PostalCodeTag, "Zip" },
+			{ PersonalInformation.AreaTag, "Area" },
+			{ PersonalInformation.CityTag, "City" },
+			{ PersonalInformation.RegionTag, "Region" },
+			{ PersonalInformation.CountryTag, "Country" },
+			{ PersonalInformation.NationalityTag, "Nationality" },
+			{ PersonalInformation.GenderTag, "Gender" },
+			{ PersonalInformation.BirthDayTag, "Birth Day" },
+			{ PersonalInformation.BirthMonthTag, "Birth Month" },
+			{ PersonalInformation.BirthYearTag, "Birth Year" },
+			{ PersonalInformation.AgeAboveTag, "Age Above" },
+			{ PersonalInformation.OrganizationNameTag, "Organization Name" },
+			{ PersonalInformation.OrganizationDepartmentTag, "Organization Department" },
+			{ PersonalInformation.OrganizationRoleTag, "Organization Role" },
+			{ PersonalInformation.OrganizationNumberTag, "Organization Number" },
+			{ PersonalInformation.OrganizationAddressTag, "Organization Address" },
+			{ PersonalInformation.OrganizationAddress2Tag, "Organization Address 2nd line" },
+			{ PersonalInformation.OrganizationPostalCodeTag, "Organization Zip" },
+			{ PersonalInformation.OrganizationAreaTag, "Organization Area" },
+			{ PersonalInformation.OrganizationCityTag, "Organization City" },
+			{ PersonalInformation.OrganizationRegionTag, "Organization Region" },
+			{ PersonalInformation.OrganizationCountryTag, "Organization Country" },
+			{ PersonalInformation.PhoneTag, "Phone Number" },
+			{ PersonalInformation.EMailTag, "e-Mail" },
+			{ PersonalInformation.DomainTag, "Domain" },
+			{ PersonalInformation.DeviceIdTag, "Device ID" },
+			{ PersonalInformation.AgentTag, "Agent" },
+			{ PersonalInformation.ProfileTag, "Profile" },
+			{ PersonalInformation.PseudonymTag, "Pseudonym" },
+			{ PersonalInformation.PreviewTag, "Preview" }
+		};
 
 		private readonly XmppMcpServer xmppMcpServer;
 
@@ -1585,15 +1628,16 @@ namespace Waher.Mcp.Identity
 			if (!ContractsClient.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 
-			sb.Append("A petition for one of your Legal Identities (");
-			sb.Append(e.RequestedIdentityId);
-			sb.Append(") has been received: ");
-			sb.Append(e.Purpose);
+			Markdown.Append("A petition for one of your Legal Identities (");
+			Markdown.Append(PageEncoder.EncodeText(e.RequestedIdentityId));
+			Markdown.AppendLine(") has been received:");
 
-			AppendQuestionAndRequestor(sb, e.RequestorIdentity, e.RequestorBareJid,
+			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
 				e.Properties, e.Attachments, e.ClientEndpoint);
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -1602,7 +1646,7 @@ namespace Waher.Mcp.Identity
 				{
 					Petition Petition = new Petition();
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
+						Message, Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
 					{
@@ -1630,89 +1674,114 @@ namespace Waher.Mcp.Identity
 			return Submitted && Petition.Accept.HasValue && Petition.Accept.Value;
 		}
 
-		private static void AppendQuestionAndRequestor(StringBuilder sb, LegalIdentity Identity,
-			string BareJid, string RemoteEndpoint)
+		/// <summary>
+		/// Appends information about a petition to a message in Markdown, and asks the user
+		/// to accept it or decline it.
+		/// </summary>
+		/// <param name="Markdown">Markdown being generated.</param>
+		/// <param name="Purpose">Purpose of the petition, as written by the requestor.</param>
+		/// <param name="Identity">Identity of the requestor.</param>
+		/// <param name="BareJid">JID of the requestor.</param>
+		/// <param name="Properties">Requested properties, if not all.</param>
+		/// <param name="Attachments">Requested attachments, if not all.</param>
+		/// <param name="RemoteEndpoint">Remote endpoint of the requestor.</param>
+		private static void AppendPetition(StringBuilder Markdown, string Purpose,
+			LegalIdentity Identity, string BareJid, string[] Properties, string[] Attachments,
+			string RemoteEndpoint)
 		{
-			AppendQuestionAndRequestor(sb, Identity, BareJid,
-				Array.Empty<string>(), Array.Empty<string>(), RemoteEndpoint);
+			// Text that begins with spaces would be displayed as code.
+
+			string EncodedPurpose = PageEncoder.EncodeText(Purpose ?? string.Empty).Trim();
+
+			if (!string.IsNullOrEmpty(EncodedPurpose))
+			{
+				Markdown.AppendLine();
+				Markdown.Append("> ");
+				Markdown.AppendLine(EncodedPurpose);
+			}
+
+			AppendIdentity(Markdown, "requestor", Identity, BareJid, RemoteEndpoint);
+
+			AppendList(Markdown, "Only these properties of your identity will be returned:",
+				Array.ConvertAll(Properties ?? Array.Empty<string>(), GetPropertyTitle));
+
+			AppendList(Markdown, "Only these attachments of your identity will be returned:",
+				Attachments ?? Array.Empty<string>());
+
+			Markdown.AppendLine();
+			Markdown.AppendLine("Do you want to accept or decline the request?");
 		}
 
-		private static void AppendQuestionAndRequestor(StringBuilder sb, LegalIdentity Identity,
-			string BareJid, string[] Properties, string[] Attachments, string RemoteEndpoint)
-		{
-			AppendQuestionAndRequestor(sb, Identity,
-				"Do you want to accept or decline the request?", "requestor", BareJid,
-				Properties, Attachments, RemoteEndpoint);
-		}
-
-		private static void AppendQuestionAndRequestor(StringBuilder sb, LegalIdentity Identity,
-			string Question, string Title, string BareJid, string[] Properties,
-			string[] Attachments, string RemoteEndpoint)
+		/// <summary>
+		/// Appends information about a person to a message in Markdown.
+		/// </summary>
+		/// <param name="Markdown">Markdown being generated.</param>
+		/// <param name="Title">What the person is called in the message.</param>
+		/// <param name="Identity">Identity of the person.</param>
+		/// <param name="BareJid">JID of the person, if known.</param>
+		/// <param name="RemoteEndpoint">Remote endpoint of the person.</param>
+		private static void AppendIdentity(StringBuilder Markdown, string Title,
+			LegalIdentity Identity, string BareJid, string RemoteEndpoint)
 		{
 			if (!string.IsNullOrEmpty(RemoteEndpoint))
 			{
-				sb.Append(" (Source: ");
-				sb.Append(RemoteEndpoint);
-				sb.Append(')');
+				Markdown.AppendLine();
+				Markdown.Append("Source: ");
+				Markdown.AppendLine(PageEncoder.EncodeText(RemoteEndpoint));
 			}
 
-			if (!string.IsNullOrEmpty(Question))
+			List<Property> Properties = new List<Property>(Identity.Properties);
+
+			if (!string.IsNullOrEmpty(BareJid) &&
+				!Properties.Exists((P) => P.Name == PersonalInformation.JidTag))
 			{
-				sb.Append(' ');
-				sb.Append(Question);
+				Properties.Add(new Property(PersonalInformation.JidTag,
+					XmppClient.GetBareJID(BareJid)));
 			}
 
-			sb.Append(" Information about the ");
-			sb.Append(Title);
-			sb.Append(" follows:");
+			if (Properties.Count == 0)
+				return;
 
-			bool JidIncluded = false;
+			Markdown.AppendLine();
+			Markdown.Append("| Information about the ");
+			Markdown.Append(Title);
+			Markdown.AppendLine(" ||");
+			Markdown.AppendLine("|:-----|:------|");
 
-			foreach (Property P in Identity.Properties)
+			foreach (Property P in Properties)
 			{
-				JidIncluded |= P.Name == PersonalInformation.JidTag;
-
-				sb.AppendLine();
-				sb.Append(P.Name);
-				sb.Append(": ");
-				sb.Append(P.Value);
+				Markdown.Append("| ");
+				Markdown.Append(PageEncoder.EncodeText(GetPropertyTitle(P.Name)));
+				Markdown.Append(": | ");
+				Markdown.Append(PageEncoder.EncodeText(P.Value));
+				Markdown.AppendLine(" |");
 			}
+		}
 
-			if (!JidIncluded && !string.IsNullOrEmpty(BareJid))
+		private static void AppendList(StringBuilder Markdown, string Title, string[] Items)
+		{
+			if (Items.Length > 0)
 			{
-				sb.AppendLine();
-				sb.Append(PersonalInformation.JidTag);
-				sb.Append(": ");
-				sb.Append(XmppClient.GetBareJID(BareJid));
-			}
+				Markdown.AppendLine();
+				Markdown.AppendLine(Title);
+				Markdown.AppendLine();
 
-			if ((Properties?.Length ?? 0) > 0)
-			{
-				sb.AppendLine();
-				sb.AppendLine();
-				sb.AppendLine("Only these properties of your identity will be returned:");
-
-				foreach (string Name in Properties!)
+				foreach (string Item in Items)
 				{
-					sb.AppendLine();
-					sb.Append("* ");
-					sb.Append(Name);
+					Markdown.Append("* ");
+					Markdown.AppendLine(PageEncoder.EncodeText(Item));
 				}
 			}
+		}
 
-			if ((Attachments?.Length ?? 0) > 0)
-			{
-				sb.AppendLine();
-				sb.AppendLine();
-				sb.AppendLine("Only these attachments of your identity will be returned:");
-
-				foreach (string Name in Attachments!)
-				{
-					sb.AppendLine();
-					sb.Append("* ");
-					sb.Append(Name);
-				}
-			}
+		/// <summary>
+		/// Gets the title of an identity property, to display to the user.
+		/// </summary>
+		/// <param name="Name">Name of property.</param>
+		/// <returns>Title of property, or its name, if it has no title.</returns>
+		private static string GetPropertyTitle(string Name)
+		{
+			return propertyTitles.TryGetValue(Name, out string? Title) ? Title : Name;
 		}
 
 		private async Task ContractsClient_PetitionForSignatureReceived(object Sender, SignaturePetitionEventArgs e)
@@ -1723,13 +1792,14 @@ namespace Waher.Mcp.Identity
 			if (!ContractsClient.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 
-			sb.Append("A petition for a digital signature has been received: ");
-			sb.Append(e.Purpose);
+			Markdown.AppendLine("A petition for a digital signature has been received:");
 
-			AppendQuestionAndRequestor(sb, e.RequestorIdentity, e.RequestorBareJid,
+			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
 				e.Properties, e.Attachments, e.ClientEndpoint);
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -1738,7 +1808,7 @@ namespace Waher.Mcp.Identity
 				{
 					Petition Petition = new Petition();
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
+						Message, Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
 					{
@@ -1780,15 +1850,16 @@ namespace Waher.Mcp.Identity
 			if (!ContractsClient.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 
-			sb.Append("A petition for one of your Smart Contracts (");
-			sb.Append(e.RequestedContractId);
-			sb.Append(") has been received: ");
-			sb.Append(e.Purpose);
+			Markdown.Append("A petition for one of your Smart Contracts (");
+			Markdown.Append(PageEncoder.EncodeText(e.RequestedContractId));
+			Markdown.AppendLine(") has been received:");
 
-			AppendQuestionAndRequestor(sb, e.RequestorIdentity, e.RequestorBareJid,
+			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
 				e.Properties, e.Attachments, e.ClientEndpoint);
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -1797,7 +1868,7 @@ namespace Waher.Mcp.Identity
 				{
 					Petition Petition = new Petition();
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), Petition, true, Session, 5 * 60 * 1000);
+						Message, Petition, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue)
 					{
@@ -2059,7 +2130,7 @@ namespace Waher.Mcp.Identity
 			if (ReviewedIdentity is null)
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 			LegalIdentity? ReviewerIdentity = null;
 			object? UserInput;
 
@@ -2086,26 +2157,27 @@ namespace Waher.Mcp.Identity
 
 				UserInput = new Petition();
 
-				sb.Append("A peer review (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been successfully returned. ");
-				sb.Append("The review has been uploaded as an attachment to the ");
-				sb.Append("application. ");
+				Markdown.Append("A peer review (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been successfully returned.");
 
-				AppendQuestionAndRequestor(sb, ReviewerIdentity,
-					"Do you want to upload it as an attachment? Once sufficient " +
-					"successful peer reviews have been uploaded, the application " +
-					"will become approved.", "peer", string.Empty, Array.Empty<string>(),
-					Array.Empty<string>(), e.ClientEndpoint);
+				AppendIdentity(Markdown, "peer", ReviewerIdentity, string.Empty, e.ClientEndpoint);
+
+				Markdown.AppendLine();
+				Markdown.Append("Do you want to upload the review as an attachment to the application? ");
+				Markdown.Append("Once sufficient successful peer reviews have been uploaded, ");
+				Markdown.AppendLine("the application will become approved.");
 			}
 			else
 			{
-				sb.Append("Your peer review petition (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been declined by the recipient.");
+				Markdown.Append("Your peer review petition (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been declined by the recipient.");
 
 				UserInput = new Acknowledgement();
 			}
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -2113,7 +2185,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), UserInput, true, Session, 5 * 60 * 1000);
+						Message, UserInput, true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
 					{
@@ -2215,24 +2287,24 @@ namespace Waher.Mcp.Identity
 			if (!ContractsClient.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 
 			if (e.Response)
 			{
-				sb.Append("A Legal Identity you petitioned (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been successfully returned. ");
+				Markdown.Append("A Legal Identity you petitioned (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been successfully returned.");
 
-				AppendQuestionAndRequestor(sb, e.RequestedIdentity, string.Empty,
-					"peer", string.Empty, Array.Empty<string>(), Array.Empty<string>(),
-					e.ClientEndpoint);
+				AppendIdentity(Markdown, "peer", e.RequestedIdentity, string.Empty, e.ClientEndpoint);
 			}
 			else
 			{
-				sb.Append("Your legal identity petition (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been declined by the recipient.");
+				Markdown.Append("Your legal identity petition (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been declined by the recipient.");
 			}
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -2240,7 +2312,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), new Acknowledgement(), true, Session, 5 * 60 * 1000);
+						Message, new Acknowledgement(), true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
 					{
@@ -2328,24 +2400,25 @@ namespace Waher.Mcp.Identity
 			if (!ContractsClient.Client.TryGetExtension(out McpXmppExtension McpXmppExtension))
 				return;
 
-			StringBuilder sb = new StringBuilder();
+			StringBuilder Markdown = new StringBuilder();
 
 			if (e.Response)
 			{
-				sb.Append("A digital signature you petitioned (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been successfully returned. ");
+				Markdown.Append("A digital signature you petitioned (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been successfully returned.");
 
-				AppendQuestionAndRequestor(sb, e.RequestedIdentity, string.Empty,
-					"signatory", string.Empty, Array.Empty<string>(), Array.Empty<string>(),
+				AppendIdentity(Markdown, "signatory", e.RequestedIdentity, string.Empty,
 					e.ClientEndpoint);
 			}
 			else
 			{
-				sb.Append("Your digital signature petition (Petition ID ");
-				sb.Append(e.PetitionId);
-				sb.Append(") has been declined by the recipient.");
+				Markdown.Append("Your digital signature petition (Petition ID ");
+				Markdown.Append(PageEncoder.EncodeText(e.PetitionId));
+				Markdown.AppendLine(") has been declined by the recipient.");
 			}
+
+			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 
 			foreach (string SessionId in McpXmppExtension.SessionIds)
 			{
@@ -2353,7 +2426,7 @@ namespace Waher.Mcp.Identity
 					!(Session.User is null))
 				{
 					bool? Result = await this.TryElicitUserInput(McpXmppExtension.GetCall(SessionId),
-						sb.ToString(), new Acknowledgement(), true, Session, 5 * 60 * 1000);
+						Message, new Acknowledgement(), true, Session, 5 * 60 * 1000);
 
 					if (Result.HasValue && Result.Value)
 					{

@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Waher.Content;
+using Waher.Content.Markdown;
 using Waher.Networking.HTTP.JsonRpc.Transports;
 using Waher.Networking.HTTP.Mcp;
 using Waher.Networking.HTTP.Mcp.Model;
@@ -163,6 +164,82 @@ namespace Waher.Networking.HTTP.Test
 			}));
 		}
 
+		/// <summary>
+		/// A message in plain text keeps its rows and paragraphs on the page. Nothing in it is interpreted as Markdown, script or HTML.
+		/// </summary>
+		[TestMethod]
+		[Timeout(20000)]
+		[DataRow("One row.", "<p>One row.</p>")]
+		[DataRow("First row:\r\nSecond row.\n \r\n\nNew paragraph.\n", "<p>First row:<br/>Second row.</p><p>New paragraph.</p>")]
+		[DataRow("List:\n* A\n\t* B\n\n    Indented", "<p>List:<br/>* A<br/>* B</p><p>Indented</p>")]
+		[DataRow("{1+1} *a* [b](c) <b>d</b>\n====\n| e |", "<p>{1+1} *a* [b](c) &lt;b&gt;d&lt;/b&gt;<br/>====<br/>&#124; e &#124;</p>")]
+		public async Task Test_06_Message_In_Plain_Text(string Message, string Expected)
+		{
+			this.client = await FormClient.Connect(BaseUrl + FormsResource, "url");
+
+			Dictionary<string, object> Request = await this.client.Ask(Message, false);
+
+			Assert.AreEqual(Message, Request["message"]);
+			Assert.AreEqual(Expected, GetMessage(await this.client.GetPage((string)Request["url"])));
+		}
+
+		/// <summary>
+		/// A message in Markdown is displayed as written on the page.
+		/// </summary>
+		[TestMethod]
+		[Timeout(20000)]
+		public async Task Test_07_Message_In_Markdown()
+		{
+			this.client = await FormClient.Connect(BaseUrl + FormsResource, "url");
+
+			Dictionary<string, object> Request = await this.client.Ask(MarkdownMessage, true);
+
+			Assert.AreEqual("<p>A request has been received:</p><blockquote><p>To test.</p></blockquote>" +
+				"<table><colgroup><col/><col/></colgroup><thead><tr><th colspan=\"2\">Sender</th></tr></thead>" +
+				"<tbody><tr><td>Name:</td><td>{1+1} &#124; &lt;b&gt;</td></tr></tbody></table><p>Do you accept?</p>",
+				GetMessage(await this.client.GetPage((string)Request["url"])));
+		}
+
+		/// <summary>
+		/// Clients receive a message in Markdown as plain text, also if they display the form themselves.
+		/// </summary>
+		[TestMethod]
+		[Timeout(20000)]
+		[DataRow("url")]
+		[DataRow("form")]
+		public async Task Test_08_Markdown_As_Plain_Text(string ElicitationMode)
+		{
+			this.client = await FormClient.Connect(BaseUrl + FormsResource, ElicitationMode);
+
+			Dictionary<string, object> Request = await this.client.Ask(MarkdownMessage, true);
+
+			Assert.AreEqual("A request has been received:\n\n> To test.\n\nSender\nName:\t{1+1} | <b>\n\nDo you accept?",
+				((string)Request["message"]).Replace("\r\n", "\n"));
+		}
+
+		private const string MarkdownMessage =
+			"A request has been received:\r\n" +
+			"\r\n" +
+			"> To test.\r\n" +
+			"\r\n" +
+			"| Sender ||\r\n" +
+			"|:---|:---|\r\n" +
+			"| Name: | \\{1\\+1\\} &#124; &lt;b&gt; |\r\n" +
+			"\r\n" +
+			"Do you accept?\r\n";
+
+		/// <summary>
+		/// Gets the message displayed above a form, without attributes that only affect the layout, and without white space between elements.
+		/// </summary>
+		private static string GetMessage(string Html)
+		{
+			Match Message = Regex.Match(Html, "</h1>(.*?)<form", RegexOptions.Singleline);
+
+			Assert.IsTrue(Message.Success, Html);
+
+			return Regex.Replace(Message.Groups[1].Value.Replace(" style=\"text-align:left\"", string.Empty), "\\s*(<[^>]*>)\\s*", "$1");
+		}
+
 		private async Task<string> GetForm(string Tool, string Required)
 		{
 			this.client = await FormClient.Connect(BaseUrl + FormsResource, "url");
@@ -256,6 +333,22 @@ namespace Waher.Networking.HTTP.Test
 				return Required + Input.Text;
 			}
 
+			[McpServerTool("Ask", "Displays a form with a given message.", "", false, false, true, false)]
+			[return: McpParameter("Result", "Input received.")]
+			public async Task<string> Ask(IJsonRpcCall Call, [McpStringParameter("Message", "Message to display.")] string Message,
+				[McpParameter("Markdown", "If the message is Markdown, or plain text.")] bool Markdown)
+			{
+				Session Session = await this.TryGetMcpSession(Call);
+				DeclaredInput Input = new();
+
+				if (Markdown)
+					await this.ElicitUserInput(Call, new MarkdownContent(Message), Input, false, Session, 5000);
+				else
+					await this.ElicitUserInput(Call, Message, Input, false, Session, 5000);
+
+				return Input.Text;
+			}
+
 			private async Task Elicit<T>(IJsonRpcCall Call, T Input)
 				where T : class
 			{
@@ -334,9 +427,22 @@ namespace Waher.Networking.HTTP.Test
 			}
 
 			/// <summary>
+			/// Makes the server display a form with a message, and returns the parameters of the elicitation request of the server.
+			/// </summary>
+			public Task<Dictionary<string, object>> Ask(string Message, bool Markdown)
+			{
+				return this.CallTool("Ask", new Dictionary<string, object>() { { "Message", Message }, { "Markdown", Markdown } });
+			}
+
+			/// <summary>
 			/// Calls a tool, and returns the parameters of the elicitation request of the server.
 			/// </summary>
-			public async Task<Dictionary<string, object>> CallTool(string Name, string Required)
+			public Task<Dictionary<string, object>> CallTool(string Name, string Required)
+			{
+				return this.CallTool(Name, new Dictionary<string, object>() { { "Required", Required } });
+			}
+
+			private async Task<Dictionary<string, object>> CallTool(string Name, Dictionary<string, object> Arguments)
 			{
 				this.toolCall = this.Post(JSON.Encode(new Dictionary<string, object>()
 				{
@@ -346,7 +452,7 @@ namespace Waher.Networking.HTTP.Test
 					{ "params", new Dictionary<string, object>()
 						{
 							{ "name", Name },
-							{ "arguments", new Dictionary<string, object>() { { "Required", Required } } }
+							{ "arguments", Arguments }
 						}
 					}
 				}, false));

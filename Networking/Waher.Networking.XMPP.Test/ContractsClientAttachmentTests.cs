@@ -30,12 +30,17 @@ namespace Waher.Networking.XMPP.Test
 		private const string LegalId = "1@legal.example.org";
 		private const string Realm = "legal.example.net";
 		private const string Url = "http://localhost:8095/Attachment.txt";
+		private const string MovedUrl = "http://127.0.0.1:8095/Moved.txt";	// Redirects clients to the attachment.
 		private const string ContentType = "text/plain; charset=utf-8";
 		private const int NonceLength = 128;
+		private const string OriginSupported = "NeuroFoundation.Sign/2";	// First characters of a nonce, if the server also wants a signature of the origin.
 
 		// Payment order of the same size as a nonce.
 		private const string Payment = "edaler:id=3f2504e0-4f89-11d3-9a0c-0305e82c3301;f=signer@example.org;t=x@a.io;am=100;cu=EUR;" +
 			"cr=2027-01-02T10:00:00Z;ex=2027-01-05";
+
+		// Petition of the same size as a nonce. Those who send petitions choose how they begin.
+		private const string Petition = OriginSupported + ":2@legal.example.net:Please sign the loan.:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=:" + Account;
 
 		private static readonly TimeSpan timeout = TimeSpan.FromSeconds(30);
 		private static readonly byte[] attachment = Encoding.UTF8.GetBytes("Hello");
@@ -61,6 +66,7 @@ namespace Waher.Networking.XMPP.Test
 
 			this.webServer = new HttpServer(8095);
 			this.webServer.Register("/Attachment.txt", this.GetAttachment);
+			this.webServer.Register("/Moved.txt", (Request, Response) => throw new TemporaryRedirectException(Url));
 
 			this.client = new XmppClient(new NestingTests.TestTransport(), XmppState.Connected,
 				"<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>", "</stream:stream>", Account,
@@ -112,14 +118,17 @@ namespace Waher.Networking.XMPP.Test
 		/// <summary>
 		/// Nonces are signed, and the attachment is returned.
 		/// </summary>
+		/// <param name="Url">Address to download.</param>
 		[TestMethod]
-		public async Task ContractsClient_Attachment_Test_01_Nonce()
+		[DataRow(Url)]
+		[DataRow(MovedUrl)]
+		public async Task ContractsClient_Attachment_Test_01_Nonce(string Url)
 		{
 			for (int i = 0; i < 10; i++)
 			{
 				byte[] Nonce = RandomNumberGenerator.GetBytes(NonceLength);
 
-				CollectionAssert.AreEqual(attachment, await this.Download(Nonce));
+				CollectionAssert.AreEqual(attachment, await this.Download(Nonce, Url));
 				this.AssertSigned(Nonce);
 			}
 		}
@@ -132,6 +141,7 @@ namespace Waher.Networking.XMPP.Test
 		[TestMethod]
 		[DataRow(Payment, 1)]
 		[DataRow(Payment + ";m=VGVzdA==", 1)]
+		[DataRow(Petition, 1)]
 		[DataRow(" ", NonceLength)]
 		[DataRow("\u00E5", NonceLength / 2)]
 		[DataRow("\U0001F600", NonceLength / 4)]
@@ -217,6 +227,110 @@ namespace Waher.Networking.XMPP.Test
 		}
 
 		/// <summary>
+		/// Clients also sign the origin of the server that sends the nonce, if the server supports it. A dishonest server can then not pass on the nonce of
+		/// another server, and log in there. Clients that have been redirected do not return to the first address, since it could redirect them to somebody else.
+		/// </summary>
+		/// <param name="Url">Address to download.</param>
+		/// <param name="Origin">Origin the client signs.</param>
+		[TestMethod]
+		[DataRow(Url, "http://localhost:8095")]
+		[DataRow("http://LocalHost:8095/Attachment.txt", "http://localhost:8095")]
+		[DataRow("http://127.0.0.1:8095/Attachment.txt", "http://127.0.0.1:8095")]
+		[DataRow(MovedUrl, "http://localhost:8095")]
+		public async Task ContractsClient_Attachment_Test_05_Origin(string Url, string Origin)
+		{
+			byte[] Nonce = CreateNonce(NonceLength);
+
+			CollectionAssert.AreEqual(attachment, await this.Download(Nonce, Url));
+			this.AssertSigned(Nonce, Origin);
+		}
+
+		/// <summary>
+		/// Servers that support origins do not get signatures of data of another size either.
+		/// </summary>
+		/// <param name="Length">Number of bytes.</param>
+		[TestMethod]
+		[DataRow(NonceLength - 1)]
+		[DataRow(NonceLength + 1)]
+		public async Task ContractsClient_Attachment_Test_06_OriginLength(int Length)
+		{
+			await Assert.ThrowsAsync<SecurityException>(() => this.Download(CreateNonce(Length)));
+			this.AssertNotSigned();
+		}
+
+		/// <summary>
+		/// Clients and servers write origins in the same way.
+		/// </summary>
+		/// <param name="Url">Address to download.</param>
+		/// <param name="Origin">Origin to sign.</param>
+		[TestMethod]
+		[DataRow("HTTPS://Example.com/Attachments/1", "https://example.com")]
+		[DataRow("https://example.com:443/Attachments/1", "https://example.com")]
+		[DataRow("https://example.com:8443/Attachments/1", "https://example.com:8443")]
+		[DataRow("http://example.com:443/Attachments/1", "http://example.com:443")]
+		[DataRow("https://example.com@example.org/Attachments/1", "https://example.org")]
+		[DataRow("https://V\u00E4rmd\u00F6.example/Attachments/1", "https://xn--vrmd-loa5i.example")]
+		[DataRow("http://192.168.1.10:8081/Attachments/1", "http://192.168.1.10:8081")]
+		[DataRow("http://[2001:DB8::1]:8081/Attachments/1", "http://[2001:db8::1]:8081")]
+		public void ContractsClient_Attachment_Test_07_GetOrigin(string Url, string Origin)
+		{
+			Assert.AreEqual(Origin, NeuroFoundationSign.GetOrigin(new Uri(Url)));
+		}
+
+		/// <summary>
+		/// Servers create nonces that nobody can guess, and that clients sign together with the origin.
+		/// </summary>
+		[TestMethod]
+		public async Task ContractsClient_Attachment_Test_08_CreateNonce()
+		{
+			byte[][] Nonces = [.. Enumerable.Range(0, 10).Select((_) => NeuroFoundationSign.CreateNonce())];
+
+			Assert.AreEqual(OriginSupported, Encoding.ASCII.GetString(Nonces[0], 0, OriginSupported.Length));
+
+			for (int i = 0; i < NonceLength; i++)
+				Assert.AreEqual(i < OriginSupported.Length, Nonces.All((Nonce) => Nonce[i] == Nonces[0][i]), "Byte " + i);
+
+			foreach (byte[] Nonce in Nonces)
+			{
+				Assert.HasCount(NonceLength, Nonce);
+				CollectionAssert.AreEqual(attachment, await this.Download(Nonce));
+				this.AssertSigned(Nonce, "http://localhost:8095");
+			}
+		}
+
+		/// <summary>
+		/// Nonces of servers that support origins are only signed when clients log in. Whoever sends a petition chooses what the user is asked to sign. It could
+		/// otherwise be the login to another server.
+		/// </summary>
+		/// <param name="Origin">Origin of the other server. Is empty, if only the nonce is to be signed.</param>
+		[TestMethod]
+		[DataRow("https://example.com")]
+		[DataRow("")]
+		public async Task ContractsClient_Attachment_Test_09_Petition(string Origin)
+		{
+			byte[] Data = [.. CreateNonce(NonceLength), .. Encoding.UTF8.GetBytes(Origin)];
+
+			await Assert.ThrowsAsync<SecurityException>(() => this.contractsClient.SignAsync(Data, SignWith.LatestApprovedId));
+
+			Data[0]++;	// Other data can be signed.
+			Assert.IsTrue(this.key.Verify(Data, await this.contractsClient.SignAsync(Data, SignWith.LatestApprovedId)));
+		}
+
+		/// <summary>
+		/// Creates a nonce, as servers do that support origins.
+		/// </summary>
+		/// <param name="Length">Number of bytes.</param>
+		/// <returns>Nonce</returns>
+		private static byte[] CreateNonce(int Length)
+		{
+			byte[] Result = RandomNumberGenerator.GetBytes(Length);
+
+			Encoding.ASCII.GetBytes(OriginSupported).CopyTo(Result, 0);
+
+			return Result;
+		}
+
+		/// <summary>
 		/// The web resource of the server that hosts the attachment.
 		/// </summary>
 		private async Task GetAttachment(HttpRequest Request, HttpResponse Response)
@@ -250,7 +364,12 @@ namespace Waher.Networking.XMPP.Test
 			this.authorizations.Clear();
 		}
 
-		private async Task<byte[]> Download(byte[] Nonce)
+		private Task<byte[]> Download(byte[] Nonce)
+		{
+			return this.Download(Nonce, Url);
+		}
+
+		private async Task<byte[]> Download(byte[] Nonce, string Url)
 		{
 			this.Ask(Nonce);
 
@@ -263,17 +382,24 @@ namespace Waher.Networking.XMPP.Test
 			return ms.ToArray();
 		}
 
-		private void AssertSigned(byte[] Nonce)
+		/// <summary>
+		/// Checks that the client has signed a nonce.
+		/// </summary>
+		/// <param name="Nonce">Nonce from the server.</param>
+		/// <param name="Origin">Origin that is also signed, or null if only the nonce is signed.</param>
+		private void AssertSigned(byte[] Nonce, string Origin = null)
 		{
 			Assert.HasCount(2, this.authorizations);
 			Assert.IsNull(this.authorizations[0]);
 
 			Match M = Regex.Match(this.authorizations[1], "^NeuroFoundation[.]Sign jid=\"" + Regex.Escape(Account) + "[^\"]*\", realm=\"" +
-				Regex.Escape(Realm) + "\", n=\"([^\"]*)\", s=\"([^\"]*)\"$");
+				Regex.Escape(Realm) + "\"(, origin=\"" + Regex.Escape(Origin ?? string.Empty) + "\")?, n=\"([^\"]*)\", s=\"([^\"]*)\"$");
 
 			Assert.IsTrue(M.Success, this.authorizations[1]);
-			Assert.AreEqual(Convert.ToBase64String(Nonce), M.Groups[1].Value);
-			Assert.IsTrue(this.key.Verify(Nonce, Convert.FromBase64String(M.Groups[2].Value)), "Invalid signature.");
+			Assert.AreEqual(Origin is not null, M.Groups[1].Success, this.authorizations[1]);
+			Assert.AreEqual(Convert.ToBase64String(Nonce), M.Groups[2].Value);
+			Assert.IsTrue(this.key.Verify([.. Nonce, .. Encoding.UTF8.GetBytes(Origin ?? string.Empty)], Convert.FromBase64String(M.Groups[3].Value)),
+				"Invalid signature.");
 		}
 
 		private void AssertNotSigned()

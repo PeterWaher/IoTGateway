@@ -140,7 +140,6 @@ namespace Waher.Networking.XMPP.Contracts
 
 		private const int CacheSchemaDays = 7;
 		private const int RememberPeerReviewDays = 365;
-		private const int NonceLength = 128;	// Number of random bytes Trust Providers ask clients to sign, when they access attachments.
 
 		private readonly HashSet<string> otherComponents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		private readonly Dictionary<string, PeerReviewState> peerReviews = new Dictionary<string, PeerReviewState>();
@@ -3645,6 +3644,7 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="SignWith">What keys that can be used to sign the data.</param>
 		/// <param name="Callback">Method to call when response is returned.</param>
 		/// <param name="State">State object to pass on to <paramref name="Callback"/>.</param>
+		/// <exception cref="SecurityException">If the data is the login to a server that hosts attachments.</exception>
 		public Task Sign(byte[] Data, SignWith SignWith, EventHandlerAsync<SignatureEventArgs> Callback, object State)
 		{
 			return this.Sign(this.componentAddress, Data, SignWith, Callback, State);
@@ -3658,9 +3658,20 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="SignWith">What keys that can be used to sign the data.</param>
 		/// <param name="Callback">Method to call when response is returned.</param>
 		/// <param name="State">State object to pass on to <paramref name="Callback"/>.</param>
-		public async Task Sign(string Address, byte[] Data, SignWith SignWith, EventHandlerAsync<SignatureEventArgs> Callback, object State)
+		/// <exception cref="SecurityException">If the data is the login to a server that hosts attachments.</exception>
+		public Task Sign(string Address, byte[] Data, SignWith SignWith, EventHandlerAsync<SignatureEventArgs> Callback, object State)
+		{
+			return this.Sign(Address, Data, SignWith, false, Callback, State);
+		}
+
+		private async Task Sign(string Address, byte[] Data, SignWith SignWith, bool IsLogin, EventHandlerAsync<SignatureEventArgs> Callback, object State)
 		{
 			this.AssertAllowed();
+
+			// Whoever sends a petition chooses what the user is asked to sign. It must not be possible to use the signature to log in as the user.
+
+			if (!IsLogin && NeuroFoundationSign.IsOriginSupported(Data))
+				throw new SecurityException("The data to sign is a login to a server that hosts attachments. Nothing was signed.");
 
 			byte[] Signature = null;
 			LoadedKey KeyInfo = SignWith switch
@@ -3702,6 +3713,7 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="Data">Binary data to sign.</param>
 		/// <param name="SignWith">What keys that can be used to sign the data.</param>
 		/// <returns>Digital signature.</returns>
+		/// <exception cref="SecurityException">If the data is the login to a server that hosts attachments.</exception>
 		public Task<byte[]> SignAsync(byte[] Data, SignWith SignWith)
 		{
 			return this.SignAsync(this.componentAddress, Data, SignWith);
@@ -3714,11 +3726,17 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="Data">Binary data to sign.</param>
 		/// <param name="SignWith">What keys that can be used to sign the data.</param>
 		/// <returns>Digital signature.</returns>
-		public async Task<byte[]> SignAsync(string Address, byte[] Data, SignWith SignWith)
+		/// <exception cref="SecurityException">If the data is the login to a server that hosts attachments.</exception>
+		public Task<byte[]> SignAsync(string Address, byte[] Data, SignWith SignWith)
+		{
+			return this.SignAsync(Address, Data, SignWith, false);
+		}
+
+		private async Task<byte[]> SignAsync(string Address, byte[] Data, SignWith SignWith, bool IsLogin)
 		{
 			TaskCompletionSource<byte[]> Result = new TaskCompletionSource<byte[]>();
 
-			await this.Sign(Address, Data, SignWith, (Sender, e) =>
+			await this.Sign(Address, Data, SignWith, IsLogin, (Sender, e) =>
 			{
 				if (e.Ok)
 					Result.TrySetResult(e.Signature);
@@ -9337,19 +9355,31 @@ namespace Waher.Networking.XMPP.Contracts
 
 							if (!string.IsNullOrEmpty(Realm) && !string.IsNullOrEmpty(NonceStr))
 							{
-								if (!IsNonce(Nonce))
+								if (!NeuroFoundationSign.IsNonce(Nonce))
 								{
 									throw new SecurityException("The server requested a signature of something that is not a random number. Nothing was signed. URL: " +
 										Url);
 								}
 
-								byte[] Signature = await this.SignAsync(Nonce, SignWith);
+								// The client can have been redirected. The answer is for the server that sent the nonce, and is only sent there. The
+								// first address could redirect the client to somebody else, together with the answer.
+
+								Uri Address = Response.RequestMessage.RequestUri;
+								string Origin = NeuroFoundationSign.IsOriginSupported(Nonce) ? NeuroFoundationSign.GetOrigin(Address) : null;
+								byte[] Signature = await this.SignAsync(this.componentAddress, NeuroFoundationSign.GetDataToSign(Nonce, Origin), SignWith, true);
 								StringBuilder sb = new StringBuilder();
 
 								sb.Append("jid=\"");
 								sb.Append(this.client.FullJID);
 								sb.Append("\", realm=\"");
 								sb.Append(Realm);
+
+								if (!(Origin is null))
+								{
+									sb.Append("\", origin=\"");
+									sb.Append(Origin);
+								}
+
 								sb.Append("\", n=\"");
 								sb.Append(NonceStr);
 								sb.Append("\", s=\"");
@@ -9359,7 +9389,7 @@ namespace Waher.Networking.XMPP.Contracts
 								Request.Dispose();
 								Request = new HttpRequestMessage()
 								{
-									RequestUri = new Uri(Url),
+									RequestUri = Address,
 									Method = HttpMethod.Get
 								};
 
@@ -9401,17 +9431,6 @@ namespace Waher.Networking.XMPP.Contracts
 				Request?.Dispose();
 				Response?.Dispose();
 			}
-		}
-
-		/// <summary>
-		/// Checks if what a server wants the client to sign is a random number. Payment orders, contracts, identities and petitions are texts, signed with the
-		/// same keys. Whoever offers a download must not be able to get a signature of a text, or of a file.
-		/// </summary>
-		/// <param name="Data">Data to sign.</param>
-		/// <returns>If the data has the length of a nonce, and is not a text.</returns>
-		private static bool IsNonce(byte[] Data)
-		{
-			return Data.Length == NonceLength && !AreEqual(Data, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Data)));
 		}
 
 		/// <summary>

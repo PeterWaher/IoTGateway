@@ -1682,11 +1682,11 @@ namespace Waher.Mcp.Identity
 		/// <param name="Purpose">Purpose of the petition, as written by the requestor.</param>
 		/// <param name="Identity">Identity of the requestor.</param>
 		/// <param name="BareJid">JID of the requestor.</param>
-		/// <param name="Properties">Requested properties, if not all.</param>
-		/// <param name="Attachments">Requested attachments, if not all.</param>
+		/// <param name="Properties">Requested properties, or null if all properties will be returned.</param>
+		/// <param name="Attachments">Requested attachments, or null if all attachments will be returned.</param>
 		/// <param name="RemoteEndpoint">Remote endpoint of the requestor.</param>
 		private static void AppendPetition(StringBuilder Markdown, string Purpose,
-			LegalIdentity Identity, string BareJid, string[] Properties, string[] Attachments,
+			LegalIdentity Identity, string BareJid, string[]? Properties, string[]? Attachments,
 			string RemoteEndpoint)
 		{
 			// Text that begins with spaces would be displayed as code.
@@ -1702,11 +1702,11 @@ namespace Waher.Mcp.Identity
 
 			AppendIdentity(Markdown, "requestor", Identity, BareJid, RemoteEndpoint);
 
-			AppendList(Markdown, "Only these properties of your identity will be returned:",
-				Array.ConvertAll(Properties ?? Array.Empty<string>(), GetPropertyTitle));
+			if (!(Properties is null))
+				AppendReturned(Markdown, "properties", Array.ConvertAll(Properties, GetPropertyTitle));
 
-			AppendList(Markdown, "Only these attachments of your identity will be returned:",
-				Attachments ?? Array.Empty<string>());
+			if (!(Attachments is null))
+				AppendReturned(Markdown, "attachments", Attachments);
 
 			Markdown.AppendLine();
 			Markdown.AppendLine("Do you want to accept or decline the request?");
@@ -1758,12 +1758,28 @@ namespace Waher.Mcp.Identity
 			}
 		}
 
-		private static void AppendList(StringBuilder Markdown, string Title, string[] Items)
+		/// <summary>
+		/// Appends information about what will be returned of the identity of the user, when
+		/// the requestor has listed what it needs.
+		/// </summary>
+		/// <param name="Markdown">Markdown being generated.</param>
+		/// <param name="Type">What the items are called in the message.</param>
+		/// <param name="Items">Requested items.</param>
+		private static void AppendReturned(StringBuilder Markdown, string Type, string[] Items)
 		{
-			if (Items.Length > 0)
+			Markdown.AppendLine();
+
+			if (Items.Length == 0)
 			{
-				Markdown.AppendLine();
-				Markdown.AppendLine(Title);
+				Markdown.Append("No ");
+				Markdown.Append(Type);
+				Markdown.AppendLine(" of your identity will be returned.");
+			}
+			else
+			{
+				Markdown.Append("Only these ");
+				Markdown.Append(Type);
+				Markdown.AppendLine(" of your identity will be returned:");
 				Markdown.AppendLine();
 
 				foreach (string Item in Items)
@@ -1856,8 +1872,10 @@ namespace Waher.Mcp.Identity
 			Markdown.Append(PageEncoder.EncodeText(e.RequestedContractId));
 			Markdown.AppendLine(") has been received:");
 
+			// The contract is returned, not the identity of the user.
+
 			AppendPetition(Markdown, e.Purpose, e.RequestorIdentity, e.RequestorBareJid,
-				e.Properties, e.Attachments, e.ClientEndpoint);
+				null, null, e.ClientEndpoint);
 
 			MarkdownContent Message = new MarkdownContent(Markdown.ToString());
 

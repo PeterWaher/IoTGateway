@@ -23,10 +23,10 @@ namespace Waher.Networking.XMPP.Contracts.EventArguments
 		/// <param name="Content">Content to sign.</param>
 		/// <param name="ClientEndpoint">Remote endpoint of remote party client.</param>
 		/// <param name="Context">Any machine-readable context XML element available in the petition.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of requested properties. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of requested attachments (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public SignaturePetitionEventArgs(MessageEventArgs e, LegalIdentity RequestorIdentity, string RequestorBareJid,
 			string SignatoryIdentityId, string PetitionId, string Purpose, byte[] Content, string ClientEndpoint, XmlElement Context,
 			string[] Properties, string[] Attachments)

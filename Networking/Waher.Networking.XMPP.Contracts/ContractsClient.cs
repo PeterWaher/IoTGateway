@@ -7548,10 +7548,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="PetitionId">A petition identifier. This identifier will follow the petition, and can be used
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public Task PetitionIdentityAsync(string LegalId, string PetitionId, string Purpose,
 			string[] Properties, string[] Attachments)
 		{
@@ -7570,10 +7570,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="PetitionId">A petition identifier. This identifier will follow the petition, and can be used
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public Task PetitionIdentityAsync(string Address, string LegalId, string PetitionId, string Purpose,
 			string[] Properties, string[] Attachments)
 		{
@@ -7593,10 +7593,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
 		/// <param name="ContextXml">Any machine-readable context XML element you want to include in the petition.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public async Task PetitionIdentityAsync(string Address, string LegalId, string PetitionId, string Purpose, string ContextXml,
 			string[] Properties, string[] Attachments)
 		{
@@ -7620,15 +7620,14 @@ namespace Waher.Networking.XMPP.Contracts
 			Xml.Append("' s='");
 			Xml.Append(Convert.ToBase64String(Signature));
 
-			if (string.IsNullOrEmpty(ContextXml))
-				Xml.Append("'/>");
-			else
-			{
-				Xml.Append("'>");
-				AppendHints(Xml, Properties, Attachments);
+			Xml.Append("'>");
+
+			AppendHints(Xml, Properties, Attachments);
+
+			if (!string.IsNullOrEmpty(ContextXml))
 				Xml.Append(ContextXml);
-				Xml.Append("</petitionIdentity>");
-			}
+
+			Xml.Append("</petitionIdentity>");
 
 			await this.client.IqSetAsync(Address, Xml.ToString());
 		}
@@ -7847,32 +7846,30 @@ namespace Waher.Networking.XMPP.Contracts
 							return false;
 
 					case "properties":
+						PropertyList ??= new ChunkedList<string>();	// An empty list means no properties are requested.
+
 						foreach (XmlNode N2 in E.ChildNodes)
 						{
 							if (!(N2 is XmlElement E2))
 								continue;
 
 							if (E2.LocalName == "property")
-							{
-								PropertyList ??= new ChunkedList<string>();
 								PropertyList.Add(E2.InnerText);
-							}
 							else
 								return false;
 						}
 						continue;
 
 					case "attachments":
+						AttachmentList ??= new ChunkedList<string>();	// An empty list means no attachments are requested.
+
 						foreach (XmlNode N2 in E.ChildNodes)
 						{
 							if (!(N2 is XmlElement E2))
 								continue;
 
 							if (E2.LocalName == "attachment")
-							{
-								AttachmentList ??= new ChunkedList<string>();
 								AttachmentList.Add(E2.InnerText);
-							}
 							else
 								return false;
 						}
@@ -8000,10 +7997,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="PetitionId">A petition identifier. This identifier will follow the petition, and can be used
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public Task PetitionSignatureAsync(string LegalId, byte[] Content, string PetitionId, string Purpose,
 			string[] Properties, string[] Attachments)
 		{
@@ -8023,10 +8020,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// <param name="PetitionId">A petition identifier. This identifier will follow the petition, and can be used
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId, string Purpose,
 			string[] Properties, string[] Attachments)
 		{
@@ -8047,10 +8044,10 @@ namespace Waher.Networking.XMPP.Contracts
 		/// to identify the petition request.</param>
 		/// <param name="Purpose">Purpose string to show to the owner.</param>
 		/// <param name="ContextXml">Any machine-readable context XML element you want to include in the petition.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of the properties you need. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of the attachments you need (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public Task PetitionSignatureAsync(string Address, string LegalId, byte[] Content, string PetitionId, string Purpose, string ContextXml,
 			string[] Properties, string[] Attachments)
 		{

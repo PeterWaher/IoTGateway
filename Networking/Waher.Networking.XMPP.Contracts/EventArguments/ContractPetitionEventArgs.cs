@@ -21,10 +21,10 @@ namespace Waher.Networking.XMPP.Contracts.EventArguments
 		/// <param name="Purpose">Purpose of petitioning the identity information.</param>
 		/// <param name="ClientEndpoint">Remote endpoint of remote party client.</param>
 		/// <param name="Context">Any machine-readable context XML element available in the petition.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of requested properties, if listed. They are not used by Trust
+		/// Providers in petitions for contracts.</param>
+		/// <param name="Attachments">Names of requested attachments, if listed. They are not used by Trust
+		/// Providers in petitions for contracts.</param>
 		public ContractPetitionEventArgs(MessageEventArgs e, LegalIdentity RequestorIdentity, string RequestorBareJid,
 			string RequestedContractId, string PetitionId, string Purpose, string ClientEndpoint, XmlElement Context,
 			string[] Properties, string[] Attachments)

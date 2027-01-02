@@ -27,10 +27,10 @@ namespace Waher.Networking.XMPP.Contracts.EventArguments
 		/// <param name="Purpose">Purpose of petitioning the identity information.</param>
 		/// <param name="ClientEndpoint">Remote endpoint of remote party client.</param>
 		/// <param name="Context">Any machine-readable context XML element available in the petition.</param>
-		/// <param name="Properties">Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</param>
-		/// <param name="Attachments">Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.</param>
+		/// <param name="Properties">Names of requested properties. If the petition is accepted, only
+		/// these are returned. If null, all properties are returned.</param>
+		/// <param name="Attachments">Names of requested attachments (file names without extensions).
+		/// If the petition is accepted, only these are returned. If null, all attachments are returned.</param>
 		public PetitionEventArgs(MessageEventArgs e, LegalIdentity RequestorIdentity, string RequestorBareJid,
 			string PetitionId, string Purpose, string ClientEndpoint, XmlElement Context, 
 			string[] Properties, string[] Attachments)
@@ -76,13 +76,15 @@ namespace Waher.Networking.XMPP.Contracts.EventArguments
 		/// </summary>
 		public XmlElement Context => this.context;
 
-		/// <summary>Optional property hints to provide to the remote party,
-		/// highlighting which properties will be used in the response.</summary>
+		/// <summary>
+		/// Names of requested properties. If the petition is accepted, only these are returned.
+		/// If null, all properties are returned.
+		/// </summary>
 		public string[] Properties => this.properties;
 
 		/// <summary>
-		/// Optional attachment hints to provide to the remote party,
-		/// highlighting which attachments will be used in the response.
+		/// Names of requested attachments (file names without extensions). If the petition is
+		/// accepted, only these are returned. If null, all attachments are returned.
 		/// </summary>
 		public string[] Attachments => this.attachments;
 	}

@@ -10,6 +10,7 @@ using System.Xml;
 using Waher.Content.Xml;
 using Waher.Networking.Sniffers;
 using Waher.Networking.XMPP.Contracts;
+using Waher.Networking.XMPP.Contracts.EventArguments;
 using Waher.Persistence;
 using Waher.Persistence.Files;
 using Waher.Runtime.Inventory;
@@ -48,6 +49,7 @@ namespace Waher.Networking.XMPP.Test
 		private readonly List<string> requests = [];
 		private string contractXml;
 		private string accountIdentity;
+		private XmlElement sentPetition;
 		private Func<string, Task<bool>> receive;
 		private TaskCompletionSource<bool> reported;
 		private string dataFolder;
@@ -423,6 +425,61 @@ namespace Waher.Networking.XMPP.Test
 			Assert.IsEmpty(this.petitions);
 		}
 
+		/// <summary>
+		/// Petitions can list the properties and attachments the client needs. Nothing else is then returned. The lists are always sent, and the owner
+		/// receives them as they are. An empty list means that nothing is needed. Without a list, everything is returned.
+		/// </summary>
+		/// <param name="Properties">Names of properties, separated by semicolons, or null if there is no list.</param>
+		/// <param name="Attachments">Names of attachments, separated by semicolons, or null if there is no list.</param>
+		[TestMethod]
+		[DataRow(null, null)]
+		[DataRow("", null)]
+		[DataRow(null, "")]
+		[DataRow("FIRST;A & B", "<Passport>;Photo")]
+		public async Task ContractsClient_Sender_Test_15_RequestedParts(string Properties, string Attachments)
+		{
+			LegalIdentity Identity = await this.CreateApprovedIdentity(Component, 10);
+			string[] PropertyNames = Properties?.Split(';', StringSplitOptions.RemoveEmptyEntries);
+			string[] AttachmentNames = Attachments?.Split(';', StringSplitOptions.RemoveEmptyEntries);
+			PetitionEventArgs Received = null;
+
+			this.contractsClient.PetitionForIdentityReceived += (_, e) =>
+			{
+				Received = e;
+				return this.Reported(true);
+			};
+
+			this.contractsClient.PetitionForSignatureReceived += (_, e) =>
+			{
+				Received = e;
+				return this.Reported(true);
+			};
+
+			async Task AssertReceived()
+			{
+				// The owner receives the petition from the legal component, which adds the identity of the requestor.
+
+				string Name = this.sentPetition.LocalName + "Msg";
+
+				Assert.IsTrue(await this.Receive(Component, "<" + Name + " xmlns='" + ContractsClient.NamespaceLegalIdentitiesCurrent + "' id='" +
+					Identity.Id + "' pid='" + PetitionId + "' purpose='Test' from='" + Account + "'>" + this.sentPetition.InnerXml + Serialize(Identity) +
+					"</" + Name + ">"));
+
+				CollectionAssert.AreEqual(PropertyNames, Received.Properties);
+				CollectionAssert.AreEqual(AttachmentNames, Received.Attachments);
+			}
+
+			await this.contractsClient.PetitionIdentityAsync(Identity.Id, PetitionId, "Test", PropertyNames, AttachmentNames);
+			await AssertReceived();
+
+			await this.contractsClient.PetitionIdentityAsync(Component, Identity.Id, PetitionId, "Test", "<context xmlns='http://example.com/Test'/>",
+				PropertyNames, AttachmentNames);
+			await AssertReceived();
+
+			await this.contractsClient.PetitionSignatureAsync(Identity.Id, [1, 2, 3], PetitionId, "Test", PropertyNames, AttachmentNames);
+			await AssertReceived();
+		}
+
 		private async Task StartClient()
 		{
 			NestingTests.TestTransport Transport = new();
@@ -486,6 +543,11 @@ namespace Waher.Networking.XMPP.Test
 						case "getContract":
 							Response = this.contractXml;
 							Ok = !string.IsNullOrEmpty(Response);
+							break;
+
+						case "petitionIdentity":
+						case "petitionSignature":
+							this.sentPetition = Request;
 							break;
 
 						case "validateSignature":

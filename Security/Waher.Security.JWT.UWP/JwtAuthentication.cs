@@ -356,7 +356,8 @@ namespace Waher.Security.JWT
 		/// <param name="Request">Request object.</param>
 		/// <returns>User object, if authenticated, or null otherwise. If the token has a
 		/// scope, a <see cref="ScopedUser"/> is returned, which only has the privileges
-		/// included in the scope.</returns>
+		/// included in the scope. If it has authorization details,
+		/// <see cref="ApplyAuthorizationDetails"/> selects what is returned.</returns>
 		public override async Task<IUser> IsAuthenticated(HttpRequest Request)
 		{
 			string TokenStr = GetAccessToken(Request);
@@ -431,7 +432,7 @@ namespace Waher.Security.JWT
 					if (string.IsNullOrEmpty(UserName))
 						UserName = Request.RemoteEndPoint;
 
-					return new ExternalUser(UserName, Token);
+					return this.CheckAuthorizationDetails(Request, new ExternalUser(UserName, Token), Token);
 				}
 				else
 				{
@@ -457,6 +458,10 @@ namespace Waher.Security.JWT
 					}
 					else
 					{
+						User = this.CheckAuthorizationDetails(Request, User, Token);
+						if (User is null)
+							return null;
+
 						await LoginAuditor.SilentSuccess("Login successful.", UserName, Request.RemoteEndPoint, "HTTP");
 
 						// A token with a scope only gives access to what the scope includes.
@@ -474,5 +479,34 @@ namespace Waher.Security.JWT
 			}
 		}
 
+		private IUser CheckAuthorizationDetails(HttpRequest Request, IUser User, JwtToken Token)
+		{
+			if (!Token.TryGetClaim(JwtClaims.AuthorizationDetails, out object Details))
+				return User;
+
+			User = this.ApplyAuthorizationDetails(Request, User, Details);
+
+			if (User is null)
+			{
+				Request.AddMetaData("BearerError", new KeyValuePair<string, string>(
+					"invalid_token", "Token only gives limited access, and cannot be used here."));
+			}
+
+			return User;
+		}
+
+		/// <summary>
+		/// Applies the authorization details of a token, as defined in RFC 9396. They limit what the token gives access to. Since a service must not accept
+		/// a token without applying its limits, the default implementation refuses all tokens that have authorization details. Services that understand them
+		/// can override the method.
+		/// </summary>
+		/// <param name="Request">Request object.</param>
+		/// <param name="User">User represented by the token.</param>
+		/// <param name="Details">Value of the <see cref="JwtClaims.AuthorizationDetails"/> claim.</param>
+		/// <returns>User object that remembers the limits, or null if the token cannot be used.</returns>
+		protected virtual IUser ApplyAuthorizationDetails(HttpRequest Request, IUser User, object Details)
+		{
+			return null;
+		}
 	}
 }

@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Waher.Content;
+using Waher.Networking.HTTP;
 using Waher.Runtime.Inventory;
 using Waher.Security.JWS;
 
@@ -239,6 +240,66 @@ namespace Waher.Security.JWT.Test
 
 			Assert.AreEqual(Expected is not null, ScopedUser.TryGetScope(Privilege, null, out Scope));
 			Assert.AreEqual(Expected is null ? null : Privilege["OAUTH.Scope.".Length..].Replace('.', ':'), Scope);
+		}
+
+		/// <summary>
+		/// The authorization details of a token limit what it gives access to. A service that does not understand them must refuse the token.
+		/// </summary>
+		/// <param name="Details">Authorization details in the token, or null if none.</param>
+		/// <param name="HasUserSource">If the users are known to the service.</param>
+		/// <param name="Understands">If the service understands authorization details.</param>
+		/// <param name="Accepted">If the token is to be accepted.</param>
+		[TestMethod]
+		[DataRow(null, false, false, true)]
+		[DataRow(null, true, false, true)]
+		[DataRow(null, true, true, true)]
+		[DataRow("[{\"type\":\"test\"}]", false, false, false)]
+		[DataRow("[{\"type\":\"test\"}]", true, false, false)]
+		[DataRow("[]", true, false, false)]
+		[DataRow("\"test\"", true, false, false)]
+		[DataRow("null", true, false, false)]
+		[DataRow("[{\"type\":\"test\"}]", false, true, true)]
+		[DataRow("[{\"type\":\"test\"}]", true, true, true)]
+		public async Task JWT_Test_10_Authorization_Details(string Details, bool HasUserSource, bool Understands, bool Accepted)
+		{
+			using JwtFactory Factory = JwtFactory.CreateHmacSha256("Test");
+			object Value = Details is null ? null : JSON.Parse(Details);
+			string Token = Factory.Create([new(JwtClaims.Subject, "Alice"), .. Details is null ? Array.Empty<KeyValuePair<string, object>>() : [new(JwtClaims.AuthorizationDetails, Value)]]);
+			TestUsers Users = HasUserSource ? new TestUsers() : null;
+			LimitedAuthentication Limited = new("Realm", Users, Factory);
+			JwtAuthentication Scheme = Understands ? Limited : new JwtAuthentication("Realm", Users, Factory);
+			HttpRequest Request = new(null, new HttpRequestHeader("GET", "/", "1.1", "https", null, new KeyValuePair<string, string>("Authorization", "Bearer " + Token)),
+				null, "127.0.0.1", "127.0.0.1");
+
+			IUser User = await Scheme.IsAuthenticated(Request);
+
+			Assert.AreEqual(Accepted ? "Alice" : null, User?.UserName);
+			Assert.AreEqual(Accepted ? "Bearer realm=\"Realm\"" :
+				"Bearer realm=\"Realm\", error=\"invalid_token\", error_description=\"Token only gives limited access, and cannot be used here.\"",
+				Scheme.GetChallenges(Request)[0]);
+			Assert.AreEqual(Understands && Details is not null ? Details : null, Limited.Details is null ? null : JSON.Encode(Limited.Details, false));
+		}
+
+		/// <summary>
+		/// Source with one user.
+		/// </summary>
+		private class TestUsers : IUserSource
+		{
+			public Task<IUser> TryGetUser(string UserName) => Task.FromResult<IUser>(UserName == "Alice" ? new TestUser(UserName) : null);
+		}
+
+		/// <summary>
+		/// Remembers the authorization details of the last token.
+		/// </summary>
+		private class LimitedAuthentication(string Realm, IUserSource Users, JwtFactory Factory) : JwtAuthentication(Realm, Users, Factory)
+		{
+			public object Details { get; private set; }
+
+			protected override IUser ApplyAuthorizationDetails(HttpRequest Request, IUser User, object Details)
+			{
+				this.Details = Details;
+				return User;
+			}
 		}
 
 		/// <summary>

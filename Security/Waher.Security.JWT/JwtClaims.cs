@@ -243,5 +243,11 @@
 		/// The version of software running in the entity
 		/// </summary>
 		public const string SoftwareVersion = "swversion";
+
+		/// <summary>
+		/// Details of what the token gives access to, as defined in RFC 9396:
+		/// https://www.rfc-editor.org/rfc/rfc9396
+		/// </summary>
+		public const string AuthorizationDetails = "authorization_details";
 	}
 }
